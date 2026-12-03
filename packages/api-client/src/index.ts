@@ -50,14 +50,19 @@ export function createApi({
     path: string,
     options: RequestInit = {},
     signal?: AbortSignal,
+    deadline = timeoutMs,
   ): Promise<T> {
-    const timeout = AbortSignal.timeout(timeoutMs);
+    const timeout = AbortSignal.timeout(deadline);
     const headers = new Headers(options.headers);
-    if (options.body !== undefined)
+    if (options.body !== undefined && !headers.has('Content-Type'))
       headers.set('Content-Type', 'application/json');
     if (auth.kind === 'web' && options.method === 'POST')
       headers.set('X-CSRF-Protection', '1');
-    if (auth.kind === 'android' && accessToken && path.startsWith('/users/')) {
+    if (
+      auth.kind === 'android' &&
+      accessToken &&
+      /^\/(?:users|media)(?:\/|$)/.test(path)
+    ) {
       headers.set('Authorization', `Bearer ${accessToken}`);
     }
     const response = await fetcher(base + path, {
@@ -187,6 +192,23 @@ export function createApi({
     return refreshInFlight;
   }
 
+  async function authenticated<T>(
+    path: string,
+    options: RequestInit,
+    signal?: AbortSignal,
+    deadline?: number,
+  ) {
+    const version = sessionVersion;
+    try {
+      return await send<T>(path, options, signal, deadline);
+    } catch (error) {
+      if (!(error instanceof ApiError) || error.status !== 401) throw error;
+    }
+    signal?.throwIfAborted();
+    await waitFor(renew(version), signal);
+    return send<T>(path, options, signal, deadline);
+  }
+
   return {
     register: (body: Registration) => post<void>('register', body),
     login: (body: Login) =>
@@ -212,17 +234,24 @@ export function createApi({
         }
         sessionVersion++;
       }),
-    async me(signal?: AbortSignal) {
-      const version = sessionVersion;
-      try {
-        return await send<UserProfile>('/users/me', {}, signal);
-      } catch (error) {
-        if (!(error instanceof ApiError) || error.status !== 401) throw error;
-      }
-      signal?.throwIfAborted();
-      await waitFor(renew(version), signal);
-      return send<UserProfile>('/users/me', {}, signal);
-    },
+    me: (signal?: AbortSignal) =>
+      authenticated<UserProfile>('/users/me', {}, signal),
+    uploadFile: (file: File, uploadId: string, signal?: AbortSignal) =>
+      authenticated<{ id: string; snapshotPending: boolean }>(
+        '/media/upload',
+        {
+          method: 'POST',
+          body: file,
+          headers: {
+            'Content-Type': 'application/octet-stream',
+            'X-Photos-Filename': encodeURIComponent(file.name),
+            'X-Photos-Upload-Id': uploadId,
+            'X-Photos-Size': String(file.size),
+          },
+        },
+        signal,
+        310_000,
+      ),
   };
 }
 

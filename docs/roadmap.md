@@ -2,7 +2,7 @@
 
 ## Plan de la biblioteca multimedia
 
-Las fases 0 a 2 están verificadas. La **fase 3 está en verificación**. Las fases 4 a 16 están pendientes. Cada fase se implementa y verifica en orden con datos de prueba. Los despliegues externos y las operaciones destructivas requieren autorización explícita. La [arquitectura](architecture.md#diseño-de-la-biblioteca-multimedia) enlaza las decisiones y sus documentos de referencia.
+Las fases 0 a 4 están verificadas. La **fase 5 está en verificación**. Las fases 6 a 16 están pendientes. Cada fase se implementa y verifica en orden con datos de prueba. Los despliegues externos y las operaciones destructivas requieren autorización explícita. La [arquitectura](architecture.md#diseño-de-la-biblioteca-multimedia) enlaza las decisiones y sus documentos de referencia.
 
 | Fase                            | Entrega                                                                                                        | Criterio de aceptación                                                                                                                    |
 | ------------------------------- | -------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
@@ -24,7 +24,7 @@ Las fases 0 a 2 están verificadas. La **fase 3 está en verificación**. Las fa
 | 15 · Android                    | Selección, subida, reanudación y respaldo opcional.                                                            | Permisos mínimos y sincronización comprobada en dispositivos reales ante desconexiones y restricciones de segundo plano.                  |
 | 16 · Funciones inteligentes     | Similitud, ráfagas y funciones opcionales de análisis local.                                                   | Funciones validadas según coste y privacidad. Las biométricas requieren habilitación explícita del usuario.                               |
 
-La fase 1 se podrá verificar con fixtures sintéticos sin esperar al catálogo. La fase 2 evaluará ExifTool y ffprobe, la fase 4 un lector ZIP incremental y la fase 6 Sharp y FFmpeg. Cada incorporación se revisará cuando exista su caso de uso. Las skills actuales cubren los cambios de arquitectura, seguridad y pruebas. Las especializadas en multimedia se evaluarán cuando haya un flujo implementado que documentar.
+El almacenamiento, los extractores y el catálogo cuentan con pruebas sintéticas. La fase 6 evaluará Sharp y FFmpeg para derivados. Cada incorporación se revisa cuando existe su caso de uso. Las skills actuales cubren los cambios de arquitectura, seguridad y pruebas. Las especializadas en multimedia se evaluarán cuando haya un flujo implementado que documentar.
 
 ## Antes de abrir el registro al público
 

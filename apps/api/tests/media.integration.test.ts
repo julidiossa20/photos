@@ -1,5 +1,6 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import {
+  mkdir,
   mkdtemp,
   readFile,
   realpath,
@@ -17,6 +18,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApp } from '../src/app.js';
 import { readConfig } from '../src/config/env.js';
 import { makeDataSource } from '../src/database/data-source.js';
+import { importLooseFiles } from '../src/modules/imports/loose-files.js';
+import { importTakeout } from '../src/modules/imports/takeout-import.js';
 import { registerOriginal } from '../src/modules/media/catalog.js';
 import { reconcileMetadataSnapshots } from '../src/modules/media/snapshots.js';
 import {
@@ -91,6 +94,7 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
         JWT_SECRET: randomBytes(32).toString('base64url'),
         MEDIA_ROOT: root,
         MEDIA_VOLUME_ID: storage.volumeId,
+        MEDIA_MAX_BYTES: String(storage.maxBytes),
       });
       db = await makeDataSource(config).initialize();
       await migrateTestDatabase(db);
@@ -192,6 +196,129 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
         repaired: 0,
         failed: 0,
       });
+    });
+
+    it('reanuda Takeout después de un fallo y conserva los bytes exactos del JSON', async () => {
+      const owner = await account();
+      const jobId = randomUUID();
+      const folder = join(
+        storage.root,
+        'fixture-takeout',
+        'Takeout',
+        'Google\u00a0Fotos',
+        'Fotos del 2025',
+      );
+      await mkdir(folder, { recursive: true });
+      await writeFile(join(folder, 'original.png'), image);
+      const sidecar =
+        '{\n  "title": "original.png", "photoTakenTime": { "timestamp": "1736942400" }, "unknown": true\n}\n';
+      await writeFile(
+        join(folder, 'original.png.supplemental-metadata.json'),
+        sidecar,
+      );
+      const originalDirectory = join(storage.root, 'originals', owner.id);
+      await writeFile(originalDirectory, 'obstáculo de prueba');
+      const batch = {
+        ownerId: owner.id,
+        jobId,
+        parts: [join(storage.root, 'fixture-takeout')],
+      };
+      expect(await importTakeout(db, storage, batch)).toMatchObject({
+        status: 'failed',
+        failed: 1,
+      });
+      await unlink(originalDirectory);
+      expect(await importTakeout(db, storage, batch)).toMatchObject({
+        status: 'finished',
+        completed: 1,
+      });
+      expect(await importTakeout(db, storage, batch)).toMatchObject({
+        status: 'finished',
+        completed: 1,
+      });
+      const [entry] = await db.query(
+        'SELECT sidecar_key, media_id FROM import_entries WHERE owner_id = $1 AND job_id = $2',
+        [owner.id, jobId],
+      );
+      expect(
+        await readFile(join(storage.root, entry.sidecar_key), 'utf8'),
+      ).toBe(sidecar);
+      await owner.agent
+        .get(`${prefix}/media/${entry.media_id}`)
+        .expect(200)
+        .expect((reply) => {
+          expect(reply.body.capturedAt).toBe('2025-01-15T12:00:00.000Z');
+        });
+    });
+
+    it('sube bytes autenticados con CSRF, límites e idempotencia', async () => {
+      const owner = await account();
+      const route = `${prefix}/media/upload`;
+      const headers = {
+        'Content-Type': 'application/octet-stream',
+        'X-Photos-Filename': encodeURIComponent('niña.png'),
+        'X-Photos-Upload-Id': randomUUID(),
+      };
+      await request(app).post(route).set(headers).send(image).expect(401);
+      await owner.agent.post(route).set(headers).send(image).expect(403);
+      const first = await owner.agent
+        .post(route)
+        .set(csrf)
+        .set(headers)
+        .send(image)
+        .expect(201);
+      const retry = await owner.agent
+        .post(route)
+        .set(csrf)
+        .set(headers)
+        .send(image)
+        .expect(201);
+      expect(retry.body.id).toBe(first.body.id);
+      await owner.agent
+        .post(route)
+        .set(csrf)
+        .set(headers)
+        .send(alternate)
+        .expect(409);
+      await owner.agent
+        .post(route)
+        .set(csrf)
+        .set(headers)
+        .send(Buffer.alloc(1025))
+        .expect(413);
+      await owner.agent
+        .post(route)
+        .set(csrf)
+        .set(headers)
+        .send(Buffer.alloc(20))
+        .expect(422);
+      await owner.agent
+        .get(`${prefix}/media/${first.body.id}`)
+        .expect(200)
+        .expect((reply) => {
+          expect(reply.body.originalName).toBe('niña.png');
+        });
+    });
+
+    it('reutiliza el catálogo para varios archivos de una carpeta', async () => {
+      const owner = await account();
+      const folder = join(storage.root, 'fixture-loose');
+      await mkdir(folder);
+      await writeFile(join(folder, 'first.png'), image);
+      await writeFile(join(folder, 'copy.png'), image);
+      await writeFile(join(folder, 'ignore.txt'), 'fixture');
+      const batch = {
+        ownerId: owner.id,
+        batchId: randomUUID(),
+        inputs: [folder],
+      };
+      expect(await importLooseFiles(db, storage, batch)).toMatchObject({
+        completed: 2,
+        unsupported: 1,
+        failed: 0,
+      });
+      const result = await owner.agent.get(`${prefix}/media`).expect(200);
+      expect(result.body.items).toHaveLength(1);
     });
   },
 );

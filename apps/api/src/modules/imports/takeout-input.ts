@@ -1,0 +1,165 @@
+import { createReadStream } from 'node:fs';
+import { lstat, opendir } from 'node:fs/promises';
+import { basename, join, resolve } from 'node:path';
+import { Readable } from 'node:stream';
+import { crc32 } from 'node:zlib';
+import { openPromise } from 'yauzl';
+
+export const takeoutLimits = {
+  parts: 128,
+  entries: 50_000,
+  totalBytes: 128 * 1024 ** 3,
+  entryBytes: 2 * 1024 ** 3,
+  jsonBytes: 64 * 1024,
+  ratio: 500,
+};
+
+export type TakeoutInput = {
+  path: string;
+  size: number;
+  crc?: number;
+  modified?: number;
+  open: () => Promise<Readable>;
+};
+
+function invalidInput() {
+  return new Error(
+    'La fuente Takeout contiene entradas inválidas o supera los límites.',
+  );
+}
+
+function validatePath(value: string) {
+  const segments = value.replace(/\/$/, '').split('/');
+  if (
+    value.length > 1024 ||
+    /[\\:\0]/.test(value) ||
+    segments.some((segment) => !segment || segment === '.' || segment === '..')
+  )
+    throw invalidInput();
+  return segments;
+}
+
+function checkSize(size: number) {
+  if (
+    !Number.isSafeInteger(size) ||
+    size < 0 ||
+    size > takeoutLimits.entryBytes
+  )
+    throw invalidInput();
+}
+
+async function* folderEntries(
+  root: string,
+  prefix = '',
+  depth = 0,
+): AsyncGenerator<TakeoutInput> {
+  if (depth > 32) throw invalidInput();
+  for await (const entry of await opendir(root)) {
+    const file = join(root, entry.name);
+    const path = prefix + entry.name;
+    validatePath(path);
+    if (entry.isDirectory()) {
+      yield* folderEntries(file, `${path}/`, depth + 1);
+    } else {
+      if (!entry.isFile()) throw invalidInput();
+      const info = await lstat(file);
+      if (!info.isFile()) throw invalidInput();
+      checkSize(info.size);
+      yield {
+        path,
+        size: info.size,
+        modified: info.mtimeMs,
+        open: async () => createReadStream(file),
+      };
+    }
+  }
+}
+
+export async function* takeoutInput(
+  path: string,
+): AsyncGenerator<TakeoutInput> {
+  const source = resolve(path);
+  const info = await lstat(source);
+  if (info.isDirectory()) {
+    const name = basename(source);
+    const prefix = /^(?:google fotos|google photos)$/i.test(
+      name.normalize('NFKC'),
+    )
+      ? `${name}/`
+      : '';
+    yield* folderEntries(source, prefix);
+    return;
+  }
+  if (!info.isFile() || !/\.zip$/i.test(source)) throw invalidInput();
+  const zip = await openPromise(source, {
+    lazyEntries: true,
+    autoClose: false,
+    strictFileNames: true,
+    validateEntrySizes: true,
+  });
+  try {
+    if (zip.entryCount > takeoutLimits.entries) throw invalidInput();
+    for await (const entry of zip.eachEntry()) {
+      validatePath(entry.fileName);
+      const type = (entry.externalFileAttributes >>> 16) & 0xf000;
+      if (entry.fileName.endsWith('/')) {
+        if (type !== 0 && type !== 0x4000) throw invalidInput();
+        continue;
+      }
+      if ((type !== 0 && type !== 0x8000) || !entry.canDecodeFileData())
+        throw invalidInput();
+      const size = entry.uncompressedSize;
+      checkSize(size);
+      if (size > takeoutLimits.ratio * Math.max(1, entry.compressedSize))
+        throw invalidInput();
+      yield {
+        path: entry.fileName,
+        size,
+        crc: entry.crc32,
+        open: () => zip.openReadStreamPromise(entry),
+      };
+    }
+  } finally {
+    zip.close();
+  }
+}
+
+export async function verifiedTakeoutStream(entry: TakeoutInput) {
+  const stream = await entry.open();
+  return Readable.from(
+    (async function* () {
+      let length = 0;
+      let crc = 0;
+      for await (const chunk of stream) {
+        length += chunk.length;
+        if (length > entry.size) throw invalidInput();
+        if (entry.crc !== undefined) crc = crc32(chunk, crc);
+        yield chunk;
+      }
+      if (
+        length !== entry.size ||
+        (entry.crc !== undefined && crc !== entry.crc)
+      )
+        throw invalidInput();
+    })(),
+    { objectMode: false },
+  );
+}
+
+export async function readTakeoutJson(entry: TakeoutInput) {
+  if (entry.size > takeoutLimits.jsonBytes) return null;
+  const chunks: Buffer[] = [];
+  for await (const chunk of await verifiedTakeoutStream(entry))
+    chunks.push(chunk);
+  const bytes = Buffer.concat(chunks, entry.size);
+  try {
+    const body = JSON.parse(
+      new TextDecoder('utf-8', { fatal: true }).decode(bytes),
+    );
+    if (body && typeof body === 'object' && !Array.isArray(body))
+      return { data: body as Record<string, unknown>, bytes };
+  } catch {
+    // Keep the original bytes so an invalid sidecar remains recoverable.
+  }
+  return { data: null, bytes };
+}

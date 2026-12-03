@@ -4,6 +4,27 @@ import { createApi } from '../src/index.js';
 const success = { id: 'public-id', name: 'Ada' };
 afterEach(() => vi.unstubAllGlobals());
 describe('Cliente Fetch', () => {
+  it('envía un File sin convertirlo a JSON y conserva la protección web', async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>(async (url, options) => {
+      const headers = new Headers(options?.headers);
+      expect(url).toBe('/api/v1/media/upload');
+      expect(headers.get('content-type')).toBe('application/octet-stream');
+      expect(headers.get('x-csrf-protection')).toBe('1');
+      expect(headers.get('x-photos-filename')).toBe('ni%C3%B1a.png');
+      expect(headers.get('x-photos-size')).toBe('5');
+      expect(options?.body).toBe(file);
+      return Response.json(
+        { id: 'media', snapshotPending: false },
+        { status: 201 },
+      );
+    });
+    const file = new File(['bytes'], 'niña.png');
+    const api = createApi({ baseUrl: '/api/v1', auth: { kind: 'web' }, fetch });
+    expect(await api.uploadFile(file, 'upload-id')).toEqual({
+      id: 'media',
+      snapshotPending: false,
+    });
+  });
   it('renueva una sola vez cuando dos solicitudes no están autenticadas', async () => {
     let current = false;
     const fetch = vi.fn<typeof globalThis.fetch>(async (url, options) => {

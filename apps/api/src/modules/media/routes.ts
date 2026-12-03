@@ -4,7 +4,7 @@ import type { DataSource } from 'typeorm';
 import { z } from 'zod';
 import { HttpError } from '../../common/errors.js';
 import type { Config } from '../../config/env.js';
-import { secureTransport } from '../../middlewares/security.js';
+import { csrf, secureTransport } from '../../middlewares/security.js';
 import { parseInput } from '../../middlewares/validation.js';
 import type { AuthService } from '../auth/service.js';
 import { authenticate, currentUser } from '../auth/session-middleware.js';
@@ -18,6 +18,7 @@ import {
   publicMedia,
 } from './catalog.js';
 import { readByteRange } from './range.js';
+import { uploadOriginal } from './upload.js';
 
 const params = z.strictObject({ id: z.uuid() });
 const empty = z.strictObject({});
@@ -54,6 +55,17 @@ export function mediaRoutes(
       await listMedia(db, currentUser(res.locals).id, query.limit, cursor),
     );
   });
+
+  const protectWebUpload = csrf(config);
+  router.post(
+    '/upload',
+    (req, res, next) => {
+      if (req.get('authorization') === undefined)
+        protectWebUpload(req, res, next);
+      else next();
+    },
+    uploadOriginal(db, storage),
+  );
 
   router.get('/:id', async (req, res) => {
     const { id } = parseInput(params, req.params);

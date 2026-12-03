@@ -1,36 +1,57 @@
 import { readConfig } from '../../config/env.js';
 import { makeDataSource } from '../../database/data-source.js';
+import { importLooseFiles } from '../imports/loose-files.js';
 import { storageSettings } from '../storage/settings.js';
 import { reconcileMetadataSnapshots } from './snapshots.js';
 
 try {
   const config = readConfig();
   const storage = storageSettings(config);
-  const [command, flag, ...args] = process.argv.slice(2);
-  if (
-    !storage ||
-    command !== 'reconcile' ||
-    (flag && flag !== '--rebuild') ||
-    args.length
-  )
-    throw new Error(
-      'Configura el volumen y usa catalog reconcile [--rebuild].',
-    );
+  const [command, ...args] = process.argv.slice(2);
+  if (!storage) throw new Error('Configura el volumen multimedia.');
   const db = await makeDataSource(config).initialize();
   try {
-    if (flag === '--rebuild')
-      await db.query(
-        'UPDATE media SET snapshot_pending = true WHERE NOT snapshot_pending',
-      );
-    const result = await reconcileMetadataSnapshots(db, storage);
-    console.log(JSON.stringify(result));
-    if (result.failed) process.exitCode = 1;
+    if (
+      command === 'reconcile' &&
+      (args.length === 0 || (args.length === 1 && args[0] === '--rebuild'))
+    ) {
+      if (args[0])
+        await db.query(
+          'UPDATE media SET snapshot_pending = true WHERE NOT snapshot_pending',
+        );
+      const result = await reconcileMetadataSnapshots(db, storage);
+      console.log(JSON.stringify(result));
+      if (result.failed) process.exitCode = 1;
+    } else if (command === 'add') {
+      const [ownerId, batchId, ...inputs] = args;
+      if (!ownerId || !batchId || !inputs.length)
+        throw new Error('Argumentos incompletos.');
+      const controller = new AbortController();
+      const cancel = () => controller.abort();
+      process.once('SIGINT', cancel);
+      process.once('SIGTERM', cancel);
+      try {
+        const result = await importLooseFiles(db, storage, {
+          ownerId,
+          batchId,
+          inputs,
+          signal: controller.signal,
+        });
+        console.log(JSON.stringify(result));
+        if (result.failed || result.cancelled) process.exitCode = 1;
+      } finally {
+        process.off('SIGINT', cancel);
+        process.off('SIGTERM', cancel);
+      }
+    } else {
+      throw new Error('Comando inválido.');
+    }
   } finally {
     await db.destroy();
   }
 } catch {
   console.error(
-    'No se pudo reconciliar el catálogo. Comprueba PostgreSQL y el volumen.',
+    'Comprueba PostgreSQL y el volumen. Uso: catalog reconcile [--rebuild] o catalog add <propietario> <lote> <archivos-o-carpetas>.',
   );
   process.exitCode = 1;
 }

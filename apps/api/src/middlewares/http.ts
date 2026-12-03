@@ -1,8 +1,8 @@
 import { API_PREFIX } from '@photos/shared';
-import express from 'express';
-import type { Express } from 'express';
 import cookieParser from 'cookie-parser';
 import cors from 'cors';
+import type { Express } from 'express';
+import express from 'express';
 import helmet from 'helmet';
 import proxyaddr from 'proxy-addr';
 import type { Config } from '../config/env.js';
@@ -30,7 +30,14 @@ export function configureHttp(app: Express, config: Config) {
         callback(null, origin !== undefined && allowedOrigins.has(origin)),
       credentials: true,
       methods: ['GET', 'POST'],
-      allowedHeaders: ['Content-Type', 'Authorization', 'X-CSRF-Protection'],
+      allowedHeaders: [
+        'Content-Type',
+        'Authorization',
+        'X-CSRF-Protection',
+        'X-Photos-Filename',
+        'X-Photos-Upload-Id',
+        'X-Photos-Size',
+      ],
     }),
   );
   app.use(API_PREFIX, (_req, res, next) => {

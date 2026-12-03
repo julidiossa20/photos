@@ -8,7 +8,7 @@ const { app, logger } = createApp(config, db);
 const server = app.listen(config.PORT, config.HOST, () => {
   logger.info({ port: config.PORT }, 'API en ejecución');
 });
-server.requestTimeout = 30_000;
+server.requestTimeout = config.MEDIA_VOLUME_ID ? 300_000 : 30_000;
 server.headersTimeout = 15_000;
 server.on('error', async (error) => {
   logger.fatal(

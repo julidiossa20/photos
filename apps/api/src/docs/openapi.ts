@@ -151,6 +151,56 @@ export const openApi = {
         },
       },
     },
+    '/media/upload': {
+      post: {
+        summary: 'Subir un original a la biblioteca propia',
+        tags: ['Multimedia'],
+        security: [{ webSession: [] }, { androidBearer: [] }],
+        parameters: [
+          {
+            name: 'X-Photos-Filename',
+            in: 'header',
+            required: true,
+            description: 'Nombre codificado con encodeURIComponent',
+            schema: { type: 'string' },
+          },
+          {
+            name: 'X-Photos-Upload-Id',
+            in: 'header',
+            required: true,
+            schema: { type: 'string', format: 'uuid' },
+          },
+          {
+            name: 'X-Photos-Size',
+            in: 'header',
+            schema: { type: 'integer', minimum: 1 },
+          },
+          {
+            name: 'X-CSRF-Protection',
+            in: 'header',
+            description: 'Obligatoria con sesión web',
+            schema: { const: '1' },
+          },
+        ],
+        requestBody: {
+          required: true,
+          content: { 'application/octet-stream': {} },
+        },
+        responses: {
+          '201': response('Original registrado'),
+          '400': error,
+          '401': error,
+          '403': error,
+          '409': error,
+          '413': error,
+          '415': error,
+          '422': error,
+          '429': error,
+          '503': error,
+          '507': error,
+        },
+      },
+    },
     '/media/{id}': {
       parameters: [
         {

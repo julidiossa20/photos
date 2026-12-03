@@ -1,0 +1,112 @@
+import type { Request, RequestHandler } from 'express';
+import type { DataSource } from 'typeorm';
+import { z } from 'zod';
+import { HttpError } from '../../common/errors.js';
+import { parseInput } from '../../middlewares/validation.js';
+import { currentUser } from '../auth/session-middleware.js';
+import { MetadataError } from '../metadata/extract.js';
+import { StorageError } from '../storage/errors.js';
+import type { StorageSettings } from '../storage/volume.js';
+import { registerOriginal } from './catalog.js';
+
+const name = z
+  .string()
+  .min(1)
+  .max(255)
+  .refine((value) => !/[/\\\0]/.test(value) && value !== '.' && value !== '..');
+const size = z
+  .string()
+  .regex(/^[1-9]\d{0,15}$/)
+  .transform(Number)
+  .pipe(z.number().int().positive());
+
+function fileName(req: Request) {
+  const header = req.get('x-photos-filename');
+  let decoded: string;
+  try {
+    decoded = decodeURIComponent(header ?? '');
+  } catch {
+    throw new HttpError(400, 'INVALID_INPUT', 'Revisa el nombre del archivo.');
+  }
+  return parseInput(name, decoded);
+}
+
+function uploadError(error: unknown): never {
+  if (error instanceof StorageError) {
+    if (error.code === 'MEDIA_TOO_LARGE')
+      throw new HttpError(413, error.code, error.message);
+    if (error.code === 'INVALID_MEDIA')
+      throw new HttpError(422, error.code, error.message);
+    if (error.code === 'STORAGE_FULL')
+      throw new HttpError(507, error.code, error.message);
+    throw new HttpError(503, error.code, error.message);
+  }
+  if (error instanceof MetadataError) {
+    if (error.code === 'INVALID_ORIGINAL')
+      throw new HttpError(422, error.code, error.message);
+    throw new HttpError(503, error.code, error.message);
+  }
+  throw error;
+}
+
+export function uploadOriginal(
+  db: DataSource,
+  storage: StorageSettings,
+): RequestHandler {
+  let active = 0;
+  return async (req, res) => {
+    if (
+      !req.is('application/octet-stream') ||
+      (req.get('content-encoding') &&
+        req.get('content-encoding') !== 'identity')
+    )
+      throw new HttpError(
+        415,
+        'INVALID_CONTENT_TYPE',
+        'Envía los bytes del archivo sin compresión HTTP.',
+      );
+    const originalName = fileName(req);
+    const idempotencyKey = parseInput(z.uuid(), req.get('x-photos-upload-id'));
+    const length = req.get('content-length');
+    const expectedBytes = parseInput(size, req.get('x-photos-size') ?? length);
+    if (length && Number(length) !== expectedBytes)
+      throw new HttpError(
+        400,
+        'INVALID_INPUT',
+        'El tamaño declarado es inconsistente.',
+      );
+    if (expectedBytes > storage.maxBytes)
+      throw new HttpError(
+        413,
+        'MEDIA_TOO_LARGE',
+        'El archivo supera el límite de almacenamiento.',
+      );
+    if (active >= 2)
+      throw new HttpError(
+        429,
+        'UPLOAD_BUSY',
+        'Hay dos cargas en curso. Reintenta más tarde.',
+      );
+
+    const controller = new AbortController();
+    const abort = () => controller.abort();
+    res.once('close', abort);
+    active++;
+    try {
+      const result = await registerOriginal(db, storage, {
+        ownerId: currentUser(res.locals).id,
+        sourceKey: `upload:${idempotencyKey}`,
+        originalName,
+        input: req,
+        expectedBytes,
+        signal: controller.signal,
+      });
+      res.status(201).json(result);
+    } catch (error) {
+      if (!res.destroyed) uploadError(error);
+    } finally {
+      active--;
+      res.off('close', abort);
+    }
+  };
+}
