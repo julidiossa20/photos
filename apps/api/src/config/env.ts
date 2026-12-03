@@ -1,4 +1,5 @@
 import { existsSync } from 'node:fs';
+import { isAbsolute, parse, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { z } from 'zod';
 
@@ -25,6 +26,7 @@ export const postgresUrl = z
   );
 const positive = (maximum: number) =>
   z.coerce.number().int().min(1).max(maximum);
+const optionalValue = (value: unknown) => (value === '' ? undefined : value);
 const schema = z
   .object({
     NODE_ENV: z
@@ -46,9 +48,30 @@ const schema = z
     WEB_ORIGINS: list.pipe(z.array(origin).min(1)),
     ANDROID_ORIGINS: list.pipe(z.array(origin)).default(['https://localhost']),
     TRUSTED_PROXIES: list.default([]),
+    MEDIA_ROOT: z.preprocess(
+      optionalValue,
+      z
+        .string()
+        .refine(
+          (value) => isAbsolute(value) && resolve(value) !== parse(value).root,
+          'Usa una ruta absoluta dedicada',
+        )
+        .transform((value) => resolve(value))
+        .optional(),
+    ),
+    MEDIA_VOLUME_ID: z.preprocess(optionalValue, z.uuid().optional()),
+    MEDIA_REQUIRE_MOUNT: z
+      .enum(['0', '1'])
+      .default('0')
+      .transform((value) => value === '1'),
+    MEDIA_MAX_BYTES: positive(Number.MAX_SAFE_INTEGER).default(2 ** 31),
     LOG_LEVEL: z
       .enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'])
       .default('info'),
+  })
+  .refine((env) => Boolean(env.MEDIA_ROOT) === Boolean(env.MEDIA_VOLUME_ID), {
+    path: ['MEDIA_ROOT'],
+    message: 'MEDIA_ROOT y MEDIA_VOLUME_ID se configuran juntos',
   })
   .refine((env) => env.ACCESS_TTL_SECONDS < env.REFRESH_TTL_SECONDS, {
     path: ['REFRESH_TTL_SECONDS'],

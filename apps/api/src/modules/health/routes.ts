@@ -2,8 +2,9 @@ import { Router } from 'express';
 import type { DataSource } from 'typeorm';
 import { HttpError } from '../../common/errors.js';
 import { validateRoute } from '../../middlewares/validation.js';
+import { checkVolume, type StorageSettings } from '../storage/volume.js';
 
-export function healthRoutes(db: DataSource) {
+export function healthRoutes(db: DataSource, storage?: StorageSettings) {
   const router = Router();
   router.get('/health', (req, res) => {
     validateRoute(req);
@@ -19,6 +20,17 @@ export function healthRoutes(db: DataSource) {
         'NOT_READY',
         'Base de datos no disponible o sin migrar.',
       );
+    }
+    if (storage) {
+      try {
+        await checkVolume(storage);
+      } catch {
+        throw new HttpError(
+          503,
+          'NOT_READY',
+          'Almacenamiento multimedia no disponible.',
+        );
+      }
     }
     res.json({ status: 'ready' });
   });

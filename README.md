@@ -30,6 +30,8 @@ docker compose --profile test stop db-test
 
 Para recompilar después de editar el código, ejecuta de nuevo `docker compose up -d --build --wait`. Consulta los logs con `docker compose logs -f api web`.
 
+El [motor privado de almacenamiento](docs/storage.md#activación-y-comprobación) puede habilitarse con un volumen identificado y persistente.
+
 El APK de depuración y el AAB sin firma también se pueden compilar con Docker. El [flujo Android](docs/mobile.md) incluye el comando y los requisitos de licencia, conexión y firma.
 
 ## Desarrollo local con recarga

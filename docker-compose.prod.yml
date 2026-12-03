@@ -16,6 +16,10 @@ x-api: &api
     WEB_ORIGINS: ${WEB_ORIGINS:?Configura el origen HTTPS}
     ANDROID_ORIGINS: ${ANDROID_ORIGINS:-https://localhost}
     TRUSTED_PROXIES: 172.30.106.10
+    MEDIA_ROOT: ${MEDIA_VOLUME_ID:+/var/lib/photos/media}
+    MEDIA_VOLUME_ID: ${MEDIA_VOLUME_ID:-}
+    MEDIA_REQUIRE_MOUNT: '1'
+    MEDIA_MAX_BYTES: ${MEDIA_MAX_BYTES:-2147483648}
   depends_on:
     db:
       condition: service_healthy
@@ -52,6 +56,8 @@ services:
 
   api:
     <<: *api
+    volumes:
+      - media:/var/lib/photos/media
     networks: [edge, data]
     restart: unless-stopped
     stop_grace_period: 20s
@@ -88,6 +94,7 @@ services:
 
 volumes:
   db:
+  media:
 
 networks:
   data:

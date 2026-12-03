@@ -58,6 +58,12 @@ services:
       WEB_ORIGINS: ${WEB_ORIGINS:?Configura los orígenes web}
       ANDROID_ORIGINS: ${ANDROID_ORIGINS:-https://localhost}
       TRUSTED_PROXIES: 172.30.105.10
+      MEDIA_ROOT: ${MEDIA_VOLUME_ID:+/var/lib/photos/media}
+      MEDIA_VOLUME_ID: ${MEDIA_VOLUME_ID:-}
+      MEDIA_REQUIRE_MOUNT: '1'
+      MEDIA_MAX_BYTES: ${MEDIA_MAX_BYTES:-2147483648}
+    volumes:
+      - media:/var/lib/photos/media
     command:
       [
         'sh',
@@ -103,6 +109,7 @@ services:
 
 volumes:
   db:
+  media:
 
 networks:
   data:

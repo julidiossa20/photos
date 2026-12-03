@@ -109,7 +109,7 @@ export const openApi = {
     },
     '/ready': {
       get: {
-        summary: 'Base de datos operativa',
+        summary: 'Base de datos y almacenamiento configurado disponibles',
         responses: { '200': response('Lista', status('ready')), '503': error },
       },
     },

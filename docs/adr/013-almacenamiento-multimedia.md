@@ -1,6 +1,6 @@
 # Almacenamiento híbrido de la biblioteca multimedia
 
-**Estado** — Propuesto para aprobación al cierre de la fase 0.
+**Estado** — Aceptado al iniciar la fase 1.
 
 ## Contexto
 
@@ -19,3 +19,5 @@ Guardar originales en PostgreSQL como `BYTEA` concentraría archivos pesados y c
 ## Consecuencias
 
 Los respaldos deben cubrir ambos medios. Se debe probar la publicación exclusiva y la verificación de la raíz en los sistemas de archivos soportados. Los metadatos portables tendrán una demora de sincronización recuperable. Las herramientas de extracción, ZIP y procesamiento se evaluarán en sus fases con sus licencias, límites y efecto en Docker y CI.
+
+La fase 1 usa enlaces duros en el mismo sistema de archivos para publicar de forma exclusiva. El marcador de identidad se crea durante el aprovisionamiento explícito. Compose exige además que la ruta sea un punto de montaje real. Un volumen que no admite los enlaces o el marcador no puede activarse.

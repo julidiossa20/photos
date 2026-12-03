@@ -29,6 +29,7 @@ ENV NODE_ENV=production HOST=0.0.0.0 PORT=3000
 COPY --from=production-deps /app/ /app/
 COPY --from=build /app/apps/api/dist/ apps/api/dist/
 COPY --from=build /app/packages/shared/dist/ packages/shared/dist/
+RUN install -d -o node -g node -m 0700 /var/lib/photos/media
 USER node
 EXPOSE 3000
 CMD ["node", "apps/api/dist/server.js"]

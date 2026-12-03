@@ -1,10 +1,46 @@
 # Almacenamiento multimedia
 
-Diseño de fase 0 para el futuro motor de almacenamiento. Véase el [ADR 013](adr/013-almacenamiento-multimedia.md).
+La fase 1 incorpora el motor privado en `apps/api/src/modules/storage`. La entrega HTTP de originales y el catálogo corresponden a la fase 3. Véase el [ADR 013](adr/013-almacenamiento-multimedia.md).
 
 ## Directorio privado
 
-La API recibirá una raíz persistente y configurable fuera del repositorio. Podrá ser un volumen Docker o un directorio dedicado montado en el contenedor. Nginx carecerá de acceso directo al volumen. La API solo entregará archivos después de comprobar sesión y propiedad en la fase de catálogo.
+La API admite una raíz persistente y configurable fuera del repositorio. Puede ser un volumen Docker o un directorio dedicado montado en el contenedor. Nginx carece de acceso al volumen. La fase de catálogo añadirá la comprobación de sesión y propiedad antes de entregar los archivos.
+
+## Activación y comprobación
+
+1. Añade a `.env` un `MEDIA_VOLUME_ID` UUID propio del entorno. Puedes generarlo con `node -p "require('node:crypto').randomUUID()"`. Guarda el UUID junto a la configuración respaldada.
+2. Inicializa el volumen una sola vez. Compose lo monta en `/var/lib/photos/media`. El comando requiere un volumen vacío o uno que ya coincida con el UUID.
+
+```sh
+docker compose run --build --rm --no-deps api node apps/api/dist/modules/storage/cli.js init
+docker compose run --rm --no-deps api node apps/api/dist/modules/storage/cli.js check
+docker compose up -d --wait
+```
+
+La API sigue funcionando sin almacenamiento cuando `MEDIA_VOLUME_ID` está ausente. Con el almacenamiento activado, `/api/v1/ready` verifica el punto de montaje, la identidad y los permisos del volumen. Conserva el UUID al recrear contenedores. Si el volumen desaparece, restaura el montaje correspondiente antes de volver a inicializar.
+
+Para un disco dedicado, prepara en el anfitrión un directorio privado que pertenezca al usuario `node` del contenedor y usa un archivo Compose adicional. Reutiliza los mismos archivos y opciones de Compose al ejecutar `init` y `check`.
+
+```yaml
+services:
+  api:
+    volumes:
+      - type: bind
+        source: /ruta/privada/photos
+        target: /var/lib/photos/media
+        bind:
+          create_host_path: false
+```
+
+Con Node fuera de Docker, configura también `MEDIA_ROOT` como ruta absoluta a un directorio privado y existente. Ejecuta `npm run storage -w @photos/api -- init` y luego el mismo comando con `check`. `MEDIA_MAX_BYTES` limita cada original y por defecto admite hasta 2 GiB.
+
+## Uso y mantenimiento
+
+El motor recibe un stream y el UUID interno de biblioteca. Devuelve SHA-256, tamaño, MIME, clave relativa y si reutilizó bytes existentes. `openOriginal` devuelve tamaño y un stream de lectura para el UUID y hash indicados. Quien lo consume debe leerlo o destruirlo para liberar el descriptor.
+
+`npm exec -- vitest run apps/api/tests/storage.test.ts` ejecuta las pruebas del motor con datos sintéticos. La detección comprueba estructuras iniciales de JPEG, PNG y MP4, incluidos truncamientos detectables por esas estructuras. La decodificación completa, las variantes de formato y los metadatos técnicos quedan para sus fases.
+
+El motor retira el temporal si el flujo falla o se cancela. Para temporales que queden tras una caída abrupta, detén todos los procesos que puedan escribir en el volumen y ejecuta la CLI con `clean-temporaries --offline`. El comando solo considera directorios de trabajo reconocibles y conserva los originales.
 
 | Clave relativa                                  | Contenido                                                     |
 | ----------------------------------------------- | ------------------------------------------------------------- |
@@ -20,10 +56,10 @@ PostgreSQL guardará claves relativas. Los segmentos físicos se derivarán de i
 
 1. Verificar que la raíz configurada esté inicializada, identificada con un marcador de instalación y disponible para el usuario de la API. Una raíz ausente, vacía por montaje omitido o con identidad inesperada deberá producir un error explícito. Para un bind mount, evitar la creación implícita de la ruta del anfitrión.
 2. Escribir un temporal exclusivo en el mismo sistema de archivos. Contar bytes, comprobar el tamaño esperado si existe, detectar la firma inicial del formato y calcular SHA-256 por flujo. La firma permite seleccionar el formato. Las comprobaciones de integridad estructural tienen su propio alcance.
-3. Publicar atómicamente de forma exclusiva, con una operación que falle si el destino existe. Una opción a validar es crear un enlace duro desde el temporal completo y retirar el temporal. Un renombrado que pueda reemplazar el destino queda fuera del diseño. Si otro proceso ganó la publicación, comprobar que el objeto existente sea regular y corresponda al original esperado antes de reutilizarlo.
+3. Sincronizar los datos del temporal y publicar atómicamente mediante un enlace duro que falla si el destino existe. Si otro proceso ganó la publicación, comprobar que el objeto existente sea regular y verificar su tamaño y SHA-256 antes de reutilizarlo.
 4. Ante interrupción, falta de permisos o espacio, conservar los originales publicados y limpiar solo los temporales propios. Validar claves y rechazar enlaces simbólicos en rutas de trabajo. Proteger los directorios frente a escritura por otros usuarios del sistema. Los medios que no soporten la publicación exclusiva deberán fallar de forma explícita.
 
-La publicación atómica evita que un lector vea un original incompleto. La persistencia ante pérdida de energía requiere validar también la sincronización del archivo y del directorio en el sistema de archivos soportado.
+La publicación atómica evita que un lector vea un original incompleto. El motor sincroniza también los directorios en Linux. En Windows, la sincronización de directorios queda fuera de esta implementación. La recuperación ante pérdida de energía en el disco definitivo requiere un ensayo específico.
 
 ## Deduplicación y recuperación
 

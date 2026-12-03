@@ -2,7 +2,7 @@
 
 ## Plan de la biblioteca multimedia
 
-La fase 0 documenta el diseño a partir de la investigación ya realizada. Su estado es **en revisión**. Las fases 1 a 16 están pendientes. Cada fase se implementa en orden, se verifica con datos de prueba y se entrega para aprobación antes de iniciar la siguiente. La [arquitectura](architecture.md#diseño-de-la-biblioteca-multimedia) enlaza las decisiones y sus documentos de referencia.
+La fase 0 está aprobada. La **fase 1 está en revisión**. Las fases 2 a 16 están pendientes. Cada fase se implementa en orden, se verifica con datos de prueba y se entrega para aprobación antes de iniciar la siguiente. La [arquitectura](architecture.md#diseño-de-la-biblioteca-multimedia) enlaza las decisiones y sus documentos de referencia.
 
 | Fase                            | Entrega                                                                                                        | Criterio de aceptación                                                                                                                    |
 | ------------------------------- | -------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
