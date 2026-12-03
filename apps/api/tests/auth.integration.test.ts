@@ -167,51 +167,55 @@ describe.skipIf(!url)('Sesiones con PostgreSQL', () => {
       name: 'Retención',
       passwordHash: 'solo-para-la-prueba-de-retencion',
     });
-    const now = new Date();
-    const week = 7 * 24 * 60 * 60 * 1000;
-    const old = randomUUID();
-    const recent = randomUUID();
-    const active = randomUUID();
-    await db.getRepository(sessions).insert([
-      { id: old, userId, channel: 'web', expiresAt: new Date(+now - week) },
-      {
-        id: recent,
-        userId,
-        channel: 'web',
-        expiresAt: new Date(+now - week + 1),
-      },
-      {
-        id: active,
-        userId,
-        channel: 'android',
-        expiresAt: new Date(+now + week),
-        revokedAt: now,
-      },
-    ]);
-    await db.getRepository(refreshTokens).insert(
-      [old, recent, active].map((sessionId) => ({
-        hash: randomBytes(32).toString('hex'),
-        sessionId,
-        consumedAt: now,
-      })),
-    );
-
-    expect(await pruneSessions(db, { now, apply: false })).toMatchObject({
-      candidates: 1,
-    });
-    expect(
-      await db.getRepository(refreshTokens).countBy({ sessionId: old }),
-    ).toBe(1);
-    expect(await pruneSessions(db, { now, apply: true })).toMatchObject({
-      deleted: 1,
-    });
-    expect(
-      await db.getRepository(refreshTokens).countBy({ sessionId: old }),
-    ).toBe(0);
-    for (const sessionId of [recent, active]) {
-      expect(await db.getRepository(refreshTokens).countBy({ sessionId })).toBe(
-        1,
+    try {
+      const now = new Date();
+      const week = 7 * 24 * 60 * 60 * 1000;
+      const old = randomUUID();
+      const recent = randomUUID();
+      const active = randomUUID();
+      await db.getRepository(sessions).insert([
+        { id: old, userId, channel: 'web', expiresAt: new Date(+now - week) },
+        {
+          id: recent,
+          userId,
+          channel: 'web',
+          expiresAt: new Date(+now - week + 1),
+        },
+        {
+          id: active,
+          userId,
+          channel: 'android',
+          expiresAt: new Date(+now + week),
+          revokedAt: now,
+        },
+      ]);
+      await db.getRepository(refreshTokens).insert(
+        [old, recent, active].map((sessionId) => ({
+          hash: randomBytes(32).toString('hex'),
+          sessionId,
+          consumedAt: now,
+        })),
       );
+
+      expect(await pruneSessions(db, { now, apply: false })).toMatchObject({
+        candidates: 1,
+      });
+      expect(
+        await db.getRepository(refreshTokens).countBy({ sessionId: old }),
+      ).toBe(1);
+      expect(await pruneSessions(db, { now, apply: true })).toMatchObject({
+        deleted: 1,
+      });
+      expect(
+        await db.getRepository(refreshTokens).countBy({ sessionId: old }),
+      ).toBe(0);
+      for (const sessionId of [recent, active]) {
+        expect(
+          await db.getRepository(refreshTokens).countBy({ sessionId }),
+        ).toBe(1);
+      }
+    } finally {
+      await db.getRepository(users).delete(userId);
     }
   });
 });
