@@ -21,3 +21,9 @@ Ejecuta `npm ci` y `npm run hooks:install` una vez por clon. El instalador confi
 El hook ejecuta Biome sobre una copia de los archivos del índice, que permite comprobar la versión preparada aunque el archivo tenga ediciones posteriores. TypeScript y las pruebas rápidas usan el directorio de trabajo. Los resultados del hook son de solo lectura para el índice. Si falla el formato, ejecuta `npm run format`, revisa los cambios y prepara lo que corresponda.
 
 GitHub Actions ejecuta instalación reproducible, formato, lint, tipos, pruebas y compilación en los pushes a `main` y en pull requests. Arranca un PostgreSQL efímero con la base `photos_test`. La integración falla en CI si falta `TEST_DATABASE_URL`. Para ejecutar la misma suite en local usa `docker compose --profile test run -T --build --rm tools`.
+
+La prueba de rotación genera un MP4 sintético con FFmpeg y escribe su matriz de presentación con ExifTool. Para ejecutarla de forma aislada, usa el script `npm test`, que compila los paquetes compartidos antes de iniciar Vitest. Esta prueba solo usa los extractores y puede ejecutarse sin PostgreSQL.
+
+```sh
+docker compose --profile test run -T --no-deps --build --rm tools npm test -- apps/api/tests/metadata.integration.test.ts
+```

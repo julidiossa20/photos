@@ -99,7 +99,6 @@ describe.skipIf(process.env.METADATA_TEST_TOOLS !== '1')(
     });
 
     it('extrae pistas, rotación y duración de un MP4 sintético', async () => {
-      const encoded = join(directory, 'encoded.mp4');
       const rotated = join(directory, 'rotated.mp4');
       ffmpeg(
         '-f',
@@ -116,16 +115,13 @@ describe.skipIf(process.env.METADATA_TEST_TOOLS !== '1')(
         'mpeg4',
         '-c:a',
         'aac',
-        encoded,
-      );
-      ffmpeg(
-        '-i',
-        encoded,
-        '-c',
-        'copy',
-        '-metadata:s:v:0',
-        'rotate=90',
         rotated,
+      );
+      // FFmpeg 8 no longer converts a rotate tag into a display matrix.
+      execFileSync(
+        'exiftool',
+        ['-config', '', '-overwrite_original', '-Rotation=90', rotated],
+        { timeout: 10_000 },
       );
       const { metadata, privateTags } = await extractMetadata(rotated);
       expect(metadata).toMatchObject({
