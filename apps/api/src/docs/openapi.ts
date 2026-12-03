@@ -222,6 +222,36 @@ export const openApi = {
         },
       },
     },
+    '/media/{id}/derivatives/{kind}': {
+      parameters: [
+        {
+          name: 'id',
+          in: 'path',
+          required: true,
+          schema: { type: 'string', format: 'uuid' },
+        },
+        {
+          name: 'kind',
+          in: 'path',
+          required: true,
+          schema: { enum: ['thumbnail', 'preview'] },
+        },
+      ],
+      get: {
+        summary: 'Leer una miniatura o vista previa disponible',
+        tags: ['Multimedia'],
+        security: [{ webSession: [] }, { androidBearer: [] }],
+        responses: {
+          '200': {
+            description: 'Derivado JPEG',
+            content: { 'image/jpeg': {} },
+          },
+          '401': error,
+          '404': error,
+          default: error,
+        },
+      },
+    },
     '/media/{id}/original': {
       parameters: [
         {

@@ -43,3 +43,7 @@ El motor interno de [almacenamiento](storage.md) prepara, verifica, publica y ab
 La API ejecuta la [extracción de metadatos](adr/014-extraccion-multimedia.md) localmente. `packages/shared` define el JSON normalizado versionado. Las etiquetas crudas se devuelven al servidor como datos privados.
 
 El [catálogo multimedia](database.md#catálogo-multimedia) verifica propiedad antes de consultar o abrir originales. PostgreSQL conserva el estado operativo. Un reconciliador regenera las copias JSON del volumen.
+
+El [worker de procesamiento](processing.md) comparte PostgreSQL y el volumen privado con la API. Genera derivados locales y el catálogo mantiene su estado.
+
+El [worker de procesamiento](processing.md) comparte PostgreSQL y el volumen privado con la API. Genera derivados locales y el catálogo mantiene su estado.
