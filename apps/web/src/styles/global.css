@@ -2,6 +2,7 @@
   color-scheme: light dark;
   --background: #f3f5f2;
   --surface: #ffffff;
+  --surface-tint: #eaf1eb;
   --ink: #172421;
   --muted: #4c625a;
   --border: #cdd8d2;
@@ -11,6 +12,11 @@
   --on-button: #fff;
   --danger: #a43036;
   --radius: 1.25rem;
+  --radius-small: 0.75rem;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-6: 2rem;
   --shadow: 0 1.5rem 5rem #243a2312;
   font:
     1rem / 1.6 system-ui,
@@ -22,6 +28,7 @@
   :root {
     --background: #111a24;
     --surface: #192633;
+    --surface-tint: #243746;
     --ink: #edf5f5;
     --muted: #b7c8cd;
     --border: #3a4d5b;

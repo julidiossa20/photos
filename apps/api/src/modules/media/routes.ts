@@ -74,6 +74,19 @@ export function mediaRoutes(
     res.json(publicMedia(await findMedia(db, currentUser(res.locals).id, id)));
   });
 
+  router.get('/:id/location', async (req, res) => {
+    const { id } = parseInput(params, req.params);
+    parseInput(empty, req.query);
+    const item = await findMedia(db, currentUser(res.locals).id, id);
+    const location = item.metadata.location;
+    if (!location) {
+      res.json(null);
+      return;
+    }
+    const { latitude, longitude, altitude } = location;
+    res.json({ latitude, longitude, altitude });
+  });
+
   router.get('/:id/derivatives/:kind', async (req, res) => {
     const { id, kind } = parseInput(
       z.strictObject({ id: z.uuid(), kind: z.enum(derivativeKinds) }),

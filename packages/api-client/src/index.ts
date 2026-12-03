@@ -2,6 +2,11 @@ import type {
   AndroidTokens,
   ApiFailure,
   Login,
+  MediaCursor,
+  MediaDerivative,
+  MediaItem,
+  MediaLocation,
+  MediaPage,
   Registration,
   UserProfile,
 } from '@photos/shared';
@@ -51,6 +56,7 @@ export function createApi({
     options: RequestInit = {},
     signal?: AbortSignal,
     deadline = timeoutMs,
+    parse?: (response: Response) => Promise<T>,
   ): Promise<T> {
     const timeout = AbortSignal.timeout(deadline);
     const headers = new Headers(options.headers);
@@ -61,7 +67,7 @@ export function createApi({
     if (
       auth.kind === 'android' &&
       accessToken &&
-      /^\/(?:users|media)(?:\/|$)/.test(path)
+      /^\/(?:users|media)(?:[/?]|$)/.test(path)
     ) {
       headers.set('Authorization', `Bearer ${accessToken}`);
     }
@@ -86,7 +92,9 @@ export function createApi({
     }
     return response.status === 204
       ? (undefined as T)
-      : (response.json() as Promise<T>);
+      : parse
+        ? parse(response)
+        : (response.json() as Promise<T>);
   }
 
   function post<T>(
@@ -197,16 +205,17 @@ export function createApi({
     options: RequestInit,
     signal?: AbortSignal,
     deadline?: number,
+    parse?: (response: Response) => Promise<T>,
   ) {
     const version = sessionVersion;
     try {
-      return await send<T>(path, options, signal, deadline);
+      return await send<T>(path, options, signal, deadline, parse);
     } catch (error) {
       if (!(error instanceof ApiError) || error.status !== 401) throw error;
     }
     signal?.throwIfAborted();
     await waitFor(renew(version), signal);
-    return send<T>(path, options, signal, deadline);
+    return send<T>(path, options, signal, deadline, parse);
   }
 
   return {
@@ -236,6 +245,37 @@ export function createApi({
       }),
     me: (signal?: AbortSignal) =>
       authenticated<UserProfile>('/users/me', {}, signal),
+    listMedia(cursor?: MediaCursor, signal?: AbortSignal) {
+      const query = new URLSearchParams({ limit: '24' });
+      if (cursor) {
+        query.set('sortAt', cursor.sortAt);
+        query.set('cursorId', cursor.id);
+      }
+      return authenticated<MediaPage>(`/media?${query}`, {}, signal);
+    },
+    getMedia: (id: string, signal?: AbortSignal) =>
+      authenticated<MediaItem>(`/media/${encodeURIComponent(id)}`, {}, signal),
+    getMediaLocation: (id: string, signal?: AbortSignal) =>
+      authenticated<MediaLocation | null>(
+        `/media/${encodeURIComponent(id)}/location`,
+        {},
+        signal,
+      ),
+    mediaUrl: (id: string, variant: 'original' | MediaDerivative) =>
+      `${base}/media/${encodeURIComponent(id)}/${variant === 'original' ? variant : `derivatives/${variant}`}`,
+    async getDerivative(
+      id: string,
+      kind: MediaDerivative,
+      signal?: AbortSignal,
+    ) {
+      return authenticated<Blob>(
+        `/media/${encodeURIComponent(id)}/derivatives/${kind}`,
+        {},
+        signal,
+        undefined,
+        (response) => response.blob(),
+      );
+    },
     uploadFile: (file: File, uploadId: string, signal?: AbortSignal) =>
       authenticated<{ id: string; snapshotPending: boolean }>(
         '/media/upload',

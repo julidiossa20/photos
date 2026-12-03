@@ -3,6 +3,8 @@ import { LoginPage } from '../components/pages/Auth/LoginPage';
 import { RegisterPage } from '../components/pages/Auth/RegisterPage';
 import { DashboardPage } from '../components/pages/DashboardPage';
 import { HomePage } from '../components/pages/HomePage';
+import { LibraryPage } from '../components/pages/Library/LibraryPage';
+import { MediaViewerPage } from '../components/pages/Library/MediaViewer';
 import { NotFoundPage } from '../components/pages/NotFoundPage';
 import { ProfilePage } from '../components/pages/ProfilePage';
 import { SiteLayout } from '../components/views/SiteLayout';
@@ -17,6 +19,8 @@ export function AppRoutes() {
         <Route path="register" element={<RegisterPage />} />
         <Route element={<RequireSession />}>
           <Route path="dashboard" element={<DashboardPage />} />
+          <Route path="library" element={<LibraryPage />} />
+          <Route path="library/:id" element={<MediaViewerPage />} />
           <Route path="profile" element={<ProfilePage />} />
         </Route>
         <Route path="*" element={<NotFoundPage />} />

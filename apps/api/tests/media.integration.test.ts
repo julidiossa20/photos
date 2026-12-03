@@ -130,6 +130,13 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
         .get(`${prefix}/media/${left.id}`)
         .expect(200);
       expect(own.body).not.toHaveProperty('location');
+      await first.agent
+        .get(`${prefix}/media/${left.id}/location`)
+        .expect(200)
+        .expect((reply) => {
+          expect(reply.body).toMatchObject({ latitude: 0, longitude: 2 });
+        });
+      await second.agent.get(`${prefix}/media/${left.id}/location`).expect(404);
       await second.agent.get(`${prefix}/media/${left.id}`).expect(404);
       await second.agent.get(`${prefix}/media/${left.id}/original`).expect(404);
       await request(app).get(`${prefix}/media/${left.id}/original`).expect(401);

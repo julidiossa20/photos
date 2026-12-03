@@ -1,5 +1,13 @@
 import { z } from 'zod';
 
+export type {
+  MediaCursor,
+  MediaDerivative,
+  MediaItem,
+  MediaLocation,
+  MediaPage,
+} from './media-catalog.js';
+
 export {
   type MediaMetadata,
   type MediaMime,

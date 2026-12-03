@@ -1,11 +1,12 @@
 import { Navigate, Outlet } from 'react-router-dom';
 import { Button } from '../components/core/Button';
+import { Feedback } from '../components/core/Feedback';
 import { useSession } from '../hooks/useSession';
 
 export function RequireSession() {
   const { session, reload } = useSession();
   if (session.state === 'loading')
-    return <p role="status">Comprobando sesión…</p>;
+    return <Feedback>Comprobando sesión…</Feedback>;
   if (session.state === 'error')
     return (
       <section>

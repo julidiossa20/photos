@@ -22,6 +22,10 @@ flowchart LR
 | `routes`, `services` | Mapa de URLs y acceso a rutas privadas, y conexión a la API para web y Android            |
 | `styles`             | Tokens, estilos base y reglas globales de accesibilidad                                   |
 
+`PageHeading` y `Feedback` comparten encabezados y estados entre rutas. La pantalla `/library` mantiene el formulario multimedia junto a sus estilos y reutiliza el cliente autenticado. La navegación usa enlaces semánticos y los tokens respetan el tema del sistema.
+
+La galería usa paginación por cursor, grupos mensuales y miniaturas. El visor usa el MP4 original por rangos en web y presenta un panel de datos. La ubicación se pide solo al abrirla y requiere propiedad. Android consume los derivados con Bearer. La reproducción y las descargas nativas corresponden a su fase de sincronización.
+
 `apps/api` es un monolito modular. `server.ts` inicializa el pool y controla el ciclo de vida HTTP, mientras `app.ts` conecta middleware, rutas y documentación. Cada módulo declara sus rutas. El controlador valida y adapta HTTP cuando esa tarea merece un archivo propio, y el servicio concentra reglas y persistencia cuando corresponde. `auth` gestiona credenciales y sesiones, `users` expone el perfil y el acceso administrativo, y `health` expone liveness y readiness. El middleware HTTP común vive en `middlewares` y OpenAPI en `docs`.
 
 Para seguir el inicio de sesión, empieza por `LoginPage.tsx` y su `AuthForm.tsx`, continúa en `services/api.ts` y busca el endpoint en `modules/auth/routes.ts`. El controlador valida la petición y delega en el servicio. `session-transport.ts` adapta la respuesta a cookies web o tokens Android.

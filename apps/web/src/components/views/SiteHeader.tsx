@@ -24,6 +24,7 @@ export function SiteHeader({
           {authenticated ? (
             <>
               <NavLink to="/dashboard">Panel</NavLink>
+              <NavLink to="/library">Biblioteca</NavLink>
               <NavLink to="/profile">Perfil</NavLink>
               <Button
                 type="button"

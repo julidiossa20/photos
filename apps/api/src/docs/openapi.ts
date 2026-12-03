@@ -222,6 +222,27 @@ export const openApi = {
         },
       },
     },
+    '/media/{id}/location': {
+      parameters: [
+        {
+          name: 'id',
+          in: 'path',
+          required: true,
+          schema: { type: 'string', format: 'uuid' },
+        },
+      ],
+      get: {
+        summary: 'Consultar la ubicación privada de un elemento propio',
+        tags: ['Multimedia'],
+        security: [{ webSession: [] }, { androidBearer: [] }],
+        responses: {
+          '200': response('Coordenadas disponibles o valor nulo'),
+          '401': error,
+          '404': error,
+          default: error,
+        },
+      },
+    },
     '/media/{id}/derivatives/{kind}': {
       parameters: [
         {

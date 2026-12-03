@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import type { Readable } from 'node:stream';
-import type { MediaMetadata, MediaMime } from '@photos/shared';
+import type { MediaItem, MediaMetadata, MediaMime } from '@photos/shared';
 import type { DataSource } from 'typeorm';
 import { z } from 'zod';
 import { HttpError } from '../../common/errors.js';
@@ -181,7 +181,7 @@ export async function findMedia(db: DataSource, ownerId: string, id: string) {
   return item;
 }
 
-export function publicMedia(item: CatalogRow) {
+export function publicMedia(item: CatalogRow): MediaItem {
   const {
     kind,
     title,
@@ -208,5 +208,10 @@ export function publicMedia(item: CatalogRow) {
     description: description?.text ?? null,
     durationSeconds: video?.durationSeconds ?? null,
     processingStatus: item.processing_status,
+    camera: item.metadata.camera
+      ? { make: item.metadata.camera.make, model: item.metadata.camera.model }
+      : null,
+    captureSource: item.metadata.capturedAt?.source ?? null,
+    hasLocation: item.metadata.location !== null,
   };
 }

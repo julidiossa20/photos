@@ -1,12 +1,17 @@
 // @vitest-environment jsdom
+import type { MediaItem } from '@photos/shared';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { AppRoutes } from './AppRoutes';
-import { SessionContext } from '../store/session-context';
+import { api } from '../services/api';
 import type { Session } from '../store/session-context';
+import { SessionContext } from '../store/session-context';
+import { AppRoutes } from './AppRoutes';
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
 function show(path: string, session: Session) {
   return render(
     <MemoryRouter initialEntries={[path]}>
@@ -77,5 +82,96 @@ describe('Rutas iniciales', () => {
     });
     expect(screen.getByRole('heading', { name: 'Perfil' })).toBeTruthy();
     expect(screen.getByText('ada@example.test')).toBeTruthy();
+  });
+
+  it('sube un archivo desde la biblioteca y actualiza el indicador de progreso', async () => {
+    vi.spyOn(api, 'listMedia').mockResolvedValue({
+      items: [],
+      nextCursor: null,
+    });
+    const upload = vi
+      .spyOn(api, 'uploadFile')
+      .mockResolvedValue({ id: 'media', snapshotPending: false });
+    show('/library', {
+      state: 'authenticated',
+      user: {
+        id: 'test',
+        name: 'Ada',
+        email: 'ada@example.test',
+        role: 'USER',
+        createdAt: '2025-01-01T00:00:00Z',
+      },
+    });
+    expect(screen.getByRole('heading', { name: 'Biblioteca' })).toBeTruthy();
+    const file = new File(['bytes'], 'synthetic.png', { type: 'image/png' });
+    fireEvent.change(screen.getByLabelText('Fotos y vídeos JPEG, PNG o MP4'), {
+      target: { files: [file] },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Subir archivos' }));
+    expect(await screen.findByText('1 de 1 archivos guardados')).toBeTruthy();
+    expect(upload).toHaveBeenCalledWith(
+      file,
+      expect.any(String),
+      expect.any(AbortSignal),
+    );
+  });
+  it('pagina la biblioteca y abre el visor con navegación entre elementos', async () => {
+    const first: MediaItem = {
+      id: 'media-a',
+      kind: 'photo',
+      mime: 'image/png',
+      title: 'Foto sintética',
+      originalName: 'a.png',
+      size: 1024,
+      capturedAt: '2025-01-15T12:00:00Z',
+      localTime: null,
+      archived: null,
+      description: null,
+      width: 64,
+      height: 48,
+      durationSeconds: null,
+      processingStatus: 'ready',
+      camera: null,
+      captureSource: null,
+      hasLocation: false,
+    };
+    const second: MediaItem = {
+      ...first,
+      id: 'media-b',
+      title: 'Otra foto',
+      capturedAt: null,
+    };
+    const cursor = { id: first.id, sortAt: '2025-01-15T12:00:00Z' };
+    const listMedia = vi
+      .spyOn(api, 'listMedia')
+      .mockResolvedValueOnce({ items: [first], nextCursor: cursor })
+      .mockResolvedValueOnce({ items: [second], nextCursor: null });
+    vi.spyOn(api, 'getMedia').mockImplementation(async (id) =>
+      id === first.id ? first : second,
+    );
+    show('/library', {
+      state: 'authenticated',
+      user: {
+        id: 'test',
+        name: 'Ada',
+        email: 'ada@example.test',
+        role: 'USER',
+        createdAt: '2025-01-01T00:00:00Z',
+      },
+    });
+    fireEvent.click(await screen.findByRole('button', { name: 'Cargar más' }));
+    expect(
+      await screen.findByRole('heading', { name: 'Fecha desconocida' }),
+    ).toBeTruthy();
+    expect(listMedia).toHaveBeenLastCalledWith(cursor, expect.any(AbortSignal));
+    fireEvent.click(screen.getByRole('link', { name: 'Foto sintética' }));
+    expect(
+      await screen.findByRole('heading', { name: 'Foto sintética' }),
+    ).toBeTruthy();
+    expect(screen.getByText('64 × 48')).toBeTruthy();
+    fireEvent.keyDown(window, { key: 'ArrowRight' });
+    expect(
+      await screen.findByRole('heading', { name: 'Otra foto' }),
+    ).toBeTruthy();
   });
 });

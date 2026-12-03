@@ -1,0 +1,23 @@
+.panel {
+  --panel-padding: clamp(1rem, 3vw, 1.5rem);
+}
+.form {
+  display: grid;
+  gap: var(--space-3);
+}
+.form h2,
+.errors {
+  margin: 0;
+}
+.form input {
+  max-width: 100%;
+}
+.form progress {
+  width: 100%;
+  accent-color: var(--accent);
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
