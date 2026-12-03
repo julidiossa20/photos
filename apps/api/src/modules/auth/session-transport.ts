@@ -1,5 +1,5 @@
-import type { CookieOptions, Request, Response } from 'express';
 import { API_PREFIX } from '@photos/shared';
+import type { CookieOptions, Request, Response } from 'express';
 import type { Config } from '../../config/env.js';
 import type { AuthService, Channel } from './service.js';
 
@@ -7,15 +7,16 @@ export const ACCESS_COOKIE = 'photos_access';
 const REFRESH_COOKIE = 'photos_refresh';
 
 export function sessionTransport(channel: Channel, config: Config) {
-  const cookies: CookieOptions = {
-    httpOnly: true,
-    secure: config.NODE_ENV === 'production',
-    sameSite: 'strict',
-  };
-  const access = { ...cookies, path: API_PREFIX };
-  const refresh = { ...cookies, path: `${API_PREFIX}/auth/web` };
+  function cookies(req: Request): CookieOptions {
+    return {
+      httpOnly: true,
+      secure: config.NODE_ENV === 'production' || req.secure,
+      sameSite: 'strict',
+    };
+  }
 
   function reply(
+    req: Request,
     res: Response,
     result: Awaited<ReturnType<AuthService['login']>>,
   ) {
@@ -27,14 +28,16 @@ export function sessionTransport(channel: Channel, config: Config) {
       return;
     }
     res.cookie(ACCESS_COOKIE, result.accessToken, {
-      ...access,
+      ...cookies(req),
+      path: API_PREFIX,
       maxAge: Math.min(
         config.ACCESS_TTL_SECONDS * 1000,
         Math.max(0, +result.expiresAt - Date.now()),
       ),
     });
     res.cookie(REFRESH_COOKIE, result.refreshToken, {
-      ...refresh,
+      ...cookies(req),
+      path: `${API_PREFIX}/auth/web`,
       expires: result.expiresAt,
     });
     res.sendStatus(204);
@@ -46,10 +49,13 @@ export function sessionTransport(channel: Channel, config: Config) {
       : req.body;
   }
 
-  function clear(res: Response) {
+  function clear(req: Request, res: Response) {
     if (channel === 'web') {
-      res.clearCookie(ACCESS_COOKIE, access);
-      res.clearCookie(REFRESH_COOKIE, refresh);
+      res.clearCookie(ACCESS_COOKIE, { ...cookies(req), path: API_PREFIX });
+      res.clearCookie(REFRESH_COOKIE, {
+        ...cookies(req),
+        path: `${API_PREFIX}/auth/web`,
+      });
     }
   }
 

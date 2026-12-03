@@ -1,5 +1,5 @@
-import type { Request, Response } from 'express';
 import { loginSchema, refreshSchema, registerSchema } from '@photos/shared';
+import type { Request, Response } from 'express';
 import { unauthorized } from '../../common/errors.js';
 import type { Config } from '../../config/env.js';
 import { parseInput, validateRoute } from '../../middlewares/validation.js';
@@ -21,6 +21,7 @@ export function authController(
     async login(req: Request, res: Response) {
       validateRoute(req);
       transport.reply(
+        req,
         res,
         await service.login(parseInput(loginSchema, req.body), channel),
       );
@@ -30,6 +31,7 @@ export function authController(
       const parsed = refreshSchema.safeParse(transport.refreshInput(req));
       if (!parsed.success) throw unauthorized();
       transport.reply(
+        req,
         res,
         await service.refresh(parsed.data.refreshToken, channel),
       );
@@ -41,7 +43,7 @@ export function authController(
       if (parsed.success)
         await service.logout(parsed.data.refreshToken, channel);
       else if (channel === 'android') parseInput(refreshSchema, body);
-      transport.clear(res);
+      transport.clear(req, res);
       res.sendStatus(204);
     },
   };

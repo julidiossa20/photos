@@ -12,6 +12,7 @@ COPY apps/web/ apps/web/
 RUN npm run build:web
 
 FROM nginxinc/nginx-unprivileged:stable-alpine
-COPY infrastructure/nginx/default.conf /etc/nginx/conf.d/default.conf
+ENV PHOTOS_TLS_PROXY_IP=172.30.106.1 NGINX_ENVSUBST_FILTER=^PHOTOS_TLS_PROXY_IP$
+COPY infrastructure/nginx/default.conf /etc/nginx/templates/default.conf.template
 COPY --from=build /app/apps/web/dist/ /usr/share/nginx/html/
 EXPOSE 8080

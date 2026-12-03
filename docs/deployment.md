@@ -15,7 +15,7 @@ docker compose --env-file /ruta/segura/photos.env -f docker-compose.prod.yml up 
 
 Nginx sirve las rutas SPA y reenvía `/api/`. Revisa si quieres restringir Swagger en el proxy de entrada. Esta configuración deja pendientes el dominio, los certificados y el despliegue público. Consulta [copias de seguridad](database.md).
 
-Si una red fija coincide con una VPN u otro Compose, localiza el solapamiento con `docker network ls` y `docker network inspect`. Elige una subred libre y actualiza conjuntamente la subred, el gateway, la IP de `web` y `TRUSTED_PROXIES`. Para producción cambia también la IP de gateway usada en `set_real_ip_from` y en el `map` de [Nginx](../infrastructure/nginx/default.conf). Valida la IP cliente y HTTPS desde el punto de entrada TLS antes de usar el despliegue.
+Si una red fija coincide con una VPN u otro Compose, localiza el solapamiento con `docker network ls` y `docker network inspect`. Elige una subred libre y actualiza conjuntamente la subred, el gateway, la IP de `web` y `TRUSTED_PROXIES`. El contenedor web admite `PHOTOS_TLS_PROXY_IP` para indicar la IP exacta del proxy que termina TLS. Por defecto usa `172.30.106.1`, el gateway de Compose de producción. Valida la IP cliente y HTTPS desde el punto de entrada TLS antes de usar el despliegue.
 
 Compose concede 20 segundos al apagado de la API. El servidor permite hasta 15 segundos para cerrar conexiones y libera el pool al salir.
 
