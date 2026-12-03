@@ -1,7 +1,7 @@
-import { useRef, useState } from 'react';
-import type { FormEvent } from 'react';
-import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { loginSchema, registerSchema } from '@photos/shared';
+import type { FormEvent } from 'react';
+import { useRef, useState } from 'react';
+import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { useSession } from '../../../hooks/useSession';
 import { api, errorMessage } from '../../../services/api';
 import { Button } from '../../core/Button';
@@ -19,6 +19,7 @@ export function AuthForm({
   const { session, reload } = useSession();
   const [error, setError] = useState('');
   const [sending, setSending] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
   const submissionPending = useRef(false);
   const navigate = useNavigate();
 
@@ -39,7 +40,20 @@ export function AuthForm({
           return;
         }
         await api.register(parsed.data);
-        navigate('/login', { state: { registered: true }, replace: true });
+        const { email, password } = parsed.data;
+        try {
+          await api.login({ email, password });
+        } catch (problem) {
+          if (problem instanceof ApiError && problem.status === 401) {
+            setError(
+              'No pudimos iniciar sesión con esos datos. Si ya tenías una cuenta, entra con tu contraseña anterior. Crear una cuenta no cambia una contraseña existente.',
+            );
+            return;
+          }
+          throw problem;
+        }
+        await reload();
+        navigate('/library', { replace: true });
       } else {
         const parsed = loginSchema.safeParse(values);
         if (!parsed.success) {
@@ -95,18 +109,35 @@ export function AuthForm({
         <InputField
           label="Contraseña"
           name="password"
-          type="password"
+          type={showPassword ? 'text' : 'password'}
           required
           minLength={registering ? 12 : 1}
           maxLength={128}
           autoComplete={registering ? 'new-password' : 'current-password'}
           hint={registering ? 'Usa al menos 12 caracteres.' : undefined}
         />
+        <label>
+          <input
+            type="checkbox"
+            checked={showPassword}
+            onChange={(event) => setShowPassword(event.currentTarget.checked)}
+          />
+          Mostrar contraseña
+        </label>
         {error && <p role="alert">{error}</p>}
         <Button disabled={sending}>
           {sending ? 'Procesando…' : registering ? 'Crear cuenta' : 'Entrar'}
         </Button>
       </form>
+      {!registering && (
+        <details>
+          <summary>¿Olvidaste tu contraseña?</summary>
+          <p>
+            La persona que administra este servidor de Photos puede
+            restablecerla. Cuando cambie, inicia sesión con la nueva contraseña.
+          </p>
+        </details>
+      )}
       <p>
         {registering ? '¿Ya tienes una cuenta?' : '¿Primera vez aquí?'}{' '}
         <Link to={registering ? '/login' : '/register'}>
@@ -116,3 +147,5 @@ export function AuthForm({
     </Panel>
   );
 }
+
+import { ApiError } from '@photos/api-client';

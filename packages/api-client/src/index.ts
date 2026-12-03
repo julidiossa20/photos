@@ -18,6 +18,8 @@ import type {
   MediaView,
   PhotoMatches,
   Registration,
+  TakeoutInbox,
+  TakeoutPreview,
   UserProfile,
 } from '@photos/shared';
 import { createWebSession } from './web-session.js';
@@ -80,7 +82,7 @@ export function createApi({
     if (
       auth.kind === 'android' &&
       accessToken &&
-      /^\/(?:users|media|albums)(?:[/?]|$)/.test(path)
+      /^\/(?:users|media|albums|takeout|auth\/sessions)(?:[/?]|$)/.test(path)
     ) {
       headers.set('Authorization', `Bearer ${accessToken}`);
     }
@@ -337,6 +339,21 @@ export function createApi({
       ),
     mediaManagement: (signal?: AbortSignal) =>
       authenticated<MediaManagement>('/media/management', {}, signal),
+    takeoutInbox: (signal?: AbortSignal) =>
+      authenticated<TakeoutInbox>('/takeout', {}, signal),
+    previewTakeout: (sources: string[], signal?: AbortSignal) =>
+      authenticated<TakeoutPreview>(
+        '/takeout/preview',
+        { method: 'POST', body: JSON.stringify({ sources }) },
+        signal,
+        60_000,
+      ),
+    startTakeout: (sources: string[], signal?: AbortSignal) =>
+      authenticated<{ id: string }>(
+        '/takeout/start',
+        { method: 'POST', body: JSON.stringify({ sources }) },
+        signal,
+      ),
     retryMedia: (id: string, signal?: AbortSignal) =>
       authenticated<void>(
         `/media/${encodeURIComponent(id)}/retry`,

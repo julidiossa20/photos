@@ -60,6 +60,22 @@ const schema = z
         .optional(),
     ),
     MEDIA_VOLUME_ID: z.preprocess(optionalValue, z.uuid().optional()),
+    TAKEOUT_INBOX: z.preprocess(
+      optionalValue,
+      z
+        .string()
+        .refine(
+          (value) => isAbsolute(value) && resolve(value) !== parse(value).root,
+        )
+        .optional(),
+    ),
+    TAKEOUT_INBOX_OWNER: z.preprocess(
+      optionalValue,
+      z
+        .email()
+        .transform((email) => email.toLowerCase())
+        .optional(),
+    ),
     MEDIA_REQUIRE_MOUNT: z
       .enum(['0', '1'])
       .default('0')

@@ -2,6 +2,14 @@
 
 ## Google Takeout
 
+### Desde Biblioteca en Docker
+
+1. Configura `TAKEOUT_INBOX_OWNER` con el correo de tu cuenta de Photos en el archivo `.env` y ejecuta `npm run docker:up`. La bandeja se monta en solo lectura y solo esa cuenta puede ver su contenido desde la aplicación.
+2. Copia a `D:\photos\takeout-inbox` la carpeta completa `Takeout`, la carpeta `Google Fotos` con sus subcarpetas, o todos los ZIP de la misma exportación. En otras instalaciones usa el directorio `takeout-inbox` del proyecto.
+3. En **Biblioteca → Importar desde Google Fotos**, actualiza la lista, selecciona las partes y pulsa **Revisar contenido**. Comprueba los recuentos antes de pulsar **Iniciar importación**. Photos guarda sus copias en el volumen privado, conserva los JSON y muestra las agrupaciones de origen en **Álbumes**.
+
+La importación continúa si cierras la pestaña. Para reintentar un trabajo que terminó con errores, selecciona las mismas fuentes en el mismo orden sin cambiarlas. La CLI permite retomar un lote por UUID tras reiniciar la API.
+
 El importador admite ZIP con ZIP64, carpetas y exportaciones en varias partes. El modo de simulación devuelve recuentos, faltantes, conflictos y tamaños sin conectarse a PostgreSQL ni escribir en la biblioteca.
 
 El estudio encontró `Takeout/Google Fotos/`, con un espacio de no separación `U+00A0`, y el patrón `<nombre completo con extensión>.supplemental-metadata.json`. Conservar la ruta exacta y usar normalización Unicode solo para comparar candidatos. Empezar por el nombre completo en la misma carpeta y corroborar `title`. Evaluar variantes o coincidencias entre partes únicamente cuando haya evidencia suficiente. Registrar las asociaciones ambiguas y los JSON huérfanos para conciliación. Los medios sin JSON pueden conservar sus metadatos embebidos.

@@ -9,6 +9,7 @@
 **/android/capacitor.settings.gradle
 **/android/app/capacitor.build.gradle
 android-artifacts
+takeout-inbox
 .git
 .npm-cache
 **/.env*

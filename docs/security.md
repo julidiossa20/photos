@@ -24,7 +24,15 @@ Consulta la [retención de sesiones](database.md#retención-de-sesiones) y las t
 
 En producción `REGISTRATION_ENABLED` vale `0` por defecto. Habilítalo con `1` durante una ventana de alta controlada y vuelve a cerrarlo al terminar. Desde **Perfil** se pueden ver hasta 100 sesiones activas y revocar una sesión remota. La API verifica propiedad y aplica CSRF al canal web.
 
-Para recuperar una cuenta, un operador debe verificar la identidad del solicitante. Ejecuta `node apps/api/dist/modules/auth/account-cli.js reset-password UUID_DE_LA_CUENTA` con las credenciales de mantenimiento y pasa la contraseña mediante stdin desde el gestor de secretos. La operación usa Argon2id y revoca las sesiones activas dentro de la misma transacción. `account_audit` registra revocaciones remotas y restablecimientos con usuario, acción y hora.
+Para recuperar una cuenta, un operador debe verificar la identidad del solicitante. Desde la raíz del proyecto y con Docker en ejecución, puedes usar su correo o UUID.
+
+```sh
+docker compose exec api node apps/api/dist/modules/auth/account-cli.js reset-password cuenta@example.test
+```
+
+La terminal oculta la contraseña y pide confirmarla. Una automatización puede pasar la contraseña por stdin con `docker compose exec -T` desde un gestor de secretos. La operación usa Argon2id y revoca las sesiones activas en la misma transacción. `account_audit` registra revocaciones remotas y restablecimientos con usuario, acción y hora.
+
+Para dar el rol de administrador a una cuenta existente y verificada por el operador, ejecuta `docker compose exec api node apps/api/dist/modules/auth/account-cli.js grant-admin cuenta@example.test`. La primera asignación revoca las sesiones y queda en la auditoría. `TAKEOUT_INBOX_OWNER` autoriza el uso de la bandeja de Takeout. El rol se controla en PostgreSQL. Revertir la migración de auditoría de administradores requiere conservar los eventos existentes, ya que el esquema anterior no admite esa acción.
 
 `MEDIA_QUOTA_BYTES` limita originales únicos por biblioteca y aplica a subidas e importaciones. Producción usa 100 GiB por defecto. Los límites de importación, de almacenamiento temporal y del proxy se controlan por separado. Este contador incluye originales retenidos tras el borrado del catálogo.
 

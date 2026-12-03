@@ -66,3 +66,9 @@ El pre-commit revisa el contenido preparado, TypeScript y las pruebas rápidas. 
 | `npm run docker:up`, `npm run docker:down`                   | Alias de Compose cuando npm está disponible   |
 
 [Arquitectura](docs/architecture.md) · [Desarrollo](docs/development.md) · [Seguridad](docs/security.md) · [PostgreSQL](docs/database.md) · [Android](docs/mobile.md) · [Despliegue](docs/deployment.md) · [Roadmap](docs/roadmap.md) · [Instrucciones para agentes](AGENTS.md)
+
+# Biblioteca con Docker y Vite
+
+En desarrollo, Docker Compose inicializa su volumen multimedia y arranca el procesamiento de miniaturas. Abre Photos en `http://localhost:8080`. Para editar el frontend con recarga en `http://localhost:5173`, configura `DEV_API_TARGET=http://127.0.0.1:8080` en `.env` y ejecuta `npm run dev:web`. Así ambos puertos usan la misma base, biblioteca y herramientas multimedia de Docker.
+
+Consulta [Importar desde Google Fotos](docs/imports.md#desde-biblioteca-en-docker) para agregar una carpeta completa o un Takeout dividido en varios ZIP.

@@ -1,10 +1,11 @@
 import type { MediaManagement } from '@photos/shared';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { api, errorMessage } from '../../../services/api';
 import { ButtonLink } from '../../core/Button';
 import { Feedback } from '../../core/Feedback';
 import { PageHeading } from '../../core/PageHeading';
 import { Panel } from '../../core/Panel';
+import { TakeoutImport } from './TakeoutImport';
 
 const jobStatus = {
   running: 'En curso',
@@ -21,18 +22,23 @@ const date = new Intl.DateTimeFormat('es', {
 export function LibraryManagement() {
   const [data, setData] = useState<MediaManagement>();
   const [error, setError] = useState('');
-  useEffect(() => {
-    const request = new AbortController();
+  const load = useCallback((signal?: AbortSignal) => {
+    setError('');
     void api
-      .mediaManagement(request.signal)
+      .mediaManagement(signal)
       .then((value) => {
-        if (!request.signal.aborted) setData(value);
+        if (!signal?.aborted) setData(value);
       })
       .catch((failure) => {
-        if (!request.signal.aborted) setError(errorMessage(failure));
+        if (!signal?.aborted) setError(errorMessage(failure));
       });
-    return () => request.abort();
   }, []);
+  const refresh = useCallback(() => load(), [load]);
+  useEffect(() => {
+    const request = new AbortController();
+    load(request.signal);
+    return () => request.abort();
+  }, [load]);
 
   return (
     <>
@@ -44,6 +50,7 @@ export function LibraryManagement() {
           </ButtonLink>
         }
       />
+      <TakeoutImport onImported={refresh} />
       {error && <Feedback error>{error}</Feedback>}
       {!data && !error && <Feedback>Cargando información…</Feedback>}
       {data && (

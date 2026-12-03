@@ -58,19 +58,22 @@ services:
       WEB_ORIGINS: ${WEB_ORIGINS:?Configura los orígenes web}
       ANDROID_ORIGINS: ${ANDROID_ORIGINS:-https://localhost}
       TRUSTED_PROXIES: 172.30.105.10
-      MEDIA_ROOT: ${MEDIA_VOLUME_ID:+/var/lib/photos/media}
-      MEDIA_VOLUME_ID: ${MEDIA_VOLUME_ID:-}
+      MEDIA_ROOT: /var/lib/photos/media
+      MEDIA_VOLUME_ID: ${MEDIA_VOLUME_ID:-4bd525ba-85e3-4ee2-8d75-61d524ae20a7}
       MEDIA_REQUIRE_MOUNT: '1'
       MEDIA_MAX_BYTES: ${MEDIA_MAX_BYTES:-2147483648}
       MEDIA_QUOTA_BYTES: ${MEDIA_QUOTA_BYTES:-}
       REGISTRATION_ENABLED: ${REGISTRATION_ENABLED:-1}
+      TAKEOUT_INBOX: /takeout-inbox
+      TAKEOUT_INBOX_OWNER: ${TAKEOUT_INBOX_OWNER:-}
     volumes:
       - media:/var/lib/photos/media
+      - ./takeout-inbox:/takeout-inbox:ro
     command:
       [
         'sh',
         '-ec',
-        'node apps/api/dist/database/cli.js run && exec node apps/api/dist/server.js',
+        'node apps/api/dist/modules/storage/cli.js init && node apps/api/dist/database/cli.js run && exec node apps/api/dist/server.js',
       ]
     depends_on:
       db:
@@ -92,7 +95,6 @@ services:
 
   worker:
     <<: *api
-    profiles: [processing]
     command:
       [
         'node',

@@ -52,10 +52,10 @@ let app: Express;
 let config: Config;
 let storage: StorageSettings;
 
-async function account() {
+async function account(email = `${randomUUID()}@example.test`) {
   const agent = request.agent(app);
   const credentials = {
-    email: `${randomUUID()}@example.test`,
+    email,
     password: 'passphrase-test-only',
   };
   await agent
@@ -113,6 +113,126 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
     afterAll(async () => {
       if (db?.isInitialized) await db.destroy();
       if (storage) await rm(storage.root, { recursive: true, force: true });
+    });
+
+    it('permite al dueño revisar e importar una carpeta Takeout desde HTTP', async () => {
+      const email = `${randomUUID()}@example.test`;
+      const inbox = join(storage.root, 'test-inbox');
+      const photos = join(
+        inbox,
+        'Takeout',
+        'Google\u00a0Fotos',
+        'Fotos de 2020',
+      );
+      await mkdir(photos, { recursive: true });
+      await writeFile(join(photos, 'muestra.png'), image);
+      await writeFile(
+        join(photos, 'muestra.png.supplemental-metadata.json'),
+        JSON.stringify({
+          title: 'muestra.png',
+          photoTakenTime: { timestamp: '1600000000' },
+        }),
+      );
+      app = createApp(
+        { ...config, TAKEOUT_INBOX: inbox, TAKEOUT_INBOX_OWNER: email },
+        db,
+      ).app;
+      const owner = await account(email);
+      const other = await account();
+      const path = `${prefix}/takeout`;
+      const list = await owner.agent.get(path).expect(200);
+      expect(list.body.sources).toEqual([
+        expect.objectContaining({ name: 'Takeout', kind: 'folder' }),
+      ]);
+      const selection = { sources: [list.body.sources[0].id] };
+      const hidden = await other.agent.get(path).expect(200);
+      expect(hidden.body).toMatchObject({ available: false, sources: [] });
+      await other.agent
+        .post(`${path}/start`)
+        .set(csrf)
+        .send(selection)
+        .expect(403);
+      await owner.agent.post(`${path}/preview`).send(selection).expect(403);
+      const preview = await owner.agent
+        .post(`${path}/preview`)
+        .set(csrf)
+        .send(selection)
+        .expect(200);
+      expect(preview.body).toMatchObject({ photos: 1, videos: 0, matched: 1 });
+      await owner.agent
+        .post(`${path}/start`)
+        .set(csrf)
+        .send(selection)
+        .expect(202);
+      await expect
+        .poll(
+          async () => {
+            const status = await owner.agent.get(path).expect(200);
+            return status.body.active;
+          },
+          { timeout: 5000 },
+        )
+        .toEqual({ status: 'finished', completed: 1, total: 1 });
+      const result = await owner.agent.get(`${prefix}/media`).expect(200);
+      expect(result.body.items).toMatchObject([
+        { originalName: 'muestra.png', capturedAt: '2020-09-13T12:26:40.000Z' },
+      ]);
+      expect(await readFile(join(photos, 'muestra.png'))).toEqual(image);
+    });
+
+    it('sube un vídeo MP4 y entrega su original con Range', async () => {
+      const owner = await account();
+      const fixture = join(storage.root, 'web-upload.mp4');
+      execFileSync(
+        'ffmpeg',
+        [
+          '-v',
+          'error',
+          '-f',
+          'lavfi',
+          '-i',
+          'color=s=32x32:r=1',
+          '-t',
+          '1',
+          '-c:v',
+          'libx264',
+          '-threads',
+          '1',
+          fixture,
+        ],
+        { timeout: 10_000 },
+      );
+      const video = await readFile(fixture);
+      expect(video.length).toBeGreaterThan(1024);
+      const headers = {
+        ...csrf,
+        'X-Photos-Filename': 'muestra.mp4',
+        'X-Photos-Upload-Id': randomUUID(),
+        'X-Photos-Size': String(video.length),
+      };
+      const upload = await owner.agent
+        .post(`${prefix}/media/upload`)
+        .set(headers)
+        .type('application/octet-stream')
+        .send(video)
+        .expect(413);
+      expect(upload.body.error.code).toBe('MEDIA_TOO_LARGE');
+      app = createApp({ ...config, MEDIA_MAX_BYTES: 1024 * 1024 }, db).app;
+      const uploader = await account();
+      const created = await uploader.agent
+        .post(`${prefix}/media/upload`)
+        .set(headers)
+        .type('application/octet-stream')
+        .send(video)
+        .expect(201);
+      const original = await uploader.agent
+        .get(`${prefix}/media/${created.body.id}/original`)
+        .set('Range', 'bytes=0-31')
+        .expect(206);
+      expect(original.headers['content-type']).toMatch(/^video\/mp4/);
+      expect(original.headers['content-range']).toBe(
+        `bytes 0-31/${video.length}`,
+      );
     });
 
     it('exporta una copia privada con relaciones y detecta un original dañado', async () => {

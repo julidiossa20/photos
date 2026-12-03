@@ -105,6 +105,52 @@ export const openApi = {
   servers: [{ url: API_PREFIX }],
   paths: {
     ...authPaths,
+    '/takeout': protectedEndpoint(
+      'Consultar bandeja privada e importación en curso',
+      response('Fuentes y progreso de Takeout'),
+    ),
+    ...Object.fromEntries(
+      ['preview', 'start'].map((action) => [
+        `/takeout/${action}`,
+        {
+          post: {
+            summary:
+              action === 'preview'
+                ? 'Revisar el contenido de Takeout'
+                : 'Iniciar una importación de Takeout',
+            security: [{ webSession: [] }, { androidBearer: [] }],
+            requestBody: {
+              required: true,
+              content: {
+                'application/json': {
+                  schema: {
+                    type: 'object',
+                    additionalProperties: false,
+                    required: ['sources'],
+                    properties: {
+                      sources: {
+                        type: 'array',
+                        uniqueItems: true,
+                        minItems: 1,
+                        maxItems: 128,
+                        items: { type: 'string', pattern: '^[0-9a-f]{64}$' },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+            responses: {
+              [action === 'preview' ? '200' : '202']:
+                response('Solicitud aceptada'),
+              '403': error,
+              '409': error,
+              '422': error,
+            },
+          },
+        },
+      ]),
+    ),
     '/auth/sessions': protectedEndpoint(
       'Listar sesiones activas propias',
       response('Sesiones activas', {

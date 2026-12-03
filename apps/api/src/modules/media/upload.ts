@@ -36,15 +36,27 @@ function uploadError(error: unknown): never {
     if (error.code === 'MEDIA_TOO_LARGE')
       throw new HttpError(413, error.code, error.message);
     if (error.code === 'INVALID_MEDIA')
-      throw new HttpError(422, error.code, error.message);
+      throw new HttpError(
+        422,
+        error.code,
+        'El archivo no se pudo leer. Comprueba que sea un JPEG, PNG o vídeo MP4 completo.',
+      );
     if (error.code === 'STORAGE_FULL')
       throw new HttpError(507, error.code, error.message);
-    throw new HttpError(503, error.code, error.message);
+    throw new HttpError(
+      503,
+      error.code,
+      'El servidor no pudo preparar el archivo. Comprueba el volumen multimedia e inténtalo otra vez.',
+    );
   }
   if (error instanceof MetadataError) {
     if (error.code === 'INVALID_ORIGINAL')
       throw new HttpError(422, error.code, error.message);
-    throw new HttpError(503, error.code, error.message);
+    throw new HttpError(
+      503,
+      error.code,
+      'No se pudieron leer los metadatos. Comprueba que la API tenga ExifTool y FFprobe disponibles.',
+    );
   }
   throw error;
 }

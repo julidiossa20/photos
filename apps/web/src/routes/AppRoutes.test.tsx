@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { ApiError } from '@photos/api-client';
 import type { MediaItem } from '@photos/shared';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
@@ -25,6 +26,32 @@ function show(path: string, session: Session) {
 }
 
 describe('Rutas iniciales', () => {
+  it('intenta iniciar sesión al registrar y explica un acceso rechazado', async () => {
+    const register = vi.spyOn(api, 'register').mockResolvedValue();
+    const login = vi
+      .spyOn(api, 'login')
+      .mockRejectedValue(
+        new ApiError(401, 'UNAUTHORIZED', 'Credenciales inválidas.'),
+      );
+    show('/register', { state: 'anonymous' });
+    const name = await screen.findByLabelText('Nombre');
+    fireEvent.change(name, { target: { value: 'Ada' } });
+    fireEvent.change(screen.getByLabelText('Correo electrónico'), {
+      target: { value: 'ada@example.test' },
+    });
+    fireEvent.change(screen.getByLabelText('Contraseña'), {
+      target: { value: 'passphrase-test' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Crear cuenta' }));
+    expect((await screen.findByRole('alert')).textContent).toContain(
+      'contraseña anterior',
+    );
+    expect(register).toHaveBeenCalledOnce();
+    expect(login).toHaveBeenCalledWith({
+      email: 'ada@example.test',
+      password: 'passphrase-test',
+    });
+  });
   it('envía a inicio de sesión desde una ruta privada sin sesión', async () => {
     show('/profile', { state: 'anonymous' });
     expect(

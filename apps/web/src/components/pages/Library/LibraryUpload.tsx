@@ -1,4 +1,5 @@
 import { type FormEvent, useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useSession } from '../../../hooks/useSession';
 import { android, api, errorMessage } from '../../../services/api';
 import {
@@ -160,6 +161,10 @@ function UploadQueue({
     <Panel className={styles.panel}>
       <form className={styles.form} onSubmit={(event) => void upload(event)}>
         <h2>Subir archivos</h2>
+        <p>
+          Para conservar las fechas y los JSON de una exportación completa, usa{' '}
+          <Link to="/library/manage">Importar desde Google Fotos</Link>.
+        </p>
         <label htmlFor="library-files">Fotos y vídeos JPEG, PNG o MP4</label>
         <input
           id="library-files"

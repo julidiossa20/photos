@@ -84,3 +84,21 @@ export type PhotoMatches = {
     possibleBurst: boolean;
   }[];
 };
+export type TakeoutInbox = {
+  available: boolean;
+  storageReady: boolean;
+  sources: { id: string; name: string; kind: 'folder' | 'zip' }[];
+  active: null | {
+    status: 'running' | 'finished' | 'failed' | 'cancelled';
+    completed: number;
+    total: number;
+  };
+};
+
+export type TakeoutPreview = {
+  media: number;
+  photos: number;
+  videos: number;
+  unmatchedMedia: number;
+  ambiguous: number;
+};

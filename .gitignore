@@ -13,3 +13,4 @@ local.properties
 .gradle/
 .idea/
 android-artifacts/
+/takeout-inbox/

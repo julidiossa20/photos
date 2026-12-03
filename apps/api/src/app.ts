@@ -1,6 +1,7 @@
 import { API_PREFIX } from '@photos/shared';
 import express from 'express';
 import type { DataSource } from 'typeorm';
+import { HttpError } from './common/errors.js';
 import type { Config } from './config/env.js';
 import { createLogger } from './config/logger.js';
 import { mountApiDocs } from './docs/routes.js';
@@ -11,6 +12,7 @@ import { albumRoutes } from './modules/albums/routes.js';
 import { authRoutes } from './modules/auth/routes.js';
 import { authService } from './modules/auth/service.js';
 import { healthRoutes } from './modules/health/routes.js';
+import { takeoutRoutes } from './modules/imports/routes.js';
 import { mediaRoutes } from './modules/media/routes.js';
 import { storageSettings } from './modules/storage/settings.js';
 import { usersRoutes } from './modules/users/routes.js';
@@ -24,10 +26,19 @@ export function createApp(config: Config, db: DataSource) {
   configureHttp(app, config);
 
   const storage = storageSettings(config);
+  app.use(`${API_PREFIX}/takeout`, takeoutRoutes(db, auth, config, storage));
   app.use(API_PREFIX, healthRoutes(db, storage));
   if (storage) {
     app.use(`${API_PREFIX}/media`, mediaRoutes(db, auth, config, storage));
     app.use(`${API_PREFIX}/albums`, albumRoutes(db, auth, config));
+  } else {
+    app.use([`${API_PREFIX}/media`, `${API_PREFIX}/albums`], () => {
+      throw new HttpError(
+        503,
+        'MEDIA_NOT_CONFIGURED',
+        'El almacenamiento multimedia no está activado en este servidor. En desarrollo, abre Photos con Docker.',
+      );
+    });
   }
   app.use(`${API_PREFIX}/auth`, authRoutes(auth, config));
   app.use(`${API_PREFIX}/users`, usersRoutes(auth, config));

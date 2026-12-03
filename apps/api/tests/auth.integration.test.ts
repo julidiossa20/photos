@@ -9,7 +9,10 @@ import { createApp } from '../src/app.js';
 import { readConfig } from '../src/config/env.js';
 import { makeDataSource } from '../src/database/data-source.js';
 import { pruneSessions } from '../src/database/prune-sessions.js';
-import { resetPassword } from '../src/modules/auth/account-management.js';
+import {
+  grantAdmin,
+  resetPassword,
+} from '../src/modules/auth/account-management.js';
 import { refreshTokens, sessions } from '../src/modules/auth/entities.js';
 import { users } from '../src/modules/users/entities.js';
 import { migrateTestDatabase } from './migrate-test-db.js';
@@ -119,7 +122,7 @@ describe.skipIf(!url)('Sesiones con PostgreSQL', () => {
     await second.get(path).expect(401);
     const profile = await first.get(`${prefix}/users/me`).expect(200);
     const nextPassword = 'replacement-test-only';
-    await resetPassword(db, profile.body.id, nextPassword);
+    await resetPassword(db, user.email.toUpperCase(), nextPassword);
     await first.get(path).expect(401);
     await first
       .post(endpoint('web', 'login'))
@@ -139,6 +142,38 @@ describe.skipIf(!url)('Sesiones con PostgreSQL', () => {
       { action: 'session_revoked' },
       { action: 'password_reset' },
     ]);
+  });
+
+  it('asigna administración solo por mantenimiento y exige una nueva sesión', async () => {
+    const user = account();
+    const browser = request.agent(app);
+    await browser
+      .post(endpoint('web', 'register'))
+      .set(csrf)
+      .send(user)
+      .expect(204);
+    const credentials = { email: user.email, password: user.password };
+    await browser
+      .post(endpoint('web', 'login'))
+      .set(csrf)
+      .send(credentials)
+      .expect(204);
+    await browser.get(`${prefix}/users/admin`).expect(403);
+    expect(await grantAdmin(db, user.email)).toBe(true);
+    await browser.get(`${prefix}/users/admin`).expect(401);
+    await browser
+      .post(endpoint('web', 'login'))
+      .set(csrf)
+      .send(credentials)
+      .expect(204);
+    await browser.get(`${prefix}/users/admin`).expect(200);
+    expect(await grantAdmin(db, user.email)).toBe(false);
+    await browser.get(`${prefix}/users/admin`).expect(200);
+    const events = await db.query(
+      'SELECT action FROM account_audit JOIN users ON users.id = account_audit.user_id WHERE users.email = $1',
+      [user.email],
+    );
+    expect(events).toEqual([{ action: 'admin_granted' }]);
   });
 
   it('registra, autentica, consulta el perfil, renueva y cierra una sesión web', async () => {
