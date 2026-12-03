@@ -2,7 +2,7 @@
 
 ## Plan de la biblioteca multimedia
 
-Las fases 0 a 7 están verificadas. La **fase 8 está en verificación**. Las fases 9 a 16 están pendientes. Cada fase se implementa y verifica en orden con datos de prueba. Los despliegues externos y las operaciones destructivas requieren autorización explícita. La [arquitectura](architecture.md#diseño-de-la-biblioteca-multimedia) enlaza las decisiones y sus documentos de referencia.
+Las fases 0 a 8 están verificadas. La **fase 9 está en curso** con edición, favoritos, archivo, papelera lógica, restauración y administración de importaciones. El borrado definitivo queda pendiente de autorización explícita. Las fases 10 a 16 están pendientes. Los despliegues externos y las operaciones destructivas requieren autorización explícita. La [arquitectura](architecture.md#diseño-de-la-biblioteca-multimedia) enlaza las decisiones y sus documentos de referencia.
 
 | Fase                            | Entrega                                                                                                        | Criterio de aceptación                                                                                                                    |
 | ------------------------------- | -------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |

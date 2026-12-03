@@ -22,6 +22,7 @@ export type MediaItem = {
   favorite: boolean;
   trashedAt: string | null;
   modifiedAt: string | null;
+  conflicts: ('capturedAt' | 'location' | 'description')[];
 };
 export type MediaLocation = {
   latitude: number;

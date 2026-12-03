@@ -1,6 +1,6 @@
 import type { MediaItem, MediaView } from '@photos/shared';
 import { useState } from 'react';
-import { api, errorMessage } from '../../../services/api';
+import { android, api, errorMessage } from '../../../services/api';
 import { Button, ButtonLink } from '../../core/Button';
 import { Feedback } from '../../core/Feedback';
 import { PageHeading } from '../../core/PageHeading';
@@ -60,6 +60,17 @@ export function LibraryPage() {
     setBusy(false);
     refresh();
   }
+  function downloadSelection() {
+    for (const item of page?.items ?? []) {
+      if (!selected.includes(item.id)) continue;
+      const link = document.createElement('a');
+      link.href = api.mediaUrl(item.id, 'original');
+      link.download = item.originalName;
+      document.body.append(link);
+      link.click();
+      link.remove();
+    }
+  }
   return (
     <>
       <PageHeading
@@ -115,6 +126,16 @@ export function LibraryPage() {
             {view === 'trash'
               ? 'Restaurar selección'
               : 'Mover selección a la papelera'}
+          </Button>
+        )}
+        {selected.length > 0 && !android && (
+          <Button
+            type="button"
+            variant="secondary"
+            disabled={busy}
+            onClick={downloadSelection}
+          >
+            Descargar selección
           </Button>
         )}
       </div>

@@ -15,6 +15,11 @@ const instantDate = new Intl.DateTimeFormat('es', {
   dateStyle: 'medium',
   timeStyle: 'short',
 });
+const conflictLabels = {
+  capturedAt: 'fecha de captura',
+  location: 'ubicación',
+  description: 'descripción',
+};
 
 export function MediaInfo({ item }: { item: MediaItem }) {
   const [location, setLocation] = useState<MediaLocation | null>();
@@ -45,6 +50,12 @@ export function MediaInfo({ item }: { item: MediaItem }) {
     <Panel>
       <h2>Información</h2>
       {item.description && <p>{item.description}</p>}
+      {item.conflicts.length > 0 && (
+        <Feedback>
+          Las fuentes difieren en:{' '}
+          {item.conflicts.map((field) => conflictLabels[field]).join(', ')}.
+        </Feedback>
+      )}
       <dl className={styles.metadata}>
         <dt>Captura</dt>
         <dd>{date}</dd>

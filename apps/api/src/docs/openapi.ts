@@ -1,6 +1,8 @@
 import {
   API_PREFIX,
   loginSchema,
+  mediaUpdateSchema,
+  mediaViews,
   refreshSchema,
   registerSchema,
 } from '@photos/shared';
@@ -142,6 +144,7 @@ export const openApi = {
             in: 'query',
             schema: { type: 'string', format: 'uuid' },
           },
+          { name: 'view', in: 'query', schema: { enum: mediaViews } },
         ],
         responses: {
           '200': response('Página y cursor siguiente'),
@@ -219,6 +222,34 @@ export const openApi = {
           '401': error,
           '404': error,
           default: error,
+        },
+      },
+      patch: {
+        summary: 'Editar la información o el estado del elemento propio',
+        tags: ['Multimedia'],
+        security: [{ webSession: [] }, { androidBearer: [] }],
+        parameters: [
+          {
+            name: 'X-CSRF-Protection',
+            in: 'header',
+            description: 'Obligatoria con sesión web',
+            schema: { const: '1' },
+          },
+        ],
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: z.toJSONSchema(mediaUpdateSchema, { io: 'input' }),
+            },
+          },
+        },
+        responses: {
+          '200': response('Elemento actualizado'),
+          '400': error,
+          '401': error,
+          '403': error,
+          '404': error,
         },
       },
     },

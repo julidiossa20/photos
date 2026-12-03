@@ -34,6 +34,8 @@ La API recibe un archivo por solicitud en `POST /api/v1/media/upload`. Usa `appl
 
 El límite de la API es `MEDIA_MAX_BYTES` y el de Nginx para esta ruta es 2 GiB. La API admite dos cargas simultáneas por proceso y el plazo de recepción es de cinco minutos con el volumen habilitado. Un archivo se reintenta completo con el mismo UUID. La reanudación por bloques depende de la fase de sincronización.
 
+En `/library/manage`, la cuenta puede consultar el espacio de sus originales y el estado reciente de sus lotes Takeout. La biblioteca admite selección, movimiento a la papelera y restauración conjunta. La descarga de varios originales en web usa descargas individuales y puede requerir autorización del navegador.
+
 Para un lote local, monta los insumos como solo lectura y pasa una o varias rutas de archivos o carpetas. Volver a pasar el mismo lote y las mismas rutas conserva las apariciones confirmadas.
 
 ```sh

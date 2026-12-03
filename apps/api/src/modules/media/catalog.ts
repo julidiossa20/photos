@@ -231,5 +231,6 @@ export function publicMedia(item: CatalogRow): MediaItem {
     favorite: item.favorite,
     trashedAt: item.trashed_at?.toISOString() ?? null,
     modifiedAt: item.metadata.modifiedAt,
+    conflicts: item.metadata.conflicts,
   };
 }

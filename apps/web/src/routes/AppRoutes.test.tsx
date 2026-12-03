@@ -137,6 +137,7 @@ describe('Rutas iniciales', () => {
       favorite: false,
       trashedAt: null,
       modifiedAt: null,
+      conflicts: [],
     };
     const second: MediaItem = {
       ...first,

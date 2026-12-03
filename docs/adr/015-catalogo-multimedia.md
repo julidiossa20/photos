@@ -13,3 +13,5 @@ Mantener el primer registro normalizado como metadato operativo y conservar cada
 Publicar primero los bytes inmutables. Confirmar después el catálogo y su indicador de sincronización en una transacción. Escribir el JSON derivado mediante un temporal y sustituirlo de forma atómica mientras se bloquea la fila. Si la actualización falla, el indicador queda pendiente y la exportación se puede reintentar. PostgreSQL conserva la versión operativa.
 
 Conservar los originales que queden sin referencia después de un fallo hasta que exista una política de limpieza. La [documentación de PostgreSQL](../database.md#catálogo-multimedia) describe las comprobaciones y la operación manual.
+
+La administración añade favoritos y una papelera lógica al catálogo. La edición guarda los valores operativos con procedencia de usuario y conserva los candidatos de importación. Los elementos en papelera siguen disponibles para restauración mientras se acuerda una política de eliminación definitiva.
