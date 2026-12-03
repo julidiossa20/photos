@@ -1,16 +1,17 @@
-import { existsSync } from 'node:fs';
 import { randomBytes, randomUUID } from 'node:crypto';
+import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import request from 'supertest';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Express } from 'express';
+import request from 'supertest';
 import type { DataSource } from 'typeorm';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApp } from '../src/app.js';
 import { readConfig } from '../src/config/env.js';
 import { makeDataSource } from '../src/database/data-source.js';
 import { pruneSessions } from '../src/database/prune-sessions.js';
 import { refreshTokens, sessions } from '../src/modules/auth/entities.js';
 import { users } from '../src/modules/users/entities.js';
+import { migrateTestDatabase } from './migrate-test-db.js';
 
 const file = fileURLToPath(new URL('../../../.env', import.meta.url));
 if (existsSync(file)) process.loadEnvFile(file);
@@ -50,7 +51,7 @@ describe.skipIf(!url)('Sesiones con PostgreSQL', () => {
       JWT_SECRET: randomBytes(32).toString('base64url'),
     });
     db = await makeDataSource(config).initialize();
-    await db.runMigrations();
+    await migrateTestDatabase(db);
     app = createApp(config, db).app;
   });
 

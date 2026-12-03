@@ -12,6 +12,20 @@ Registra cada migración en `apps/api/src/database/data-source.ts`. Antes de apl
 
 Para seeds configura `SEED_EMAIL`, `SEED_NAME` y `SEED_PASSWORD` solo en desarrollo y ejecuta `npm run db:seed`. El comando crea un USER mediante el hash de la API. Para crear un administrador, identifica una cuenta existente y verificada por UUID usando una conexión operativa autorizada. En una transacción revisa su identidad, actualiza explícitamente `users.role` a ADMIN con filtro por UUID, verifica que cambió una fila y registra la operación.
 
+## Catálogo multimedia
+
+La migración de fase 3 crea `media_objects`, `media` y `media_sources` sin modificar registros existentes. Un original y su elemento de catálogo son únicos por propietario y SHA-256. Cada aparición conserva sus metadatos de origen y etiquetas privadas. El [ADR del catálogo](adr/015-catalogo-multimedia.md) explica el flujo recuperable.
+
+Con el [volumen inicializado](storage.md#activación-y-comprobación), la API admite `GET /api/v1/media`, `GET /api/v1/media/:id` y `GET /api/v1/media/:id/original`. El listado acepta los campos `sortAt` y `cursorId` juntos, con los valores devueltos en `nextCursor`. La respuesta oculta el GPS y las etiquetas privadas. Las solicitudes de originales admiten rangos de bytes simples.
+
+Para procesar JSON pendientes, ejecuta el reconciliador. Añade `--rebuild` si necesitas regenerar las representaciones desde el catálogo, por ejemplo tras restaurar PostgreSQL.
+
+```sh
+docker compose run --rm --no-deps api node apps/api/dist/modules/media/cli.js reconcile
+```
+
+Si falta un original, la API responde que está ausente. Restaura sus bytes desde el respaldo. Un original que quedó publicado antes de fallar la transacción puede reutilizarse al reintentar la importación. La reversión de la migración elimina las tres tablas multimedia y requiere autorización explícita y un respaldo revisado.
+
 ## Retención de sesiones
 
 Las sesiones y sus tokens se conservan hasta siete días después de su caducidad absoluta. Durante la vigencia de la sesión, los tokens consumidos permiten detectar reutilización. La FK de PostgreSQL elimina los tokens en cascada cuando se depura su sesión. El comando usa el índice de vencimiento existente y puede volver a ejecutarse.

@@ -1,3 +1,8 @@
+FROM node:24-bookworm-slim AS media-tools
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ffmpeg libimage-exiftool-perl util-linux \
+    && rm -rf /var/lib/apt/lists/*
+
 FROM node:24-bookworm-slim AS manifests
 WORKDIR /app
 COPY package.json package-lock.json ./
@@ -13,7 +18,10 @@ COPY packages/ packages/
 COPY apps/api/ apps/api/
 RUN npm run build:api
 
-FROM manifests AS devtools
+FROM media-tools AS devtools
+WORKDIR /app
+ENV METADATA_TEST_TOOLS=1
+COPY --from=manifests /app/ /app/
 RUN npm ci
 COPY --chown=node:node . .
 RUN mkdir -p node_modules/.vite && chown node:node /app /app/node_modules/.vite
@@ -23,7 +31,7 @@ CMD ["npm", "test"]
 FROM manifests AS production-deps
 RUN npm ci --workspace @photos/api --omit=dev
 
-FROM node:24-bookworm-slim AS runtime
+FROM media-tools AS runtime
 WORKDIR /app
 ENV NODE_ENV=production HOST=0.0.0.0 PORT=3000
 COPY --from=production-deps /app/ /app/

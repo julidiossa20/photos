@@ -39,3 +39,7 @@ Consulta los ADR de [npm Workspaces](adr/001-npm-workspaces.md) y [organización
 La [visión del producto](product.md) amplía la base de cuentas a una biblioteca personal. La API incorporará las responsabilidades multimedia por fase dentro del monolito. El [ADR 013](adr/013-almacenamiento-multimedia.md) propone un volumen privado para originales y PostgreSQL como fuente operativa del catálogo. El cliente seguirá consumiendo contratos portables mediante Fetch. La API conservará el control de acceso y la persistencia.
 
 El motor interno de [almacenamiento](storage.md) prepara, verifica, publica y abre originales. La API verifica el volumen configurado en readiness. Consulta el diseño de [metadatos](metadata.md) e [importación](imports.md) y los criterios pendientes en el [roadmap](roadmap.md).
+
+La API ejecuta la [extracción de metadatos](adr/014-extraccion-multimedia.md) localmente. `packages/shared` define el JSON normalizado versionado. Las etiquetas crudas se devuelven al servidor como datos privados.
+
+El [catálogo multimedia](database.md#catálogo-multimedia) verifica propiedad antes de consultar o abrir originales. PostgreSQL conserva el estado operativo. Un reconciliador regenera las copias JSON del volumen.

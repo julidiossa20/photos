@@ -1,9 +1,10 @@
 import 'reflect-metadata';
 import { DataSource } from 'typeorm';
 import type { Config } from '../config/env.js';
-import { users } from '../modules/users/entities.js';
 import { refreshTokens, sessions } from '../modules/auth/entities.js';
+import { users } from '../modules/users/entities.js';
 import { Initial1760000000000 } from './migrations/1760000000000-initial.js';
+import { MediaCatalog1760000001000 } from './migrations/1760000001000-media-catalog.js';
 
 export function makeDataSource(
   config: Pick<Config, 'DATABASE_URL' | 'DB_POOL_MAX'>,
@@ -17,6 +18,6 @@ export function makeDataSource(
     synchronize: false,
     migrationsRun: false,
     entities: [users, sessions, refreshTokens],
-    migrations: [Initial1760000000000],
+    migrations: [Initial1760000000000, MediaCatalog1760000001000],
   });
 }

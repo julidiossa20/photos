@@ -121,6 +121,84 @@ export const openApi = {
       'Comprobar el rol ADMIN',
       response('Acceso autorizado', status('authorized')),
     ),
+    '/media': {
+      get: {
+        summary: 'Listar la biblioteca cuando el volumen está habilitado',
+        tags: ['Multimedia'],
+        security: [{ webSession: [] }, { androidBearer: [] }],
+        parameters: [
+          {
+            name: 'limit',
+            in: 'query',
+            schema: { type: 'integer', minimum: 1, maximum: 100 },
+          },
+          {
+            name: 'sortAt',
+            in: 'query',
+            schema: { type: 'string', format: 'date-time' },
+          },
+          {
+            name: 'cursorId',
+            in: 'query',
+            schema: { type: 'string', format: 'uuid' },
+          },
+        ],
+        responses: {
+          '200': response('Página y cursor siguiente'),
+          '400': error,
+          '401': error,
+          default: error,
+        },
+      },
+    },
+    '/media/{id}': {
+      parameters: [
+        {
+          name: 'id',
+          in: 'path',
+          required: true,
+          schema: { type: 'string', format: 'uuid' },
+        },
+      ],
+      get: {
+        summary: 'Consultar un elemento de la biblioteca propia',
+        tags: ['Multimedia'],
+        security: [{ webSession: [] }, { androidBearer: [] }],
+        responses: {
+          '200': response('Elemento multimedia'),
+          '401': error,
+          '404': error,
+          default: error,
+        },
+      },
+    },
+    '/media/{id}/original': {
+      parameters: [
+        {
+          name: 'id',
+          in: 'path',
+          required: true,
+          schema: { type: 'string', format: 'uuid' },
+        },
+      ],
+      get: {
+        summary: 'Leer el original de la biblioteca propia',
+        tags: ['Multimedia'],
+        security: [{ webSession: [] }, { androidBearer: [] }],
+        parameters: [
+          { name: 'Range', in: 'header', schema: { type: 'string' } },
+        ],
+        responses: {
+          '200': response('Original completo'),
+          '206': response('Rango de bytes'),
+          '401': error,
+          '404': error,
+          '416': error,
+          '503': error,
+          default: error,
+        },
+      },
+    },
   },
   components: {
     securitySchemes: {

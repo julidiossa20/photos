@@ -1,0 +1,197 @@
+import { randomBytes, randomUUID } from 'node:crypto';
+import {
+  mkdtemp,
+  readFile,
+  realpath,
+  rm,
+  unlink,
+  writeFile,
+} from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { Readable } from 'node:stream';
+import type { Express } from 'express';
+import request from 'supertest';
+import type { DataSource } from 'typeorm';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { createApp } from '../src/app.js';
+import { readConfig } from '../src/config/env.js';
+import { makeDataSource } from '../src/database/data-source.js';
+import { registerOriginal } from '../src/modules/media/catalog.js';
+import { reconcileMetadataSnapshots } from '../src/modules/media/snapshots.js';
+import {
+  initializeVolume,
+  type StorageSettings,
+} from '../src/modules/storage/volume.js';
+import { migrateTestDatabase } from './migrate-test-db.js';
+
+const image = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAAXNSR0IArs4c6QAAAARnQU1BAACxjwv8YQUAAAAJcEhZcwAADsMAAA7DAcdvqGQAAAANSURBVBhXY2Bg+P8fAAMCAf/Jsq3uAAAAAElFTkSuQmCC',
+  'base64',
+);
+const alternate = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jR1sAAAAASUVORK5CYII=',
+  'base64',
+);
+const url = process.env.TEST_DATABASE_URL;
+const prefix = '/api/v1';
+const origin = 'http://localhost:5173';
+const csrf = { Origin: origin, 'X-CSRF-Protection': '1' };
+let db: DataSource;
+let app: Express;
+let storage: StorageSettings;
+
+async function account() {
+  const agent = request.agent(app);
+  const credentials = {
+    email: `${randomUUID()}@example.test`,
+    password: 'passphrase-test-only',
+  };
+  await agent
+    .post(`${prefix}/auth/web/register`)
+    .set(csrf)
+    .send({ ...credentials, name: 'Prueba multimedia' })
+    .expect(204);
+  await agent
+    .post(`${prefix}/auth/web/login`)
+    .set(csrf)
+    .send(credentials)
+    .expect(204);
+  const profile = await agent.get(`${prefix}/users/me`).expect(200);
+  return { agent, id: profile.body.id as string };
+}
+
+function register(ownerId: string, sourceKey: string, data = image) {
+  return registerOriginal(db, storage, {
+    ownerId,
+    sourceKey,
+    originalName: 'mismo-nombre.png',
+    input: Readable.from([data]),
+    expectedBytes: data.length,
+    takeout: { geoData: { latitude: 0, longitude: 2 } },
+  });
+}
+
+describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
+  'Catálogo multimedia con PostgreSQL',
+  () => {
+    beforeAll(async () => {
+      if (!url || new URL(url).pathname !== '/photos_test')
+        throw new Error('El catálogo requiere PostgreSQL dedicado a pruebas.');
+      const root = await mkdtemp(
+        join(await realpath(tmpdir()), 'photos-catalog-'),
+      );
+      storage = { root, volumeId: randomUUID(), maxBytes: 1024 };
+      await initializeVolume(storage);
+      const config = readConfig({
+        NODE_ENV: 'test',
+        DATABASE_URL: url,
+        WEB_ORIGINS: origin,
+        LOG_LEVEL: 'silent',
+        JWT_SECRET: randomBytes(32).toString('base64url'),
+        MEDIA_ROOT: root,
+        MEDIA_VOLUME_ID: storage.volumeId,
+      });
+      db = await makeDataSource(config).initialize();
+      await migrateTestDatabase(db);
+      app = createApp(config, db).app;
+    });
+    afterAll(async () => {
+      if (db?.isInitialized) await db.destroy();
+      if (storage) await rm(storage.root, { recursive: true, force: true });
+    });
+
+    it('deduplica registros concurrentes dentro del propietario y aísla las apariciones', async () => {
+      const first = await account();
+      const second = await account();
+      const [left, right] = await Promise.all([
+        register(first.id, 'one'),
+        register(first.id, 'two'),
+      ]);
+      expect(left.id).toBe(right.id);
+      expect((await register(first.id, 'one')).id).toBe(left.id);
+      expect((await register(second.id, 'one')).id).not.toBe(left.id);
+      await expect(register(first.id, 'one', alternate)).rejects.toMatchObject({
+        status: 409,
+      });
+      const sources: unknown[] = await db.query(
+        'SELECT id FROM media_sources WHERE owner_id = $1',
+        [first.id],
+      );
+      expect(sources).toHaveLength(2);
+      const own = await first.agent
+        .get(`${prefix}/media/${left.id}`)
+        .expect(200);
+      expect(own.body).not.toHaveProperty('location');
+      await second.agent.get(`${prefix}/media/${left.id}`).expect(404);
+      await second.agent.get(`${prefix}/media/${left.id}/original`).expect(404);
+      await request(app).get(`${prefix}/media/${left.id}/original`).expect(401);
+    });
+
+    it('pagina sin repetir y devuelve bytes completos, parciales y errores de rango', async () => {
+      const owner = await account();
+      const original = await register(owner.id, 'full');
+      await register(owner.id, 'alternate', alternate);
+      const page = await owner.agent.get(`${prefix}/media?limit=1`).expect(200);
+      const cursor = page.body.nextCursor;
+      const next = await owner.agent
+        .get(`${prefix}/media`)
+        .query({ limit: 1, sortAt: cursor.sortAt, cursorId: cursor.id })
+        .expect(200);
+      expect(next.body.items[0].id).not.toBe(page.body.items[0].id);
+      expect(next.body.nextCursor).toBeNull();
+      const endpoint = `${prefix}/media/${original.id}/original`;
+      const full = await owner.agent.get(endpoint).expect(200);
+      expect(full.body).toEqual(image);
+      const partial = await owner.agent
+        .get(endpoint)
+        .set('Range', 'bytes=1-4')
+        .expect(206);
+      expect(partial.headers['content-range']).toBe(
+        `bytes 1-4/${image.length}`,
+      );
+      expect(partial.body).toEqual(image.subarray(1, 5));
+      await owner.agent.get(endpoint).set('Range', 'bytes=9999-').expect(416);
+      await owner.agent
+        .head(endpoint)
+        .expect(200)
+        .expect('Content-Length', String(image.length));
+      const snapshot = JSON.parse(
+        await readFile(
+          join(storage.root, 'metadata', owner.id, `${original.id}.json`),
+          'utf8',
+        ),
+      );
+      const direct = join(
+        storage.root,
+        'originals',
+        owner.id,
+        snapshot.sha256.slice(0, 2),
+        snapshot.sha256,
+      );
+      await unlink(direct);
+      await owner.agent.get(endpoint).expect(404);
+    });
+
+    it('reintenta el JSON cuando el original y el registro ya se confirmaron', async () => {
+      const owner = await account();
+      const blocked = join(storage.root, 'metadata', owner.id);
+      await writeFile(blocked, 'obstáculo de prueba');
+      const item = await register(owner.id, 'pending');
+      expect(item.snapshotPending).toBe(true);
+      await owner.agent.get(`${prefix}/media/${item.id}`).expect(200);
+      await unlink(blocked);
+      expect(await reconcileMetadataSnapshots(db, storage)).toEqual({
+        repaired: 1,
+        failed: 0,
+      });
+      expect(
+        JSON.parse(await readFile(join(blocked, `${item.id}.json`), 'utf8')),
+      ).toMatchObject({ id: item.id, schemaVersion: 1 });
+      expect(await reconcileMetadataSnapshots(db, storage)).toEqual({
+        repaired: 0,
+        failed: 0,
+      });
+    });
+  },
+);

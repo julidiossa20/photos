@@ -140,6 +140,7 @@ export async function openOriginal(
   settings: StorageSettings,
   libraryId: string,
   sha256: string,
+  range?: { start: number; end: number },
 ) {
   const library = libraryDirectory(settings, libraryId);
   if (!hashPattern.test(sha256)) throw new StorageError('INVALID_STORAGE_KEY');
@@ -152,7 +153,7 @@ export async function openOriginal(
       join(directory, sha256),
       device,
     );
-    return { size, stream: handle.createReadStream() };
+    return { size, stream: handle.createReadStream(range) };
   } catch (error) {
     if (hasCode(error, 'ENOENT')) throw new StorageError('ORIGINAL_NOT_FOUND');
     throw storageFailure(error);

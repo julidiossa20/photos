@@ -8,6 +8,8 @@
     "build": "tsc -p tsconfig.build.json",
     "start": "node dist/server.js",
     "storage": "tsx src/modules/storage/cli.ts",
+    "metadata": "tsx src/modules/metadata/cli.ts",
+    "catalog": "tsx src/modules/media/cli.ts",
     "typecheck": "tsc --noEmit",
     "db:migrate": "tsx src/database/cli.ts run",
     "db:revert": "tsx src/database/cli.ts revert",

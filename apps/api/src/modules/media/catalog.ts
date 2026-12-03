@@ -1,0 +1,204 @@
+import { randomUUID } from 'node:crypto';
+import { join } from 'node:path';
+import type { Readable } from 'node:stream';
+import type { MediaMetadata, MediaMime } from '@photos/shared';
+import type { DataSource } from 'typeorm';
+import { z } from 'zod';
+import { HttpError } from '../../common/errors.js';
+import { extractMetadata } from '../metadata/extract.js';
+import { saveOriginal } from '../storage/originals.js';
+import type { StorageSettings } from '../storage/volume.js';
+import { syncMetadataSnapshot } from './snapshots.js';
+
+type CatalogRow = {
+  id: string;
+  sort_at: Date;
+  metadata: MediaMetadata;
+  sha256: string;
+  mime: MediaMime;
+  size_bytes: string;
+};
+
+const sourceInput = z.strictObject({
+  ownerId: z.uuid(),
+  sourceKey: z.string().min(1).max(1024),
+  originalName: z.string().min(1).max(1024),
+});
+
+export async function registerOriginal(
+  db: DataSource,
+  storage: StorageSettings,
+  {
+    input,
+    expectedBytes,
+    signal,
+    takeout,
+    ...origin
+  }: {
+    ownerId: string;
+    sourceKey: string;
+    originalName: string;
+    input: Readable;
+    expectedBytes?: number;
+    signal?: AbortSignal;
+    takeout?: unknown;
+  },
+) {
+  const { ownerId, sourceKey, originalName } = sourceInput.parse(origin);
+  const original = await saveOriginal(storage, {
+    libraryId: ownerId,
+    input,
+    expectedBytes,
+    signal,
+  });
+  const extracted = await extractMetadata(join(storage.root, original.key), {
+    originalName,
+    takeout,
+  });
+  const now = new Date().toISOString();
+  const id = await db.transaction(async (manager) => {
+    await manager.query(
+      `
+      INSERT INTO media_objects (owner_id, sha256, size_bytes, mime)
+      VALUES ($1, $2, $3, $4) ON CONFLICT (owner_id, sha256) DO NOTHING
+    `,
+      [ownerId, original.sha256, original.size, original.mime],
+    );
+    const proposedId = randomUUID();
+    const metadata = {
+      ...extracted.metadata,
+      id: proposedId,
+      sha256: original.sha256,
+      importedAt: now,
+      modifiedAt: now,
+    };
+    await manager.query(
+      `
+      INSERT INTO media (id, owner_id, sha256, sort_at, metadata)
+      VALUES ($1, $2, $3, $4, $5) ON CONFLICT (owner_id, sha256) DO NOTHING
+    `,
+      [
+        proposedId,
+        ownerId,
+        original.sha256,
+        metadata.capturedAt?.instant ?? now,
+        metadata,
+      ],
+    );
+    const entries: { id: string }[] = await manager.query(
+      'SELECT id FROM media WHERE owner_id = $1 AND sha256 = $2',
+      [ownerId, original.sha256],
+    );
+    const entry = entries[0];
+    if (!entry) throw new Error('El catálogo no pudo confirmar el original.');
+    await manager.query(
+      `
+      INSERT INTO media_sources (id, owner_id, media_id, source_key, metadata, private_tags)
+      VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (owner_id, source_key) DO NOTHING
+    `,
+      [
+        randomUUID(),
+        ownerId,
+        entry.id,
+        sourceKey,
+        { ...metadata, id: entry.id },
+        extracted.privateTags,
+      ],
+    );
+    const sources: { media_id: string }[] = await manager.query(
+      'SELECT media_id FROM media_sources WHERE owner_id = $1 AND source_key = $2',
+      [ownerId, sourceKey],
+    );
+    if (sources[0]?.media_id !== entry.id)
+      throw new HttpError(
+        409,
+        'SOURCE_CONFLICT',
+        'La fuente ya corresponde a otro archivo.',
+      );
+    return entry.id;
+  });
+
+  try {
+    await syncMetadataSnapshot(db, storage, ownerId, id);
+    return { id, snapshotPending: false };
+  } catch {
+    return { id, snapshotPending: true };
+  }
+}
+
+const select = `
+  SELECT item.id, item.sort_at, item.metadata, original.sha256, original.mime, original.size_bytes
+  FROM media item JOIN media_objects original USING (owner_id, sha256)
+  WHERE item.owner_id = $1
+`;
+
+export const mediaCursorSchema = z.strictObject({
+  sortAt: z.iso.datetime(),
+  id: z.uuid(),
+});
+type MediaCursor = z.infer<typeof mediaCursorSchema>;
+
+export async function listMedia(
+  db: DataSource,
+  ownerId: string,
+  limit: number,
+  cursor?: MediaCursor,
+) {
+  const rows: CatalogRow[] = cursor
+    ? await db.query(
+        `${select} AND (item.sort_at, item.id) < ($2, $3)
+        ORDER BY item.sort_at DESC, item.id DESC LIMIT $4`,
+        [ownerId, cursor.sortAt, cursor.id, limit + 1],
+      )
+    : await db.query(
+        `${select} ORDER BY item.sort_at DESC, item.id DESC LIMIT $2`,
+        [ownerId, limit + 1],
+      );
+  const page = rows.slice(0, limit);
+  const last = page.at(-1);
+  const nextCursor =
+    last && rows.length > limit
+      ? { sortAt: last.sort_at.toISOString(), id: last.id }
+      : null;
+  return { items: page.map(publicMedia), nextCursor };
+}
+
+export async function findMedia(db: DataSource, ownerId: string, id: string) {
+  const rows: CatalogRow[] = await db.query(`${select} AND item.id = $2`, [
+    ownerId,
+    id,
+  ]);
+  const item = rows[0];
+  if (!item)
+    throw new HttpError(404, 'MEDIA_NOT_FOUND', 'No se encontró el archivo.');
+  return item;
+}
+
+export function publicMedia(item: CatalogRow) {
+  const {
+    kind,
+    title,
+    originalName,
+    capturedAt,
+    width,
+    height,
+    archived,
+    description,
+    video,
+  } = item.metadata;
+  return {
+    id: item.id,
+    kind,
+    mime: item.mime,
+    size: Number(item.size_bytes),
+    title,
+    originalName,
+    capturedAt: capturedAt?.instant ?? null,
+    localTime: capturedAt?.localTime ?? null,
+    width,
+    height,
+    archived,
+    description: description?.text ?? null,
+    durationSeconds: video?.durationSeconds ?? null,
+  };
+}

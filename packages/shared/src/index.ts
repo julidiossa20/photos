@@ -1,5 +1,11 @@
 import { z } from 'zod';
 
+export {
+  type MediaMetadata,
+  type MediaMime,
+  mediaMetadataSchema,
+} from './media-metadata.js';
+
 export const API_PREFIX = '/api/v1';
 export const roles = ['USER', 'ADMIN'] as const;
 export type Role = (typeof roles)[number];

@@ -10,6 +10,7 @@ import { requestLog } from './middlewares/request-log.js';
 import { authRoutes } from './modules/auth/routes.js';
 import { authService } from './modules/auth/service.js';
 import { healthRoutes } from './modules/health/routes.js';
+import { mediaRoutes } from './modules/media/routes.js';
 import { storageSettings } from './modules/storage/settings.js';
 import { usersRoutes } from './modules/users/routes.js';
 
@@ -21,7 +22,10 @@ export function createApp(config: Config, db: DataSource) {
   app.use(requestLog(logger));
   configureHttp(app, config);
 
-  app.use(API_PREFIX, healthRoutes(db, storageSettings(config)));
+  const storage = storageSettings(config);
+  app.use(API_PREFIX, healthRoutes(db, storage));
+  if (storage)
+    app.use(`${API_PREFIX}/media`, mediaRoutes(db, auth, config, storage));
   app.use(`${API_PREFIX}/auth`, authRoutes(auth, config));
   app.use(`${API_PREFIX}/users`, usersRoutes(auth, config));
   mountApiDocs(app, config);

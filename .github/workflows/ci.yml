@@ -28,6 +28,7 @@ jobs:
           --health-retries 12
     env:
       TEST_DATABASE_URL: postgresql://photos_ci:local-ci-only@127.0.0.1:5432/photos_test
+      METADATA_TEST_TOOLS: 1
     steps:
       - uses: actions/checkout@v7
         with:
@@ -37,6 +38,7 @@ jobs:
           node-version: 24
           package-manager-cache: false
       - run: npm ci
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg libimage-exiftool-perl util-linux
       - run: npm run format:check
       - run: npm run lint
       - run: npm run typecheck
