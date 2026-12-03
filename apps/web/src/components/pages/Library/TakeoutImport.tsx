@@ -5,12 +5,14 @@ import { Button } from '../../core/Button';
 import { Feedback } from '../../core/Feedback';
 import { Panel } from '../../core/Panel';
 import styles from './LibraryUpload.module.css';
+import { TakeoutFolderPicker } from './TakeoutFolderPicker';
 
 export function TakeoutImport({ onImported }: { onImported: () => void }) {
   const [inbox, setInbox] = useState<TakeoutInbox>();
   const [selected, setSelected] = useState<string[]>([]);
   const [preview, setPreview] = useState<TakeoutPreview>();
   const [busy, setBusy] = useState(false);
+  const [uploading, setUploading] = useState(false);
   const [error, setError] = useState('');
   const running = inbox?.active?.status === 'running';
   const readInbox = useCallback(async (signal?: AbortSignal) => {
@@ -68,28 +70,70 @@ export function TakeoutImport({ onImported }: { onImported: () => void }) {
     }
   }
 
+  async function uploadFolder(body: FormData) {
+    setUploading(true);
+    setError('');
+    try {
+      await api.uploadTakeoutFolder(body);
+      await readInbox();
+      return true;
+    } catch (failure) {
+      setError(errorMessage(failure));
+      return false;
+    } finally {
+      setUploading(false);
+    }
+  }
+
   return (
     <Panel className={styles.panel}>
       <h2>Importar desde Google Fotos</h2>
       <p>
-        Copia la carpeta completa de Takeout o todos sus ZIP a{' '}
-        <code>takeout-inbox</code>. Photos usa las fechas y los JSON de Google,
-        guarda una copia de los originales y conserva las agrupaciones de
-        origen.
+        Elige la carpeta completa para conservar las fechas, los JSON y las
+        agrupaciones de Google Fotos.
       </p>
       {error && <Feedback error>{error}</Feedback>}
-      {!inbox && !error && <Feedback>Buscando exportaciones…</Feedback>}
-      {!!inbox && !inbox.available && (
+      {!inbox && !error && <Feedback>Comprobando almacenamiento…</Feedback>}
+      {!!inbox && !inbox.storageReady && (
         <Feedback>
-          {inbox.storageReady
-            ? 'Para habilitar la bandeja, configura TAKEOUT_INBOX_OWNER con el correo de esta cuenta en el archivo .env y reinicia Photos.'
-            : 'Abre Photos con Docker para activar el almacenamiento y la importación.'}
+          Abre Photos con Docker para activar el almacenamiento y la
+          importación.
+        </Feedback>
+      )}
+      {inbox?.storageReady && (
+        <TakeoutFolderPicker
+          disabled={busy || uploading || running}
+          onUpload={uploadFolder}
+        />
+      )}
+      {uploading && (
+        <Feedback>
+          Enviando la carpeta. Mantén esta pestaña abierta hasta que comience la
+          importación.
+        </Feedback>
+      )}
+      {inbox?.active && (
+        <Feedback>
+          {running
+            ? 'Importando'
+            : inbox.active.status === 'finished'
+              ? 'Importación completa'
+              : 'Importación con archivos pendientes'}
+          {inbox.active.total > 0 &&
+            ` · ${inbox.active.completed} de ${inbox.active.total} guardados`}
+          {inbox.active.status === 'failed' &&
+            '. Revisa que la carpeta conserve la estructura original y vuelve a intentarlo.'}
         </Feedback>
       )}
       {inbox?.available && (
-        <>
+        <details>
+          <summary>Importar ZIP o carpetas de la bandeja del servidor</summary>
+          <p>
+            La bandeja muestra las carpetas y los ZIP que hayas copiado a{' '}
+            <code>takeout-inbox</code>.
+          </p>
           {inbox.sources.length ? (
-            <fieldset disabled={busy || running}>
+            <fieldset disabled={busy || uploading || running}>
               <legend>Elige la carpeta o las partes del mismo Takeout</legend>
               {inbox.sources.map(({ id, name, kind }) => (
                 <div key={id}>
@@ -128,23 +172,10 @@ export function TakeoutImport({ onImported }: { onImported: () => void }) {
                 ' Selecciona la carpeta Takeout o Google Fotos completa.'}
             </Feedback>
           )}
-          {inbox.active && (
-            <Feedback>
-              {running
-                ? 'Importando'
-                : inbox.active.status === 'finished'
-                  ? 'Importación completa'
-                  : 'Importación con archivos pendientes'}
-              {inbox.active.total > 0 &&
-                ` · ${inbox.active.completed} de ${inbox.active.total} guardados`}
-              {inbox.active.status === 'failed' &&
-                '. Revisa la selección y vuelve a iniciar para reintentar.'}
-            </Feedback>
-          )}
           <div className={styles.actions}>
             <Button
               variant="secondary"
-              disabled={busy || running}
+              disabled={busy || uploading || running}
               onClick={() => {
                 setPreview(undefined);
                 setError('');
@@ -155,21 +186,21 @@ export function TakeoutImport({ onImported }: { onImported: () => void }) {
             </Button>
             <Button
               type="button"
-              disabled={busy || running || !selected.length}
+              disabled={busy || uploading || running || !selected.length}
               onClick={() => void submit('preview')}
             >
               {busy && !preview ? 'Revisando…' : 'Revisar contenido'}
             </Button>
             {!!preview?.media && (
               <Button
-                disabled={busy || running}
+                disabled={busy || uploading || running}
                 onClick={() => void submit('start')}
               >
                 Iniciar importación
               </Button>
             )}
           </div>
-        </>
+        </details>
       )}
     </Panel>
   );

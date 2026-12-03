@@ -1,8 +1,10 @@
 import { posix } from 'node:path';
 import {
   readTakeoutJson,
+  type TakeoutPart,
   takeoutInput,
   takeoutLimits,
+  takeoutRevision,
 } from './takeout-input.js';
 
 const mediaExtensions = /\.(?:jpe?g|png|mp4)$/i;
@@ -15,7 +17,7 @@ type Entry = {
   name: string;
   directory: string;
   size: number;
-  revision: number | null;
+  revision: string | number | null;
 };
 type Sidecar = Entry & { title: string; filename: string | null };
 
@@ -66,7 +68,7 @@ function candidates(
 }
 
 export async function planTakeout(
-  parts: string[],
+  parts: TakeoutPart[],
   retainJson = false,
   signal?: AbortSignal,
 ) {
@@ -107,7 +109,7 @@ export async function planTakeout(
         name,
         directory,
         size: item.size,
-        revision: item.crc ?? item.modified ?? null,
+        revision: takeoutRevision(item),
       };
       if (mediaExtensions.test(name)) {
         media.push(entry);

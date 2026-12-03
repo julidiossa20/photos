@@ -2,7 +2,13 @@
 
 ## Google Takeout
 
-### Desde Biblioteca en Docker
+### Desde Biblioteca
+
+Abre **Biblioteca → Administrar → Seleccionar carpeta de Takeout**. Elige la carpeta `Takeout` o `Google Fotos` con sus subcarpetas y pulsa **Importar carpeta**. Photos recibe los JPEG, PNG, MP4 y JSON con sus rutas relativas, vincula los metadatos de Google y guarda los originales en el volumen privado. Las agrupaciones de origen aparecen en **Álbumes**.
+
+La carga web admite hasta 50.000 archivos y 16 GiB por carpeta, con el límite de tamaño individual del servidor. Mantén la pestaña abierta hasta que termine el envío. El procesamiento del lote continúa en el servidor.
+
+### Bandeja del servidor en Docker
 
 1. Configura `TAKEOUT_INBOX_OWNER` con el correo de tu cuenta de Photos en el archivo `.env` y ejecuta `npm run docker:up`. La bandeja se monta en solo lectura y solo esa cuenta puede ver su contenido desde la aplicación.
 2. Copia a `D:\photos\takeout-inbox` la carpeta completa `Takeout`, la carpeta `Google Fotos` con sus subcarpetas, o todos los ZIP de la misma exportación. En otras instalaciones usa el directorio `takeout-inbox` del proyecto.

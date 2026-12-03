@@ -6,6 +6,7 @@ export function useMediaCatalog(
   view: MediaView,
   albumId: string | undefined,
   search: MediaSearch,
+  excludeAlbumId?: string,
 ) {
   const [page, setPage] = useState<MediaPage>();
   const [error, setError] = useState('');
@@ -22,14 +23,21 @@ export function useMediaCatalog(
     setError('');
     setLoadingMore(false);
     void api
-      .listMedia(undefined, active.signal, view, albumId, search)
+      .listMedia(
+        undefined,
+        active.signal,
+        view,
+        albumId,
+        search,
+        excludeAlbumId,
+      )
       .then((result) => {
         if (!active.signal.aborted) setPage(result);
       })
       .catch((failure) => {
         if (!active.signal.aborted) setError(errorMessage(failure));
       });
-  }, [view, albumId, search]);
+  }, [view, albumId, search, excludeAlbumId]);
 
   useEffect(() => {
     load();
@@ -53,6 +61,7 @@ export function useMediaCatalog(
         view,
         albumId,
         search,
+        excludeAlbumId,
       );
       if (!active.signal.aborted) {
         setPage({

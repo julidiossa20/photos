@@ -51,7 +51,7 @@ services:
     build:
       context: .
       dockerfile: apps/api/Dockerfile
-    environment:
+    environment: &dev-api-env
       NODE_ENV: development
       DATABASE_URL: postgresql://photos:${POSTGRES_PASSWORD:?Genera el archivo .env}@db:5432/photos
       JWT_SECRET: ${JWT_SECRET:?Genera el archivo .env}
@@ -68,6 +68,7 @@ services:
       TAKEOUT_INBOX_OWNER: ${TAKEOUT_INBOX_OWNER:-}
       PHOTOS_ADMIN_EMAIL: ${PHOTOS_ADMIN_EMAIL:-}
       PHOTOS_ADMIN_PASSWORD_FILE: ${PHOTOS_ADMIN_PASSWORD_FILE:-}
+      PHOTOS_ADMIN_PASSWORD: ${PHOTOS_ADMIN_PASSWORD:-}
     volumes:
       - media:/var/lib/photos/media
       - ./takeout-inbox:/takeout-inbox:ro
@@ -98,6 +99,9 @@ services:
 
   worker:
     <<: *api
+    environment:
+      <<: *dev-api-env
+      PHOTOS_ADMIN_PASSWORD: ''
     volumes:
       - media:/var/lib/photos/media
     command:

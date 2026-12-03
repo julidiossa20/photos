@@ -80,6 +80,7 @@ services:
       <<: *api-env
       PHOTOS_ADMIN_EMAIL: ${PHOTOS_ADMIN_EMAIL:-}
       PHOTOS_ADMIN_PASSWORD_FILE: ${PHOTOS_ADMIN_PASSWORD_FILE:-}
+      PHOTOS_ADMIN_PASSWORD: ${PHOTOS_ADMIN_PASSWORD:-}
     volumes:
       - media:/var/lib/photos/media
       - ./.photos-secrets:/run/photos-secrets:ro

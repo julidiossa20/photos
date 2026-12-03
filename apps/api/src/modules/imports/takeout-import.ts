@@ -13,7 +13,12 @@ import {
   type StorageSettings,
   syncDirectory,
 } from '../storage/volume.js';
-import { takeoutInput, verifiedTakeoutStream } from './takeout-input.js';
+import {
+  type TakeoutPart,
+  takeoutInput,
+  takeoutRevision,
+  verifiedTakeoutStream,
+} from './takeout-input.js';
 import { planTakeout } from './takeout-inventory.js';
 
 const id = z.uuid();
@@ -77,7 +82,7 @@ export async function importTakeout(
   input: {
     ownerId: string;
     jobId: string;
-    parts: string[];
+    parts: TakeoutPart[];
     signal?: AbortSignal;
   },
 ) {
@@ -156,7 +161,7 @@ export async function importTakeout(
             if (!item) continue;
             if (
               item.size !== source.size ||
-              item.revision !== (source.crc ?? source.modified ?? null)
+              item.revision !== takeoutRevision(source)
             )
               throw new Error('La fuente cambió después del inventario.');
             needed.delete(sourceId);

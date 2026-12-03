@@ -74,7 +74,11 @@ export function createApi({
   ): Promise<T> {
     const timeout = AbortSignal.timeout(deadline);
     const headers = new Headers(options.headers);
-    if (options.body !== undefined && !headers.has('Content-Type'))
+    if (
+      options.body !== undefined &&
+      !(options.body instanceof FormData) &&
+      !headers.has('Content-Type')
+    )
       headers.set('Content-Type', 'application/json');
     if (
       auth.kind === 'web' &&
@@ -280,10 +284,12 @@ export function createApi({
       view: MediaView = 'library',
       albumId?: string,
       search: MediaSearch = {},
+      excludeAlbumId?: string,
     ) {
       const query = new URLSearchParams({ limit: '24' });
       if (view !== 'library') query.set('view', view);
       if (albumId) query.set('album', albumId);
+      if (excludeAlbumId) query.set('excludeAlbum', excludeAlbumId);
       for (const [field, value] of Object.entries(search)) {
         if (value) query.set(field, value);
       }
@@ -295,6 +301,12 @@ export function createApi({
     },
     listAlbums: (signal?: AbortSignal) =>
       authenticated<Album[]>('/albums', {}, signal),
+    mediaAlbums: (id: string, signal?: AbortSignal) =>
+      authenticated<string[]>(
+        `/media/${encodeURIComponent(id)}/albums`,
+        {},
+        signal,
+      ),
     listAlbumOrigins: (signal?: AbortSignal) =>
       authenticated<AlbumOrigin[]>('/albums/origins', {}, signal),
     createAlbumFromOrigin: ({ jobId, folder }: AlbumOrigin) =>
@@ -355,6 +367,13 @@ export function createApi({
       authenticated<MediaManagement>('/media/management', {}, signal),
     takeoutInbox: (signal?: AbortSignal) =>
       authenticated<TakeoutInbox>('/takeout', {}, signal),
+    uploadTakeoutFolder: (body: FormData, signal?: AbortSignal) =>
+      authenticated<{ id: string }>(
+        '/takeout/folder',
+        { method: 'POST', body },
+        signal,
+        310_000,
+      ),
     previewTakeout: (sources: string[], signal?: AbortSignal) =>
       authenticated<TakeoutPreview>(
         '/takeout/preview',

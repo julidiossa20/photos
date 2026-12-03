@@ -180,6 +180,53 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
       expect(await readFile(join(photos, 'muestra.png'))).toEqual(image);
     });
 
+    it('recibe una carpeta del navegador, conserva el JSON y aísla el progreso', async () => {
+      const owner = await account();
+      const other = await account();
+      const path = `${prefix}/takeout`;
+      const field = (name: string) => `file:${encodeURIComponent(name)}`;
+      const photo = 'Takeout/Google\u00a0Fotos/Viaje/foto.png';
+      await owner.agent
+        .post(`${path}/folder`)
+        .set(csrf)
+        .attach(field('../foto.png'), image, 'foto.png')
+        .expect(422);
+      await owner.agent
+        .post(`${path}/folder`)
+        .attach(field(photo), image, 'foto.png')
+        .expect(403);
+      await owner.agent
+        .post(`${path}/folder`)
+        .set(csrf)
+        .attach(field(photo), image, 'foto.png')
+        .attach(
+          field(`${photo}.supplemental-metadata.json`),
+          Buffer.from(
+            JSON.stringify({
+              title: 'foto.png',
+              photoTakenTime: { timestamp: '1600000000' },
+            }),
+          ),
+          'foto.json',
+        )
+        .expect(202);
+      await expect
+        .poll(
+          async () => (await owner.agent.get(path).expect(200)).body.active,
+          { timeout: 5000 },
+        )
+        .toEqual({ status: 'finished', completed: 1, total: 1 });
+      expect((await other.agent.get(path).expect(200)).body.active).toBeNull();
+      const original = await owner.agent.get(`${prefix}/media`).expect(200);
+      expect(original.body.items).toMatchObject([
+        { originalName: 'foto.png', capturedAt: '2020-09-13T12:26:40.000Z' },
+      ]);
+      const origins = await owner.agent
+        .get(`${prefix}/albums/origins`)
+        .expect(200);
+      expect(origins.body).toMatchObject([{ folder: 'Viaje', count: 1 }]);
+    });
+
     it('sube un vídeo MP4 y entrega su original con Range', async () => {
       const owner = await account();
       const fixture = join(storage.root, 'web-upload.mp4');
@@ -797,6 +844,12 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
         .expect(201);
       const a = first.body.id;
       const b = second.body.id;
+      const albumChoices = `${prefix}/media/${media.id}/albums`;
+      const eligible = await owner.agent
+        .get(`${prefix}/media`)
+        .query({ excludeAlbum: a })
+        .expect(200);
+      expect(eligible.body.items).toMatchObject([{ id: media.id }]);
       await owner.agent
         .post(`${path}/${a}/items`)
         .set(csrf)
@@ -808,6 +861,17 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
         .send({ action: 'add', ids: [media.id] })
         .expect(204);
       await other.agent.get(`${path}/${a}`).expect(404);
+      await other.agent.get(albumChoices).expect(404);
+      const memberships = await owner.agent.get(albumChoices).expect(200);
+      expect(memberships.body).toEqual(expect.arrayContaining([a, b]));
+      expect(
+        (
+          await owner.agent
+            .get(`${prefix}/media`)
+            .query({ excludeAlbum: a })
+            .expect(200)
+        ).body.items,
+      ).toEqual([]);
       await other.agent
         .post(`${path}/${a}/items`)
         .set(csrf)

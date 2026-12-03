@@ -106,6 +106,53 @@ export const openApi = {
   servers: [{ url: API_PREFIX }],
   paths: {
     ...authPaths,
+    '/takeout/folder': {
+      post: {
+        summary: 'Importar una carpeta de Takeout seleccionada en el navegador',
+        security: [{ webSession: [] }, { androidBearer: [] }],
+        requestBody: {
+          required: true,
+          content: {
+            'multipart/form-data': {
+              schema: {
+                type: 'object',
+                description:
+                  'Un campo file:<ruta relativa codificada> por archivo.',
+                additionalProperties: { type: 'string', format: 'binary' },
+              },
+            },
+          },
+        },
+        responses: {
+          '202': response('Carpeta recibida'),
+          '403': error,
+          '409': error,
+          '413': error,
+          '422': error,
+        },
+      },
+    },
+    '/media/{id}/albums': {
+      get: {
+        summary: 'Listar los álbumes propios que contienen el archivo',
+        security: [{ webSession: [] }, { androidBearer: [] }],
+        parameters: [
+          {
+            name: 'id',
+            in: 'path',
+            required: true,
+            schema: { type: 'string', format: 'uuid' },
+          },
+        ],
+        responses: {
+          '200': response('Identificadores de álbum', {
+            type: 'array',
+            items: { type: 'string', format: 'uuid' },
+          }),
+          '404': error,
+        },
+      },
+    },
     '/users/admin/accounts': protectedEndpoint(
       'Listar cuentas familiares',
       response('Nombre y correo de las cuentas gestionables'),
@@ -368,6 +415,12 @@ export const openApi = {
           {
             name: 'album',
             in: 'query',
+            schema: { type: 'string', format: 'uuid' },
+          },
+          {
+            name: 'excludeAlbum',
+            in: 'query',
+            description: 'Muestra los archivos que aún no están en este álbum.',
             schema: { type: 'string', format: 'uuid' },
           },
           {

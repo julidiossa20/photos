@@ -9,19 +9,23 @@ import {
 const config = readConfig();
 const db = await makeDataSource(config).initialize();
 const { app, logger } = createApp(config, db);
-if (config.PHOTOS_ADMIN_EMAIL && config.PHOTOS_ADMIN_PASSWORD_FILE) {
-  const path = config.PHOTOS_ADMIN_PASSWORD_FILE;
+const {
+  PHOTOS_ADMIN_EMAIL: adminEmail,
+  PHOTOS_ADMIN_PASSWORD_FILE: adminFile,
+  PHOTOS_ADMIN_PASSWORD: adminPassword,
+} = config;
+if (adminEmail && (adminFile || adminPassword)) {
   try {
     if (
-      await bootstrapAdmin(db, config.PHOTOS_ADMIN_EMAIL, () =>
-        readAdminPassword(path),
+      await bootstrapAdmin(db, adminEmail, async () =>
+        adminFile ? readAdminPassword(adminFile) : (adminPassword ?? ''),
       )
     )
       logger.info('Cuenta de administración inicial configurada.');
   } catch {
     await db.destroy();
     throw new Error(
-      'No se pudo configurar la cuenta inicial. Revisa el archivo privado y las migraciones.',
+      'No se pudo configurar la cuenta inicial. Revisa la configuración y las migraciones.',
     );
   }
 }

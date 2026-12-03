@@ -5,6 +5,8 @@ import { android, api, errorMessage } from '../../../services/api';
 import { Button, ButtonLink } from '../../core/Button';
 import { Feedback } from '../../core/Feedback';
 import { PageHeading } from '../../core/PageHeading';
+import { Panel } from '../../core/Panel';
+import { AlbumSelection } from './AlbumSelection';
 import { MediaActions } from './MediaActions';
 import { MediaImage } from './MediaImage';
 import { MediaInfo } from './MediaInfo';
@@ -174,6 +176,12 @@ function Viewer({ id }: { id: string }) {
           </div>
           <div className={styles.secondary}>
             <MediaInfo item={media} key={`${media.id}:${media.modifiedAt}`} />
+            {!media.trashedAt && (
+              <Panel>
+                <h2>Álbumes</h2>
+                <AlbumSelection ids={[id]} mediaId={id} />
+              </Panel>
+            )}
             {media.kind === 'photo' &&
               !media.trashedAt &&
               media.processingStatus === 'ready' && (

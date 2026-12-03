@@ -186,6 +186,7 @@ export async function listMedia(
   view: MediaView = 'library',
   albumId?: string,
   search: MediaSearch = {},
+  excludeAlbumId?: string,
 ) {
   const filter = {
     library: albumId
@@ -202,6 +203,11 @@ export async function listMedia(
   const parameters: (string | number | null)[] = [ownerId, albumId ?? null];
   const bind = (value: string | number) => `$${parameters.push(value)}`;
   const conditions = [filter, ...mediaSearchConditions(search, bind)];
+  if (excludeAlbumId)
+    conditions.push(`NOT EXISTS (
+      SELECT 1 FROM album_media member WHERE member.owner_id = item.owner_id
+        AND member.media_id = item.id AND member.album_id = ${bind(excludeAlbumId)}
+    )`);
   if (cursor)
     conditions.push(
       `(item.sort_at, item.id) < (${bind(cursor.sortAt)}, ${bind(cursor.id)})`,

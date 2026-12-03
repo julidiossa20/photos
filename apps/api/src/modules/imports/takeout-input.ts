@@ -19,8 +19,14 @@ export type TakeoutInput = {
   size: number;
   crc?: number;
   modified?: number;
+  hash?: string;
   open: () => Promise<Readable>;
 };
+export type TakeoutPart = string | (() => AsyncIterable<TakeoutInput>);
+
+export function takeoutRevision(input: TakeoutInput) {
+  return input.hash ?? input.crc ?? input.modified ?? null;
+}
 
 function invalidInput() {
   return new Error(
@@ -28,7 +34,7 @@ function invalidInput() {
   );
 }
 
-function validatePath(value: string) {
+export function validateTakeoutPath(value: string) {
   const segments = value.replace(/\/$/, '').split('/');
   if (
     value.length > 1024 ||
@@ -57,7 +63,7 @@ async function* folderEntries(
   for await (const entry of await opendir(root)) {
     const file = join(root, entry.name);
     const path = prefix + entry.name;
-    validatePath(path);
+    validateTakeoutPath(path);
     if (entry.isDirectory()) {
       yield* folderEntries(file, `${path}/`, depth + 1);
     } else {
@@ -76,8 +82,12 @@ async function* folderEntries(
 }
 
 export async function* takeoutInput(
-  path: string,
+  path: TakeoutPart,
 ): AsyncGenerator<TakeoutInput> {
+  if (typeof path === 'function') {
+    yield* path();
+    return;
+  }
   const source = resolve(path);
   const info = await lstat(source);
   if (info.isDirectory()) {
@@ -100,7 +110,7 @@ export async function* takeoutInput(
   try {
     if (zip.entryCount > takeoutLimits.entries) throw invalidInput();
     for await (const entry of zip.eachEntry()) {
-      validatePath(entry.fileName);
+      validateTakeoutPath(entry.fileName);
       const type = (entry.externalFileAttributes >>> 16) & 0xf000;
       if (entry.fileName.endsWith('/')) {
         if (type !== 0 && type !== 0x4000) throw invalidInput();

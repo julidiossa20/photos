@@ -9,8 +9,10 @@ import { parseInput, validateRoute } from '../../middlewares/validation.js';
 import type { AuthService } from '../auth/service.js';
 import { authenticate, currentUser } from '../auth/session-middleware.js';
 import type { StorageSettings } from '../storage/volume.js';
+import { receiveTakeoutFolder } from './folder-upload.js';
 import { listTakeoutInbox, resolveTakeoutSources } from './inbox.js';
 import { importTakeout } from './takeout-import.js';
+import type { TakeoutPart } from './takeout-input.js';
 import { inspectTakeout } from './takeout-inventory.js';
 
 const selection = z.strictObject({
@@ -48,13 +50,46 @@ export function takeoutRoutes(
       ? config.TAKEOUT_INBOX
       : undefined;
 
+  function startImport(
+    volume: StorageSettings,
+    owner: string,
+    sources: string[],
+    parts: TakeoutPart[],
+    dispose?: () => Promise<void>,
+  ) {
+    const retry =
+      sources.length > 0 &&
+      latest?.owner === owner &&
+      latest.status === 'failed' &&
+      latest.selection.join(',') === sources.join(',');
+    const id = retry ? (latest?.id ?? randomUUID()) : randomUUID();
+    const job: ImportState = {
+      id,
+      owner,
+      selection: sources,
+      status: 'running',
+      completed: 0,
+      total: 0,
+    };
+    latest = job;
+    void importTakeout(db, volume, { ownerId: owner, jobId: id, parts })
+      .then(({ status, completed, total }) =>
+        Object.assign(job, { status, completed, total }),
+      )
+      .catch(() => {
+        job.status = 'failed';
+      })
+      .finally(() => dispose?.().catch(() => undefined));
+    return id;
+  }
+
   router.get('/', async (req, res) => {
     validateRoute(req);
     const user = currentUser(res.locals);
     const root = inboxFor(user.email);
     const job = latest;
     let active = null;
-    if (root && job?.owner === user.id) {
+    if (job?.owner === user.id) {
       let completed = job.completed;
       let total = job.total;
       if (job.status === 'running') {
@@ -130,28 +165,38 @@ export function takeoutRoutes(
         'TAKEOUT_BUSY',
         'Ya hay una revisión o importación en curso.',
       );
-    const retry =
-      latest?.owner === user.id &&
-      latest.status === 'failed' &&
-      latest.selection.join(',') === sources.join(',');
-    const id = retry ? (latest?.id ?? randomUUID()) : randomUUID();
-    const job: ImportState = {
-      id,
-      owner: user.id,
-      selection: sources,
-      status: 'running',
-      completed: 0,
-      total: 0,
-    };
-    latest = job;
-    void importTakeout(db, storage, { ownerId: user.id, jobId: id, parts })
-      .then(({ status, completed, total }) =>
-        Object.assign(job, { status, completed, total }),
-      )
-      .catch(() => {
-        job.status = 'failed';
-      });
+    const id = startImport(storage, user.id, sources, parts);
     res.status(202).json({ id });
+  });
+  router.post('/folder', async (req, res) => {
+    validateRoute(req);
+    if (!storage)
+      throw new HttpError(
+        503,
+        'MEDIA_NOT_CONFIGURED',
+        'Activa el almacenamiento multimedia para importar carpetas.',
+      );
+    if (inspecting || latest?.status === 'running')
+      throw new HttpError(
+        409,
+        'TAKEOUT_BUSY',
+        'Ya hay una revisión o importación en curso.',
+      );
+    inspecting = true;
+    try {
+      const { entries, dispose } = await receiveTakeoutFolder(
+        req,
+        storage.maxBytes,
+      );
+      const owner = currentUser(res.locals).id;
+      async function* uploadedFiles() {
+        yield* entries;
+      }
+      const id = startImport(storage, owner, [], [uploadedFiles], dispose);
+      res.status(202).json({ id });
+    } finally {
+      inspecting = false;
+    }
   });
   return router;
 }

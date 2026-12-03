@@ -30,7 +30,11 @@ Configura `PHOTOS_ADMIN_EMAIL` en `.env`. Con Docker iniciado, ejecuta este coma
 docker compose exec api node apps/api/dist/modules/auth/account-cli.js bootstrap-admin
 ```
 
+Para configurar ambos valores en `.env`, usa `PHOTOS_ADMIN_EMAIL` y `PHOTOS_ADMIN_PASSWORD`. Esta contraseña se aplica durante la inicialización, una sola vez. Después se puede retirar la variable y recrear el contenedor. Cambiarla en `.env` después del alta no cambia la contraseña de la cuenta.
+
 Para instalaciones automatizadas, monta un archivo privado en `.photos-secrets/admin-password` y configura `PHOTOS_ADMIN_PASSWORD_FILE=/run/photos-secrets/admin-password`. El contenedor de API debe tener permiso de lectura. El arranque crea la cuenta inicial o recupera la cuenta del mismo correo, revoca sus sesiones y registra el alta una sola vez por base de datos. Retira el archivo y la referencia al archivo después de validar el acceso. El rol y la contraseña quedan en la base de datos, con Argon2id para la contraseña.
+
+Si configuras las dos fuentes de contraseña, el archivo privado tiene prioridad. Las variables del contenedor pueden consultarse con permisos de Docker.
 
 En **Perfil → Cuentas familiares**, el administrador puede elegir una cuenta y confirmar su propia contraseña para asignarle una temporal. Se audita quién la cambió y se cierran las sesiones de la cuenta afectada. La persona puede cambiar su contraseña en **Perfil** después de ingresar. Las cuentas administradoras se recuperan desde mantenimiento.
 

@@ -71,4 +71,4 @@ El pre-commit revisa el contenido preparado, TypeScript y las pruebas rápidas. 
 
 En desarrollo, Docker Compose inicializa su volumen multimedia y arranca el procesamiento de miniaturas. Abre Photos en `http://localhost:8080`. Para editar el frontend con recarga en `http://localhost:5173`, configura `DEV_API_TARGET=http://127.0.0.1:8080` en `.env` y ejecuta `npm run dev:web`. Así ambos puertos usan la misma base, biblioteca y herramientas multimedia de Docker.
 
-Consulta [Importar desde Google Fotos](docs/imports.md#desde-biblioteca-en-docker) para agregar una carpeta completa o un Takeout dividido en varios ZIP.
+Consulta [Importar desde Google Fotos](docs/imports.md#desde-biblioteca) para seleccionar una carpeta completa o importar un Takeout dividido en varios ZIP.

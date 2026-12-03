@@ -102,3 +102,17 @@
   gap: var(--space-3);
   margin-block: var(--space-3);
 }
+.picker {
+  min-width: 0;
+  margin-block: var(--space-3);
+  border: 0;
+  padding: 0;
+}
+
+.picker legend {
+  margin-bottom: var(--space-3);
+}
+
+.picker .selection {
+  padding: var(--space-2);
+}

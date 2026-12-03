@@ -38,9 +38,11 @@ const listQuery = z
     cursorId: z.uuid().optional(),
     view: z.enum(mediaViews).default('library'),
     album: z.uuid().optional(),
+    excludeAlbum: z.uuid().optional(),
   })
   .refine((value) => Boolean(value.sortAt) === Boolean(value.cursorId))
-  .refine(({ from, to }) => !from || !to || from <= to);
+  .refine(({ from, to }) => !from || !to || from <= to)
+  .refine(({ album, excludeAlbum }) => !(album && excludeAlbum));
 
 export function mediaRoutes(
   db: DataSource,
@@ -64,10 +66,8 @@ export function mediaRoutes(
   });
 
   router.get('/', async (req, res) => {
-    const { limit, sortAt, cursorId, view, album, ...search } = parseInput(
-      listQuery,
-      req.query,
-    );
+    const { limit, sortAt, cursorId, view, album, excludeAlbum, ...search } =
+      parseInput(listQuery, req.query);
     const cursor =
       sortAt && cursorId
         ? parseInput(mediaCursorSchema, {
@@ -84,6 +84,7 @@ export function mediaRoutes(
         view,
         album,
         search,
+        excludeAlbum,
       ),
     );
   });
@@ -117,6 +118,18 @@ export function mediaRoutes(
     const { id } = parseInput(params, req.params);
     parseInput(empty, req.query);
     res.json(publicMedia(await findMedia(db, currentUser(res.locals).id, id)));
+  });
+
+  router.get('/:id/albums', async (req, res) => {
+    const { id } = parseInput(params, req.params);
+    parseInput(empty, req.query);
+    const owner = currentUser(res.locals).id;
+    await findMedia(db, owner, id);
+    const rows: { album_id: string }[] = await db.query(
+      'SELECT album_id FROM album_media WHERE owner_id = $1 AND media_id = $2 ORDER BY album_id',
+      [owner, id],
+    );
+    res.json(rows.map(({ album_id }) => album_id));
   });
 
   router.patch('/:id', async (req, res) => {

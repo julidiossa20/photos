@@ -188,6 +188,12 @@ export function AlbumsPage() {
               <ButtonLink to={`/library?album=${album.id}`} variant="subtle">
                 {album.name}
               </ButtonLink>
+              <ButtonLink
+                to={`/library?album=${album.id}&add=1`}
+                variant="subtle"
+              >
+                Añadir fotos y vídeos
+              </ButtonLink>
               <Button
                 variant="subtle"
                 disabled={busy}

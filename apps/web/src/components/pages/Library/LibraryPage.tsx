@@ -5,6 +5,7 @@ import { android, api, errorMessage } from '../../../services/api';
 import { Button, ButtonLink } from '../../core/Button';
 import { Feedback } from '../../core/Feedback';
 import { PageHeading } from '../../core/PageHeading';
+import { AlbumMediaPicker } from './AlbumMediaPicker';
 import { AlbumSelection } from './AlbumSelection';
 import styles from './LibraryPage.module.css';
 import { LibraryUpload } from './LibraryUpload';
@@ -39,8 +40,9 @@ function monthLabel(month: string) {
 }
 
 export function LibraryPage() {
-  const [query] = useSearchParams();
+  const [query, setQuery] = useSearchParams();
   const albumId = query.get('album') || undefined;
+  const adding = Boolean(albumId && query.get('add') === '1');
   const [album, setAlbum] = useState<Album>();
   const [albumError, setAlbumError] = useState('');
   const [view, setView] = useState<MediaView>('library');
@@ -49,6 +51,7 @@ export function LibraryPage() {
   const [selected, setSelected] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [selectionError, setSelectionError] = useState('');
+  const [albumFeedback, setAlbumFeedback] = useState('');
   const { page, error, loadingMore, refresh, loadMore } = useMediaCatalog(
     view,
     albumId,
@@ -96,6 +99,15 @@ export function LibraryPage() {
       link.remove();
     }
   }
+  function closePicker() {
+    setQuery(
+      (value) => {
+        value.delete('add');
+        return value;
+      },
+      { replace: true },
+    );
+  }
   async function changeAlbum(cover = false) {
     if (!albumId) return;
     setBusy(true);
@@ -133,10 +145,34 @@ export function LibraryPage() {
             <Button variant="secondary" onClick={refresh} disabled={busy}>
               Actualizar
             </Button>
+            {albumId && album?.id === albumId && !adding && (
+              <ButtonLink
+                to={`/library?album=${encodeURIComponent(albumId)}&add=1`}
+              >
+                Añadir fotos y vídeos
+              </ButtonLink>
+            )}
           </>
         }
       />
       {albumError && albumId && <Feedback error>{albumError}</Feedback>}
+      {albumFeedback && albumId && <Feedback>{albumFeedback}</Feedback>}
+      {adding && albumId && album?.id === albumId && (
+        <AlbumMediaPicker
+          key={albumId}
+          albumId={albumId}
+          onCancel={closePicker}
+          onAdded={(count) => {
+            setAlbumFeedback(
+              count === 1
+                ? 'Se añadió un archivo al álbum.'
+                : `Se añadieron ${count} archivos al álbum.`,
+            );
+            closePicker();
+            refresh();
+          }}
+        />
+      )}
       {!albumId && <LibraryUpload onImported={refresh} />}
       <MediaSearchForm
         onSearch={(value) => {

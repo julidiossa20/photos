@@ -26,6 +26,51 @@ function show(path: string, session: Session) {
 }
 
 describe('Rutas iniciales', () => {
+  it('envía desde administración la carpeta seleccionada con sus rutas de Takeout', async () => {
+    vi.spyOn(api, 'takeoutInbox').mockResolvedValue({
+      available: false,
+      storageReady: true,
+      sources: [],
+      active: null,
+    });
+    vi.spyOn(api, 'mediaManagement').mockResolvedValue({
+      originals: 0,
+      bytes: 0,
+      jobs: [],
+    });
+    const upload = vi
+      .spyOn(api, 'uploadTakeoutFolder')
+      .mockResolvedValue({ id: 'group-1' });
+    show('/library/manage', {
+      state: 'authenticated',
+      user: {
+        id: 'test',
+        name: 'Ada',
+        email: 'ada@example.test',
+        role: 'USER',
+        createdAt: '2025-01-01T00:00:00Z',
+      },
+    });
+    const directory = await screen.findByLabelText(
+      'Seleccionar carpeta de Takeout',
+    );
+    expect(directory.hasAttribute('webkitdirectory')).toBe(true);
+    const file = new File(['datos sintéticos'], 'foto.png', {
+      type: 'image/png',
+    });
+    Object.defineProperty(file, 'webkitRelativePath', {
+      value: 'Descarga/Takeout/Google\u00a0Fotos/Viaje/foto.png',
+    });
+    fireEvent.change(directory, { target: { files: [file] } });
+    fireEvent.click(screen.getByRole('button', { name: 'Importar carpeta' }));
+    expect(upload).toHaveBeenCalledOnce();
+    expect(
+      upload.mock.calls[0]?.[0].get(
+        `file:${encodeURIComponent('Takeout/Google\u00a0Fotos/Viaje/foto.png')}`,
+      ),
+    ).toEqual(file);
+    await screen.findByRole('heading', { name: 'Importar desde Google Fotos' });
+  });
   it('intenta iniciar sesión al registrar y explica un acceso rechazado', async () => {
     const register = vi.spyOn(api, 'register').mockResolvedValue();
     const login = vi
@@ -180,6 +225,17 @@ describe('Rutas iniciales', () => {
     vi.spyOn(api, 'getMedia').mockImplementation(async (id) =>
       id === first.id ? first : second,
     );
+    vi.spyOn(api, 'listAlbums').mockResolvedValue([
+      {
+        id: 'travel',
+        name: 'Viaje',
+        description: null,
+        coverId: null,
+        count: 0,
+      },
+    ]);
+    vi.spyOn(api, 'mediaAlbums').mockResolvedValue([]);
+    const add = vi.spyOn(api, 'changeAlbumItems').mockResolvedValue();
     show('/library', {
       state: 'authenticated',
       user: {
@@ -200,15 +256,56 @@ describe('Rutas iniciales', () => {
       'library',
       undefined,
       {},
+      undefined,
     );
     fireEvent.click(screen.getByRole('link', { name: 'Foto sintética' }));
     expect(
       await screen.findByRole('heading', { name: 'Foto sintética' }),
     ).toBeTruthy();
     expect(screen.getByText('64 × 48')).toBeTruthy();
+    fireEvent.change(await screen.findByLabelText('Álbum de destino'), {
+      target: { value: 'travel' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Añadir al álbum' }));
+    expect(await screen.findByRole('link', { name: 'Viaje' })).toBeTruthy();
+    expect(add).toHaveBeenCalledWith('travel', 'add', [first.id]);
     fireEvent.keyDown(window, { key: 'ArrowRight' });
     expect(
       await screen.findByRole('heading', { name: 'Otra foto' }),
     ).toBeTruthy();
+
+    cleanup();
+    const album = {
+      id: 'travel',
+      name: 'Viaje',
+      description: null,
+      coverId: null,
+      count: 0,
+    };
+    vi.spyOn(api, 'getAlbum').mockResolvedValue(album);
+    listMedia.mockImplementation(
+      async (_cursor, _signal, _view, _album, _search, exclude) => ({
+        items: exclude === album.id ? [first] : [],
+        nextCursor: null,
+      }),
+    );
+    show('/library?album=travel&add=1', {
+      state: 'authenticated',
+      user: {
+        id: 'test',
+        name: 'Ada',
+        email: 'ada@example.test',
+        role: 'USER',
+        createdAt: '2025-01-01T00:00:00Z',
+      },
+    });
+    fireEvent.click(
+      await screen.findByRole('checkbox', { name: 'Foto sintética' }),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Añadir 1 al álbum' }));
+    expect(
+      await screen.findByText('Se añadió un archivo al álbum.'),
+    ).toBeTruthy();
+    expect(add).toHaveBeenLastCalledWith(album.id, 'add', [first.id]);
   });
 });

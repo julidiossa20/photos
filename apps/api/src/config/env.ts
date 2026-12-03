@@ -72,6 +72,10 @@ const schema = z
       optionalValue,
       z.string().refine(isAbsolute).optional(),
     ),
+    PHOTOS_ADMIN_PASSWORD: z.preprocess(
+      optionalValue,
+      z.string().min(12).max(128).optional(),
+    ),
     TAKEOUT_INBOX: z.preprocess(
       optionalValue,
       z
@@ -110,7 +114,9 @@ const schema = z
     message: 'MEDIA_ROOT y MEDIA_VOLUME_ID se configuran juntos',
   })
   .refine(
-    (env) => !env.PHOTOS_ADMIN_PASSWORD_FILE || Boolean(env.PHOTOS_ADMIN_EMAIL),
+    (env) =>
+      !(env.PHOTOS_ADMIN_PASSWORD_FILE || env.PHOTOS_ADMIN_PASSWORD) ||
+      Boolean(env.PHOTOS_ADMIN_EMAIL),
     {
       path: ['PHOTOS_ADMIN_EMAIL'],
       message: 'Configura el correo del administrador inicial',

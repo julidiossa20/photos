@@ -48,6 +48,6 @@ La API ejecuta la [extracción de metadatos](adr/014-extraccion-multimedia.md) l
 
 El [catálogo multimedia](database.md#catálogo-multimedia) verifica propiedad antes de consultar o abrir originales. PostgreSQL conserva el estado operativo. Un reconciliador regenera las copias JSON del volumen.
 
-El [worker de procesamiento](processing.md) comparte PostgreSQL y el volumen privado con la API. Genera derivados locales y el catálogo mantiene su estado.
+La vista de administración permite seleccionar una carpeta de Takeout. El navegador envía archivos y rutas relativas a la API, que prepara los insumos por flujo y usa el mismo inventario y catálogo que la bandeja local. [ADR de importación](adr/016-importacion-takeout.md).
 
 El [worker de procesamiento](processing.md) comparte PostgreSQL y el volumen privado con la API. Genera derivados locales y el catálogo mantiene su estado.
