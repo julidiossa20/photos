@@ -1,5 +1,14 @@
 import { z } from 'zod';
 
+export {
+  type Album,
+  type AlbumInput,
+  type AlbumOrigin,
+  type AlbumUpdate,
+  albumInputSchema,
+  albumUpdateSchema,
+} from './albums.js';
+
 export type {
   MediaCursor,
   MediaDerivative,

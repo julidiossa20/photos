@@ -74,3 +74,18 @@
   min-height: 2.75rem;
   overflow-wrap: anywhere;
 }
+.albumForm,
+.albumForm label {
+  display: grid;
+  gap: var(--space-3);
+}
+.albumForm input,
+.albumForm textarea {
+  max-width: 100%;
+  padding: var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-small);
+  background: var(--background);
+  color: var(--ink);
+  font: inherit;
+}

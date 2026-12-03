@@ -1,4 +1,8 @@
 import type {
+  Album,
+  AlbumInput,
+  AlbumOrigin,
+  AlbumUpdate,
   AndroidTokens,
   ApiFailure,
   Login,
@@ -73,7 +77,7 @@ export function createApi({
     if (
       auth.kind === 'android' &&
       accessToken &&
-      /^\/(?:users|media)(?:[/?]|$)/.test(path)
+      /^\/(?:users|media|albums)(?:[/?]|$)/.test(path)
     ) {
       headers.set('Authorization', `Bearer ${accessToken}`);
     }
@@ -255,15 +259,52 @@ export function createApi({
       cursor?: MediaCursor,
       signal?: AbortSignal,
       view: MediaView = 'library',
+      albumId?: string,
     ) {
       const query = new URLSearchParams({ limit: '24' });
       if (view !== 'library') query.set('view', view);
+      if (albumId) query.set('album', albumId);
       if (cursor) {
         query.set('sortAt', cursor.sortAt);
         query.set('cursorId', cursor.id);
       }
       return authenticated<MediaPage>(`/media?${query}`, {}, signal);
     },
+    listAlbums: (signal?: AbortSignal) =>
+      authenticated<Album[]>('/albums', {}, signal),
+    listAlbumOrigins: (signal?: AbortSignal) =>
+      authenticated<AlbumOrigin[]>('/albums/origins', {}, signal),
+    createAlbumFromOrigin: ({ jobId, folder }: AlbumOrigin) =>
+      authenticated<Album>('/albums/origins', {
+        method: 'POST',
+        body: JSON.stringify({
+          jobId,
+          folder,
+          name: folder.trim().slice(0, 120),
+        }),
+      }),
+    getAlbum: (id: string, signal?: AbortSignal) =>
+      authenticated<Album>(`/albums/${encodeURIComponent(id)}`, {}, signal),
+    createAlbum: (data: AlbumInput) =>
+      authenticated<Album>('/albums', {
+        method: 'POST',
+        body: JSON.stringify(data),
+      }),
+    updateAlbum: (id: string, data: AlbumUpdate) =>
+      authenticated<Album>(`/albums/${encodeURIComponent(id)}`, {
+        method: 'PATCH',
+        body: JSON.stringify(data),
+      }),
+    changeAlbumItems: (id: string, action: 'add' | 'remove', ids: string[]) =>
+      authenticated<void>(`/albums/${encodeURIComponent(id)}/items`, {
+        method: 'POST',
+        body: JSON.stringify({ action, ids }),
+      }),
+    removeAlbum: (id: string) =>
+      authenticated<void>(`/albums/${encodeURIComponent(id)}/remove`, {
+        method: 'POST',
+        body: JSON.stringify({ confirm: id }),
+      }),
     getMedia: (id: string, signal?: AbortSignal) =>
       authenticated<MediaItem>(`/media/${encodeURIComponent(id)}`, {}, signal),
     editMedia: (id: string, changes: MediaUpdate, signal?: AbortSignal) =>
@@ -281,6 +322,15 @@ export function createApi({
       authenticated<void>(
         `/media/${encodeURIComponent(id)}/retry`,
         { method: 'POST' },
+        signal,
+      ),
+    removeMediaFromCatalog: (id: string, signal?: AbortSignal) =>
+      authenticated<void>(
+        `/media/${encodeURIComponent(id)}/purge`,
+        {
+          method: 'POST',
+          body: JSON.stringify({ confirm: id }),
+        },
         signal,
       ),
     getMediaLocation: (id: string, signal?: AbortSignal) =>

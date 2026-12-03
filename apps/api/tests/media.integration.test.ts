@@ -15,9 +15,9 @@ import { Readable } from 'node:stream';
 import type { Express } from 'express';
 import request from 'supertest';
 import type { DataSource } from 'typeorm';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from '../src/app.js';
-import { readConfig } from '../src/config/env.js';
+import { type Config, readConfig } from '../src/config/env.js';
 import { makeDataSource } from '../src/database/data-source.js';
 import { importLooseFiles } from '../src/modules/imports/loose-files.js';
 import { importTakeout } from '../src/modules/imports/takeout-import.js';
@@ -45,6 +45,7 @@ const origin = 'http://localhost:5173';
 const csrf = { Origin: origin, 'X-CSRF-Protection': '1' };
 let db: DataSource;
 let app: Express;
+let config: Config;
 let storage: StorageSettings;
 
 async function account() {
@@ -89,7 +90,7 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
       );
       storage = { root, volumeId: randomUUID(), maxBytes: 1024 };
       await initializeVolume(storage);
-      const config = readConfig({
+      config = readConfig({
         NODE_ENV: 'test',
         DATABASE_URL: url,
         WEB_ORIGINS: origin,
@@ -101,6 +102,8 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
       });
       db = await makeDataSource(config).initialize();
       await migrateTestDatabase(db);
+    });
+    beforeEach(() => {
       app = createApp(config, db).app;
     });
     afterAll(async () => {
@@ -216,7 +219,7 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
         'fixture-takeout',
         'Takeout',
         'Google\u00a0Fotos',
-        'Fotos del 2025',
+        'Familia de prueba',
       );
       await mkdir(folder, { recursive: true });
       await writeFile(join(folder, 'original.png'), image);
@@ -250,6 +253,22 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
         'SELECT sidecar_key, media_id FROM import_entries WHERE owner_id = $1 AND job_id = $2',
         [owner.id, jobId],
       );
+      const { body: origins } = await owner.agent
+        .get(`${prefix}/albums/origins`)
+        .expect(200);
+      expect(origins).toEqual([
+        { jobId, folder: 'Familia de prueba', count: 1 },
+      ]);
+      await owner.agent
+        .post(`${prefix}/albums/origins`)
+        .set(csrf)
+        .send({
+          jobId,
+          folder: 'Familia de prueba',
+          name: 'Álbum de origen',
+        })
+        .expect(201)
+        .expect((reply) => expect(reply.body.count).toBe(1));
       expect(
         await readFile(join(storage.root, entry.sidecar_key), 'utf8'),
       ).toBe(sidecar);
@@ -459,6 +478,100 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
       });
       const original = await owner.agent.get(`${route}/original`).expect(200);
       expect(original.body).toEqual(image);
+      await owner.agent
+        .post(`${route}/purge`)
+        .set(csrf)
+        .send({ confirm: id })
+        .expect(409);
+      await owner.agent
+        .patch(route)
+        .set(csrf)
+        .send({ trashed: true })
+        .expect(200);
+      await owner.agent
+        .post(`${route}/purge`)
+        .set(csrf)
+        .send({ confirm: randomUUID() })
+        .expect(400);
+      await other.agent
+        .post(`${route}/purge`)
+        .set(csrf)
+        .send({ confirm: id })
+        .expect(404);
+      await owner.agent
+        .post(`${route}/purge`)
+        .set(csrf)
+        .send({ confirm: id })
+        .expect(204);
+      await owner.agent.get(route).expect(404);
+      const [asset] = await db.query(
+        'SELECT sha256 FROM media_objects WHERE owner_id = $1',
+        [owner.id],
+      );
+      expect(
+        await readFile(
+          join(
+            storage.root,
+            'originals',
+            owner.id,
+            asset.sha256.slice(0, 2),
+            asset.sha256,
+          ),
+        ),
+      ).toEqual(image);
+    });
+    it('asocia un original con varios álbumes y conserva el original al retirar uno', async () => {
+      const owner = await account();
+      const other = await account();
+      const media = await register(owner.id, 'albums-test-media');
+      const path = `${prefix}/albums`;
+      const first = await owner.agent
+        .post(path)
+        .set(csrf)
+        .send({ name: 'Primero' })
+        .expect(201);
+      const second = await owner.agent
+        .post(path)
+        .set(csrf)
+        .send({ name: 'Segundo' })
+        .expect(201);
+      const a = first.body.id;
+      const b = second.body.id;
+      await owner.agent
+        .post(`${path}/${a}/items`)
+        .set(csrf)
+        .send({ action: 'add', ids: [media.id] })
+        .expect(204);
+      await owner.agent
+        .post(`${path}/${b}/items`)
+        .set(csrf)
+        .send({ action: 'add', ids: [media.id] })
+        .expect(204);
+      await other.agent.get(`${path}/${a}`).expect(404);
+      await other.agent
+        .post(`${path}/${a}/items`)
+        .set(csrf)
+        .send({ action: 'remove', ids: [media.id] })
+        .expect(404);
+      await owner.agent
+        .patch(`${path}/${a}`)
+        .set(csrf)
+        .send({ coverId: media.id })
+        .expect(200)
+        .expect((reply) => {
+          expect(reply.body).toMatchObject({ coverId: media.id, count: 1 });
+        });
+      await owner.agent
+        .post(`${path}/${a}/remove`)
+        .set(csrf)
+        .send({ confirm: a })
+        .expect(204);
+      const secondAlbum = await owner.agent
+        .get(`${prefix}/media`)
+        .query({ album: b })
+        .expect(200);
+      expect(secondAlbum.body.items[0].id).toBe(media.id);
+      await owner.agent.get(`${prefix}/media/${media.id}/original`).expect(200);
     });
   },
 );

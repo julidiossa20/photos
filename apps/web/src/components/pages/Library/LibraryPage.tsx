@@ -1,9 +1,11 @@
-import type { MediaItem, MediaView } from '@photos/shared';
-import { useState } from 'react';
+import type { Album, MediaItem, MediaView } from '@photos/shared';
+import { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { android, api, errorMessage } from '../../../services/api';
 import { Button, ButtonLink } from '../../core/Button';
 import { Feedback } from '../../core/Feedback';
 import { PageHeading } from '../../core/PageHeading';
+import { AlbumSelection } from './AlbumSelection';
 import styles from './LibraryPage.module.css';
 import { LibraryUpload } from './LibraryUpload';
 import { MediaCard } from './MediaCard';
@@ -36,12 +38,32 @@ function monthLabel(month: string) {
 }
 
 export function LibraryPage() {
+  const [query] = useSearchParams();
+  const albumId = query.get('album') || undefined;
+  const [album, setAlbum] = useState<Album>();
+  const [albumError, setAlbumError] = useState('');
   const [view, setView] = useState<MediaView>('library');
   const [selecting, setSelecting] = useState(false);
   const [selected, setSelected] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [selectionError, setSelectionError] = useState('');
-  const { page, error, loadingMore, refresh, loadMore } = useMediaCatalog(view);
+  const { page, error, loadingMore, refresh, loadMore } = useMediaCatalog(
+    view,
+    albumId,
+  );
+  useEffect(() => {
+    if (!albumId) return;
+    const request = new AbortController();
+    void api
+      .getAlbum(albumId, request.signal)
+      .then((value) => {
+        if (!request.signal.aborted) setAlbum(value);
+      })
+      .catch((failure) => {
+        if (!request.signal.aborted) setAlbumError(errorMessage(failure));
+      });
+    return () => request.abort();
+  }, [albumId]);
   const groups = groupByMonth(page?.items ?? []);
   const ids = groups.flatMap(([, items]) => items.map((item) => item.id));
   async function moveSelection() {
@@ -71,12 +93,37 @@ export function LibraryPage() {
       link.remove();
     }
   }
+  async function changeAlbum(cover = false) {
+    if (!albumId) return;
+    setBusy(true);
+    setSelectionError('');
+    try {
+      if (cover)
+        setAlbum(await api.updateAlbum(albumId, { coverId: selected[0] }));
+      else await api.changeAlbumItems(albumId, 'remove', selected);
+      setSelected([]);
+      refresh();
+    } catch (problem) {
+      setSelectionError(errorMessage(problem));
+    } finally {
+      setBusy(false);
+    }
+  }
   return (
     <>
       <PageHeading
-        title="Biblioteca"
+        title={
+          albumId
+            ? album?.id === albumId
+              ? album.name
+              : 'Álbum'
+            : 'Biblioteca'
+        }
         actions={
           <>
+            <ButtonLink to="/library/albums" variant="secondary">
+              Álbumes
+            </ButtonLink>
             <ButtonLink to="/library/manage" variant="secondary">
               Administrar
             </ButtonLink>
@@ -86,7 +133,8 @@ export function LibraryPage() {
           </>
         }
       />
-      <LibraryUpload onImported={refresh} />
+      {albumError && albumId && <Feedback error>{albumError}</Feedback>}
+      {!albumId && <LibraryUpload onImported={refresh} />}
       <div className={styles.toolbar}>
         <label htmlFor="library-view">Mostrar</label>
         <select
@@ -138,7 +186,30 @@ export function LibraryPage() {
             Descargar selección
           </Button>
         )}
+        {selected.length > 0 && albumId && (
+          <Button
+            type="button"
+            variant="secondary"
+            disabled={busy}
+            onClick={() => void changeAlbum()}
+          >
+            Retirar del álbum
+          </Button>
+        )}
+        {selected.length === 1 && albumId && (
+          <Button
+            type="button"
+            variant="secondary"
+            disabled={busy}
+            onClick={() => void changeAlbum(true)}
+          >
+            Usar como portada
+          </Button>
+        )}
       </div>
+      {selected.length > 0 && view !== 'trash' && (
+        <AlbumSelection ids={selected} onAdded={() => setSelected([])} />
+      )}
       {selectionError && <Feedback error>{selectionError}</Feedback>}
       {groups.length > 1 && (
         <div className={styles.toolbar}>

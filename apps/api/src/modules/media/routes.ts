@@ -19,7 +19,7 @@ import {
   mediaCursorSchema,
   publicMedia,
 } from './catalog.js';
-import { editMedia } from './manage.js';
+import { editMedia, removeFromCatalog } from './manage.js';
 import { readByteRange } from './range.js';
 import { uploadOriginal } from './upload.js';
 
@@ -31,6 +31,7 @@ const listQuery = z
     sortAt: z.iso.datetime().optional(),
     cursorId: z.uuid().optional(),
     view: z.enum(mediaViews).default('library'),
+    album: z.uuid().optional(),
   })
   .refine((value) => Boolean(value.sortAt) === Boolean(value.cursorId));
 
@@ -71,6 +72,7 @@ export function mediaRoutes(
         query.limit,
         cursor,
         query.view,
+        query.album,
       ),
     );
   });
@@ -148,6 +150,14 @@ export function mediaRoutes(
     }
     const { latitude, longitude, altitude } = location;
     res.json({ latitude, longitude, altitude });
+  });
+
+  router.post('/:id/purge', async (req, res) => {
+    const { id } = parseInput(params, req.params);
+    parseInput(empty, req.query);
+    parseInput(z.strictObject({ confirm: z.literal(id) }), req.body);
+    await removeFromCatalog(db, currentUser(res.locals).id, id);
+    res.status(204).end();
   });
 
   router.get('/:id/derivatives/:kind', async (req, res) => {

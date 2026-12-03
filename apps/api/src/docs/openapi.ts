@@ -1,5 +1,7 @@
 import {
   API_PREFIX,
+  albumInputSchema,
+  albumUpdateSchema,
   loginSchema,
   mediaUpdateSchema,
   mediaViews,
@@ -103,6 +105,54 @@ export const openApi = {
   servers: [{ url: API_PREFIX }],
   paths: {
     ...authPaths,
+    '/albums': {
+      get: {
+        summary: 'Listar álbumes propios',
+        security: [{ webSession: [] }, { androidBearer: [] }],
+        responses: { '200': response('Álbumes'), '401': error },
+      },
+      post: {
+        summary: 'Crear un álbum',
+        security: [{ webSession: [] }, { androidBearer: [] }],
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: z.toJSONSchema(albumInputSchema, { io: 'input' }),
+            },
+          },
+        },
+        responses: { '201': response('Álbum'), '400': error, '403': error },
+      },
+    },
+    '/albums/{id}': {
+      parameters: [
+        {
+          name: 'id',
+          in: 'path',
+          required: true,
+          schema: { type: 'string', format: 'uuid' },
+        },
+      ],
+      get: {
+        summary: 'Consultar un álbum propio',
+        security: [{ webSession: [] }, { androidBearer: [] }],
+        responses: { '200': response('Álbum'), '404': error },
+      },
+      patch: {
+        summary: 'Editar la información o portada del álbum',
+        security: [{ webSession: [] }, { androidBearer: [] }],
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: z.toJSONSchema(albumUpdateSchema, { io: 'input' }),
+            },
+          },
+        },
+        responses: { '200': response('Álbum'), '400': error, '404': error },
+      },
+    },
     '/health': {
       get: {
         summary: 'Proceso en ejecución',
@@ -250,6 +300,49 @@ export const openApi = {
           '401': error,
           '403': error,
           '404': error,
+        },
+      },
+    },
+    '/media/{id}/purge': {
+      parameters: [
+        {
+          name: 'id',
+          in: 'path',
+          required: true,
+          schema: { type: 'string', format: 'uuid' },
+        },
+      ],
+      post: {
+        summary: 'Eliminar del catálogo un elemento propio de la papelera',
+        tags: ['Multimedia'],
+        security: [{ webSession: [] }, { androidBearer: [] }],
+        parameters: [
+          {
+            name: 'X-CSRF-Protection',
+            in: 'header',
+            description: 'Obligatoria con sesión web',
+            schema: { const: '1' },
+          },
+        ],
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                required: ['confirm'],
+                properties: { confirm: { type: 'string', format: 'uuid' } },
+              },
+            },
+          },
+        },
+        responses: {
+          '204': response('Registro eliminado del catálogo'),
+          '400': error,
+          '401': error,
+          '403': error,
+          '404': error,
+          '409': error,
         },
       },
     },

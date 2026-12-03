@@ -158,23 +158,29 @@ export async function listMedia(
   limit: number,
   cursor?: MediaCursor,
   view: MediaView = 'library',
+  albumId?: string,
 ) {
   const filter = {
-    library:
-      "item.trashed_at IS NULL AND (item.metadata->>'archived') IS DISTINCT FROM 'true'",
+    library: albumId
+      ? 'item.trashed_at IS NULL'
+      : "item.trashed_at IS NULL AND (item.metadata->>'archived') IS DISTINCT FROM 'true'",
     favorites: 'item.trashed_at IS NULL AND item.favorite',
     archive: "item.trashed_at IS NULL AND item.metadata->>'archived' = 'true'",
     trash: 'item.trashed_at IS NOT NULL',
   }[view];
+  const album = `AND ($2::uuid IS NULL OR EXISTS (
+    SELECT 1 FROM album_media member WHERE member.album_id = $2
+      AND member.owner_id = item.owner_id AND member.media_id = item.id
+  ))`;
   const rows: CatalogRow[] = cursor
     ? await db.query(
-        `${select} AND ${filter} AND (item.sort_at, item.id) < ($2, $3)
-        ORDER BY item.sort_at DESC, item.id DESC LIMIT $4`,
-        [ownerId, cursor.sortAt, cursor.id, limit + 1],
+        `${select} AND ${filter} ${album} AND (item.sort_at, item.id) < ($3, $4)
+        ORDER BY item.sort_at DESC, item.id DESC LIMIT $5`,
+        [ownerId, albumId ?? null, cursor.sortAt, cursor.id, limit + 1],
       )
     : await db.query(
-        `${select} AND ${filter} ORDER BY item.sort_at DESC, item.id DESC LIMIT $2`,
-        [ownerId, limit + 1],
+        `${select} AND ${filter} ${album} ORDER BY item.sort_at DESC, item.id DESC LIMIT $3`,
+        [ownerId, albumId ?? null, limit + 1],
       );
   const page = rows.slice(0, limit);
   const last = page.at(-1);

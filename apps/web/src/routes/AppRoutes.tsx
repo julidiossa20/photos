@@ -3,6 +3,7 @@ import { LoginPage } from '../components/pages/Auth/LoginPage';
 import { RegisterPage } from '../components/pages/Auth/RegisterPage';
 import { DashboardPage } from '../components/pages/DashboardPage';
 import { HomePage } from '../components/pages/HomePage';
+import { AlbumsPage } from '../components/pages/Library/AlbumsPage';
 import { LibraryManagement } from '../components/pages/Library/LibraryManagement';
 import { LibraryPage } from '../components/pages/Library/LibraryPage';
 import { MediaViewerPage } from '../components/pages/Library/MediaViewer';
@@ -22,6 +23,7 @@ export function AppRoutes() {
           <Route path="dashboard" element={<DashboardPage />} />
           <Route path="library" element={<LibraryPage />} />
           <Route path="library/manage" element={<LibraryManagement />} />
+          <Route path="library/albums" element={<AlbumsPage />} />
           <Route path="library/:id" element={<MediaViewerPage />} />
           <Route path="profile" element={<ProfilePage />} />
         </Route>

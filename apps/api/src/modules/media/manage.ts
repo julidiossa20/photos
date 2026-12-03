@@ -93,3 +93,32 @@ export async function editMedia(
   await syncMetadataSnapshot(db, storage, owner, id).catch(() => undefined);
   return publicMedia(await findMedia(db, owner, id));
 }
+
+export async function removeFromCatalog(
+  db: DataSource,
+  owner: string,
+  id: string,
+) {
+  await db.transaction(async (manager) => {
+    const records: { trashed_at: Date | null }[] = await manager.query(
+      'SELECT trashed_at FROM media WHERE owner_id = $1 AND id = $2 FOR UPDATE',
+      [owner, id],
+    );
+    if (!records[0])
+      throw new HttpError(404, 'MEDIA_NOT_FOUND', 'No se encontró el archivo.');
+    if (!records[0].trashed_at)
+      throw new HttpError(
+        409,
+        'MEDIA_NOT_TRASHED',
+        'Primero mueve el archivo a la papelera.',
+      );
+    await manager.query(
+      'UPDATE import_entries SET media_id = NULL WHERE owner_id = $1 AND media_id = $2',
+      [owner, id],
+    );
+    await manager.query('DELETE FROM media WHERE owner_id = $1 AND id = $2', [
+      owner,
+      id,
+    ]);
+  });
+}

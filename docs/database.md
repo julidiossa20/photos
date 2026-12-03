@@ -26,6 +26,10 @@ docker compose run --rm --no-deps api node apps/api/dist/modules/media/cli.js re
 
 Si falta un original, la API responde que está ausente. Restaura sus bytes desde el respaldo. Un original que quedó publicado antes de fallar la transacción puede reutilizarse al reintentar la importación. La reversión de la migración elimina las tres tablas multimedia y requiere autorización explícita y un respaldo revisado.
 
+### Álbumes
+
+`albums` guarda la información y portada de cada álbum. `album_media` enlaza elementos con varios álbumes sin duplicar originales. Las claves foráneas compuestas exigen que álbum, portada y elemento pertenezcan a la misma cuenta. Eliminar un álbum retira sus membresías y conserva los originales. Las agrupaciones de origen de Takeout se convierten en álbumes únicamente por acción explícita. Las carpetas anuales ordenan la biblioteca.
+
 ## Retención de sesiones
 
 Las sesiones y sus tokens se conservan hasta siete días después de su caducidad absoluta. Durante la vigencia de la sesión, los tokens consumidos permiten detectar reutilización. La FK de PostgreSQL elimina los tokens en cascada cuando se depura su sesión. El comando usa el índice de vencimiento existente y puede volver a ejecutarse.

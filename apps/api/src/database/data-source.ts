@@ -8,6 +8,7 @@ import { MediaCatalog1760000001000 } from './migrations/1760000001000-media-cata
 import { TakeoutImport1760000002000 } from './migrations/1760000002000-takeout-import.js';
 import { MediaProcessing1760000003000 } from './migrations/1760000003000-media-processing.js';
 import { MediaManagement1760000004000 } from './migrations/1760000004000-media-management.js';
+import { Albums1760000005000 } from './migrations/1760000005000-albums.js';
 
 export function makeDataSource(
   config: Pick<Config, 'DATABASE_URL' | 'DB_POOL_MAX'>,
@@ -27,6 +28,7 @@ export function makeDataSource(
       TakeoutImport1760000002000,
       MediaProcessing1760000003000,
       MediaManagement1760000004000,
+      Albums1760000005000,
     ],
   });
 }

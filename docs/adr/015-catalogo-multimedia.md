@@ -14,4 +14,4 @@ Publicar primero los bytes inmutables. Confirmar después el catálogo y su indi
 
 Conservar los originales que queden sin referencia después de un fallo hasta que exista una política de limpieza. La [documentación de PostgreSQL](../database.md#catálogo-multimedia) describe las comprobaciones y la operación manual.
 
-La administración añade favoritos y una papelera lógica al catálogo. La edición guarda los valores operativos con procedencia de usuario y conserva los candidatos de importación. Los elementos en papelera siguen disponibles para restauración mientras se acuerda una política de eliminación definitiva.
+La administración añade favoritos y una papelera lógica al catálogo. La edición guarda los valores operativos con procedencia de usuario y conserva los candidatos de importación. La confirmación explícita de un elemento en papelera permite eliminar su registro y relaciones del catálogo. Se conserva el historial de importación y los archivos del volumen permanecen disponibles para reconciliación. La limpieza física requiere su propia política de referencias y respaldo.
