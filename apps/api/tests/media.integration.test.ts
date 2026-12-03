@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { randomBytes, randomUUID } from 'node:crypto';
 import {
   mkdir,
@@ -22,6 +23,8 @@ import { importLooseFiles } from '../src/modules/imports/loose-files.js';
 import { importTakeout } from '../src/modules/imports/takeout-import.js';
 import { registerOriginal } from '../src/modules/media/catalog.js';
 import { reconcileMetadataSnapshots } from '../src/modules/media/snapshots.js';
+import { extractMetadata } from '../src/modules/metadata/extract.js';
+import { processNext } from '../src/modules/processing/worker.js';
 import {
   initializeVolume,
   type StorageSettings,
@@ -319,6 +322,79 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
       });
       const result = await owner.agent.get(`${prefix}/media`).expect(200);
       expect(result.body.items).toHaveLength(1);
+    });
+
+    it('recupera un trabajo vencido y orienta una miniatura sin modificar el original', async () => {
+      const owner = await account();
+      const other = await account();
+      const file = join(storage.root, 'orientation-synthetic.jpg');
+      execFileSync(
+        'ffmpeg',
+        [
+          '-v',
+          'error',
+          '-threads',
+          '1',
+          '-filter_threads',
+          '1',
+          '-f',
+          'lavfi',
+          '-i',
+          'color=blue:s=640x480',
+          '-frames:v',
+          '1',
+          file,
+        ],
+        { timeout: 10_000 },
+      );
+      execFileSync(
+        'exiftool',
+        ['-overwrite_original', '-n', '-Orientation=6', file],
+        { timeout: 10_000 },
+      );
+      const original = await readFile(file);
+      const { id } = await registerOriginal(
+        db,
+        { ...storage, maxBytes: 1024 * 1024 },
+        {
+          ownerId: owner.id,
+          sourceKey: 'processing',
+          originalName: 'orientation.jpg',
+          input: Readable.from([original]),
+        },
+      );
+      const endpoint = `${prefix}/media/${id}/derivatives/thumbnail`;
+      await owner.agent.get(endpoint).expect(404);
+      await db.query(
+        `UPDATE processing_jobs
+        SET status = 'running', attempts = 1, available_at = '1900-01-01',
+            lease_until = now() - interval '1 minute', lease_token = $2
+        WHERE media_id = $1`,
+        [id, randomUUID()],
+      );
+      expect(await processNext(db, storage)).toBe('ready');
+      const thumbnailPath = join(
+        storage.root,
+        'derivatives',
+        owner.id,
+        id,
+        'thumbnail.jpg',
+      );
+      const { metadata } = await extractMetadata(thumbnailPath);
+      expect(metadata).toMatchObject({
+        width: 240,
+        height: 320,
+        orientation: null,
+      });
+      await owner.agent
+        .get(endpoint)
+        .expect(200)
+        .expect('Content-Type', /image\/jpeg/);
+      await other.agent.get(endpoint).expect(404);
+      const reply = await owner.agent
+        .get(`${prefix}/media/${id}/original`)
+        .expect(200);
+      expect(reply.body).toEqual(original);
     });
   },
 );

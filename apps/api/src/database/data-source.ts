@@ -6,6 +6,7 @@ import { users } from '../modules/users/entities.js';
 import { Initial1760000000000 } from './migrations/1760000000000-initial.js';
 import { MediaCatalog1760000001000 } from './migrations/1760000001000-media-catalog.js';
 import { TakeoutImport1760000002000 } from './migrations/1760000002000-takeout-import.js';
+import { MediaProcessing1760000003000 } from './migrations/1760000003000-media-processing.js';
 
 export function makeDataSource(
   config: Pick<Config, 'DATABASE_URL' | 'DB_POOL_MAX'>,
@@ -23,6 +24,7 @@ export function makeDataSource(
       Initial1760000000000,
       MediaCatalog1760000001000,
       TakeoutImport1760000002000,
+      MediaProcessing1760000003000,
     ],
   });
 }

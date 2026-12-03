@@ -17,6 +17,7 @@ type CatalogRow = {
   sha256: string;
   mime: MediaMime;
   size_bytes: string;
+  processing_status: 'pending' | 'running' | 'ready' | 'failed';
 };
 
 const sourceInput = z.strictObject({
@@ -115,6 +116,10 @@ export async function registerOriginal(
         'SOURCE_CONFLICT',
         'La fuente ya corresponde a otro archivo.',
       );
+    await manager.query(
+      'INSERT INTO processing_jobs (media_id, owner_id) VALUES ($1, $2) ON CONFLICT DO NOTHING',
+      [entry.id, ownerId],
+    );
     return entry.id;
   });
 
@@ -127,8 +132,10 @@ export async function registerOriginal(
 }
 
 const select = `
-  SELECT item.id, item.sort_at, item.metadata, original.sha256, original.mime, original.size_bytes
+  SELECT item.id, item.sort_at, item.metadata, original.sha256, original.mime, original.size_bytes,
+    processing.status AS processing_status
   FROM media item JOIN media_objects original USING (owner_id, sha256)
+  JOIN processing_jobs processing ON processing.media_id = item.id AND processing.owner_id = item.owner_id
   WHERE item.owner_id = $1
 `;
 
@@ -200,5 +207,6 @@ export function publicMedia(item: CatalogRow) {
     archived,
     description: description?.text ?? null,
     durationSeconds: video?.durationSeconds ?? null,
+    processingStatus: item.processing_status,
   };
 }

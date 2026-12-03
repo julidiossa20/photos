@@ -47,7 +47,7 @@ services:
         condition: service_healthy
     networks: [test]
 
-  api:
+  api: &api
     build:
       context: .
       dockerfile: apps/api/Dockerfile
@@ -87,6 +87,24 @@ services:
       interval: 10s
       timeout: 5s
       retries: 6
+
+  worker:
+    <<: *api
+    profiles: [processing]
+    command:
+      [
+        'node',
+        'apps/api/dist/modules/processing/cli.js',
+        'watch',
+        '${PROCESSING_CONCURRENCY:-1}',
+      ]
+    depends_on:
+      api:
+        condition: service_healthy
+    networks: [data]
+    stop_grace_period: 45s
+    healthcheck:
+      disable: true
 
   web:
     build:

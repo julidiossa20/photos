@@ -73,6 +73,25 @@ services:
       timeout: 5s
       retries: 6
 
+  worker:
+    <<: *api
+    profiles: [processing]
+    volumes:
+      - media:/var/lib/photos/media
+    command:
+      [
+        'node',
+        'apps/api/dist/modules/processing/cli.js',
+        'watch',
+        '${PROCESSING_CONCURRENCY:-1}',
+      ]
+    depends_on:
+      api:
+        condition: service_healthy
+    networks: [data]
+    restart: unless-stopped
+    stop_grace_period: 45s
+
   web:
     build:
       context: .
