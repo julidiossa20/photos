@@ -1,5 +1,9 @@
 import { pipeline } from 'node:stream/promises';
-import { mediaUpdateSchema, mediaViews } from '@photos/shared';
+import {
+  mediaSearchFields,
+  mediaUpdateSchema,
+  mediaViews,
+} from '@photos/shared';
 import { Router } from 'express';
 import type { DataSource } from 'typeorm';
 import { z } from 'zod';
@@ -27,13 +31,15 @@ const params = z.strictObject({ id: z.uuid() });
 const empty = z.strictObject({});
 const listQuery = z
   .strictObject({
+    ...mediaSearchFields,
     limit: z.coerce.number().int().min(1).max(100).default(50),
     sortAt: z.iso.datetime().optional(),
     cursorId: z.uuid().optional(),
     view: z.enum(mediaViews).default('library'),
     album: z.uuid().optional(),
   })
-  .refine((value) => Boolean(value.sortAt) === Boolean(value.cursorId));
+  .refine((value) => Boolean(value.sortAt) === Boolean(value.cursorId))
+  .refine(({ from, to }) => !from || !to || from <= to);
 
 export function mediaRoutes(
   db: DataSource,
@@ -57,22 +63,26 @@ export function mediaRoutes(
   });
 
   router.get('/', async (req, res) => {
-    const query = parseInput(listQuery, req.query);
+    const { limit, sortAt, cursorId, view, album, ...search } = parseInput(
+      listQuery,
+      req.query,
+    );
     const cursor =
-      query.sortAt && query.cursorId
+      sortAt && cursorId
         ? parseInput(mediaCursorSchema, {
-            sortAt: query.sortAt,
-            id: query.cursorId,
+            sortAt,
+            id: cursorId,
           })
         : undefined;
     res.json(
       await listMedia(
         db,
         currentUser(res.locals).id,
-        query.limit,
+        limit,
         cursor,
-        query.view,
-        query.album,
+        view,
+        album,
+        search,
       ),
     );
   });

@@ -117,6 +117,9 @@ export function normalizeMetadata({
   edits,
 }: MetadataInput): MediaMetadata {
   const google = fields(takeout);
+  const device = fields(
+    fields(google.googlePhotosOrigin).mobileUpload,
+  ).deviceType;
   const tracks = Array.isArray(probe.streams) ? probe.streams.map(fields) : [];
   const videoTrack = tracks.find(
     (track) =>
@@ -232,6 +235,8 @@ export function normalizeMetadata({
     description: selectedDescription,
     capturedAt: selectedCapture,
     sourceCreatedAt: unixSeconds(fields(google.creationTime).timestamp),
+    deviceType:
+      device === 'ANDROID_PHONE' || device === 'IOS_PHONE' ? device : null,
     location: selectedLocation,
     width: dimension(
       videoTrack?.width ?? exif['File:ImageWidth'] ?? exif['PNG:ImageWidth'],

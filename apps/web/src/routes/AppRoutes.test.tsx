@@ -172,6 +172,7 @@ describe('Rutas iniciales', () => {
       expect.any(AbortSignal),
       'library',
       undefined,
+      {},
     );
     fireEvent.click(screen.getByRole('link', { name: 'Foto sintética' }));
     expect(

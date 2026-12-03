@@ -1,4 +1,4 @@
-import type { Album, MediaItem, MediaView } from '@photos/shared';
+import type { Album, MediaItem, MediaSearch, MediaView } from '@photos/shared';
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { android, api, errorMessage } from '../../../services/api';
@@ -9,6 +9,7 @@ import { AlbumSelection } from './AlbumSelection';
 import styles from './LibraryPage.module.css';
 import { LibraryUpload } from './LibraryUpload';
 import { MediaCard } from './MediaCard';
+import { MediaSearchForm } from './MediaSearchForm';
 import { useMediaCatalog } from './useMediaCatalog';
 
 const unknown = 'unknown';
@@ -43,6 +44,7 @@ export function LibraryPage() {
   const [album, setAlbum] = useState<Album>();
   const [albumError, setAlbumError] = useState('');
   const [view, setView] = useState<MediaView>('library');
+  const [search, setSearch] = useState<MediaSearch>({});
   const [selecting, setSelecting] = useState(false);
   const [selected, setSelected] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
@@ -50,6 +52,7 @@ export function LibraryPage() {
   const { page, error, loadingMore, refresh, loadMore } = useMediaCatalog(
     view,
     albumId,
+    search,
   );
   useEffect(() => {
     if (!albumId) return;
@@ -135,6 +138,12 @@ export function LibraryPage() {
       />
       {albumError && albumId && <Feedback error>{albumError}</Feedback>}
       {!albumId && <LibraryUpload onImported={refresh} />}
+      <MediaSearchForm
+        onSearch={(value) => {
+          setSelected([]);
+          setSearch(value);
+        }}
+      />
       <div className={styles.toolbar}>
         <label htmlFor="library-view">Mostrar</label>
         <select

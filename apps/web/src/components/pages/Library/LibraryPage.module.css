@@ -75,12 +75,16 @@
   overflow-wrap: anywhere;
 }
 .albumForm,
-.albumForm label {
+.albumForm label,
+.search,
+.search label {
   display: grid;
   gap: var(--space-3);
 }
 .albumForm input,
-.albumForm textarea {
+.albumForm textarea,
+.search input,
+.search select {
   max-width: 100%;
   padding: var(--space-2);
   border: 1px solid var(--border);
@@ -88,4 +92,13 @@
   background: var(--background);
   color: var(--ink);
   font: inherit;
+}
+.search {
+  margin-top: var(--space-6);
+}
+.searchFilters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(12rem, 100%), 1fr));
+  gap: var(--space-3);
+  margin-block: var(--space-3);
 }

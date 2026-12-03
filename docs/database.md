@@ -30,6 +30,12 @@ Si falta un original, la API responde que está ausente. Restaura sus bytes desd
 
 `albums` guarda la información y portada de cada álbum. `album_media` enlaza elementos con varios álbumes sin duplicar originales. Las claves foráneas compuestas exigen que álbum, portada y elemento pertenezcan a la misma cuenta. Eliminar un álbum retira sus membresías y conserva los originales. Las agrupaciones de origen de Takeout se convierten en álbumes únicamente por acción explícita. Las carpetas anuales ordenan la biblioteca.
 
+### Búsqueda y lugares
+
+La biblioteca combina texto, álbum, estado, tipo, fecha de captura, cámara, dispositivo y presencia de ubicación. PostgreSQL indexa el nombre, título y descripción con GIN y busca palabras con la configuración `simple`. Las fechas incluyen ambos días indicados en UTC y excluyen capturas desconocidas. El dispositivo Takeout se conserva en las nuevas normalizaciones. El catálogo no atribuye dispositivos a los registros anteriores que carezcan de ese campo.
+
+El filtro de lugares consulta la presencia de ubicación en PostgreSQL. Las coordenadas se consultan desde el visor por acción del propietario. La integración con mapas requiere una fuente de mapas y una evaluación de privacidad antes de activarse.
+
 ## Retención de sesiones
 
 Las sesiones y sus tokens se conservan hasta siete días después de su caducidad absoluta. Durante la vigencia de la sesión, los tokens consumidos permiten detectar reutilización. La FK de PostgreSQL elimina los tokens en cascada cuando se depura su sesión. El comando usa el índice de vencimiento existente y puede volver a ejecutarse.

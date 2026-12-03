@@ -45,6 +45,7 @@ export const mediaMetadataSchema = z.strictObject({
   description: description.nullable(),
   capturedAt: capture.nullable(),
   sourceCreatedAt: z.iso.datetime().nullable(),
+  deviceType: z.enum(['ANDROID_PHONE', 'IOS_PHONE']).nullable().optional(),
   importedAt: z.iso.datetime().nullable(),
   modifiedAt: z.iso.datetime().nullable(),
   location: location.nullable(),

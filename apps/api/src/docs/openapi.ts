@@ -195,6 +195,38 @@ export const openApi = {
             schema: { type: 'string', format: 'uuid' },
           },
           { name: 'view', in: 'query', schema: { enum: mediaViews } },
+          {
+            name: 'album',
+            in: 'query',
+            schema: { type: 'string', format: 'uuid' },
+          },
+          {
+            name: 'q',
+            in: 'query',
+            schema: { type: 'string', maxLength: 120 },
+          },
+          { name: 'kind', in: 'query', schema: { enum: ['photo', 'video'] } },
+          {
+            name: 'from',
+            in: 'query',
+            schema: { type: 'string', format: 'date' },
+          },
+          {
+            name: 'to',
+            in: 'query',
+            schema: { type: 'string', format: 'date' },
+          },
+          {
+            name: 'camera',
+            in: 'query',
+            schema: { type: 'string', maxLength: 80 },
+          },
+          {
+            name: 'device',
+            in: 'query',
+            schema: { enum: ['ANDROID_PHONE', 'IOS_PHONE'] },
+          },
+          { name: 'location', in: 'query', schema: { enum: ['yes', 'no'] } },
         ],
         responses: {
           '200': response('Página y cursor siguiente'),

@@ -35,6 +35,19 @@ export type MediaPage = { items: MediaItem[]; nextCursor: MediaCursor | null };
 export type MediaDerivative = 'thumbnail' | 'preview';
 export const mediaViews = ['library', 'favorites', 'archive', 'trash'] as const;
 export type MediaView = (typeof mediaViews)[number];
+export const mediaSearchFields = {
+  q: z.string().trim().min(1).max(120).optional(),
+  kind: z.enum(['photo', 'video']).optional(),
+  from: z.iso.date().optional(),
+  to: z.iso.date().optional(),
+  camera: z.string().trim().min(1).max(80).optional(),
+  device: z.enum(['ANDROID_PHONE', 'IOS_PHONE']).optional(),
+  location: z.enum(['yes', 'no']).optional(),
+};
+export const mediaSearchSchema = z
+  .strictObject(mediaSearchFields)
+  .refine(({ from, to }) => !from || !to || from <= to);
+export type MediaSearch = z.infer<typeof mediaSearchSchema>;
 export type MediaManagement = {
   originals: number;
   bytes: number;

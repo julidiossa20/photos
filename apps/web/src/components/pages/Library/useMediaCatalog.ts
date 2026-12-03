@@ -1,8 +1,12 @@
-import type { MediaPage, MediaView } from '@photos/shared';
+import type { MediaPage, MediaSearch, MediaView } from '@photos/shared';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, errorMessage } from '../../../services/api';
 
-export function useMediaCatalog(view: MediaView, albumId?: string) {
+export function useMediaCatalog(
+  view: MediaView,
+  albumId: string | undefined,
+  search: MediaSearch,
+) {
   const [page, setPage] = useState<MediaPage>();
   const [error, setError] = useState('');
   const [loadingMore, setLoadingMore] = useState(false);
@@ -18,14 +22,14 @@ export function useMediaCatalog(view: MediaView, albumId?: string) {
     setError('');
     setLoadingMore(false);
     void api
-      .listMedia(undefined, active.signal, view, albumId)
+      .listMedia(undefined, active.signal, view, albumId, search)
       .then((result) => {
         if (!active.signal.aborted) setPage(result);
       })
       .catch((failure) => {
         if (!active.signal.aborted) setError(errorMessage(failure));
       });
-  }, [view, albumId]);
+  }, [view, albumId, search]);
 
   useEffect(() => {
     load();
@@ -48,6 +52,7 @@ export function useMediaCatalog(view: MediaView, albumId?: string) {
         active.signal,
         view,
         albumId,
+        search,
       );
       if (!active.signal.aborted) {
         setPage({

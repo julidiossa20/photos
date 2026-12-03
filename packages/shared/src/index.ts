@@ -16,10 +16,16 @@ export type {
   MediaLocation,
   MediaManagement,
   MediaPage,
+  MediaSearch,
   MediaUpdate,
   MediaView,
 } from './media-catalog.js';
-export { mediaUpdateSchema, mediaViews } from './media-catalog.js';
+export {
+  mediaSearchFields,
+  mediaSearchSchema,
+  mediaUpdateSchema,
+  mediaViews,
+} from './media-catalog.js';
 
 export {
   type MediaMetadata,

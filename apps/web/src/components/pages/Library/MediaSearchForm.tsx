@@ -1,0 +1,91 @@
+import { type MediaSearch, mediaSearchSchema } from '@photos/shared';
+import { type FormEvent, useState } from 'react';
+import { Button } from '../../core/Button';
+import { Feedback } from '../../core/Feedback';
+import styles from './LibraryPage.module.css';
+
+export function MediaSearchForm({
+  onSearch,
+}: {
+  onSearch(search: MediaSearch): void;
+}) {
+  const [error, setError] = useState('');
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const data = Object.fromEntries(
+      [...new FormData(event.currentTarget)].filter(
+        ([, value]) => value !== '',
+      ),
+    );
+    const result = mediaSearchSchema.safeParse(data);
+    if (!result.success) {
+      setError('Revisa los filtros y el orden de las fechas.');
+      return;
+    }
+    setError('');
+    onSearch(result.data);
+  }
+  return (
+    <form
+      className={styles.search}
+      onSubmit={submit}
+      onReset={() => {
+        setError('');
+        onSearch({});
+      }}
+    >
+      <label>
+        Buscar por nombre, título o descripción
+        <input type="search" name="q" maxLength={120} />
+      </label>
+      <details>
+        <summary>Más filtros</summary>
+        <div className={styles.searchFilters}>
+          <label>
+            Tipo
+            <select name="kind">
+              <option value="">Todos</option>
+              <option value="photo">Fotos</option>
+              <option value="video">Vídeos</option>
+            </select>
+          </label>
+          <label>
+            Captura desde
+            <input type="date" name="from" />
+          </label>
+          <label>
+            Captura hasta
+            <input type="date" name="to" />
+          </label>
+          <label>
+            Cámara
+            <input type="text" name="camera" maxLength={80} />
+          </label>
+          <label>
+            Dispositivo
+            <select name="device">
+              <option value="">Todos</option>
+              <option value="ANDROID_PHONE">Android</option>
+              <option value="IOS_PHONE">iPhone</option>
+            </select>
+          </label>
+          <label>
+            Lugares
+            <select name="location">
+              <option value="">Todos</option>
+              <option value="yes">Con ubicación</option>
+              <option value="no">Sin ubicación</option>
+            </select>
+          </label>
+        </div>
+      </details>
+      {error && <Feedback error>{error}</Feedback>}
+      <div className={styles.actions}>
+        <Button type="submit">Buscar</Button>
+        <Button type="reset" variant="subtle">
+          Limpiar filtros
+        </Button>
+      </div>
+    </form>
+  );
+}

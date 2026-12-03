@@ -476,6 +476,30 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
         title: 'Cambios de prueba',
         trashedAt: null,
       });
+      const filtered = await owner.agent
+        .get(`${prefix}/media`)
+        .query({
+          view: 'favorites',
+          q: 'Cambios',
+          kind: 'photo',
+          location: 'yes',
+          from: '2025-01-15',
+          to: '2025-01-15',
+        })
+        .expect(200);
+      expect(
+        filtered.body.items.map((item: { id: string }) => item.id),
+      ).toEqual([id]);
+      const outside = await owner.agent
+        .get(`${prefix}/media`)
+        .query({ q: 'Cambios', from: '2025-01-16' })
+        .expect(200);
+      expect(outside.body.items).toEqual([]);
+      const inaccessible = await other.agent
+        .get(`${prefix}/media`)
+        .query({ q: 'Cambios', location: 'yes' })
+        .expect(200);
+      expect(inaccessible.body.items).toEqual([]);
       const original = await owner.agent.get(`${route}/original`).expect(200);
       expect(original.body).toEqual(image);
       await owner.agent

@@ -5,6 +5,7 @@ import type {
   MediaItem,
   MediaMetadata,
   MediaMime,
+  MediaSearch,
   MediaView,
 } from '@photos/shared';
 import type { DataSource } from 'typeorm';
@@ -13,6 +14,7 @@ import { HttpError } from '../../common/errors.js';
 import { extractMetadata } from '../metadata/extract.js';
 import { saveOriginal } from '../storage/originals.js';
 import type { StorageSettings } from '../storage/volume.js';
+import { mediaSearchConditions } from './search.js';
 import { syncMetadataSnapshot } from './snapshots.js';
 
 type CatalogRow = {
@@ -159,6 +161,7 @@ export async function listMedia(
   cursor?: MediaCursor,
   view: MediaView = 'library',
   albumId?: string,
+  search: MediaSearch = {},
 ) {
   const filter = {
     library: albumId
@@ -172,16 +175,18 @@ export async function listMedia(
     SELECT 1 FROM album_media member WHERE member.album_id = $2
       AND member.owner_id = item.owner_id AND member.media_id = item.id
   ))`;
-  const rows: CatalogRow[] = cursor
-    ? await db.query(
-        `${select} AND ${filter} ${album} AND (item.sort_at, item.id) < ($3, $4)
-        ORDER BY item.sort_at DESC, item.id DESC LIMIT $5`,
-        [ownerId, albumId ?? null, cursor.sortAt, cursor.id, limit + 1],
-      )
-    : await db.query(
-        `${select} AND ${filter} ${album} ORDER BY item.sort_at DESC, item.id DESC LIMIT $3`,
-        [ownerId, albumId ?? null, limit + 1],
-      );
+  const parameters: (string | number | null)[] = [ownerId, albumId ?? null];
+  const bind = (value: string | number) => `$${parameters.push(value)}`;
+  const conditions = [filter, ...mediaSearchConditions(search, bind)];
+  if (cursor)
+    conditions.push(
+      `(item.sort_at, item.id) < (${bind(cursor.sortAt)}, ${bind(cursor.id)})`,
+    );
+  const rows: CatalogRow[] = await db.query(
+    `${select} AND ${conditions.join(' AND ')} ${album}
+      ORDER BY item.sort_at DESC, item.id DESC LIMIT ${bind(limit + 1)}`,
+    parameters,
+  );
   const page = rows.slice(0, limit);
   const last = page.at(-1);
   const nextCursor =

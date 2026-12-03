@@ -12,6 +12,7 @@ import type {
   MediaLocation,
   MediaManagement,
   MediaPage,
+  MediaSearch,
   MediaUpdate,
   MediaView,
   Registration,
@@ -260,10 +261,14 @@ export function createApi({
       signal?: AbortSignal,
       view: MediaView = 'library',
       albumId?: string,
+      search: MediaSearch = {},
     ) {
       const query = new URLSearchParams({ limit: '24' });
       if (view !== 'library') query.set('view', view);
       if (albumId) query.set('album', albumId);
+      for (const [field, value] of Object.entries(search)) {
+        if (value) query.set(field, value);
+      }
       if (cursor) {
         query.set('sortAt', cursor.sortAt);
         query.set('cursorId', cursor.id);
