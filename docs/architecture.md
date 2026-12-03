@@ -33,3 +33,9 @@ El repositorio de usuarios concentra la inserción idempotente que usan el regis
 Los paquetes compartidos compilan primero a `dist` con exportaciones JS y tipos para Node y Vite. Los módulos crecen cuando ganan responsabilidades. `scripts/` alberga el arranque coordinado, la configuración local y el wrapper Gradle multiplataforma.
 
 Consulta los ADR de [npm Workspaces](adr/001-npm-workspaces.md) y [organización de web y API](adr/009-organizacion-web-api.md).
+
+## Diseño de la biblioteca multimedia
+
+La [visión del producto](product.md) amplía la base de cuentas a una biblioteca personal. La API incorporará las responsabilidades multimedia por fase dentro del monolito. El [ADR 013](adr/013-almacenamiento-multimedia.md) propone un volumen privado para originales y PostgreSQL como fuente operativa del catálogo. El cliente seguirá consumiendo contratos portables mediante Fetch. La API conservará el control de acceso y la persistencia.
+
+Consulta el diseño de [almacenamiento](storage.md), [metadatos](metadata.md) e [importación](imports.md), y los criterios pendientes en el [roadmap](roadmap.md).

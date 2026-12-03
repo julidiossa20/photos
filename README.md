@@ -1,6 +1,6 @@
 # Photos
 
-Base full stack para proyectos personales. Incluye registro, sesiones, panel privado y perfil. La interfaz React se comparte entre el navegador y Android.
+Photos es una biblioteca personal de fotografías y vídeos en desarrollo. La base actual incluye registro, sesiones, panel privado y perfil. La interfaz React se comparte entre el navegador y Android. Consulta la [visión del producto](docs/product.md) y el [roadmap por fases](docs/roadmap.md).
 
 El monorepo usa npm Workspaces, Node 24 LTS, TypeScript estricto, Biome, React, Vite, Express, TypeORM, PostgreSQL, Capacitor, Nginx y Docker Compose.
 

@@ -1,5 +1,31 @@
 # Roadmap
 
+## Plan de la biblioteca multimedia
+
+La fase 0 documenta el diseño a partir de la investigación ya realizada. Su estado es **en revisión**. Las fases 1 a 16 están pendientes. Cada fase se implementa en orden, se verifica con datos de prueba y se entrega para aprobación antes de iniciar la siguiente. La [arquitectura](architecture.md#diseño-de-la-biblioteca-multimedia) enlaza las decisiones y sus documentos de referencia.
+
+| Fase                            | Entrega                                                                                                        | Criterio de aceptación                                                                                                                    |
+| ------------------------------- | -------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| 0 · Diseño                      | Visión, almacenamiento, metadatos, importación, recuperación y ADR.                                            | Diseño compatible con la base actual, referencias verificadas y aprobación del usuario.                                                   |
+| 1 · Almacenamiento              | Raíz privada, copia por flujo, SHA-256, detección inicial, publicación exclusiva y recuperación de temporales. | Guardar y recuperar JPEG, PNG y MP4, preservar bytes ante fallos y concurrencia, rechazar rutas y montajes inválidos.                     |
+| 2 · Metadatos                   | Contrato Zod v1 y extracción local de JPEG, PNG y MP4.                                                         | Normalizar fechas, zonas, ubicación, orientación y pistas. Conservar candidatos, campos ausentes y etiquetas originales.                  |
+| 3 · Catálogo                    | Persistencia, fuentes, deduplicación, listado, detalle, acceso privado y sincronización de JSON.               | PostgreSQL dedicado verifica propiedad, paginación, acceso parcial por HTTP Range y recuperación ante fallos entre disco y base.          |
+| 4 · Google Takeout              | ZIP64, carpetas, múltiples partes, simulación y reanudación.                                                   | Asociar JSON con Unicode y variantes, reportar faltantes y ambigüedades, reanudar sin duplicar y rechazar archivos comprimidos inválidos. |
+| 5 · Archivos sueltos            | Importación de imágenes y vídeos desde el flujo de subida.                                                     | Los archivos sueltos comparten catálogo, metadatos y deduplicación con Takeout. Los límites y errores son verificables.                   |
+| 6 · Procesamiento               | Miniaturas, vistas previas y versiones necesarias en segundo plano.                                            | Derivados con orientación correcta, límites de recursos, reintentos y regeneración tras reinicios.                                        |
+| 7 · Interfaz base               | Sistema visual responsive en React y CSS nativo.                                                               | Temas, estados de interfaz, foco y navegación accesibles en escritorio y móvil.                                                           |
+| 8 · Galería y visor             | Cronología, cursor, miniaturas, reproducción, descarga y detalles.                                             | Fotografías y vídeos se visualizan progresivamente. El visor funciona con teclado y en móvil y distingue fechas desconocidas.             |
+| 9 · Administración              | Importaciones, selección, edición, favoritos, archivo y papelera.                                              | Ediciones conservan los originales. Restauración y borrado verifican permisos, confirmación y referencias.                                |
+| 10 · Álbumes                    | Creación, membresías, portadas y agrupaciones.                                                                 | Una foto se puede añadir a varios álbumes. Eliminar un álbum conserva sus elementos.                                                      |
+| 11 · Búsqueda y lugares         | Filtros combinables, texto y ubicación mediante PostgreSQL.                                                    | Consultas autorizadas y eficientes con datos representativos. Las coordenadas privadas permanecen bajo control del usuario.               |
+| 12 · Exportación y recuperación | Exportaciones, manifiestos y copias coordinadas.                                                               | Restauración independiente conserva hashes, metadatos, catálogo y álbumes.                                                                |
+| 13 · Seguridad de producción    | Recuperación de cuentas, sesiones, registro controlado, cuotas, auditoría y evaluación de MFA.                 | Acceso remoto preparado con controles y revocación verificados.                                                                           |
+| 14 · Despliegue doméstico       | Compose, disco dedicado, TLS, observabilidad y respaldos. Evaluación de Coolify, Cloudflare Tunnel y VPN.      | Entorno aprobado con capacidad y restauración probadas, rutas privadas y límites de transferencia conocidos.                              |
+| 15 · Android                    | Selección, subida, reanudación y respaldo opcional.                                                            | Permisos mínimos y sincronización comprobada en dispositivos reales ante desconexiones y restricciones de segundo plano.                  |
+| 16 · Funciones inteligentes     | Similitud, ráfagas y funciones opcionales de análisis local.                                                   | Funciones validadas según coste y privacidad. Las biométricas requieren habilitación explícita del usuario.                               |
+
+La fase 1 se podrá verificar con fixtures sintéticos sin esperar al catálogo. La fase 2 evaluará ExifTool y ffprobe, la fase 4 un lector ZIP incremental y la fase 6 Sharp y FFmpeg. Cada incorporación se revisará cuando exista su caso de uso. Las skills actuales cubren los cambios de arquitectura, seguridad y pruebas. Las especializadas en multimedia se evaluarán cuando haya un flujo implementado que documentar.
+
 ## Antes de abrir el registro al público
 
 | Pendiente                    | Dependencias                                                                 | Criterio de aceptación                                                                                     |
@@ -11,14 +37,9 @@
 
 ## Etapas posteriores
 
-| Pendiente                                         | Dependencias                                          | Criterio de aceptación                                                    |
-| ------------------------------------------------- | ----------------------------------------------------- | ------------------------------------------------------------------------- |
-| MFA                                               | Modelo de recuperación y reglas por rol               | Alta, segundo factor, recuperación y revocación verificadas               |
-| Almacenamiento de fotografías                     | Requisitos de acceso, tamaño, privacidad y retención  | Archivos autorizados, límites y borrado verificables                      |
-| Funcionalidades de negocio                        | Alcance y reglas de producto definidos                | Flujos acordados con pruebas de permisos y regresión                      |
-| Despliegues externos, Coolify y Cloudflare Tunnel | Entorno aprobado y estrategia operativa               | Despliegue reversible con TLS, secretos segregados y acceso revisado      |
-| Publicación en Google Play y soporte iOS          | Firma, requisitos de tienda y pruebas en dispositivos | Artefactos firmados y flujos completos validados en cada plataforma       |
-| Backups, monitorización y auditoría avanzada      | Política de recuperación y eventos definidos          | Restauración ensayada, alertas útiles y registros sin secretos            |
-| Pruebas end-to-end                                | Entorno HTTPS de prueba y datos aislados              | Registro, login, renovación y cierre recorridos desde navegador y Android |
+| Pendiente                                | Dependencias                                          | Criterio de aceptación                                                    |
+| ---------------------------------------- | ----------------------------------------------------- | ------------------------------------------------------------------------- |
+| Publicación en Google Play y soporte iOS | Firma, requisitos de tienda y pruebas en dispositivos | Artefactos firmados y flujos completos validados en cada plataforma       |
+| Pruebas end-to-end                       | Entorno HTTPS de prueba y datos aislados              | Registro, login, renovación y cierre recorridos desde navegador y Android |
 
 GitHub Actions y la depuración manual de sesiones ya están disponibles. La programación diaria de la depuración se configura al desplegar.
