@@ -2,6 +2,7 @@ import {
   API_PREFIX,
   albumInputSchema,
   albumUpdateSchema,
+  changePasswordSchema,
   loginSchema,
   mediaUpdateSchema,
   mediaViews,
@@ -105,6 +106,55 @@ export const openApi = {
   servers: [{ url: API_PREFIX }],
   paths: {
     ...authPaths,
+    '/users/admin/accounts': protectedEndpoint(
+      'Listar cuentas familiares',
+      response('Nombre y correo de las cuentas gestionables'),
+    ),
+    ...Object.fromEntries(
+      (
+        [
+          ['/users/me/password', 'Cambiar contraseña propia'],
+          [
+            '/users/admin/accounts/{id}/reset',
+            'Restablecer contraseña de una cuenta familiar',
+          ],
+        ] as const
+      ).map(([path, summary]) => [
+        path,
+        {
+          post: {
+            summary,
+            security: [{ webSession: [] }, { androidBearer: [] }],
+            ...(path.includes('{id}')
+              ? {
+                  parameters: [
+                    {
+                      name: 'id',
+                      in: 'path',
+                      required: true,
+                      schema: { type: 'string', format: 'uuid' },
+                    },
+                  ],
+                }
+              : {}),
+            requestBody: {
+              required: true,
+              content: {
+                'application/json': {
+                  schema: z.toJSONSchema(changePasswordSchema),
+                },
+              },
+            },
+            responses: {
+              '204': response('Contraseña cambiada y sesiones revocadas'),
+              '401': error,
+              '403': error,
+              '404': error,
+            },
+          },
+        },
+      ]),
+    ),
     '/takeout': protectedEndpoint(
       'Consultar bandeja privada e importación en curso',
       response('Fuentes y progreso de Takeout'),

@@ -1,10 +1,15 @@
+import { useNavigate } from 'react-router-dom';
 import { useSession } from '../../hooks/useSession';
+import { api } from '../../services/api';
 import { Panel } from '../core/Panel';
 import { AccountSessions } from './AccountSessions';
+import { FamilyAccounts } from './FamilyAccounts';
+import { PasswordChangeForm } from './PasswordChangeForm';
 import styles from './ProfilePage.module.css';
 
 export function ProfilePage() {
-  const { session } = useSession();
+  const { session, clear } = useSession();
+  const navigate = useNavigate();
   if (session.state !== 'authenticated') return null;
   const { name, email, role, createdAt } = session.user;
   return (
@@ -27,6 +32,17 @@ export function ProfilePage() {
         </dl>
       </Panel>
       <AccountSessions key={session.user.id} />
+      <Panel>
+        <h2>Cambiar mi contraseña</h2>
+        <PasswordChangeForm
+          onChange={api.changePassword}
+          onSuccess={() => {
+            clear();
+            navigate('/login', { replace: true });
+          }}
+        />
+      </Panel>
+      {role === 'ADMIN' && <FamilyAccounts />}
     </>
   );
 }

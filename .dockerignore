@@ -10,6 +10,7 @@
 **/android/app/capacitor.build.gradle
 android-artifacts
 takeout-inbox
+.photos-secrets
 .git
 .npm-cache
 **/.env*

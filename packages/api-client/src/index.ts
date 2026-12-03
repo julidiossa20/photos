@@ -7,6 +7,7 @@ import type {
   AndroidTokens,
   ApiFailure,
   Login,
+  ManagedAccount,
   MediaCursor,
   MediaDerivative,
   MediaItem,
@@ -16,6 +17,7 @@ import type {
   MediaSearch,
   MediaUpdate,
   MediaView,
+  PasswordChange,
   PhotoMatches,
   Registration,
   TakeoutInbox,
@@ -260,6 +262,18 @@ export function createApi({
       }),
     me: (signal?: AbortSignal) =>
       authenticated<UserProfile>('/users/me', {}, signal),
+    changePassword: (body: PasswordChange) =>
+      authenticated<void>('/users/me/password', {
+        method: 'POST',
+        body: JSON.stringify(body),
+      }),
+    managedAccounts: (signal?: AbortSignal) =>
+      authenticated<ManagedAccount[]>('/users/admin/accounts', {}, signal),
+    resetAccountPassword: (id: string, body: PasswordChange) =>
+      authenticated<void>(
+        `/users/admin/accounts/${encodeURIComponent(id)}/reset`,
+        { method: 'POST', body: JSON.stringify(body) },
+      ),
     listMedia(
       cursor?: MediaCursor,
       signal?: AbortSignal,

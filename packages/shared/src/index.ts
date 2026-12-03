@@ -38,14 +38,20 @@ export const roles = ['USER', 'ADMIN'] as const;
 export type Role = (typeof roles)[number];
 
 const email = z.string().trim().toLowerCase().pipe(z.email().max(254));
-const password = z.string().min(12).max(128);
+export const accountPasswordSchema = z.string().min(12).max(128);
+export const changePasswordSchema = z.strictObject({
+  currentPassword: z.string().min(1).max(128),
+  newPassword: accountPasswordSchema,
+});
+export type PasswordChange = z.infer<typeof changePasswordSchema>;
+export type ManagedAccount = Pick<UserProfile, 'id' | 'name' | 'email'>;
 export const loginSchema = z.strictObject({
   email,
   password: z.string().min(1).max(128),
 });
 export const registerSchema = z.strictObject({
   email,
-  password,
+  password: accountPasswordSchema,
   name: z.string().trim().min(2).max(80),
 });
 export const refreshSchema = z.strictObject({

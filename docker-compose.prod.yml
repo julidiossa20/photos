@@ -18,7 +18,7 @@ x-api: &api
   cpus: '2.0'
   mem_limit: 768m
   pids_limit: 128
-  environment:
+  environment: &api-env
     NODE_ENV: production
     DATABASE_URL: ${PROD_DATABASE_URL:?Configura la URL interna de PostgreSQL}
     DB_POOL_MAX: ${DB_POOL_MAX:-10}
@@ -76,8 +76,13 @@ services:
 
   api:
     <<: *api
+    environment:
+      <<: *api-env
+      PHOTOS_ADMIN_EMAIL: ${PHOTOS_ADMIN_EMAIL:-}
+      PHOTOS_ADMIN_PASSWORD_FILE: ${PHOTOS_ADMIN_PASSWORD_FILE:-}
     volumes:
       - media:/var/lib/photos/media
+      - ./.photos-secrets:/run/photos-secrets:ro
     networks: [edge, data]
     restart: unless-stopped
     stop_grace_period: 20s

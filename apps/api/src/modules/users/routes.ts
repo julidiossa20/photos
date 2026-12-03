@@ -1,17 +1,92 @@
+import { changePasswordSchema } from '@photos/shared';
 import { Router } from 'express';
+import type { DataSource } from 'typeorm';
+import { z } from 'zod';
+import { HttpError } from '../../common/errors.js';
 import type { Config } from '../../config/env.js';
-import { secureTransport } from '../../middlewares/security.js';
-import { authenticate, requireRole } from '../auth/session-middleware.js';
+import { createRateLimiter } from '../../middlewares/rate-limit.js';
+import { csrf, secureTransport } from '../../middlewares/security.js';
+import { parseInput, validateRoute } from '../../middlewares/validation.js';
+import { changeAccountPassword } from '../auth/account-management.js';
 import type { AuthService } from '../auth/service.js';
+import {
+  authenticate,
+  currentUser,
+  requireRole,
+} from '../auth/session-middleware.js';
 import { getAdminAccess, getProfile } from './controller.js';
 
-export function usersRoutes(service: AuthService, config: Config) {
+export function usersRoutes(
+  db: DataSource,
+  service: AuthService,
+  config: Config,
+) {
   const router = Router();
   const https = secureTransport(config);
   const session = authenticate(service);
+  const limit = createRateLimiter({ windowMs: 15 * 60_000, limit: 15 });
+  const protectWeb = csrf(config);
+  const admin = requireRole('ADMIN');
 
   router.get('/me', https, session, getProfile);
-  router.get('/admin', https, session, requireRole('ADMIN'), getAdminAccess);
+  router.get('/admin', https, session, admin, getAdminAccess);
+  router.get('/admin/accounts', https, session, admin, async (req, res) => {
+    validateRoute(req);
+    res.set('Cache-Control', 'private, no-store');
+    res.json(
+      await db.query(
+        "SELECT id, name, email FROM users WHERE role = 'USER' ORDER BY name, id LIMIT 100",
+      ),
+    );
+  });
+  router.post(
+    '/me/password',
+    https,
+    limit,
+    (req, res, next) => {
+      if (req.get('authorization') === undefined) protectWeb(req, res, next);
+      else next();
+    },
+    session,
+    async (req, res) => {
+      validateRoute(req);
+      const { currentPassword, newPassword } = parseInput(
+        changePasswordSchema,
+        req.body,
+      );
+      const user = currentUser(res.locals).id;
+      await changeAccountPassword(db, user, user, currentPassword, newPassword);
+      res.sendStatus(204);
+    },
+  );
+  router.post(
+    '/admin/accounts/:id/reset',
+    https,
+    limit,
+    (req, res, next) => {
+      if (req.get('authorization') === undefined) protectWeb(req, res, next);
+      else next();
+    },
+    session,
+    admin,
+    async (req, res) => {
+      parseInput(z.strictObject({}), req.query);
+      const { id } = parseInput(z.strictObject({ id: z.uuid() }), req.params);
+      const actor = currentUser(res.locals).id;
+      if (actor === id)
+        throw new HttpError(
+          400,
+          'USE_OWN_PASSWORD',
+          'Cambia tu contraseña desde Perfil.',
+        );
+      const { currentPassword, newPassword } = parseInput(
+        changePasswordSchema,
+        req.body,
+      );
+      await changeAccountPassword(db, actor, id, currentPassword, newPassword);
+      res.sendStatus(204);
+    },
+  );
 
   return router;
 }

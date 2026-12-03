@@ -22,6 +22,20 @@ Consulta la [retención de sesiones](database.md#retención-de-sesiones) y las t
 
 ## Registro, sesiones y recuperación
 
+### Administrador inicial
+
+Configura `PHOTOS_ADMIN_EMAIL` en `.env`. Con Docker iniciado, ejecuta este comando desde la raíz y elige una contraseña en la terminal.
+
+```sh
+docker compose exec api node apps/api/dist/modules/auth/account-cli.js bootstrap-admin
+```
+
+Para instalaciones automatizadas, monta un archivo privado en `.photos-secrets/admin-password` y configura `PHOTOS_ADMIN_PASSWORD_FILE=/run/photos-secrets/admin-password`. El contenedor de API debe tener permiso de lectura. El arranque crea la cuenta inicial o recupera la cuenta del mismo correo, revoca sus sesiones y registra el alta una sola vez por base de datos. Retira el archivo y la referencia al archivo después de validar el acceso. El rol y la contraseña quedan en la base de datos, con Argon2id para la contraseña.
+
+En **Perfil → Cuentas familiares**, el administrador puede elegir una cuenta y confirmar su propia contraseña para asignarle una temporal. Se audita quién la cambió y se cierran las sesiones de la cuenta afectada. La persona puede cambiar su contraseña en **Perfil** después de ingresar. Las cuentas administradoras se recuperan desde mantenimiento.
+
+### Recuperar una cuenta existente
+
 En producción `REGISTRATION_ENABLED` vale `0` por defecto. Habilítalo con `1` durante una ventana de alta controlada y vuelve a cerrarlo al terminar. Desde **Perfil** se pueden ver hasta 100 sesiones activas y revocar una sesión remota. La API verifica propiedad y aplica CSRF al canal web.
 
 Para recuperar una cuenta, un operador debe verificar la identidad del solicitante. Desde la raíz del proyecto y con Docker en ejecución, puedes usar su correo o UUID.

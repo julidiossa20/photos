@@ -4,15 +4,16 @@ import { fileURLToPath } from 'node:url';
 import type { Express } from 'express';
 import request from 'supertest';
 import type { DataSource } from 'typeorm';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from '../src/app.js';
-import { readConfig } from '../src/config/env.js';
+import { type Config, readConfig } from '../src/config/env.js';
 import { makeDataSource } from '../src/database/data-source.js';
 import { pruneSessions } from '../src/database/prune-sessions.js';
 import {
   grantAdmin,
   resetPassword,
 } from '../src/modules/auth/account-management.js';
+import { bootstrapAdmin } from '../src/modules/auth/bootstrap-admin.js';
 import { refreshTokens, sessions } from '../src/modules/auth/entities.js';
 import { users } from '../src/modules/users/entities.js';
 import { migrateTestDatabase } from './migrate-test-db.js';
@@ -32,6 +33,7 @@ const endpoint = (channel: string, action: string) =>
 const csrf = { Origin: origin, 'X-CSRF-Protection': '1' };
 let db: DataSource;
 let app: Express;
+let config: Config;
 
 function account() {
   const name = 'Cuenta de pruebas';
@@ -47,7 +49,7 @@ describe.skipIf(!url)('Sesiones con PostgreSQL', () => {
         'Las pruebas requieren una base PostgreSQL dedicada llamada photos_test.',
       );
     }
-    const config = readConfig({
+    config = readConfig({
       NODE_ENV: 'test',
       DATABASE_URL: url,
       WEB_ORIGINS: origin,
@@ -56,11 +58,83 @@ describe.skipIf(!url)('Sesiones con PostgreSQL', () => {
     });
     db = await makeDataSource(config).initialize();
     await migrateTestDatabase(db);
+  });
+  beforeEach(() => {
     app = createApp(config, db).app;
   });
 
   afterAll(async () => {
     if (db?.isInitialized) await db.destroy();
+  });
+
+  it('inicializa un administrador una sola vez y permite recuperar cuentas familiares', async () => {
+    const operator = account();
+    const family = account();
+    const adminBrowser = request.agent(app);
+    const familyBrowser = request.agent(app);
+    const initialPassword = 'first-admin-password';
+    await adminBrowser
+      .post(endpoint('web', 'register'))
+      .set(csrf)
+      .send(operator)
+      .expect(204);
+    await familyBrowser
+      .post(endpoint('web', 'register'))
+      .set(csrf)
+      .send(family)
+      .expect(204);
+    expect(
+      await bootstrapAdmin(db, operator.email, async () => initialPassword),
+    ).toBe(true);
+    expect(
+      await bootstrapAdmin(db, operator.email, async () => {
+        throw new Error('No debe leer el secreto otra vez.');
+      }),
+    ).toBe(false);
+    await adminBrowser
+      .post(endpoint('web', 'login'))
+      .set(csrf)
+      .send({ email: operator.email, password: initialPassword })
+      .expect(204);
+    await familyBrowser
+      .post(endpoint('web', 'login'))
+      .set(csrf)
+      .send({ email: family.email, password: family.password })
+      .expect(204);
+    const list = `${prefix}/users/admin/accounts`;
+    const { body: target } = await familyBrowser
+      .get(`${prefix}/users/me`)
+      .expect(200);
+    const reset = `${list}/${target.id}/reset`;
+    const newPassword = 'temporary-family-password';
+    const valid = { currentPassword: initialPassword, newPassword };
+    await familyBrowser.get(list).expect(403);
+    await familyBrowser.post(reset).set(csrf).send(valid).expect(403);
+    await adminBrowser.get(list).expect(200);
+    await adminBrowser.post(reset).send(valid).expect(403);
+    await adminBrowser
+      .post(reset)
+      .set(csrf)
+      .send({ ...valid, currentPassword: 'wrong-password' })
+      .expect(403);
+    await adminBrowser.post(reset).set(csrf).send(valid).expect(204);
+    await familyBrowser.get(`${prefix}/users/me`).expect(401);
+    await familyBrowser
+      .post(endpoint('web', 'login'))
+      .set(csrf)
+      .send({ email: family.email, password: newPassword })
+      .expect(204);
+    const privatePassword = 'family-private-password';
+    await familyBrowser
+      .post(`${prefix}/users/me/password`)
+      .set(csrf)
+      .send({ currentPassword: newPassword, newPassword: privatePassword })
+      .expect(204);
+    await familyBrowser
+      .post(endpoint('web', 'login'))
+      .set(csrf)
+      .send({ email: family.email, password: privatePassword })
+      .expect(204);
   });
 
   it('cierra el registro en ambos canales cuando está deshabilitado', async () => {

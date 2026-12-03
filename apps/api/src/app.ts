@@ -41,7 +41,7 @@ export function createApp(config: Config, db: DataSource) {
     });
   }
   app.use(`${API_PREFIX}/auth`, authRoutes(auth, config));
-  app.use(`${API_PREFIX}/users`, usersRoutes(auth, config));
+  app.use(`${API_PREFIX}/users`, usersRoutes(db, auth, config));
   mountApiDocs(app, config);
 
   app.use(notFound);

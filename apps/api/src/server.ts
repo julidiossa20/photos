@@ -1,10 +1,30 @@
 import { createApp } from './app.js';
 import { readConfig } from './config/env.js';
 import { makeDataSource } from './database/data-source.js';
+import {
+  bootstrapAdmin,
+  readAdminPassword,
+} from './modules/auth/bootstrap-admin.js';
 
 const config = readConfig();
 const db = await makeDataSource(config).initialize();
 const { app, logger } = createApp(config, db);
+if (config.PHOTOS_ADMIN_EMAIL && config.PHOTOS_ADMIN_PASSWORD_FILE) {
+  const path = config.PHOTOS_ADMIN_PASSWORD_FILE;
+  try {
+    if (
+      await bootstrapAdmin(db, config.PHOTOS_ADMIN_EMAIL, () =>
+        readAdminPassword(path),
+      )
+    )
+      logger.info('Cuenta de administración inicial configurada.');
+  } catch {
+    await db.destroy();
+    throw new Error(
+      'No se pudo configurar la cuenta inicial. Revisa el archivo privado y las migraciones.',
+    );
+  }
+}
 const server = app.listen(config.PORT, config.HOST, () => {
   logger.info({ port: config.PORT }, 'API en ejecución');
 });

@@ -1,3 +1,5 @@
+import { accountPasswordSchema } from '@photos/shared';
+import argon2 from 'argon2';
 import type { DataSource, EntityManager } from 'typeorm';
 import { z } from 'zod';
 import { HttpError } from '../../common/errors.js';
@@ -27,7 +29,7 @@ export async function resetPassword(
   account: string,
   password: string,
 ) {
-  const hash = await hashPassword(z.string().min(12).max(128).parse(password));
+  const hash = await hashPassword(accountPasswordSchema.parse(password));
   await db.transaction(async (manager) => {
     const user = await findAccount(manager, account);
     const updated: unknown[] = await manager.query(
@@ -39,6 +41,52 @@ export async function resetPassword(
     await manager.query(
       "INSERT INTO account_audit (user_id, action) VALUES ($1, 'password_reset')",
       [user],
+    );
+  });
+}
+
+export async function changeAccountPassword(
+  db: DataSource,
+  actor: string,
+  target: string,
+  currentPassword: string,
+  password: string,
+) {
+  await db.transaction(async (manager) => {
+    const [account]: { password_hash: string; role: string }[] =
+      await manager.query(
+        'SELECT password_hash, role FROM users WHERE id = $1 FOR UPDATE',
+        [actor],
+      );
+    if (
+      !account ||
+      !(await argon2.verify(account.password_hash, currentPassword))
+    )
+      throw new HttpError(
+        403,
+        'PASSWORD_CONFIRMATION_FAILED',
+        'La contraseña actual no coincide.',
+      );
+    const self = actor === target;
+    if (!self && account.role !== 'ADMIN')
+      throw new HttpError(403, 'FORBIDDEN', 'Acceso denegado.');
+    const updated: unknown[] = await manager.query(
+      `WITH changed AS (
+        UPDATE users SET password_hash = $2, updated_at = now()
+        WHERE id = $1 AND ($3::boolean OR role = 'USER') RETURNING id
+      ) SELECT id FROM changed`,
+      [target, await hashPassword(accountPasswordSchema.parse(password)), self],
+    );
+    if (!updated.length)
+      throw new HttpError(
+        404,
+        'ACCOUNT_NOT_MANAGED',
+        'Esta cuenta no se puede recuperar desde el panel.',
+      );
+    await revokeAccountSessions(manager, target);
+    await manager.query(
+      "INSERT INTO account_audit (user_id, action, actor_id) VALUES ($1, 'password_reset', $2)",
+      [target, actor],
     );
   });
 }

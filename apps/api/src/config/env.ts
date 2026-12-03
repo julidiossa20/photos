@@ -60,6 +60,18 @@ const schema = z
         .optional(),
     ),
     MEDIA_VOLUME_ID: z.preprocess(optionalValue, z.uuid().optional()),
+    PHOTOS_ADMIN_EMAIL: z.preprocess(
+      optionalValue,
+      z
+        .email()
+        .max(254)
+        .transform((email) => email.toLowerCase())
+        .optional(),
+    ),
+    PHOTOS_ADMIN_PASSWORD_FILE: z.preprocess(
+      optionalValue,
+      z.string().refine(isAbsolute).optional(),
+    ),
     TAKEOUT_INBOX: z.preprocess(
       optionalValue,
       z
@@ -97,6 +109,13 @@ const schema = z
     path: ['MEDIA_ROOT'],
     message: 'MEDIA_ROOT y MEDIA_VOLUME_ID se configuran juntos',
   })
+  .refine(
+    (env) => !env.PHOTOS_ADMIN_PASSWORD_FILE || Boolean(env.PHOTOS_ADMIN_EMAIL),
+    {
+      path: ['PHOTOS_ADMIN_EMAIL'],
+      message: 'Configura el correo del administrador inicial',
+    },
+  )
   .refine((env) => env.ACCESS_TTL_SECONDS < env.REFRESH_TTL_SECONDS, {
     path: ['REFRESH_TTL_SECONDS'],
     message: 'Debe superar la duración del token de acceso',

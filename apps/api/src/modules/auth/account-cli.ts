@@ -1,8 +1,10 @@
 import { createInterface } from 'node:readline/promises';
 import { Writable } from 'node:stream';
+import { z } from 'zod';
 import { readConfig } from '../../config/env.js';
 import { makeDataSource } from '../../database/data-source.js';
 import { grantAdmin, resetPassword } from './account-management.js';
+import { bootstrapAdmin } from './bootstrap-admin.js';
 
 async function passwordFromTerminal() {
   const output = new Writable({
@@ -50,24 +52,38 @@ async function passwordFromStdin() {
 }
 
 try {
-  const [command, user, ...extra] = process.argv.slice(2);
+  const [command, account, ...extra] = process.argv.slice(2);
+  const config = readConfig();
+  const user =
+    account ??
+    (command === 'bootstrap-admin' ? config.PHOTOS_ADMIN_EMAIL : undefined);
   if (
-    (command !== 'reset-password' && command !== 'grant-admin') ||
+    (command !== 'reset-password' &&
+      command !== 'grant-admin' &&
+      command !== 'bootstrap-admin') ||
     !user ||
     extra.length
   )
     throw new Error(
-      'Usa reset-password <correo o UUID> o grant-admin <correo o UUID>.',
+      'Usa bootstrap-admin [correo], reset-password <correo o UUID> o grant-admin <correo o UUID>.',
     );
   const password =
-    command === 'reset-password'
+    command !== 'grant-admin'
       ? await (process.stdin.isTTY
           ? passwordFromTerminal()
           : passwordFromStdin())
       : undefined;
-  const db = await makeDataSource(readConfig()).initialize();
+  const db = await makeDataSource(config).initialize();
   try {
-    if (password !== undefined) {
+    if (command === 'bootstrap-admin' && password !== undefined) {
+      const email = z.email().max(254).parse(user.trim().toLowerCase());
+      const created = await bootstrapAdmin(db, email, async () => password);
+      console.log(
+        created
+          ? 'Administrador inicial configurado. Ya puedes iniciar sesión.'
+          : 'La instalación ya tiene un administrador inicial. Usa reset-password para recuperar el acceso.',
+      );
+    } else if (password !== undefined) {
       await resetPassword(db, user, password);
       console.log('Contraseña actualizada y sesiones revocadas.');
     } else {

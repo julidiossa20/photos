@@ -66,9 +66,12 @@ services:
       REGISTRATION_ENABLED: ${REGISTRATION_ENABLED:-1}
       TAKEOUT_INBOX: /takeout-inbox
       TAKEOUT_INBOX_OWNER: ${TAKEOUT_INBOX_OWNER:-}
+      PHOTOS_ADMIN_EMAIL: ${PHOTOS_ADMIN_EMAIL:-}
+      PHOTOS_ADMIN_PASSWORD_FILE: ${PHOTOS_ADMIN_PASSWORD_FILE:-}
     volumes:
       - media:/var/lib/photos/media
       - ./takeout-inbox:/takeout-inbox:ro
+      - ./.photos-secrets:/run/photos-secrets:ro
     command:
       [
         'sh',
@@ -95,6 +98,8 @@ services:
 
   worker:
     <<: *api
+    volumes:
+      - media:/var/lib/photos/media
     command:
       [
         'node',
