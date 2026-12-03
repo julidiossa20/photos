@@ -62,6 +62,8 @@ services:
       MEDIA_VOLUME_ID: ${MEDIA_VOLUME_ID:-}
       MEDIA_REQUIRE_MOUNT: '1'
       MEDIA_MAX_BYTES: ${MEDIA_MAX_BYTES:-2147483648}
+      MEDIA_QUOTA_BYTES: ${MEDIA_QUOTA_BYTES:-}
+      REGISTRATION_ENABLED: ${REGISTRATION_ENABLED:-1}
     volumes:
       - media:/var/lib/photos/media
     command:

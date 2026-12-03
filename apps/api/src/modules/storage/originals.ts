@@ -55,8 +55,26 @@ type SaveOriginal = {
 
 export async function saveOriginal(
   settings: StorageSettings,
-  { libraryId, input, expectedBytes, signal }: SaveOriginal,
+  input: SaveOriginal,
 ) {
+  return withStagedOriginal(settings, input, (_staged, publish) => publish());
+}
+
+type Original = {
+  key: string;
+  sha256: string;
+  size: number;
+  mime: Awaited<ReturnType<typeof detectMediaFormat>>;
+};
+
+export async function withStagedOriginal<T>(
+  settings: StorageSettings,
+  { libraryId, input, expectedBytes, signal }: SaveOriginal,
+  use: (
+    staged: Original & { path: string },
+    publish: () => Promise<Original & { reused: boolean }>,
+  ) => Promise<T>,
+): Promise<T> {
   const library = libraryDirectory(settings, libraryId);
   if (expectedBytes !== undefined) {
     if (!Number.isSafeInteger(expectedBytes) || expectedBytes < 1)
@@ -102,37 +120,54 @@ export async function saveOriginal(
         await staged.handle.close();
       }
 
-      if ((await checkVolume(settings)) !== device)
-        throw new StorageError('STORAGE_UNAVAILABLE');
       const prefix = sha256.slice(0, 2);
-      const directory = join(library, prefix);
-      await ensureDirectory(library, device);
-      await ensureDirectory(directory, device);
-      signal?.throwIfAborted();
-      const destination = join(directory, sha256);
-      let reused = false;
-      try {
-        await link(path, destination);
-      } catch (error) {
-        if (!hasCode(error, 'EEXIST')) throw error;
-        await verifyExisting(destination, device, size, sha256);
-        reused = true;
-      }
-      await syncDirectory(directory);
-      return {
+      const original = {
         key: `originals/${libraryId}/${prefix}/${sha256}`,
         sha256,
         size,
         mime,
-        reused,
       };
+      const publish = async () => {
+        if ((await checkVolume(settings)) !== device)
+          throw new StorageError('STORAGE_UNAVAILABLE');
+        const directory = join(library, prefix);
+        await ensureDirectory(library, device);
+        await ensureDirectory(directory, device);
+        signal?.throwIfAborted();
+        const destination = join(directory, sha256);
+        let reused = false;
+        try {
+          await link(path, destination);
+        } catch (error) {
+          if (!hasCode(error, 'EEXIST')) throw error;
+          await verifyExisting(destination, device, size, sha256);
+          reused = true;
+        }
+        await syncDirectory(directory);
+        return { ...original, reused };
+      };
+      return await use({ ...original, path }, () =>
+        publish().catch((error: unknown) => {
+          if (signal?.aborted) throw new StorageError('STORAGE_ABORTED', error);
+          throw storageFailure(error);
+        }),
+      ).catch((error: unknown) => {
+        throw new StagedOperationError(error);
+      });
     } finally {
       await removeTemporary(temporary);
     }
   } catch (error) {
+    if (error instanceof StagedOperationError) throw error.cause;
     if (signal?.aborted && error === signal.reason)
       throw new StorageError('STORAGE_ABORTED', error);
     throw storageFailure(error);
+  }
+}
+
+class StagedOperationError extends Error {
+  constructor(cause: unknown) {
+    super('Error al procesar el archivo temporal.', { cause });
   }
 }
 

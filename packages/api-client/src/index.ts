@@ -1,4 +1,5 @@
 import type {
+  AccountSession,
   Album,
   AlbumInput,
   AlbumOrigin,
@@ -15,6 +16,7 @@ import type {
   MediaSearch,
   MediaUpdate,
   MediaView,
+  PhotoMatches,
   Registration,
   UserProfile,
 } from '@photos/shared';
@@ -312,6 +314,18 @@ export function createApi({
       }),
     getMedia: (id: string, signal?: AbortSignal) =>
       authenticated<MediaItem>(`/media/${encodeURIComponent(id)}`, {}, signal),
+    getSimilarPhotos: (id: string, signal?: AbortSignal) =>
+      authenticated<PhotoMatches>(
+        `/media/${encodeURIComponent(id)}/similar`,
+        {},
+        signal,
+      ),
+    listSessions: (signal?: AbortSignal) =>
+      authenticated<AccountSession[]>('/auth/sessions', {}, signal),
+    revokeSession: (id: string) =>
+      authenticated<void>(`/auth/sessions/${encodeURIComponent(id)}/revoke`, {
+        method: 'POST',
+      }),
     editMedia: (id: string, changes: MediaUpdate, signal?: AbortSignal) =>
       authenticated<MediaItem>(
         `/media/${encodeURIComponent(id)}`,

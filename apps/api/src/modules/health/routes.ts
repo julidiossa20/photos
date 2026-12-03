@@ -14,7 +14,8 @@ export function healthRoutes(db: DataSource, storage?: StorageSettings) {
     validateRoute(req);
     try {
       await db.query('SELECT 1 FROM sessions LIMIT 0');
-      if (storage) await db.query('SELECT 1 FROM media LIMIT 0');
+      if (storage)
+        await db.query('SELECT photo_hash FROM processing_jobs LIMIT 0');
     } catch {
       throw new HttpError(
         503,

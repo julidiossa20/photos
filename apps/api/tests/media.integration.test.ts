@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { randomBytes, randomUUID } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import {
   mkdir,
   mkdtemp,
@@ -19,6 +19,10 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from '../src/app.js';
 import { type Config, readConfig } from '../src/config/env.js';
 import { makeDataSource } from '../src/database/data-source.js';
+import {
+  exportLibrary,
+  verifyLibraryExport,
+} from '../src/modules/backup/library.js';
 import { importLooseFiles } from '../src/modules/imports/loose-files.js';
 import { importTakeout } from '../src/modules/imports/takeout-import.js';
 import { registerOriginal } from '../src/modules/media/catalog.js';
@@ -109,6 +113,113 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
     afterAll(async () => {
       if (db?.isInitialized) await db.destroy();
       if (storage) await rm(storage.root, { recursive: true, force: true });
+    });
+
+    it('exporta una copia privada con relaciones y detecta un original dañado', async () => {
+      const owner = await account();
+      const other = await account();
+      const { id } = await register(owner.id, 'backup');
+      await register(other.id, 'private-other', alternate);
+      const albumId = randomUUID();
+      await db.query(
+        'INSERT INTO albums (id, owner_id, name, cover_id) VALUES ($1, $2, $3, $4)',
+        [albumId, owner.id, 'Álbum sintético', id],
+      );
+      await db.query(
+        'INSERT INTO album_media (owner_id, album_id, media_id) VALUES ($1, $2, $3)',
+        [owner.id, albumId, id],
+      );
+      const parent = await mkdtemp(
+        join(await realpath(tmpdir()), 'photos-backup-'),
+      );
+      const destination = join(parent, 'export');
+      try {
+        expect(await exportLibrary(db, storage, owner.id, destination)).toEqual(
+          { files: 3 },
+        );
+        expect(await verifyLibraryExport(destination)).toEqual({ files: 3 });
+        const catalog = await readFile(
+          join(destination, 'catalog.ndjson'),
+          'utf8',
+        );
+        expect(catalog).toContain(albumId);
+        expect(catalog).not.toContain('private-other');
+        const original = join(
+          destination,
+          'originals',
+          createHash('sha256').update(image).digest('hex'),
+        );
+        expect(await readFile(original)).toEqual(image);
+        await writeFile(original, alternate);
+        await expect(verifyLibraryExport(destination)).rejects.toThrow(
+          'archivo dañado',
+        );
+      } finally {
+        await rm(parent, { recursive: true, force: true });
+      }
+    });
+
+    it('aplica la cuota bajo concurrencia y acepta originales ya contabilizados', async () => {
+      const { id } = await account();
+      function put(key: string, data: Buffer) {
+        return registerOriginal(
+          db,
+          { ...storage, quotaBytes: image.length },
+          {
+            ownerId: id,
+            sourceKey: key,
+            originalName: 'cuota.png',
+            input: Readable.from([data]),
+          },
+        );
+      }
+      const results = await Promise.allSettled([
+        put('a', image),
+        put('b', alternate),
+      ]);
+      expect(
+        results.filter((result) => result.status === 'fulfilled'),
+      ).toHaveLength(1);
+      const failed =
+        results[0]?.status === 'rejected' ? results[0] : results[1];
+      expect(failed).toMatchObject({
+        status: 'rejected',
+        reason: { code: 'LIBRARY_QUOTA' },
+      });
+      await put(
+        'same-hash',
+        results[0]?.status === 'fulfilled' ? image : alternate,
+      );
+      const originals = await db.query(
+        'SELECT sha256 FROM media_objects WHERE owner_id = $1',
+        [id],
+      );
+      expect(originals).toHaveLength(1);
+    });
+
+    it('devuelve fotos similares y posibles ráfagas solo al dueño', async () => {
+      const owner = await account();
+      const outsider = await account();
+      const first = await register(owner.id, 'first');
+      const second = await register(owner.id, 'second', alternate);
+      const remote = await register(outsider.id, 'other');
+      await db.query(
+        "UPDATE processing_jobs SET status = 'ready', photo_hash = B'0'::bit(64) WHERE media_id = ANY($1::uuid[])",
+        [[first.id, second.id, remote.id]],
+      );
+      await db.query(
+        "UPDATE media SET metadata = jsonb_set(metadata, '{capturedAt}', jsonb_build_object('instant', '2020-01-01T10:00:00Z'::text)) WHERE id = ANY($1::uuid[])",
+        [[first.id, second.id]],
+      );
+      const path = `${prefix}/media/${first.id}/similar`;
+      const response = await owner.agent.get(path).expect(200);
+      expect(response.body).toEqual({
+        available: true,
+        items: [
+          expect.objectContaining({ id: second.id, possibleBurst: true }),
+        ],
+      });
+      await outsider.agent.get(path).expect(404);
     });
 
     it('deduplica registros concurrentes dentro del propietario y aísla las apariciones', async () => {
@@ -399,6 +510,11 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
         [id, randomUUID()],
       );
       expect(await processNext(db, storage)).toBe('ready');
+      const hashes = await db.query(
+        'SELECT photo_hash FROM processing_jobs WHERE media_id = $1',
+        [id],
+      );
+      expect(hashes[0]?.photo_hash).toMatch(/^[01]{64}$/);
       const thumbnailPath = join(
         storage.root,
         'derivatives',

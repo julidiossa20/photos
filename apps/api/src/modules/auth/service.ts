@@ -1,14 +1,15 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import type { Login, Registration } from '@photos/shared';
 import argon2 from 'argon2';
 import jwt from 'jsonwebtoken';
-import { IsNull, MoreThan } from 'typeorm';
 import type { DataSource, EntityManager } from 'typeorm';
+import { IsNull, MoreThan } from 'typeorm';
 import { z } from 'zod';
-import type { Login, Registration } from '@photos/shared';
-import type { Config } from '../../config/env.js';
 import { unauthorized } from '../../common/errors.js';
+import type { Config } from '../../config/env.js';
 import { profile, users } from '../users/entities.js';
 import { insertUserIfAbsent } from '../users/repository.js';
+import { revokeSession } from './account-management.js';
 import { refreshTokens, sessions } from './entities.js';
 import { hashPassword } from './password.js';
 
@@ -69,6 +70,11 @@ export function authService(db: DataSource, config: Config) {
       );
       if (!user || !valid) throw unauthorized();
       return db.transaction(async (manager) => {
+        const [current]: { password_hash: string }[] = await manager.query(
+          'SELECT password_hash FROM users WHERE id = $1 FOR SHARE',
+          [user.id],
+        );
+        if (current?.password_hash !== user.passwordHash) throw unauthorized();
         const id = randomUUID();
         const expiresAt = new Date(
           Date.now() + config.REFRESH_TTL_SECONDS * 1000,
@@ -159,7 +165,18 @@ export function authService(db: DataSource, config: Config) {
         .getRepository(users)
         .findOneBy({ id: session.userId });
       if (!user) throw unauthorized();
-      return profile(user);
+      return { user: profile(user), sessionId: session.id };
+    },
+    listSessions(userId: string, current: string) {
+      return db.query(
+        `SELECT id, channel, expires_at AS "expiresAt", id = $2 AS current
+         FROM sessions WHERE user_id = $1 AND revoked_at IS NULL AND expires_at > now()
+         ORDER BY (id = $2) DESC, expires_at DESC, id LIMIT 100`,
+        [userId, current],
+      );
+    },
+    revokeSession(user: string, session: string, current: string) {
+      return revokeSession(db, user, session, current);
     },
   };
 }

@@ -1,0 +1,28 @@
+# Exportación y recuperación
+
+## Exportación de una biblioteca
+
+Con el volumen montado y PostgreSQL disponible, ejecuta la CLI compilada bajo el usuario de la API. Indica el UUID interno del propietario y un directorio nuevo cuyo padre ya exista. En Compose monta un destino de respaldo privado como segundo volumen, separado de `/var/lib/photos/media`. Para una captura coordinada, pausa las escrituras de API, importadores y worker mientras se exporta.
+
+```sh
+node apps/api/dist/modules/backup/cli.js export UUID_DEL_PROPIETARIO /respaldo/exportacion-001
+node apps/api/dist/modules/backup/cli.js verify /respaldo/exportacion-001
+```
+
+La exportación contiene originales en `originals/<sha256>`, JSON normalizados en `metadata/<id>.json` y JSON originales de Takeout en `sources/<import-id>/`. `catalog.ndjson` conserva los nombres originales, MIME, metadatos de origen, relaciones de álbumes y estado de importación en orden de referencia. El manifiesto de versión 1 lista tamaño y SHA-256 por artefacto. `verify` comprueba cada archivo y las referencias del catálogo sin acceso a PostgreSQL. `manifest.partial` indica una exportación interrumpida. El comando requiere un directorio nuevo para cada intento.
+
+La exportación contiene datos privados, incluidas las coordenadas e información original de Takeout cuando existen. Cifra el destino de respaldo y restringe su acceso. La exportación es portable por biblioteca. Una recuperación completa de la instalación usa también el dump de PostgreSQL, que conserva usuarios y relaciones de autenticación.
+
+## Copia coordinada
+
+1. Detén la entrada de escritura, los importadores y el worker. Mantén PostgreSQL disponible para el dump.
+2. Usa `pg_dump --format=custom` con el rol de respaldo. En Windows, escribe el archivo dentro del contenedor antes de copiarlo para preservar su formato binario. [Comandos PostgreSQL](database.md#respaldo-y-restauración).
+3. Copia el volumen privado completo desde su montaje. Conserva propietario, permisos y el marcador `.photos-volume`. Guarda el dump, el volumen y la configuración de esa misma captura. Protege las copias con cifrado y conserva al menos una copia en otro disco.
+4. Genera hashes de los artefactos de respaldo y guarda una exportación verificada de las bibliotecas que quieras contrastar después de restaurar.
+
+## Ensayo de restauración
+
+1. Usa un proyecto Compose, base, volumen y puerto independientes. Restaura el dump con `pg_restore --exit-on-error` en la base vacía. Copia el volumen a su nuevo montaje antes de arrancar la API y conserva su UUID de configuración.
+2. Ejecuta `storage check`, comprueba `/api/v1/ready` y exporta una biblioteca restaurada. Comprueba SHA-256 de originales, metadatos, membresías y referencias de importación contra la copia verificada.
+3. Prueba inicio de sesión, miniaturas, reproducción y una descarga autenticada. Puedes ejecutar `processing retry <propietario> <id>` y el worker para regenerar derivados.
+4. Para una recuperación de producción, rota el secreto JWT y revoca las sesiones recuperadas antes de admitir tráfico. Haz este cambio en la instalación restaurada. Documenta el tiempo de recuperación y el estado del respaldo antes de retirar una copia anterior.

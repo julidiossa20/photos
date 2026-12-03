@@ -14,10 +14,27 @@ import {
   type StorageSettings,
   syncDirectory,
 } from '../storage/volume.js';
+import { photoHash } from './photo-hash.js';
 
 export const derivativeKinds = ['thumbnail', 'preview'] as const;
 export type DerivativeKind = (typeof derivativeKinds)[number];
 const execute = promisify(execFile);
+const limits = {
+  timeout: 20_000,
+  killSignal: 'SIGKILL',
+  maxBuffer: 64 * 1024,
+  windowsHide: true,
+} as const;
+function runFfmpeg(args: string[]) {
+  const options = { ...limits, encoding: 'buffer' } as const;
+  return process.platform === 'linux'
+    ? execute(
+        'prlimit',
+        ['--as=1073741824', '--cpu=20', '--', 'ffmpeg', ...args],
+        options,
+      )
+    : execute('ffmpeg', args, options);
+}
 const orientationFilters: Readonly<Record<number, string>> = {
   2: 'hflip',
   3: 'hflip,vflip',
@@ -67,6 +84,7 @@ export async function publishDerivatives(
   for (const folder of folders) await ensureDirectory(folder, device);
 
   const video = media.mime === 'video/mp4';
+  let hash: string | null = null;
   const orient =
     !video && media.orientation
       ? orientationFilters[media.orientation]
@@ -120,19 +138,7 @@ export async function publishDerivatives(
         'mjpeg',
         staged,
       ];
-      const limits = {
-        timeout: 20_000,
-        killSignal: 'SIGKILL',
-        maxBuffer: 64 * 1024,
-        windowsHide: true,
-      } as const;
-      if (process.platform === 'linux')
-        await execute(
-          'prlimit',
-          ['--as=1073741824', '--cpu=20', '--', 'ffmpeg', ...args],
-          limits,
-        );
-      else await execute('ffmpeg', args, limits);
+      await runFfmpeg(args);
       const output = await openRegularFile(staged, device, true);
       try {
         if (
@@ -144,12 +150,40 @@ export async function publishDerivatives(
       } finally {
         await output.handle.close();
       }
+      if (!video && kind === 'thumbnail') {
+        const { stdout } = await runFfmpeg([
+          '-v',
+          'error',
+          '-nostdin',
+          '-threads',
+          '1',
+          '-filter_threads',
+          '1',
+          '-protocol_whitelist',
+          'file,pipe',
+          '-f',
+          'jpeg_pipe',
+          '-i',
+          staged,
+          '-vf',
+          'scale=9:8,format=gray',
+          '-frames:v',
+          '1',
+          '-threads',
+          '1',
+          '-f',
+          'rawvideo',
+          'pipe:1',
+        ]);
+        hash = photoHash(stdout);
+      }
       await rename(staged, join(folders[2], `${kind}.jpg`));
       await syncDirectory(folders[2]);
     } finally {
       await removeTemporary(temporary);
     }
   }
+  return hash;
 }
 
 export async function readDerivative(

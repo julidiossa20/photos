@@ -6,8 +6,8 @@ import {
   mkdir,
   mkdtemp,
   open,
-  readFile,
   readdir,
+  readFile,
   rmdir,
   unlink,
 } from 'node:fs/promises';
@@ -88,6 +88,7 @@ export type StorageSettings = {
   root: string;
   volumeId: string;
   maxBytes: number;
+  quotaBytes?: number;
   requireMount?: boolean;
 };
 

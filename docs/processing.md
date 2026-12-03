@@ -20,3 +20,9 @@ docker compose run --rm --no-deps api node apps/api/dist/modules/processing/cli.
 ```
 
 La fase 6 reutiliza FFmpeg para ambos tipos de medio. Sharp y la transcodificación de originales quedan pendientes de una necesidad de códec o de rendimiento comprobada.
+
+## Fotos similares
+
+El worker calcula una huella visual de 64 bits a partir de la miniatura orientada y PostgreSQL compara las huellas de la misma biblioteca. El visor devuelve hasta 20 coincidencias con una distancia máxima de seis bits. Si ambas capturas tienen una fecha conocida y están separadas por hasta tres segundos, marca la coincidencia como posible ráfaga. Dos imágenes con patrones visuales sencillos pueden coincidir aunque sean distintas.
+
+Los originales existentes adquieren su huella al regenerar derivados con `processing retry <propietario> <id>`. El cálculo es local y no necesita modelos, datos biométricos ni servicios externos.

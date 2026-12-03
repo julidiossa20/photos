@@ -31,3 +31,9 @@ La WebView usa `https://localhost` como origen interno. Mantén ese origen en `A
 El puente `SecureSessionPlugin` usa una clave AES de Android Keystore con GCM provisto por el sistema. Guarda solo el refresh token cifrado en `getNoBackupFilesDir()`. Ante error de escritura no se conserva el access token ni se activa almacenamiento alternativo. Antes de publicar comprueba inicio de sesión, reinicio de la app, renovación, cierre, comportamiento offline, áreas seguras y navegación en un dispositivo real.
 
 [Requisitos Capacitor 8](https://capacitorjs.com/docs/v8/getting-started/environment-setup)
+
+## Cargas pendientes en Android
+
+Desde **Biblioteca**, el selector del sistema permite añadir varias fotos o vídeos. Al activar **Conservar las cargas pendientes en este dispositivo**, Photos guarda una copia de la selección en el almacenamiento privado de la aplicación, por cuenta. La cola admite hasta 200 archivos y 256 MiB en total. Si se corta la conexión, vuelve a la biblioteca y toca **Reintentar pendientes**. Solo se reenvían archivos pendientes y se reutiliza el identificador de cada carga. Un archivo interrumpido se reenvía desde el comienzo.
+
+La cola funciona con la aplicación abierta y se recupera al volver a iniciar sesión con la misma cuenta. Puedes quitar la selección desde la biblioteca. Los originales seleccionados siguen en el teléfono. Para respaldo automático se requiere una integración nativa con acceso persistente a los archivos seleccionados y trabajo sujeto a las restricciones de red y carga de Android. [Selector de fotos de Android](https://developer.android.com/training/data-storage/shared/photo-picker).

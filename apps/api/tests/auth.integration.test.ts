@@ -9,6 +9,7 @@ import { createApp } from '../src/app.js';
 import { readConfig } from '../src/config/env.js';
 import { makeDataSource } from '../src/database/data-source.js';
 import { pruneSessions } from '../src/database/prune-sessions.js';
+import { resetPassword } from '../src/modules/auth/account-management.js';
 import { refreshTokens, sessions } from '../src/modules/auth/entities.js';
 import { users } from '../src/modules/users/entities.js';
 import { migrateTestDatabase } from './migrate-test-db.js';
@@ -57,6 +58,87 @@ describe.skipIf(!url)('Sesiones con PostgreSQL', () => {
 
   afterAll(async () => {
     if (db?.isInitialized) await db.destroy();
+  });
+
+  it('cierra el registro en ambos canales cuando está deshabilitado', async () => {
+    const config = readConfig({
+      NODE_ENV: 'test',
+      DATABASE_URL: url,
+      WEB_ORIGINS: origin,
+      LOG_LEVEL: 'silent',
+      JWT_SECRET: randomBytes(32).toString('base64url'),
+      REGISTRATION_ENABLED: '0',
+    });
+    const restricted = request(createApp(config, db).app);
+    for (const channel of ['web', 'android']) {
+      const response = await restricted
+        .post(endpoint(channel, 'register'))
+        .set(csrf)
+        .send(account())
+        .expect(403);
+      expect(response.body.error.code).toBe('REGISTRATION_CLOSED');
+    }
+  });
+
+  it('aísla la lista de sesiones, revoca un dispositivo y recupera una cuenta', async () => {
+    const user = account();
+    const guest = account();
+    const first = request.agent(app);
+    const second = request.agent(app);
+    const outsider = request.agent(app);
+    for (const [browser, person] of [
+      [first, user],
+      [outsider, guest],
+    ] as const) {
+      await browser
+        .post(endpoint('web', 'register'))
+        .set(csrf)
+        .send(person)
+        .expect(204);
+    }
+    for (const [browser, person] of [
+      [first, user],
+      [second, user],
+      [outsider, guest],
+    ] as const) {
+      await browser
+        .post(endpoint('web', 'login'))
+        .set(csrf)
+        .send({ email: person.email, password: person.password })
+        .expect(204);
+    }
+    const path = `${prefix}/auth/sessions`;
+    const listed = await first.get(path).expect(200);
+    expect(listed.body).toHaveLength(2);
+    expect(listed.body[0].current).toBe(true);
+    const remote = `${path}/${listed.body[1].id}/revoke`;
+    await outsider.post(remote).set(csrf).expect(204);
+    await second.get(path).expect(200);
+    await first.post(remote).expect(403);
+    await first.post(remote).set(csrf).expect(204);
+    await second.get(path).expect(401);
+    const profile = await first.get(`${prefix}/users/me`).expect(200);
+    const nextPassword = 'replacement-test-only';
+    await resetPassword(db, profile.body.id, nextPassword);
+    await first.get(path).expect(401);
+    await first
+      .post(endpoint('web', 'login'))
+      .set(csrf)
+      .send({ email: user.email, password: user.password })
+      .expect(401);
+    await first
+      .post(endpoint('web', 'login'))
+      .set(csrf)
+      .send({ email: user.email, password: nextPassword })
+      .expect(204);
+    const events = await db.query(
+      'SELECT action FROM account_audit WHERE user_id = $1 ORDER BY id',
+      [profile.body.id],
+    );
+    expect(events).toEqual([
+      { action: 'session_revoked' },
+      { action: 'password_reset' },
+    ]);
   });
 
   it('registra, autentica, consulta el perfil, renueva y cierra una sesión web', async () => {

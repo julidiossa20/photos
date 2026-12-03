@@ -1,9 +1,23 @@
 name: photos-prod
 
+x-log: &log
+  driver: json-file
+  options:
+    max-size: '10m'
+    max-file: '3'
+
+x-security: &security
+  - no-new-privileges:true
+
 x-api: &api
   build:
     context: .
     dockerfile: apps/api/Dockerfile
+  logging: *log
+  security_opt: *security
+  cpus: '2.0'
+  mem_limit: 768m
+  pids_limit: 128
   environment:
     NODE_ENV: production
     DATABASE_URL: ${PROD_DATABASE_URL:?Configura la URL interna de PostgreSQL}
@@ -20,6 +34,8 @@ x-api: &api
     MEDIA_VOLUME_ID: ${MEDIA_VOLUME_ID:-}
     MEDIA_REQUIRE_MOUNT: '1'
     MEDIA_MAX_BYTES: ${MEDIA_MAX_BYTES:-2147483648}
+    MEDIA_QUOTA_BYTES: ${MEDIA_QUOTA_BYTES:-107374182400}
+    REGISTRATION_ENABLED: ${REGISTRATION_ENABLED:-0}
   depends_on:
     db:
       condition: service_healthy
@@ -27,6 +43,10 @@ x-api: &api
 services:
   db:
     image: postgres:18-alpine
+    logging: *log
+    cpus: '2.0'
+    mem_limit: 1g
+    pids_limit: 128
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-photos}
       POSTGRES_USER: ${POSTGRES_USER:-photos_owner}
@@ -75,6 +95,7 @@ services:
 
   worker:
     <<: *api
+    mem_limit: 1536m
     profiles: [processing]
     volumes:
       - media:/var/lib/photos/media
@@ -96,6 +117,11 @@ services:
     build:
       context: .
       dockerfile: apps/web/Dockerfile
+    logging: *log
+    security_opt: *security
+    cpus: '1.0'
+    mem_limit: 128m
+    pids_limit: 64
     ports:
       - '127.0.0.1:${WEB_PORT:-8080}:8080'
     depends_on:

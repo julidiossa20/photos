@@ -37,8 +37,9 @@ export async function processNext(db: DataSource, storage: StorageSettings) {
   );
   const job = jobs[0];
   if (!job) return null;
+  let hash: string | null;
   try {
-    await publishDerivatives(storage, {
+    hash = await publishDerivatives(storage, {
       id: job.id,
       owner: job.owner_id,
       sha256: job.sha256,
@@ -57,10 +58,10 @@ export async function processNext(db: DataSource, storage: StorageSettings) {
   }
   await db.query(
     `
-    UPDATE processing_jobs SET status = 'ready', lease_until = NULL, lease_token = NULL
+    UPDATE processing_jobs SET status = 'ready', lease_until = NULL, lease_token = NULL, photo_hash = $3
     WHERE media_id = $1 AND lease_token = $2
   `,
-    [job.id, token],
+    [job.id, token, hash],
   );
   return 'ready' as const;
 }

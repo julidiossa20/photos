@@ -19,3 +19,13 @@ Usa secretos aleatorios y separados por ambiente. Para rotar `JWT_SECRET`, actua
 El límite global es de 300 peticiones por minuto por IP. Registro e inicio de sesión comparten 20 peticiones cada 15 minutos. La renovación tiene un límite propio de 60 peticiones cada cinco minutos y comparte contador entre web y Android. Usa la IP resuelta a través del proxy autorizado. Un bloqueo estricto por cuenta permitiría que un tercero bloqueara a una persona conociendo su correo. Para una sola instancia se mantiene el límite IP y se revisarán señales por cuenta antes del registro público. Hace falta un almacén compartido cuando se despliegue más de una réplica y se necesiten cuotas consistentes.
 
 Consulta la [retención de sesiones](database.md#retención-de-sesiones) y las tareas requeridas [antes de abrir el registro](roadmap.md).
+
+## Registro, sesiones y recuperación
+
+En producción `REGISTRATION_ENABLED` vale `0` por defecto. Habilítalo con `1` durante una ventana de alta controlada y vuelve a cerrarlo al terminar. Desde **Perfil** se pueden ver hasta 100 sesiones activas y revocar una sesión remota. La API verifica propiedad y aplica CSRF al canal web.
+
+Para recuperar una cuenta, un operador debe verificar la identidad del solicitante. Ejecuta `node apps/api/dist/modules/auth/account-cli.js reset-password UUID_DE_LA_CUENTA` con las credenciales de mantenimiento y pasa la contraseña mediante stdin desde el gestor de secretos. La operación usa Argon2id y revoca las sesiones activas dentro de la misma transacción. `account_audit` registra revocaciones remotas y restablecimientos con usuario, acción y hora.
+
+`MEDIA_QUOTA_BYTES` limita originales únicos por biblioteca y aplica a subidas e importaciones. Producción usa 100 GiB por defecto. Los límites de importación, de almacenamiento temporal y del proxy se controlan por separado. Este contador incluye originales retenidos tras el borrado del catálogo.
+
+La recuperación por correo y MFA dependen de la estrategia de alta. Para un entorno doméstico privado puede usarse la recuperación por operador y el control de acceso de la VPN. Para registro público define primero el proveedor de correo, la verificación y el segundo factor, incluidos los códigos de recuperación.

@@ -10,6 +10,7 @@ import { MediaProcessing1760000003000 } from './migrations/1760000003000-media-p
 import { MediaManagement1760000004000 } from './migrations/1760000004000-media-management.js';
 import { Albums1760000005000 } from './migrations/1760000005000-albums.js';
 import { MediaSearch1760000006000 } from './migrations/1760000006000-media-search.js';
+import { Operations1760000007000 } from './migrations/1760000007000-operations.js';
 
 export function makeDataSource(
   config: Pick<Config, 'DATABASE_URL' | 'DB_POOL_MAX'>,
@@ -31,6 +32,7 @@ export function makeDataSource(
       MediaManagement1760000004000,
       Albums1760000005000,
       MediaSearch1760000006000,
+      Operations1760000007000,
     ],
   });
 }

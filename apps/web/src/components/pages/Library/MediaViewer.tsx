@@ -9,6 +9,7 @@ import { MediaActions } from './MediaActions';
 import { MediaImage } from './MediaImage';
 import { MediaInfo } from './MediaInfo';
 import styles from './MediaViewer.module.css';
+import { SimilarPhotos } from './SimilarPhotos';
 
 function Viewer({ id }: { id: string }) {
   const [media, setMedia] = useState<MediaItem>();
@@ -173,6 +174,11 @@ function Viewer({ id }: { id: string }) {
           </div>
           <div className={styles.secondary}>
             <MediaInfo item={media} key={`${media.id}:${media.modifiedAt}`} />
+            {media.kind === 'photo' &&
+              !media.trashedAt &&
+              media.processingStatus === 'ready' && (
+                <SimilarPhotos id={media.id} />
+              )}
             <MediaActions item={media} onChange={setMedia} />
           </div>
         </div>

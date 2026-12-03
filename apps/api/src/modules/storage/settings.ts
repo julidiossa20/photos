@@ -7,6 +7,7 @@ export function storageSettings(config: Config): StorageSettings | undefined {
       root: config.MEDIA_ROOT,
       volumeId: config.MEDIA_VOLUME_ID,
       maxBytes: config.MEDIA_MAX_BYTES,
+      quotaBytes: config.MEDIA_QUOTA_BYTES,
       requireMount: config.MEDIA_REQUIRE_MOUNT,
     };
   }

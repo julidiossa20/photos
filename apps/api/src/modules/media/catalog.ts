@@ -1,5 +1,4 @@
 import { randomUUID } from 'node:crypto';
-import { join } from 'node:path';
 import type { Readable } from 'node:stream';
 import type {
   MediaItem,
@@ -12,7 +11,7 @@ import type { DataSource } from 'typeorm';
 import { z } from 'zod';
 import { HttpError } from '../../common/errors.js';
 import { extractMetadata } from '../metadata/extract.js';
-import { saveOriginal } from '../storage/originals.js';
+import { withStagedOriginal } from '../storage/originals.js';
 import type { StorageSettings } from '../storage/volume.js';
 import { mediaSearchConditions } from './search.js';
 import { syncMetadataSnapshot } from './snapshots.js';
@@ -55,82 +54,107 @@ export async function registerOriginal(
   },
 ) {
   const { ownerId, sourceKey, originalName } = sourceInput.parse(origin);
-  const original = await saveOriginal(storage, {
-    libraryId: ownerId,
-    input,
-    expectedBytes,
-    signal,
-  });
-  const extracted = await extractMetadata(join(storage.root, original.key), {
-    originalName,
-    takeout,
-  });
-  const now = new Date().toISOString();
-  const id = await db.transaction(async (manager) => {
-    await manager.query(
-      `
+  const id = await withStagedOriginal(
+    storage,
+    {
+      libraryId: ownerId,
+      input,
+      expectedBytes,
+      signal,
+    },
+    async (original, publish) => {
+      const extracted = await extractMetadata(original.path, {
+        originalName,
+        takeout,
+      });
+      const now = new Date().toISOString();
+      return db.transaction(async (manager) => {
+        if (storage.quotaBytes !== undefined) {
+          await manager.query(
+            'SELECT id FROM users WHERE id = $1 FOR NO KEY UPDATE',
+            [ownerId],
+          );
+          const [quota]: { allowed: boolean }[] = await manager.query(
+            `SELECT EXISTS (SELECT 1 FROM media_objects WHERE owner_id = $1 AND sha256 = $2)
+          OR COALESCE(sum(size_bytes), 0) + $3::bigint <= $4::bigint AS allowed
+          FROM media_objects WHERE owner_id = $1`,
+            [ownerId, original.sha256, original.size, storage.quotaBytes],
+          );
+          if (!quota?.allowed)
+            throw new HttpError(
+              413,
+              'LIBRARY_QUOTA',
+              'La biblioteca alcanzó su cuota de almacenamiento.',
+            );
+        }
+        await publish();
+        await manager.query(
+          `
       INSERT INTO media_objects (owner_id, sha256, size_bytes, mime)
       VALUES ($1, $2, $3, $4) ON CONFLICT (owner_id, sha256) DO NOTHING
     `,
-      [ownerId, original.sha256, original.size, original.mime],
-    );
-    const proposedId = randomUUID();
-    const metadata = {
-      ...extracted.metadata,
-      id: proposedId,
-      sha256: original.sha256,
-      importedAt: now,
-      modifiedAt: now,
-    };
-    await manager.query(
-      `
+          [ownerId, original.sha256, original.size, original.mime],
+        );
+        const proposedId = randomUUID();
+        const metadata = {
+          ...extracted.metadata,
+          id: proposedId,
+          sha256: original.sha256,
+          importedAt: now,
+          modifiedAt: now,
+        };
+        await manager.query(
+          `
       INSERT INTO media (id, owner_id, sha256, sort_at, metadata)
       VALUES ($1, $2, $3, $4, $5) ON CONFLICT (owner_id, sha256) DO NOTHING
     `,
-      [
-        proposedId,
-        ownerId,
-        original.sha256,
-        metadata.capturedAt?.instant ?? now,
-        metadata,
-      ],
-    );
-    const entries: { id: string }[] = await manager.query(
-      'SELECT id FROM media WHERE owner_id = $1 AND sha256 = $2',
-      [ownerId, original.sha256],
-    );
-    const entry = entries[0];
-    if (!entry) throw new Error('El catálogo no pudo confirmar el original.');
-    await manager.query(
-      `
+          [
+            proposedId,
+            ownerId,
+            original.sha256,
+            metadata.capturedAt?.instant ?? now,
+            metadata,
+          ],
+        );
+        const entries: { id: string }[] = await manager.query(
+          'SELECT id FROM media WHERE owner_id = $1 AND sha256 = $2',
+          [ownerId, original.sha256],
+        );
+        const entry = entries[0];
+        if (!entry)
+          throw new Error('El catálogo no pudo confirmar el original.');
+        await manager.query(
+          `
       INSERT INTO media_sources (id, owner_id, media_id, source_key, metadata, private_tags)
       VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (owner_id, source_key) DO NOTHING
     `,
-      [
-        randomUUID(),
-        ownerId,
-        entry.id,
-        sourceKey,
-        { ...metadata, id: entry.id },
-        extracted.privateTags,
-      ],
-    );
-    const sources: { media_id: string }[] = await manager.query(
-      'SELECT media_id FROM media_sources WHERE owner_id = $1 AND source_key = $2',
-      [ownerId, sourceKey],
-    );
-    if (sources[0]?.media_id !== entry.id)
-      throw new HttpError(
-        409,
-        'SOURCE_CONFLICT',
-        'La fuente ya corresponde a otro archivo.',
-      );
-    await manager.query(
-      'INSERT INTO processing_jobs (media_id, owner_id) VALUES ($1, $2) ON CONFLICT DO NOTHING',
-      [entry.id, ownerId],
-    );
-    return entry.id;
-  });
+          [
+            randomUUID(),
+            ownerId,
+            entry.id,
+            sourceKey,
+            { ...metadata, id: entry.id },
+            extracted.privateTags,
+          ],
+        );
+        const sources: { media_id: string }[] = await manager.query(
+          'SELECT media_id FROM media_sources WHERE owner_id = $1 AND source_key = $2',
+          [ownerId, sourceKey],
+        );
+        if (sources[0]?.media_id !== entry.id)
+          throw new HttpError(
+            409,
+            'SOURCE_CONFLICT',
+            'La fuente ya corresponde a otro archivo.',
+          );
+        await manager.query(
+          'INSERT INTO processing_jobs (media_id, owner_id) VALUES ($1, $2) ON CONFLICT DO NOTHING',
+          [entry.id, ownerId],
+        );
+        return entry.id;
+      });
+    },
+  );
 
   try {
     await syncMetadataSnapshot(db, storage, ownerId, id);

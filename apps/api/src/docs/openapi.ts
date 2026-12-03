@@ -105,6 +105,80 @@ export const openApi = {
   servers: [{ url: API_PREFIX }],
   paths: {
     ...authPaths,
+    '/auth/sessions': protectedEndpoint(
+      'Listar sesiones activas propias',
+      response('Sesiones activas', {
+        type: 'array',
+        items: {
+          type: 'object',
+          required: ['id', 'channel', 'expiresAt', 'current'],
+          properties: {
+            id: { type: 'string', format: 'uuid' },
+            channel: { enum: ['web', 'android'] },
+            expiresAt: { type: 'string', format: 'date-time' },
+            current: { type: 'boolean' },
+          },
+        },
+      }),
+    ),
+    '/auth/sessions/{id}/revoke': {
+      post: {
+        summary: 'Revocar una sesión remota propia',
+        security: [{ webSession: [] }, { androidBearer: [] }],
+        parameters: [
+          {
+            name: 'id',
+            in: 'path',
+            required: true,
+            schema: { type: 'string', format: 'uuid' },
+          },
+        ],
+        responses: {
+          '204': response('Solicitud procesada'),
+          '401': error,
+          '403': error,
+          '409': error,
+        },
+      },
+    },
+    '/media/{id}/similar': {
+      get: {
+        summary: 'Buscar fotos similares en la biblioteca propia',
+        security: [{ webSession: [] }, { androidBearer: [] }],
+        parameters: [
+          {
+            name: 'id',
+            in: 'path',
+            required: true,
+            schema: { type: 'string', format: 'uuid' },
+          },
+        ],
+        responses: {
+          '200': response('Disponibilidad y coincidencias', {
+            type: 'object',
+            required: ['available', 'items'],
+            properties: {
+              available: { type: 'boolean' },
+              items: {
+                type: 'array',
+                items: {
+                  type: 'object',
+                  required: ['id', 'title', 'originalName', 'possibleBurst'],
+                  properties: {
+                    id: { type: 'string', format: 'uuid' },
+                    title: { type: ['string', 'null'] },
+                    originalName: { type: 'string' },
+                    possibleBurst: { type: 'boolean' },
+                  },
+                },
+              },
+            },
+          }),
+          '401': error,
+          '404': error,
+        },
+      },
+    },
     '/albums': {
       get: {
         summary: 'Listar álbumes propios',

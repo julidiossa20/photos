@@ -2,7 +2,9 @@
 
 ## Plan de la biblioteca multimedia
 
-Las fases 0 a 10 están verificadas. La **fase 11 está en verificación**. Las fases 12 a 16 están pendientes. Los despliegues externos y las operaciones destructivas requieren autorización explícita. La [arquitectura](architecture.md#diseño-de-la-biblioteca-multimedia) enlaza las decisiones y sus documentos de referencia.
+Las fases 0 a 11 están verificadas. Las fases 12 a 16 incorporan exportación verificable y [respaldo](backup.md), recuperación por operador, sesiones revocables, cuotas, controles de [despliegue](deployment.md), cola manual de Android y comparación visual local.
+
+El despliegue en el servidor definitivo, el ensayo en un dispositivo real y la copia automática de Android quedan pendientes. Correo, MFA y funciones biométricas requieren decisiones de producto y del entorno. La [arquitectura](architecture.md#diseño-de-la-biblioteca-multimedia) enlaza las decisiones de las fases anteriores.
 
 | Fase                            | Entrega                                                                                                        | Criterio de aceptación                                                                                                                    |
 | ------------------------------- | -------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |

@@ -68,3 +68,19 @@ export interface AndroidTokens {
 export interface ApiFailure {
   error: { code: string; message: string; requestId: string };
 }
+export type AccountSession = {
+  id: string;
+  channel: 'web' | 'android';
+  expiresAt: string;
+  current: boolean;
+};
+
+export type PhotoMatches = {
+  available: boolean;
+  items: {
+    id: string;
+    title: string | null;
+    originalName: string;
+    possibleBurst: boolean;
+  }[];
+};

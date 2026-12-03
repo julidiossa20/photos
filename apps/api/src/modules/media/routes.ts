@@ -25,6 +25,7 @@ import {
 } from './catalog.js';
 import { editMedia, removeFromCatalog } from './manage.js';
 import { readByteRange } from './range.js';
+import { similarPhotos } from './similarity.js';
 import { uploadOriginal } from './upload.js';
 
 const params = z.strictObject({ id: z.uuid() });
@@ -160,6 +161,12 @@ export function mediaRoutes(
     }
     const { latitude, longitude, altitude } = location;
     res.json({ latitude, longitude, altitude });
+  });
+
+  router.get('/:id/similar', async (req, res) => {
+    const { id } = parseInput(params, req.params);
+    parseInput(empty, req.query);
+    res.json(await similarPhotos(db, currentUser(res.locals).id, id));
   });
 
   router.post('/:id/purge', async (req, res) => {

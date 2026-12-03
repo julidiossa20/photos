@@ -1,8 +1,8 @@
-import type { RequestHandler } from 'express';
 import type { Role, UserProfile } from '@photos/shared';
+import type { RequestHandler } from 'express';
 import { HttpError, unauthorized } from '../../common/errors.js';
-import { ACCESS_COOKIE } from './session-transport.js';
 import type { AuthService, Channel } from './service.js';
+import { ACCESS_COOKIE } from './session-transport.js';
 
 export function authenticate(service: AuthService): RequestHandler {
   return async (req, res, next) => {
@@ -13,7 +13,9 @@ export function authenticate(service: AuthService): RequestHandler {
         ? req.cookies[ACCESS_COOKIE]
         : /^Bearer ([A-Za-z0-9._-]+)$/i.exec(authorization ?? '')?.[1];
     if (typeof token !== 'string') throw unauthorized();
-    res.locals.user = await service.authenticate(token, channel);
+    const { user, sessionId } = await service.authenticate(token, channel);
+    res.locals.user = user;
+    res.locals.sessionId = sessionId;
     next();
   };
 }

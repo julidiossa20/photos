@@ -1,5 +1,11 @@
 import { type FormEvent, useEffect, useRef, useState } from 'react';
-import { api, errorMessage } from '../../../services/api';
+import { useSession } from '../../../hooks/useSession';
+import { android, api, errorMessage } from '../../../services/api';
+import {
+  clearPendingUploads,
+  readPendingUploads,
+  savePendingUploads,
+} from '../../../services/pending-uploads';
 import { Button } from '../../core/Button';
 import { Feedback } from '../../core/Feedback';
 import { Panel } from '../../core/Panel';
@@ -13,10 +19,76 @@ type UploadItem = {
 };
 
 export function LibraryUpload({ onImported }: { onImported?: () => void }) {
+  const { session } = useSession();
+  if (session.state !== 'authenticated') return null;
+  return (
+    <UploadQueue
+      key={session.user.id}
+      owner={session.user.id}
+      onImported={onImported}
+    />
+  );
+}
+
+function UploadQueue({
+  owner,
+  onImported,
+}: {
+  owner: string;
+  onImported?: () => void;
+}) {
   const [files, setFiles] = useState<UploadItem[]>([]);
   const [uploading, setUploading] = useState(false);
+  const [restoring, setRestoring] = useState(android);
+  const [keep, setKeep] = useState(false);
+  const [queueError, setQueueError] = useState('');
+  const [online, setOnline] = useState(navigator.onLine);
+  const saved = useRef(new Set<string>());
   const pending = useRef<AbortController | null>(null);
   useEffect(() => () => pending.current?.abort(), []);
+  useEffect(() => {
+    if (!android) return;
+    let active = true;
+    void readPendingUploads(owner)
+      .then((items) => {
+        if (!active) return;
+        saved.current = new Set(items.map(({ id }) => id));
+        setFiles(items.map((item) => ({ ...item, state: 'pending' })));
+        setKeep(items.length > 0);
+      })
+      .catch(() => {
+        if (active) setQueueError('No se pudieron leer las cargas pendientes.');
+      })
+      .finally(() => {
+        if (active) setRestoring(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [owner]);
+  useEffect(() => {
+    const update = () => setOnline(navigator.onLine);
+    window.addEventListener('online', update);
+    window.addEventListener('offline', update);
+    return () => {
+      window.removeEventListener('online', update);
+      window.removeEventListener('offline', update);
+    };
+  }, []);
+
+  async function discard() {
+    setRestoring(true);
+    setQueueError('');
+    try {
+      await clearPendingUploads(owner, [...saved.current]);
+      saved.current.clear();
+      setFiles([]);
+    } catch {
+      setQueueError('No se pudieron quitar las cargas pendientes.');
+    } finally {
+      setRestoring(false);
+    }
+  }
 
   async function upload(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -24,14 +96,39 @@ export function LibraryUpload({ onImported }: { onImported?: () => void }) {
     const request = new AbortController();
     pending.current = request;
     setUploading(true);
+    setQueueError('');
     let imported = false;
     try {
+      const waiting = files.filter(
+        ({ state, id }) => state !== 'done' && !saved.current.has(id),
+      );
+      if (android && keep && waiting.length) {
+        try {
+          await savePendingUploads(owner, waiting);
+          for (const { id } of waiting) saved.current.add(id);
+        } catch {
+          setQueueError(
+            'No se pudo conservar la selección. La cola admite hasta 200 archivos y 256 MiB.',
+          );
+        }
+      }
+      if (!navigator.onLine) return;
       for (const item of files) {
-        if (request.signal.aborted) break;
+        if (request.signal.aborted || !navigator.onLine) break;
         if (item.state === 'done') continue;
         try {
           await api.uploadFile(item.file, item.id, request.signal);
           imported = true;
+          if (saved.current.has(item.id)) {
+            try {
+              await clearPendingUploads(owner, [item.id]);
+              saved.current.delete(item.id);
+            } catch {
+              setQueueError(
+                'La carga se completó. No se pudo actualizar su estado en este dispositivo.',
+              );
+            }
+          }
           if (!request.signal.aborted)
             setFiles((items) =>
               items.map((entry) =>
@@ -69,17 +166,44 @@ export function LibraryUpload({ onImported }: { onImported?: () => void }) {
           type="file"
           multiple
           accept="image/jpeg,image/png,video/mp4"
-          disabled={uploading}
-          onChange={(event) =>
-            setFiles(
-              Array.from(event.currentTarget.files ?? [], (file) => ({
+          disabled={uploading || restoring}
+          onChange={(event) => {
+            const selected: UploadItem[] = Array.from(
+              event.currentTarget.files ?? [],
+              (file) => ({
                 file,
                 id: crypto.randomUUID(),
                 state: 'pending',
-              })),
-            )
-          }
+              }),
+            );
+            setFiles((items) =>
+              android
+                ? [
+                    ...items.filter((item) => item.state !== 'done'),
+                    ...selected,
+                  ]
+                : selected,
+            );
+            event.currentTarget.value = '';
+          }}
         />
+        {android && (
+          <label>
+            <input
+              type="checkbox"
+              checked={keep}
+              disabled={uploading || restoring}
+              onChange={(event) => setKeep(event.currentTarget.checked)}
+            />
+            Conservar las cargas pendientes en este dispositivo
+          </label>
+        )}
+        {queueError && <Feedback error>{queueError}</Feedback>}
+        {!online && (
+          <Feedback>
+            Sin conexión. Puedes continuar cuando vuelva la red.
+          </Feedback>
+        )}
         {files.length > 0 && (
           <>
             <label htmlFor="upload-progress">
@@ -102,9 +226,36 @@ export function LibraryUpload({ onImported }: { onImported?: () => void }) {
           </>
         )}
         <div className={styles.actions}>
-          <Button type="submit" disabled={uploading || done === files.length}>
-            {uploading ? 'Subiendo…' : 'Subir archivos'}
+          <Button
+            type="submit"
+            disabled={
+              uploading ||
+              restoring ||
+              done === files.length ||
+              (!online && !(android && keep))
+            }
+          >
+            {uploading
+              ? 'Subiendo…'
+              : !online
+                ? 'Guardar para más tarde'
+                : files.some(
+                      (item) =>
+                        item.state === 'failed' || saved.current.has(item.id),
+                    )
+                  ? 'Reintentar pendientes'
+                  : 'Subir archivos'}
           </Button>
+          {android && files.length > 0 && !uploading && (
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={restoring}
+              onClick={() => void discard()}
+            >
+              Quitar selección y pendientes
+            </Button>
+          )}
           {uploading && (
             <Button
               type="button"

@@ -11,6 +11,7 @@
       "!!apps/web/android",
       "!!android-artifacts",
       "!!.npm-cache",
+      "!!**/.env.*.mjs",
       "!package-lock.json"
     ]
   },
