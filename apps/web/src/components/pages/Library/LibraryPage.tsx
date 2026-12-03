@@ -1,5 +1,7 @@
-import type { MediaItem } from '@photos/shared';
-import { Button } from '../../core/Button';
+import type { MediaItem, MediaView } from '@photos/shared';
+import { useState } from 'react';
+import { api, errorMessage } from '../../../services/api';
+import { Button, ButtonLink } from '../../core/Button';
 import { Feedback } from '../../core/Feedback';
 import { PageHeading } from '../../core/PageHeading';
 import styles from './LibraryPage.module.css';
@@ -34,20 +36,89 @@ function monthLabel(month: string) {
 }
 
 export function LibraryPage() {
-  const { page, error, loadingMore, refresh, loadMore } = useMediaCatalog();
+  const [view, setView] = useState<MediaView>('library');
+  const [selecting, setSelecting] = useState(false);
+  const [selected, setSelected] = useState<string[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [selectionError, setSelectionError] = useState('');
+  const { page, error, loadingMore, refresh, loadMore } = useMediaCatalog(view);
   const groups = groupByMonth(page?.items ?? []);
   const ids = groups.flatMap(([, items]) => items.map((item) => item.id));
+  async function moveSelection() {
+    setBusy(true);
+    setSelectionError('');
+    const failed: string[] = [];
+    for (const id of selected) {
+      try {
+        await api.editMedia(id, { trashed: view !== 'trash' });
+      } catch (problem) {
+        failed.push(id);
+        setSelectionError(errorMessage(problem));
+      }
+    }
+    setSelected(failed);
+    setBusy(false);
+    refresh();
+  }
   return (
     <>
       <PageHeading
         title="Biblioteca"
         actions={
-          <Button variant="secondary" onClick={refresh}>
-            Actualizar
-          </Button>
+          <>
+            <ButtonLink to="/library/manage" variant="secondary">
+              Administrar
+            </ButtonLink>
+            <Button variant="secondary" onClick={refresh} disabled={busy}>
+              Actualizar
+            </Button>
+          </>
         }
       />
       <LibraryUpload onImported={refresh} />
+      <div className={styles.toolbar}>
+        <label htmlFor="library-view">Mostrar</label>
+        <select
+          id="library-view"
+          value={view}
+          disabled={busy}
+          onChange={(event) => {
+            setSelected([]);
+            setSelectionError('');
+            setView(event.currentTarget.value as MediaView);
+          }}
+        >
+          <option value="library">Biblioteca</option>
+          <option value="favorites">Favoritos</option>
+          <option value="archive">Archivo</option>
+          <option value="trash">Papelera</option>
+        </select>
+        {!!ids.length && (
+          <Button
+            variant="secondary"
+            aria-pressed={selecting}
+            disabled={busy}
+            onClick={() => {
+              setSelecting(!selecting);
+              setSelected([]);
+            }}
+          >
+            {selecting ? 'Dejar de seleccionar' : 'Seleccionar'}
+          </Button>
+        )}
+        {selected.length > 0 && (
+          <Button
+            variant="secondary"
+            disabled={busy}
+            onClick={() => void moveSelection()}
+          >
+            {view === 'trash'
+              ? 'Restaurar selección'
+              : 'Mover selección a la papelera'}
+          </Button>
+        )}
+      </div>
+      {selectionError && <Feedback error>{selectionError}</Feedback>}
       {groups.length > 1 && (
         <div className={styles.toolbar}>
           <label htmlFor="library-month">Ir a un mes</label>
@@ -87,7 +158,27 @@ export function LibraryPage() {
           <h2>{monthLabel(month)}</h2>
           <div className={styles.grid}>
             {items.map((item) => (
-              <MediaCard item={item} ids={ids} key={item.id} />
+              <div key={item.id}>
+                {selecting && (
+                  <label className={styles.selection}>
+                    <input
+                      type="checkbox"
+                      checked={selected.includes(item.id)}
+                      disabled={busy}
+                      onChange={(event) => {
+                        const checked = event.currentTarget.checked;
+                        setSelected((value) =>
+                          checked
+                            ? [...value, item.id]
+                            : value.filter((id) => id !== item.id),
+                        );
+                      }}
+                    />
+                    Seleccionar {item.title ?? item.originalName}
+                  </label>
+                )}
+                <MediaCard item={item} ids={ids} />
+              </div>
             ))}
           </div>
         </section>

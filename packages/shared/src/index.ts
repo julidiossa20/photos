@@ -5,8 +5,12 @@ export type {
   MediaDerivative,
   MediaItem,
   MediaLocation,
+  MediaManagement,
   MediaPage,
+  MediaUpdate,
+  MediaView,
 } from './media-catalog.js';
+export { mediaUpdateSchema, mediaViews } from './media-catalog.js';
 
 export {
   type MediaMetadata,

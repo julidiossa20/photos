@@ -1,8 +1,8 @@
-import type { MediaPage } from '@photos/shared';
+import type { MediaPage, MediaView } from '@photos/shared';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, errorMessage } from '../../../services/api';
 
-export function useMediaCatalog() {
+export function useMediaCatalog(view: MediaView) {
   const [page, setPage] = useState<MediaPage>();
   const [error, setError] = useState('');
   const [loadingMore, setLoadingMore] = useState(false);
@@ -13,15 +13,19 @@ export function useMediaCatalog() {
     request.current?.abort();
     const active = new AbortController();
     request.current = active;
+    paginating.current = false;
+    setPage(undefined);
+    setError('');
+    setLoadingMore(false);
     void api
-      .listMedia(undefined, active.signal)
+      .listMedia(undefined, active.signal, view)
       .then((result) => {
         if (!active.signal.aborted) setPage(result);
       })
       .catch((failure) => {
         if (!active.signal.aborted) setError(errorMessage(failure));
       });
-  }, []);
+  }, [view]);
 
   useEffect(() => {
     load();
@@ -29,10 +33,6 @@ export function useMediaCatalog() {
   }, [load]);
 
   function refresh() {
-    paginating.current = false;
-    setPage(undefined);
-    setError('');
-    setLoadingMore(false);
     load();
   }
 
@@ -43,7 +43,7 @@ export function useMediaCatalog() {
     setLoadingMore(true);
     setError('');
     try {
-      const next = await api.listMedia(page.nextCursor, active.signal);
+      const next = await api.listMedia(page.nextCursor, active.signal, view);
       if (!active.signal.aborted) {
         setPage({
           items: [

@@ -29,7 +29,7 @@ export function configureHttp(app: Express, config: Config) {
       origin: (origin, callback) =>
         callback(null, origin !== undefined && allowedOrigins.has(origin)),
       credentials: true,
-      methods: ['GET', 'POST'],
+      methods: ['GET', 'POST', 'PATCH'],
       allowedHeaders: [
         'Content-Type',
         'Authorization',

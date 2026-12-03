@@ -1,4 +1,5 @@
 import { pipeline } from 'node:stream/promises';
+import { mediaUpdateSchema, mediaViews } from '@photos/shared';
 import { Router } from 'express';
 import type { DataSource } from 'typeorm';
 import { z } from 'zod';
@@ -18,6 +19,7 @@ import {
   mediaCursorSchema,
   publicMedia,
 } from './catalog.js';
+import { editMedia } from './manage.js';
 import { readByteRange } from './range.js';
 import { uploadOriginal } from './upload.js';
 
@@ -28,6 +30,7 @@ const listQuery = z
     limit: z.coerce.number().int().min(1).max(100).default(50),
     sortAt: z.iso.datetime().optional(),
     cursorId: z.uuid().optional(),
+    view: z.enum(mediaViews).default('library'),
   })
   .refine((value) => Boolean(value.sortAt) === Boolean(value.cursorId));
 
@@ -42,6 +45,15 @@ export function mediaRoutes(
     res.set('Cache-Control', 'private, no-store');
     next();
   });
+  const protectWebMutation = csrf(config);
+  router.use((req, res, next) => {
+    if (
+      (req.method === 'POST' || req.method === 'PATCH') &&
+      req.get('authorization') === undefined
+    )
+      protectWebMutation(req, res, next);
+    else next();
+  });
 
   router.get('/', async (req, res) => {
     const query = parseInput(listQuery, req.query);
@@ -53,25 +65,76 @@ export function mediaRoutes(
           })
         : undefined;
     res.json(
-      await listMedia(db, currentUser(res.locals).id, query.limit, cursor),
+      await listMedia(
+        db,
+        currentUser(res.locals).id,
+        query.limit,
+        cursor,
+        query.view,
+      ),
     );
   });
 
-  const protectWebUpload = csrf(config);
-  router.post(
-    '/upload',
-    (req, res, next) => {
-      if (req.get('authorization') === undefined)
-        protectWebUpload(req, res, next);
-      else next();
-    },
-    uploadOriginal(db, storage),
-  );
+  router.post('/upload', uploadOriginal(db, storage));
+
+  router.get('/management', async (req, res) => {
+    parseInput(empty, req.query);
+    const owner = currentUser(res.locals).id;
+    const [stats, jobs] = await Promise.all([
+      db.query(
+        'SELECT count(*)::integer AS originals, COALESCE(sum(size_bytes), 0)::text AS bytes FROM media_objects WHERE owner_id = $1',
+        [owner],
+      ),
+      db.query(
+        `SELECT job.id, job.status, job.updated_at AS "updatedAt",
+          COALESCE((job.summary->>'media')::integer, 0) AS total,
+          (SELECT count(*)::integer FROM import_entries entry WHERE entry.job_id = job.id AND entry.status = 'finished') AS completed
+        FROM import_jobs job WHERE job.owner_id = $1 ORDER BY job.updated_at DESC, job.id DESC LIMIT 20`,
+        [owner],
+      ),
+    ]);
+    res.json({
+      originals: stats[0]?.originals ?? 0,
+      bytes: Number(stats[0]?.bytes ?? 0),
+      jobs,
+    });
+  });
 
   router.get('/:id', async (req, res) => {
     const { id } = parseInput(params, req.params);
     parseInput(empty, req.query);
     res.json(publicMedia(await findMedia(db, currentUser(res.locals).id, id)));
+  });
+
+  router.patch('/:id', async (req, res) => {
+    const { id } = parseInput(params, req.params);
+    parseInput(empty, req.query);
+    const changes = parseInput(mediaUpdateSchema, req.body);
+    res.json(
+      await editMedia(db, storage, currentUser(res.locals).id, id, changes),
+    );
+  });
+
+  router.post('/:id/retry', async (req, res) => {
+    const { id } = parseInput(params, req.params);
+    parseInput(empty, req.query);
+    const owner = currentUser(res.locals).id;
+    await findMedia(db, owner, id);
+    const rows: { count: number }[] = await db.query(
+      `WITH updated AS (
+      UPDATE processing_jobs SET status = 'pending', attempts = 0, available_at = now(),
+        lease_token = NULL, lease_until = NULL
+      WHERE owner_id = $1 AND media_id = $2 AND status IN ('failed', 'ready') RETURNING media_id
+    ) SELECT count(*)::integer AS count FROM updated`,
+      [owner, id],
+    );
+    if (!rows[0]?.count)
+      throw new HttpError(
+        409,
+        'PROCESSING_BUSY',
+        'El procesamiento ya está en espera.',
+      );
+    res.status(204).end();
   });
 
   router.get('/:id/location', async (req, res) => {

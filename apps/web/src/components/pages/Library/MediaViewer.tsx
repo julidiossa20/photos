@@ -5,6 +5,7 @@ import { android, api, errorMessage } from '../../../services/api';
 import { Button, ButtonLink } from '../../core/Button';
 import { Feedback } from '../../core/Feedback';
 import { PageHeading } from '../../core/PageHeading';
+import { MediaActions } from './MediaActions';
 import { MediaImage } from './MediaImage';
 import { MediaInfo } from './MediaInfo';
 import styles from './MediaViewer.module.css';
@@ -170,7 +171,10 @@ function Viewer({ id }: { id: string }) {
               )}
             </nav>
           </div>
-          <MediaInfo item={media} />
+          <div className={styles.secondary}>
+            <MediaInfo item={media} key={`${media.id}:${media.modifiedAt}`} />
+            <MediaActions item={media} onChange={setMedia} />
+          </div>
         </div>
       )}
     </>

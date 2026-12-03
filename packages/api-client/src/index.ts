@@ -6,7 +6,10 @@ import type {
   MediaDerivative,
   MediaItem,
   MediaLocation,
+  MediaManagement,
   MediaPage,
+  MediaUpdate,
+  MediaView,
   Registration,
   UserProfile,
 } from '@photos/shared';
@@ -62,7 +65,10 @@ export function createApi({
     const headers = new Headers(options.headers);
     if (options.body !== undefined && !headers.has('Content-Type'))
       headers.set('Content-Type', 'application/json');
-    if (auth.kind === 'web' && options.method === 'POST')
+    if (
+      auth.kind === 'web' &&
+      (options.method === 'POST' || options.method === 'PATCH')
+    )
       headers.set('X-CSRF-Protection', '1');
     if (
       auth.kind === 'android' &&
@@ -245,8 +251,13 @@ export function createApi({
       }),
     me: (signal?: AbortSignal) =>
       authenticated<UserProfile>('/users/me', {}, signal),
-    listMedia(cursor?: MediaCursor, signal?: AbortSignal) {
+    listMedia(
+      cursor?: MediaCursor,
+      signal?: AbortSignal,
+      view: MediaView = 'library',
+    ) {
       const query = new URLSearchParams({ limit: '24' });
+      if (view !== 'library') query.set('view', view);
       if (cursor) {
         query.set('sortAt', cursor.sortAt);
         query.set('cursorId', cursor.id);
@@ -255,6 +266,23 @@ export function createApi({
     },
     getMedia: (id: string, signal?: AbortSignal) =>
       authenticated<MediaItem>(`/media/${encodeURIComponent(id)}`, {}, signal),
+    editMedia: (id: string, changes: MediaUpdate, signal?: AbortSignal) =>
+      authenticated<MediaItem>(
+        `/media/${encodeURIComponent(id)}`,
+        {
+          method: 'PATCH',
+          body: JSON.stringify(changes),
+        },
+        signal,
+      ),
+    mediaManagement: (signal?: AbortSignal) =>
+      authenticated<MediaManagement>('/media/management', {}, signal),
+    retryMedia: (id: string, signal?: AbortSignal) =>
+      authenticated<void>(
+        `/media/${encodeURIComponent(id)}/retry`,
+        { method: 'POST' },
+        signal,
+      ),
     getMediaLocation: (id: string, signal?: AbortSignal) =>
       authenticated<MediaLocation | null>(
         `/media/${encodeURIComponent(id)}/location`,

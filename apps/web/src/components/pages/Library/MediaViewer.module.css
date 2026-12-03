@@ -7,6 +7,22 @@
 .primary {
   min-width: 0;
 }
+.secondary,
+.edit,
+.edit label {
+  display: grid;
+  gap: var(--space-3);
+}
+.edit input,
+.edit textarea {
+  max-width: 100%;
+  padding: var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-small);
+  background: var(--background);
+  color: var(--ink);
+  font: inherit;
+}
 .stage {
   display: grid;
   place-items: center;

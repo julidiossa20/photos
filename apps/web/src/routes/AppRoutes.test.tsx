@@ -134,6 +134,9 @@ describe('Rutas iniciales', () => {
       camera: null,
       captureSource: null,
       hasLocation: false,
+      favorite: false,
+      trashedAt: null,
+      modifiedAt: null,
     };
     const second: MediaItem = {
       ...first,
@@ -163,7 +166,11 @@ describe('Rutas iniciales', () => {
     expect(
       await screen.findByRole('heading', { name: 'Fecha desconocida' }),
     ).toBeTruthy();
-    expect(listMedia).toHaveBeenLastCalledWith(cursor, expect.any(AbortSignal));
+    expect(listMedia).toHaveBeenLastCalledWith(
+      cursor,
+      expect.any(AbortSignal),
+      'library',
+    );
     fireEvent.click(screen.getByRole('link', { name: 'Foto sintética' }));
     expect(
       await screen.findByRole('heading', { name: 'Foto sintética' }),

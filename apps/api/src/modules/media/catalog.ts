@@ -1,7 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 import type { Readable } from 'node:stream';
-import type { MediaItem, MediaMetadata, MediaMime } from '@photos/shared';
+import type {
+  MediaItem,
+  MediaMetadata,
+  MediaMime,
+  MediaView,
+} from '@photos/shared';
 import type { DataSource } from 'typeorm';
 import { z } from 'zod';
 import { HttpError } from '../../common/errors.js';
@@ -18,6 +23,8 @@ type CatalogRow = {
   mime: MediaMime;
   size_bytes: string;
   processing_status: 'pending' | 'running' | 'ready' | 'failed';
+  favorite: boolean;
+  trashed_at: Date | null;
 };
 
 const sourceInput = z.strictObject({
@@ -133,7 +140,7 @@ export async function registerOriginal(
 
 const select = `
   SELECT item.id, item.sort_at, item.metadata, original.sha256, original.mime, original.size_bytes,
-    processing.status AS processing_status
+    processing.status AS processing_status, item.favorite, item.trashed_at
   FROM media item JOIN media_objects original USING (owner_id, sha256)
   JOIN processing_jobs processing ON processing.media_id = item.id AND processing.owner_id = item.owner_id
   WHERE item.owner_id = $1
@@ -150,15 +157,23 @@ export async function listMedia(
   ownerId: string,
   limit: number,
   cursor?: MediaCursor,
+  view: MediaView = 'library',
 ) {
+  const filter = {
+    library:
+      "item.trashed_at IS NULL AND (item.metadata->>'archived') IS DISTINCT FROM 'true'",
+    favorites: 'item.trashed_at IS NULL AND item.favorite',
+    archive: "item.trashed_at IS NULL AND item.metadata->>'archived' = 'true'",
+    trash: 'item.trashed_at IS NOT NULL',
+  }[view];
   const rows: CatalogRow[] = cursor
     ? await db.query(
-        `${select} AND (item.sort_at, item.id) < ($2, $3)
+        `${select} AND ${filter} AND (item.sort_at, item.id) < ($2, $3)
         ORDER BY item.sort_at DESC, item.id DESC LIMIT $4`,
         [ownerId, cursor.sortAt, cursor.id, limit + 1],
       )
     : await db.query(
-        `${select} ORDER BY item.sort_at DESC, item.id DESC LIMIT $2`,
+        `${select} AND ${filter} ORDER BY item.sort_at DESC, item.id DESC LIMIT $2`,
         [ownerId, limit + 1],
       );
   const page = rows.slice(0, limit);
@@ -213,5 +228,8 @@ export function publicMedia(item: CatalogRow): MediaItem {
       : null,
     captureSource: item.metadata.capturedAt?.source ?? null,
     hasLocation: item.metadata.location !== null,
+    favorite: item.favorite,
+    trashedAt: item.trashed_at?.toISOString() ?? null,
+    modifiedAt: item.metadata.modifiedAt,
   };
 }

@@ -403,5 +403,62 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
         .expect(200);
       expect(reply.body).toEqual(original);
     });
+
+    it('edita, archiva y restaura el elemento con el original intacto', async () => {
+      const owner = await account();
+      const other = await account();
+      const { id } = await register(owner.id, 'management-media');
+      const route = `${prefix}/media/${id}`;
+      await owner.agent.patch(route).send({ favorite: true }).expect(403);
+      await other.agent
+        .patch(route)
+        .set(csrf)
+        .send({ title: 'Ajeno' })
+        .expect(404);
+      await owner.agent
+        .patch(route)
+        .set(csrf)
+        .send({
+          title: 'Cambios de prueba',
+          description: 'Descripción',
+          favorite: true,
+          archived: true,
+          capturedAt: '2025-01-15T12:00:00Z',
+        })
+        .expect(200)
+        .expect((reply) => {
+          expect(reply.body).toMatchObject({
+            title: 'Cambios de prueba',
+            favorite: true,
+            archived: true,
+          });
+        });
+      const active = await owner.agent.get(`${prefix}/media`).expect(200);
+      expect(active.body.items).toHaveLength(0);
+      await owner.agent
+        .patch(route)
+        .set(csrf)
+        .send({ trashed: true })
+        .expect(200);
+      const trash = await owner.agent
+        .get(`${prefix}/media?view=trash`)
+        .expect(200);
+      expect(trash.body.items[0].id).toBe(id);
+      await owner.agent
+        .patch(route)
+        .set(csrf)
+        .send({ trashed: false, archived: false })
+        .expect(200);
+      const favorites = await owner.agent
+        .get(`${prefix}/media?view=favorites`)
+        .expect(200);
+      expect(favorites.body.items[0]).toMatchObject({
+        id,
+        title: 'Cambios de prueba',
+        trashedAt: null,
+      });
+      const original = await owner.agent.get(`${route}/original`).expect(200);
+      expect(original.body).toEqual(image);
+    });
   },
 );
