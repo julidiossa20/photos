@@ -1,0 +1,111 @@
+name: photos-dev
+
+services:
+  db:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_DB: photos
+      POSTGRES_USER: photos
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Genera el archivo .env}
+    volumes:
+      - db:/var/lib/postgresql
+    networks: [data]
+    restart: unless-stopped
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U photos -d photos']
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  db-test:
+    profiles: [test]
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_DB: photos_test
+      POSTGRES_USER: photos_test
+      POSTGRES_PASSWORD: ${POSTGRES_TEST_PASSWORD:-}
+    tmpfs:
+      - /var/lib/postgresql
+    networks: [test]
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U photos_test -d photos_test']
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  tools:
+    profiles: [test]
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+      target: devtools
+    environment:
+      TEST_DATABASE_URL: postgresql://photos_test:${POSTGRES_TEST_PASSWORD:-}@db-test:5432/photos_test
+    depends_on:
+      db-test:
+        condition: service_healthy
+    networks: [test]
+
+  api:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    environment:
+      NODE_ENV: development
+      DATABASE_URL: postgresql://photos:${POSTGRES_PASSWORD:?Genera el archivo .env}@db:5432/photos
+      JWT_SECRET: ${JWT_SECRET:?Genera el archivo .env}
+      WEB_ORIGINS: ${WEB_ORIGINS:?Configura los orígenes web}
+      ANDROID_ORIGINS: ${ANDROID_ORIGINS:-https://localhost}
+      TRUSTED_PROXIES: 172.30.105.10
+    command:
+      [
+        'sh',
+        '-ec',
+        'node apps/api/dist/database/cli.js run && exec node apps/api/dist/server.js',
+      ]
+    depends_on:
+      db:
+        condition: service_healthy
+    networks: [edge, data]
+    restart: unless-stopped
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://127.0.0.1:3000/api/v1/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+    ports:
+      - '127.0.0.1:${WEB_PORT:-8080}:8080'
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+    networks:
+      edge:
+        ipv4_address: 172.30.105.10
+    healthcheck:
+      test: ['CMD', 'wget', '-q', '--spider', 'http://127.0.0.1:8080/']
+      interval: 10s
+      timeout: 5s
+      retries: 6
+
+volumes:
+  db:
+
+networks:
+  data:
+  test:
+  edge:
+    ipam:
+      config:
+        - subnet: 172.30.105.0/24

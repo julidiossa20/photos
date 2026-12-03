@@ -1,0 +1,94 @@
+import { existsSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { z } from 'zod';
+
+const envFile = fileURLToPath(new URL('../../../../.env', import.meta.url));
+if (process.env.NODE_ENV !== 'test' && existsSync(envFile))
+  process.loadEnvFile(envFile);
+
+const origin = z.url().refine((value) => {
+  const url = URL.parse(value);
+  return (
+    !!url && ['http:', 'https:'].includes(url.protocol) && url.origin === value
+  );
+}, 'Usa un origen HTTP o HTTPS sin ruta');
+const list = z.string().transform((value) =>
+  value
+    .split(',')
+    .map((item) => item.trim())
+    .filter(Boolean),
+);
+export const postgresUrl = z
+  .url()
+  .refine((value) =>
+    ['postgres:', 'postgresql:'].includes(URL.parse(value)?.protocol ?? ''),
+  );
+const positive = (maximum: number) =>
+  z.coerce.number().int().min(1).max(maximum);
+const schema = z
+  .object({
+    NODE_ENV: z
+      .enum(['development', 'test', 'production'])
+      .default('development'),
+    HOST: z.string().default('127.0.0.1'),
+    PORT: positive(65535).default(3000),
+    DATABASE_URL: postgresUrl,
+    DB_POOL_MAX: positive(100).default(10),
+    JWT_SECRET: z
+      .string()
+      .min(43)
+      .regex(/^[A-Za-z0-9_-]+$/)
+      .refine((value) => new Set(value).size >= 12),
+    JWT_ISSUER: z.string().min(1).default('photos-api'),
+    JWT_AUDIENCE: z.string().min(1).default('photos-app'),
+    ACCESS_TTL_SECONDS: positive(900).default(300),
+    REFRESH_TTL_SECONDS: positive(7776000).default(2592000),
+    WEB_ORIGINS: list.pipe(z.array(origin).min(1)),
+    ANDROID_ORIGINS: list.pipe(z.array(origin)).default(['https://localhost']),
+    TRUSTED_PROXIES: list.default([]),
+    LOG_LEVEL: z
+      .enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'])
+      .default('info'),
+  })
+  .refine((env) => env.ACCESS_TTL_SECONDS < env.REFRESH_TTL_SECONDS, {
+    path: ['REFRESH_TTL_SECONDS'],
+    message: 'Debe superar la duración del token de acceso',
+  })
+  .refine(
+    (env) =>
+      env.NODE_ENV !== 'production' ||
+      env.WEB_ORIGINS.every((value) => value.startsWith('https://')),
+    {
+      path: ['WEB_ORIGINS'],
+      message: 'Producción requiere HTTPS',
+    },
+  )
+  .refine(
+    (env) =>
+      env.ANDROID_ORIGINS.every((value) => value.startsWith('https://')) &&
+      env.ANDROID_ORIGINS.every((value) => !env.WEB_ORIGINS.includes(value)),
+    {
+      path: ['ANDROID_ORIGINS'],
+      message: 'Android requiere orígenes HTTPS distintos de los web',
+    },
+  );
+
+export type Config = z.infer<typeof schema>;
+
+export function readConfig(source: NodeJS.ProcessEnv = process.env): Config {
+  const result = schema.safeParse(source);
+  if (!result.success) {
+    throw new Error(
+      'Configuración inválida: ' +
+        result.error.issues
+          .map(
+            ({ path, message }) =>
+              path.join('.') +
+              ': ' +
+              message.replace(/^Invalid input.*$/, 'valor ausente o inválido'),
+          )
+          .join('; '),
+    );
+  }
+  return result.data;
+}

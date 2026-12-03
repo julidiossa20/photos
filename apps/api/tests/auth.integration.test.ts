@@ -1,0 +1,153 @@
+import { existsSync } from 'node:fs';
+import { randomBytes } from 'node:crypto';
+import { fileURLToPath } from 'node:url';
+import request from 'supertest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import type { Express } from 'express';
+import type { DataSource } from 'typeorm';
+import { createApp } from '../src/app.js';
+import { readConfig } from '../src/config/env.js';
+import { makeDataSource } from '../src/database/data-source.js';
+import { users } from '../src/modules/users/entities.js';
+
+const file = fileURLToPath(new URL('../../../.env', import.meta.url));
+if (existsSync(file)) process.loadEnvFile(file);
+const url = process.env.TEST_DATABASE_URL;
+const prefix = '/api/v1';
+const origin = 'http://localhost:5173';
+const endpoint = (channel: string, action: string) =>
+  `${prefix}/auth/${channel}/${action}`;
+const csrf = { Origin: origin, 'X-CSRF-Protection': '1' };
+let db: DataSource;
+let app: Express;
+
+function account() {
+  const name = 'Cuenta de pruebas';
+  const email = `${randomBytes(8).toString('hex')}@example.test`;
+  const password = 'passphrase-test-only';
+  return { name, email, password };
+}
+
+describe.skipIf(!url)('Sesiones con PostgreSQL', () => {
+  beforeAll(async () => {
+    if (!url || new URL(url).pathname !== '/photos_test') {
+      throw new Error(
+        'Las pruebas requieren una base PostgreSQL dedicada llamada photos_test.',
+      );
+    }
+    const config = readConfig({
+      NODE_ENV: 'test',
+      DATABASE_URL: url,
+      WEB_ORIGINS: origin,
+      LOG_LEVEL: 'silent',
+      JWT_SECRET: randomBytes(32).toString('base64url'),
+    });
+    db = await makeDataSource(config).initialize();
+    await db.runMigrations();
+    app = createApp(config, db).app;
+  });
+
+  afterAll(async () => {
+    if (db?.isInitialized) await db.destroy();
+  });
+
+  it('registra, autentica, consulta el perfil, renueva y cierra una sesión web', async () => {
+    const { email, password, name } = account();
+    const browser = request.agent(app);
+    await browser.get(`${prefix}/ready`).expect(200);
+    await browser
+      .post(endpoint('web', 'register'))
+      .set(csrf)
+      .send({ email, password, name })
+      .expect(204);
+    await browser
+      .post(endpoint('web', 'register'))
+      .set(csrf)
+      .send({ email, password, name })
+      .expect(204);
+    const wrong = await browser
+      .post(endpoint('web', 'login'))
+      .set(csrf)
+      .send({ email, password: 'incorrect' })
+      .expect(401);
+    const unknown = await browser
+      .post(endpoint('web', 'login'))
+      .set(csrf)
+      .send({ email: 'missing@example.test', password: 'incorrect' })
+      .expect(401);
+    expect(wrong.body.error.message).toBe(unknown.body.error.message);
+
+    const login = await browser
+      .post(endpoint('web', 'login'))
+      .set(csrf)
+      .send({ email, password })
+      .expect(204);
+    const cookieHeaders = (
+      login.headers['set-cookie'] as unknown as string[]
+    ).join(' ');
+    expect(cookieHeaders).toContain('HttpOnly');
+    expect(cookieHeaders).toContain('SameSite=Strict');
+    expect(cookieHeaders).toContain('Path=/api/v1/auth/web');
+
+    const me = await browser.get(`${prefix}/users/me`).expect(200);
+    expect(me.body).toEqual({
+      id: expect.any(String),
+      createdAt: expect.any(String),
+      email,
+      name,
+      role: 'USER',
+    });
+    await browser.get(`${prefix}/users/admin`).expect(403);
+    await db.getRepository(users).update({ email }, { role: 'ADMIN' });
+    await browser.get(`${prefix}/users/admin`).expect(200);
+
+    await browser.post(endpoint('web', 'refresh')).set(csrf).expect(204);
+    await browser.post(endpoint('web', 'logout')).set(csrf).expect(204);
+    await browser.get(`${prefix}/users/me`).expect(401);
+    await browser.post(endpoint('web', 'refresh')).set(csrf).expect(401);
+  });
+
+  it('rota tokens Android y revoca toda la sesión ante reutilización concurrente', async () => {
+    const { email, password, name } = account();
+    const client = request(app);
+    await client
+      .post(endpoint('android', 'register'))
+      .send({ email, password, name })
+      .expect(204);
+    const login = await client
+      .post(endpoint('android', 'login'))
+      .send({ email, password })
+      .expect(200);
+    expect(login.headers['set-cookie']).toBeUndefined();
+    const access = (token: string) =>
+      client.get(`${prefix}/users/me`).auth(token, { type: 'bearer' });
+    await access(login.body.accessToken).expect(200);
+    await client
+      .get(`${prefix}/users/me`)
+      .set('Cookie', `photos_access=${login.body.accessToken}`)
+      .expect(401);
+    const payload = { refreshToken: login.body.refreshToken };
+    const rotated = await Promise.all([
+      client.post(endpoint('android', 'refresh')).send(payload),
+      client.post(endpoint('android', 'refresh')).send(payload),
+    ]);
+    expect(rotated.map(({ status }) => status).sort()).toEqual([200, 401]);
+    const successful = rotated.find(({ status }) => status === 200);
+    expect(successful?.body.refreshToken).not.toBe(payload.refreshToken);
+    await access(successful?.body.accessToken).expect(401);
+    await client
+      .post(endpoint('android', 'refresh'))
+      .send({ refreshToken: successful?.body.refreshToken })
+      .expect(401);
+
+    const next = await client
+      .post(endpoint('android', 'login'))
+      .send({ email, password })
+      .expect(200);
+    await client
+      .post(endpoint('android', 'logout'))
+      .send({ refreshToken: next.body.refreshToken })
+      .expect(204);
+    await access(next.body.accessToken).expect(401);
+  });
+});

@@ -1,0 +1,34 @@
+FROM node:24-bookworm-slim AS manifests
+WORKDIR /app
+COPY package.json package-lock.json ./
+COPY apps/api/package.json apps/api/
+COPY apps/web/package.json apps/web/
+COPY packages/shared/package.json packages/shared/
+COPY packages/api-client/package.json packages/api-client/
+
+FROM manifests AS build
+RUN npm ci
+COPY tsconfig.base.json ./
+COPY packages/ packages/
+COPY apps/api/ apps/api/
+RUN npm run build:api
+
+FROM manifests AS devtools
+RUN npm ci
+COPY --chown=node:node . .
+RUN mkdir -p node_modules/.vite && chown node:node /app /app/node_modules/.vite
+USER node
+CMD ["npm", "test"]
+
+FROM manifests AS production-deps
+RUN npm ci --workspace @photos/api --omit=dev
+
+FROM node:24-bookworm-slim AS runtime
+WORKDIR /app
+ENV NODE_ENV=production HOST=0.0.0.0 PORT=3000
+COPY --from=production-deps /app/ /app/
+COPY --from=build /app/apps/api/dist/ apps/api/dist/
+COPY --from=build /app/packages/shared/dist/ packages/shared/dist/
+USER node
+EXPOSE 3000
+CMD ["node", "apps/api/dist/server.js"]

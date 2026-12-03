@@ -1,0 +1,126 @@
+import { randomBytes } from 'node:crypto';
+import request from 'supertest';
+import { describe, expect, it } from 'vitest';
+import { createApp } from '../src/app.js';
+import { readConfig } from '../src/config/env.js';
+import { makeDataSource } from '../src/database/data-source.js';
+
+const prefix = '/api/v1';
+const origin = 'http://localhost:5173';
+const config = readConfig({
+  NODE_ENV: 'test',
+  DATABASE_URL: 'postgresql://test:test@127.0.0.1:1/photos_test',
+  JWT_SECRET: randomBytes(32).toString('base64url'),
+  WEB_ORIGINS: origin,
+  LOG_LEVEL: 'silent',
+});
+const { app } = createApp(config, makeDataSource(config));
+
+describe('API HTTP', () => {
+  it('publica liveness y OpenAPI', async () => {
+    const health = await request(app).get(`${prefix}/health`).expect(200);
+    expect(health.body).toEqual({ status: 'ok' });
+    expect(health.headers['x-request-id']).toBeTruthy();
+    await request(app)
+      .get(`${prefix}/openapi.json`)
+      .expect(200)
+      .expect(({ body }) => {
+        expect(body.paths['/auth/android/refresh']).toBeDefined();
+      });
+    await request(app).get(`${prefix}/docs/`).expect(200);
+  });
+
+  it('indica que PostgreSQL no está disponible', async () => {
+    await request(app)
+      .get(`${prefix}/ready`)
+      .expect(503)
+      .expect(({ body }) => {
+        expect(body.error.code).toBe('NOT_READY');
+      });
+  });
+
+  it('exige origen y cabecera CSRF en las operaciones web', async () => {
+    await request(app)
+      .post(`${prefix}/auth/web/logout`)
+      .set('Origin', origin)
+      .expect(403);
+    await request(app)
+      .post(`${prefix}/auth/web/logout`)
+      .set('Origin', 'https://otro.invalid')
+      .set('X-CSRF-Protection', '1')
+      .expect(403);
+    await request(app)
+      .post(`${prefix}/auth/web/logout`)
+      .set('Origin', origin)
+      .set('X-CSRF-Protection', '1')
+      .expect(204);
+  });
+
+  it('rechaza propiedades adicionales, query no admitida y JSON inválido', async () => {
+    const csrf = { Origin: origin, 'X-CSRF-Protection': '1' };
+    await request(app)
+      .post(`${prefix}/auth/web/register`)
+      .set(csrf)
+      .send({
+        name: 'Test',
+        email: 'test@example.test',
+        password: 'passphrase-testing',
+        role: 'ADMIN',
+      })
+      .expect(400);
+    await request(app).get(`${prefix}/health?unused=true`).expect(400);
+    await request(app)
+      .post(`${prefix}/auth/web/register`)
+      .set(csrf)
+      .type('json')
+      .send('{')
+      .expect(400);
+    await request(app)
+      .post(`${prefix}/auth/web/register`)
+      .set(csrf)
+      .send({ payload: 'a'.repeat(17_000) })
+      .expect(413);
+  });
+
+  it('protege el perfil y normaliza errores', async () => {
+    await request(app).get(`${prefix}/users/me`).expect(401);
+    const response = await request(app)
+      .get(`${prefix}/inexistente`)
+      .expect(404);
+    expect(response.body.error).toEqual({
+      code: 'NOT_FOUND',
+      message: expect.any(String),
+      requestId: response.headers['x-request-id'],
+    });
+  });
+
+  it('limita credenciales entre canales y deja disponible el resto de la API', async () => {
+    const limitedApp = createApp(config, makeDataSource(config)).app;
+    const client = request(limitedApp);
+    for (let attempt = 0; attempt < 20; attempt++) {
+      await client.post(`${prefix}/auth/android/login`).send({}).expect(400);
+    }
+
+    const denied = await client
+      .post(`${prefix}/auth/web/register`)
+      .set({ Origin: origin, 'X-CSRF-Protection': '1' })
+      .send({})
+      .expect(429);
+    expect(denied.body.error.code).toBe('RATE_LIMITED');
+    expect(denied.headers['retry-after']).toBeTruthy();
+    await client.get(`${prefix}/health`).expect(200);
+  });
+
+  it('no habilita CORS para un origen desconocido', async () => {
+    const denied = await request(app)
+      .options(`${prefix}/users/me`)
+      .set('Origin', 'https://otro.invalid')
+      .set('Access-Control-Request-Method', 'GET');
+    expect(denied.headers['access-control-allow-origin']).toBeUndefined();
+    await request(app)
+      .options(`${prefix}/users/me`)
+      .set('Origin', 'https://localhost')
+      .set('Access-Control-Request-Method', 'GET')
+      .expect(204);
+  });
+});

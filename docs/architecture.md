@@ -1,0 +1,35 @@
+# Arquitectura
+
+```mermaid
+flowchart LR
+  Browser[Navegador] --> Nginx[Nginx]
+  Nginx --> API[Express]
+  Android[Capacitor Android] --> Nginx
+  API --> DB[(PostgreSQL)]
+  Web[React] --> Client[Cliente Fetch]
+  Client --> Shared[Contratos Zod]
+  API --> Shared
+```
+
+`apps/web/src` se lee desde `main.tsx`, que monta el router y el proveedor de sesión. Capacitor empaqueta el mismo `dist` de Vite en una WebView y aporta el puente seguro de credenciales. En desarrollo Vite ocupa el lugar de Nginx como proxy para el navegador.
+
+| Carpeta web          | Responsabilidad                                                                           |
+| -------------------- | ----------------------------------------------------------------------------------------- |
+| `components/core`    | Piezas básicas reutilizables, como botones, paneles y campos con etiqueta e indicación    |
+| `components/views`   | Layout y bloques de interfaz compartidos, como encabezado y pie                           |
+| `components/pages`   | Pantallas de las rutas y archivos propios, como el formulario compartido de autenticación |
+| `hooks`, `store`     | Lógica React reutilizable y estado de sesión con Context                                  |
+| `routes`, `services` | Mapa de URLs y acceso a rutas privadas, y conexión a la API para web y Android            |
+| `styles`             | Tokens, estilos base y reglas globales de accesibilidad                                   |
+
+`apps/api` es un monolito modular. `server.ts` inicializa el pool y controla el ciclo de vida HTTP, mientras `app.ts` conecta middleware, rutas y documentación. Cada módulo declara sus rutas. El controlador valida y adapta HTTP cuando esa tarea merece un archivo propio, y el servicio concentra reglas y persistencia cuando corresponde. `auth` gestiona credenciales y sesiones, `users` expone el perfil y el acceso administrativo, y `health` expone liveness y readiness. El middleware HTTP común vive en `middlewares` y OpenAPI en `docs`.
+
+Para seguir el inicio de sesión, empieza por `LoginPage.tsx` y su `AuthForm.tsx`, continúa en `services/api.ts` y busca el endpoint en `modules/auth/routes.ts`. El controlador valida la petición y delega en el servicio. `session-transport.ts` adapta la respuesta a cookies web o tokens Android.
+
+El repositorio de usuarios concentra la inserción idempotente que usan el registro y el seed de desarrollo. Ambos usan la misma función de hash de contraseñas. El middleware de rate limiting proporciona una respuesta HTTP común y cada punto de entrada define su propio límite.
+
+`packages/shared` contiene esquemas y tipos portables. `packages/api-client` contiene Fetch, cookies web o cabecera Bearer, errores, timeout y coordinación de renovación. TypeORM y los secretos quedan en la API.
+
+Los paquetes compartidos compilan primero a `dist` con exportaciones JS y tipos para Node y Vite. Los módulos crecen cuando ganan responsabilidades. `scripts/` alberga el arranque coordinado, la configuración local y el wrapper Gradle multiplataforma.
+
+Consulta los ADR de [npm Workspaces](adr/001-npm-workspaces.md) y [organización de web y API](adr/009-organizacion-web-api.md).

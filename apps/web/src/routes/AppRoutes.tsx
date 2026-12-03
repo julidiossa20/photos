@@ -1,0 +1,26 @@
+import { Route, Routes } from 'react-router-dom';
+import { LoginPage } from '../components/pages/Auth/LoginPage';
+import { RegisterPage } from '../components/pages/Auth/RegisterPage';
+import { DashboardPage } from '../components/pages/DashboardPage';
+import { HomePage } from '../components/pages/HomePage';
+import { NotFoundPage } from '../components/pages/NotFoundPage';
+import { ProfilePage } from '../components/pages/ProfilePage';
+import { SiteLayout } from '../components/views/SiteLayout';
+import { RequireSession } from './RequireSession';
+
+export function AppRoutes() {
+  return (
+    <Routes>
+      <Route element={<SiteLayout />}>
+        <Route index element={<HomePage />} />
+        <Route path="login" element={<LoginPage />} />
+        <Route path="register" element={<RegisterPage />} />
+        <Route element={<RequireSession />}>
+          <Route path="dashboard" element={<DashboardPage />} />
+          <Route path="profile" element={<ProfilePage />} />
+        </Route>
+        <Route path="*" element={<NotFoundPage />} />
+      </Route>
+    </Routes>
+  );
+}

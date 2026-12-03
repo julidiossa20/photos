@@ -1,0 +1,37 @@
+import { z } from 'zod';
+
+export const API_PREFIX = '/api/v1';
+export const roles = ['USER', 'ADMIN'] as const;
+export type Role = (typeof roles)[number];
+
+const email = z.string().trim().toLowerCase().pipe(z.email().max(254));
+const password = z.string().min(12).max(128);
+export const loginSchema = z.strictObject({
+  email,
+  password: z.string().min(1).max(128),
+});
+export const registerSchema = z.strictObject({
+  email,
+  password,
+  name: z.string().trim().min(2).max(80),
+});
+export const refreshSchema = z.strictObject({
+  refreshToken: z.base64url().length(43),
+});
+export type Login = z.infer<typeof loginSchema>;
+export type Registration = z.infer<typeof registerSchema>;
+
+export interface UserProfile {
+  id: string;
+  email: string;
+  name: string;
+  role: Role;
+  createdAt: string;
+}
+export interface AndroidTokens {
+  accessToken: string;
+  refreshToken: string;
+}
+export interface ApiFailure {
+  error: { code: string; message: string; requestId: string };
+}

@@ -1,0 +1,10 @@
+.card {
+  --panel-padding: clamp(1.25rem, 5vw, 2.5rem);
+  width: min(100%, 30rem);
+  margin-inline: auto;
+}
+.card form {
+  display: grid;
+  gap: 0.9rem;
+  margin-block: 1.5rem;
+}

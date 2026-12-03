@@ -1,0 +1,52 @@
+{
+  "name": "photos-monorepo",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "license": "UNLICENSED",
+  "workspaces": [
+    "packages/shared",
+    "packages/api-client",
+    "apps/api",
+    "apps/web"
+  ],
+  "engines": {
+    "node": "^24.0.0",
+    "npm": ">=11"
+  },
+  "scripts": {
+    "dev": "npm run build:packages && node scripts/dev.mjs",
+    "dev:web": "npm run build:packages && npm run dev -w @photos/web",
+    "dev:api": "npm run build:packages && npm run dev -w @photos/api",
+    "build:packages": "tsc -b packages/shared packages/api-client",
+    "build": "npm run build:packages && npm run build -w @photos/api -w @photos/web",
+    "build:web": "npm run build:packages && npm run build -w @photos/web",
+    "build:api": "npm run build:packages && npm run build -w @photos/api",
+    "lint": "biome lint . --error-on-warnings",
+    "format": "biome format --write .",
+    "format:check": "biome format .",
+    "typecheck": "npm run build:packages && npm run typecheck -w @photos/api -w @photos/web",
+    "test": "npm run build:packages && vitest run",
+    "test:web": "npm run build:packages && vitest run apps/web packages/api-client",
+    "test:api": "npm run build:packages && vitest run apps/api",
+    "db:migrate": "npm run db:migrate -w @photos/api",
+    "db:revert": "npm run db:revert -w @photos/api",
+    "db:seed": "npm run build:packages && npm run db:seed -w @photos/api",
+    "android:sync": "npm run build:packages && npm run build -w @photos/web -- --mode android && npm run android:sync -w @photos/web",
+    "android:open": "npm run android:open -w @photos/web",
+    "android:apk": "npm run android:sync && node scripts/android.mjs assembleDebug",
+    "android:aab": "npm run android:sync && node scripts/android.mjs bundleRelease",
+    "docker:up": "docker compose up -d --build --wait",
+    "docker:down": "docker compose down"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.9",
+    "@types/node": "^24.0.0",
+    "tsx": "^4.20.0",
+    "typescript": "~5.9.3",
+    "vitest": "^4.0.0"
+  },
+  "overrides": {
+    "tar": "^8.0.2"
+  }
+}

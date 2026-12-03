@@ -1,0 +1,15 @@
+{
+  "name": "@photos/api-client",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "dependencies": {
+    "@photos/shared": "0.1.0"
+  }
+}

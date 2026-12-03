@@ -1,0 +1,43 @@
+.site-header {
+  border-bottom: 1px solid var(--border);
+  padding-top: env(safe-area-inset-top);
+}
+.header-inner {
+  min-height: 4.5rem;
+  display: flex;
+  gap: 0.5rem 1.5rem;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  padding-block: 0.65rem;
+}
+.brand {
+  display: inline-flex;
+  gap: 0.6rem;
+  align-items: center;
+  text-decoration: none;
+  color: var(--ink);
+  font-weight: 750;
+  font-size: 1.2rem;
+}
+.brand-mark {
+  width: 1.05rem;
+  height: 1.05rem;
+  border: 0.18rem solid var(--accent);
+  border-radius: 0.28rem 50% 50% 50%;
+  transform: rotate(45deg);
+}
+.navigation {
+  display: flex;
+  gap: 0.65rem 1rem;
+  flex-wrap: wrap;
+  align-items: center;
+  font-size: 0.9rem;
+}
+.navigation a {
+  text-decoration: none;
+}
+.navigation a:hover,
+.navigation a[aria-current] {
+  text-decoration: underline;
+}

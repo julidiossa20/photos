@@ -1,0 +1,71 @@
+.hero {
+  display: grid;
+  gap: clamp(1.5rem, 5vw, 3.75rem);
+  align-items: center;
+}
+.hero h1 {
+  font-size: clamp(3.2rem, 8vw, 6.25rem);
+  margin: 0;
+  line-height: 0.96;
+  letter-spacing: -0.075em;
+}
+.hero p {
+  font-size: clamp(1rem, 2vw, 1.2rem);
+  max-width: 30ch;
+  margin-block: 1.3rem 1.75rem;
+}
+.hero-art {
+  position: relative;
+  overflow: hidden;
+  min-height: 15rem;
+  aspect-ratio: 1.24;
+  border-radius: var(--radius);
+  background: radial-gradient(
+    ellipse at 75% 30%,
+    #367369,
+    #122b35 58%,
+    #0c202a
+  );
+  display: grid;
+  place-items: center;
+}
+.art-ring,
+.art-orbit,
+.art-core {
+  position: absolute;
+  aspect-ratio: 1;
+  border-radius: 50%;
+}
+.art-ring {
+  width: 68%;
+  border: 1px solid #b2f3d87a;
+  box-shadow:
+    0 0 0 2.5rem #a2f6d014,
+    0 0 0 5rem #a2f6d009;
+}
+.art-orbit {
+  width: 49%;
+  border: 1px solid #b2f3d89a;
+  transform: scaleX(0.67) rotate(25deg);
+}
+.art-core {
+  width: 25%;
+  background: radial-gradient(
+    circle at 34% 26%,
+    #d2f9aa,
+    #6fd4a6 42%,
+    #214d61 75%
+  );
+  box-shadow: 0 0 3rem #70e2ae90;
+}
+@media (min-width: 48rem) {
+  .hero {
+    grid-template-columns: 1fr 1.05fr;
+  }
+}
+.actions {
+  display: flex;
+  gap: 0.65rem 1rem;
+  flex-wrap: wrap;
+  align-items: center;
+}

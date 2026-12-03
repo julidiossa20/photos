@@ -1,0 +1,40 @@
+import { createApp } from './app.js';
+import { readConfig } from './config/env.js';
+import { makeDataSource } from './database/data-source.js';
+
+const config = readConfig();
+const db = await makeDataSource(config).initialize();
+const { app, logger } = createApp(config, db);
+const server = app.listen(config.PORT, config.HOST, () => {
+  logger.info({ port: config.PORT }, 'API en ejecución');
+});
+server.requestTimeout = 30_000;
+server.headersTimeout = 15_000;
+server.on('error', async (error) => {
+  logger.fatal(
+    { errorType: error.name, code: (error as NodeJS.ErrnoException).code },
+    'Error del servidor HTTP',
+  );
+  await db.destroy();
+  process.exitCode = 1;
+});
+
+let stopping = false;
+function shutdown() {
+  if (stopping) return;
+  stopping = true;
+  const timer = setTimeout(() => {
+    server.closeAllConnections();
+    process.exit(1);
+  }, 15_000);
+  timer.unref();
+  server.close(async () => {
+    try {
+      await db.destroy();
+    } finally {
+      clearTimeout(timer);
+    }
+  });
+}
+process.on('SIGINT', shutdown);
+process.on('SIGTERM', shutdown);

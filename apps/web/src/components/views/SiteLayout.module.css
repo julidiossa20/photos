@@ -1,0 +1,16 @@
+.content {
+  flex: 1;
+  padding-block: clamp(2rem, 8vw, 6rem);
+}
+.skip {
+  position: fixed;
+  top: 0.5rem;
+  left: 0.5rem;
+  transform: translateY(-200%);
+  z-index: 1;
+  background: var(--surface);
+  padding: 0.5rem;
+}
+.skip:focus {
+  transform: none;
+}

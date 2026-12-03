@@ -1,0 +1,10 @@
+.panel {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: var(--panel-padding, clamp(1rem, 5vw, 2.5rem));
+  box-shadow: var(--shadow);
+}
+.panel h1 {
+  margin-top: 0;
+}

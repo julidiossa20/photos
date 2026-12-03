@@ -1,0 +1,28 @@
+# Photos
+
+Photos es una base reutilizable para web, API y Android. Prioriza soluciones sencillas, explícitas, seguras y fáciles de probar. Usa npm Workspaces, Node 24, TypeScript estricto, React, Vite, React Router, CSS nativo, Fetch, Express, TypeORM, PostgreSQL, Zod, Capacitor y Docker Compose.
+
+- `apps/web` contiene la interfaz React y la plataforma Android. `apps/api` contiene el monolito modular. `packages/shared` define contratos portables y `packages/api-client` encapsula Fetch. `infrastructure/nginx` gestiona el punto de entrada web.
+- Conserva las capas existentes y las fronteras entre módulos. Usa nombres descriptivos en inglés para código, español para documentación e interfaz. Usa Biome para lint y formato, y TypeScript estricto para comprobar tipos.
+- Justifica cualquier dependencia por necesidad, mantenimiento, compatibilidad, seguridad, licencia e impacto. Prefiere APIs nativas. Evita frameworks CSS (incluido Tailwind), gestores externos de estado, librerías de formularios, Axios y TanStack Query.
+- Mantén cambios enfocados. Justifica cambios arquitectónicos en un ADR. Evita funcionalidades no solicitadas y modificaciones ajenas a la tarea.
+- Respeta los mecanismos de autenticación, autorización, CSRF, cifrado y configuración. Guarda secretos fuera del repositorio. Usa migraciones revisadas, `synchronize: false` y pruebas con PostgreSQL dedicado. Verifica los datos en riesgo antes de cambiar el esquema.
+- Docker Compose es la ruta principal. El [README](README.md) reúne los comandos de contenedores, compilación, lint, formato, tipos, pruebas y Android.
+- Consulta las instrucciones de cada app, [docs](docs/architecture.md) y las skills en `.agents/skills/` según la tarea. Los [ADR](docs/adr) y el [roadmap](docs/roadmap.md) registran decisiones e integraciones pendientes.
+
+## Flujo obligatorio
+
+1. Lee los AGENTS.md aplicables.
+2. Inspecciona el código existente y reproduce de forma controlada los fallos que debas corregir.
+3. Identifica las skills relevantes.
+4. Consulta la documentación relacionada.
+5. Comprende el comportamiento requerido antes de editar.
+6. Identifica riesgos y dependencias.
+7. Define un plan proporcional a la complejidad.
+8. Implementa la solución más sencilla que cumple el requisito.
+9. Ejecuta las comprobaciones pertinentes y añade pruebas para las regresiones relevantes.
+10. Revisa seguridad y posibles regresiones.
+11. Actualiza documentación y ADR cuando cambien contratos o decisiones.
+12. Informa los cambios, las pruebas ejecutadas, sus resultados y los pendientes verificables.
+
+Una tarea termina cuando funciona desde su entrada habitual y se han comprobado los criterios de aceptación alcanzables. Solicita autorización explícita antes de operaciones destructivas, publicación, despliegues externos, commits o pushes. Nunca subas secretos.
