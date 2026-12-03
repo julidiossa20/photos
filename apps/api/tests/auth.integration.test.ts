@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs';
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -8,11 +8,18 @@ import type { DataSource } from 'typeorm';
 import { createApp } from '../src/app.js';
 import { readConfig } from '../src/config/env.js';
 import { makeDataSource } from '../src/database/data-source.js';
+import { pruneSessions } from '../src/database/prune-sessions.js';
+import { refreshTokens, sessions } from '../src/modules/auth/entities.js';
 import { users } from '../src/modules/users/entities.js';
 
 const file = fileURLToPath(new URL('../../../.env', import.meta.url));
 if (existsSync(file)) process.loadEnvFile(file);
 const url = process.env.TEST_DATABASE_URL;
+if (!url && process.env.CI === 'true') {
+  throw new Error(
+    'CI requiere TEST_DATABASE_URL para ejecutar la integración.',
+  );
+}
 const prefix = '/api/v1';
 const origin = 'http://localhost:5173';
 const endpoint = (channel: string, action: string) =>
@@ -149,5 +156,61 @@ describe.skipIf(!url)('Sesiones con PostgreSQL', () => {
       .send({ refreshToken: next.body.refreshToken })
       .expect(204);
     await access(next.body.accessToken).expect(401);
+  });
+
+  it('solo depura sesiones que superaron la retención y elimina sus tokens', async () => {
+    const userId = randomUUID();
+    await db.getRepository(users).insert({
+      id: userId,
+      email: account().email,
+      name: 'Retención',
+      passwordHash: 'solo-para-la-prueba-de-retencion',
+    });
+    const now = new Date();
+    const week = 7 * 24 * 60 * 60 * 1000;
+    const old = randomUUID();
+    const recent = randomUUID();
+    const active = randomUUID();
+    await db.getRepository(sessions).insert([
+      { id: old, userId, channel: 'web', expiresAt: new Date(+now - week) },
+      {
+        id: recent,
+        userId,
+        channel: 'web',
+        expiresAt: new Date(+now - week + 1),
+      },
+      {
+        id: active,
+        userId,
+        channel: 'android',
+        expiresAt: new Date(+now + week),
+        revokedAt: now,
+      },
+    ]);
+    await db.getRepository(refreshTokens).insert(
+      [old, recent, active].map((sessionId) => ({
+        hash: randomBytes(32).toString('hex'),
+        sessionId,
+        consumedAt: now,
+      })),
+    );
+
+    expect(await pruneSessions(db, { now, apply: false })).toMatchObject({
+      candidates: 1,
+    });
+    expect(
+      await db.getRepository(refreshTokens).countBy({ sessionId: old }),
+    ).toBe(1);
+    expect(await pruneSessions(db, { now, apply: true })).toMatchObject({
+      deleted: 1,
+    });
+    expect(
+      await db.getRepository(refreshTokens).countBy({ sessionId: old }),
+    ).toBe(0);
+    for (const sessionId of [recent, active]) {
+      expect(await db.getRepository(refreshTokens).countBy({ sessionId })).toBe(
+        1,
+      );
+    }
   });
 });

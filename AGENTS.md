@@ -8,6 +8,7 @@ Photos es una base reutilizable para web, API y Android. Prioriza soluciones sen
 - Mantén cambios enfocados. Justifica cambios arquitectónicos en un ADR. Evita funcionalidades no solicitadas y modificaciones ajenas a la tarea.
 - Respeta los mecanismos de autenticación, autorización, CSRF, cifrado y configuración. Guarda secretos fuera del repositorio. Usa migraciones revisadas, `synchronize: false` y pruebas con PostgreSQL dedicado. Verifica los datos en riesgo antes de cambiar el esquema.
 - Docker Compose es la ruta principal. El [README](README.md) reúne los comandos de contenedores, compilación, lint, formato, tipos, pruebas y Android.
+- Antes de entregar, ejecuta las comprobaciones pertinentes y cubre las regresiones observables. Instala el pre-commit con `npm run hooks:install`. Usa `npm run test:quick` para ciclos cortos y el perfil `test` de Compose para verificar integración con PostgreSQL.
 - Consulta las instrucciones de cada app, [docs](docs/architecture.md) y las skills en `.agents/skills/` según la tarea. Los [ADR](docs/adr) y el [roadmap](docs/roadmap.md) registran decisiones e integraciones pendientes.
 
 ## Flujo obligatorio

@@ -99,7 +99,8 @@ export function authService(db: DataSource, config: Config) {
         if (!session || session.revokedAt || session.expiresAt <= new Date())
           return null;
 
-        const current = await manager.findOneByOrFail(refreshTokens, { hash });
+        const current = await manager.findOneBy(refreshTokens, { hash });
+        if (!current) return null;
         if (current.consumedAt) {
           await manager.update(sessions, session.id, { revokedAt: new Date() });
           return null;

@@ -1,0 +1,15 @@
+#!/bin/sh
+set -eu
+
+run_check() {
+  label=$1
+  shift
+  if ! "$@"; then
+    printf '\n%s\n' "No se pudo completar $label. Corrige el problema y vuelve a intentar el commit." >&2
+    exit 1
+  fi
+}
+
+run_check "el formato o el lint de los archivos preparados. Revisa npm run format y npm run lint" node scripts/check-staged.mjs
+run_check "la comprobación de TypeScript" npm run typecheck
+run_check "las pruebas rápidas" npm run test:quick

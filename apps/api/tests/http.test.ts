@@ -111,6 +111,62 @@ describe('API HTTP', () => {
     await client.get(`${prefix}/health`).expect(200);
   });
 
+  it('limita renovaciones por IP entre canales detrás del proxy autorizado', async () => {
+    const proxyConfig = { ...config, TRUSTED_PROXIES: ['loopback'] };
+    const client = request(
+      createApp(proxyConfig, makeDataSource(proxyConfig)).app,
+    );
+    const androidRefresh = `${prefix}/auth/android/refresh`;
+    for (let attempt = 0; attempt < 60; attempt++) {
+      await client
+        .post(androidRefresh)
+        .set('X-Forwarded-For', '192.0.2.14')
+        .send({})
+        .expect(401);
+    }
+    const denied = await client
+      .post(`${prefix}/auth/web/refresh`)
+      .set({
+        'X-Forwarded-For': '192.0.2.14',
+        Origin: origin,
+        'X-CSRF-Protection': '1',
+      })
+      .expect(429);
+    expect(denied.body.error.code).toBe('RATE_LIMITED');
+    await client
+      .post(androidRefresh)
+      .set('X-Forwarded-For', '192.0.2.15')
+      .send({})
+      .expect(401);
+    await client
+      .post(`${prefix}/auth/android/login`)
+      .set('X-Forwarded-For', '192.0.2.14')
+      .send({})
+      .expect(400);
+  });
+
+  it('ignora IP y HTTPS reenviados por un interlocutor ajeno a la lista de proxies', async () => {
+    const production = {
+      ...config,
+      NODE_ENV: 'production' as const,
+      TRUSTED_PROXIES: ['192.0.2.10'],
+    };
+    const client = request(
+      createApp(production, makeDataSource(production)).app,
+    );
+    await client
+      .post(`${prefix}/auth/android/refresh`)
+      .set({
+        'X-Forwarded-For': '192.0.2.50',
+        'X-Forwarded-Proto': 'https',
+      })
+      .send({})
+      .expect(403)
+      .expect(({ body }) => {
+        expect(body.error.code).toBe('HTTPS_REQUIRED');
+      });
+  });
+
   it('no habilita CORS para un origen desconocido', async () => {
     const denied = await request(app)
       .options(`${prefix}/users/me`)

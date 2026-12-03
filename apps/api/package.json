@@ -10,7 +10,8 @@
     "typecheck": "tsc --noEmit",
     "db:migrate": "tsx src/database/cli.ts run",
     "db:revert": "tsx src/database/cli.ts revert",
-    "db:seed": "tsx src/database/seed.ts"
+    "db:seed": "tsx src/database/seed.ts",
+    "db:prune-sessions": "tsx src/database/cli.ts prune-sessions"
   },
   "dependencies": {
     "@photos/shared": "0.1.0",

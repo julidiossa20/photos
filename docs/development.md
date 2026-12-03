@@ -13,3 +13,11 @@ Biome aplica lint y formato desde la raíz. Usa `npm run lint` para revisar el c
 Las dependencias auxiliares conectan el stack autorizado. Se usan `pg` y `reflect-metadata` con TypeORM, `cookie-parser` y `cors` con Express, `proxy-addr` para proxies por IP/CIDR, `swagger-ui-express` para OpenAPI, `tsx` para ejecutar TS localmente, y jsdom para pruebas de DOM. El stack también utiliza tipos y el plugin React de Vite. `@capacitor/app` gestiona el botón Atrás.
 
 El lockfile fuerza `tar` 8.0.2 o posterior para corregir los avisos del extractor transitivo del CLI de Capacitor. El CLI 8.6.3 declara tar 7. El override afecta a la herramienta de desarrollo y la sincronización Android se comprobó con la versión instalada. Revisa si sigue siendo necesario al actualizar Capacitor.
+
+## Calidad automática
+
+Ejecuta `npm ci` y `npm run hooks:install` una vez por clon. El instalador configura Git en el repositorio y conserva las configuraciones personalizadas de hooks. En Windows se ejecuta con el shell de Git. Puedes probarlo sin crear un commit con `sh .githooks/pre-commit` desde la raíz.
+
+El hook ejecuta Biome sobre una copia de los archivos del índice, que permite comprobar la versión preparada aunque el archivo tenga ediciones posteriores. TypeScript y las pruebas rápidas usan el directorio de trabajo. Los resultados del hook son de solo lectura para el índice. Si falla el formato, ejecuta `npm run format`, revisa los cambios y prepara lo que corresponda.
+
+GitHub Actions ejecuta instalación reproducible, formato, lint, tipos, pruebas y compilación en los pushes a `main` y en pull requests. Arranca un PostgreSQL efímero con la base `photos_test`. La integración falla en CI si falta `TEST_DATABASE_URL`. Para ejecutar la misma suite en local usa `docker compose --profile test run -T --build --rm tools`.

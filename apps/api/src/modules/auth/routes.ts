@@ -11,6 +11,10 @@ export function authRoutes(service: AuthService, config: Config) {
     windowMs: 15 * 60 * 1000,
     limit: 20,
   });
+  const renewalLimit = createRateLimiter({
+    windowMs: 5 * 60 * 1000,
+    limit: 60,
+  });
 
   for (const channel of ['web', 'android'] as const) {
     const router = Router();
@@ -21,7 +25,7 @@ export function authRoutes(service: AuthService, config: Config) {
 
     router.post('/register', credentialsLimit, controller.register);
     router.post('/login', credentialsLimit, controller.login);
-    router.post('/refresh', controller.refresh);
+    router.post('/refresh', renewalLimit, controller.refresh);
     router.post('/logout', controller.logout);
     root.use(`/${channel}`, router);
   }

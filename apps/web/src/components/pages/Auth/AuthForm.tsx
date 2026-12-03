@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { loginSchema, registerSchema } from '@photos/shared';
@@ -19,12 +19,15 @@ export function AuthForm({
   const { session, reload } = useSession();
   const [error, setError] = useState('');
   const [sending, setSending] = useState(false);
+  const submissionPending = useRef(false);
   const navigate = useNavigate();
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (submissionPending.current) return;
     setError('');
     const values = Object.fromEntries(new FormData(event.currentTarget));
+    submissionPending.current = true;
     setSending(true);
     try {
       if (registering) {
@@ -50,6 +53,7 @@ export function AuthForm({
     } catch (problem) {
       setError(errorMessage(problem));
     } finally {
+      submissionPending.current = false;
       setSending(false);
     }
   }

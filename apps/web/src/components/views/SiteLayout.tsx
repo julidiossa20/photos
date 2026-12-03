@@ -14,6 +14,7 @@ export function SiteLayout() {
   const main = useRef<HTMLElement>(null);
   const previous = useRef(location.pathname);
   const [loggingOut, setLoggingOut] = useState(false);
+  const logoutPending = useRef(false);
   const [error, setError] = useState('');
   useEffect(() => {
     if (previous.current !== location.pathname) main.current?.focus();
@@ -23,6 +24,8 @@ export function SiteLayout() {
   useAndroidBackButton(location.pathname);
 
   async function logout() {
+    if (logoutPending.current) return;
+    logoutPending.current = true;
     setLoggingOut(true);
     setError('');
     try {
@@ -32,6 +35,7 @@ export function SiteLayout() {
     } catch (problem) {
       setError(errorMessage(problem));
     } finally {
+      logoutPending.current = false;
       setLoggingOut(false);
     }
   }

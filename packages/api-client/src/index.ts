@@ -5,6 +5,7 @@ import type {
   Registration,
   UserProfile,
 } from '@photos/shared';
+import { createWebSession } from './web-session.js';
 
 export class ApiError extends Error {
   constructor(
@@ -42,6 +43,8 @@ export function createApi({
   let sessionVersion = 0;
   let changes: Promise<void> = Promise.resolve();
   const base = baseUrl.replace(/\/+$/, '');
+  const webSession =
+    auth.kind === 'web' ? createWebSession(base, timeoutMs) : undefined;
 
   async function send<T>(
     path: string,
@@ -91,15 +94,13 @@ export function createApi({
     });
   }
 
-  function exclusive<T>(operation: () => Promise<T>): Promise<T> {
-    const run = changes.then(async () => {
-      if (auth.kind === 'web' && globalThis.navigator?.locks) {
-        return navigator.locks.request(`photos-auth:${base}`, () =>
-          operation(),
-        );
-      }
-      return operation();
-    });
+  function exclusive<T>(
+    operation: () => Promise<T>,
+    requireLock = false,
+  ): Promise<T> {
+    const run = changes.then(() =>
+      webSession ? webSession.run(operation, requireLock) : operation(),
+    );
     changes = run.then(
       () => undefined,
       () => undefined,
@@ -114,6 +115,7 @@ export function createApi({
       accessToken = tokens.accessToken;
     } catch (error) {
       accessToken = undefined;
+      await auth.store.clear().catch(() => undefined);
       await post<void>('logout', { refreshToken: tokens.refreshToken }).catch(
         () => undefined,
       );
@@ -121,11 +123,19 @@ export function createApi({
     }
   }
 
+  function restartSession() {
+    return new ApiError(401, 'SESSION_REOPEN', 'Vuelve a iniciar sesión.');
+  }
+
+  function rejectedBeforeRotation(error: unknown) {
+    return error instanceof ApiError && [401, 403, 429].includes(error.status);
+  }
+
   function renew(version: number) {
     refreshInFlight ??= exclusive(async () => {
       if (version !== sessionVersion) return;
       if (auth.kind === 'web') {
-        if (globalThis.navigator?.locks) {
+        if (typeof window !== 'undefined' || globalThis.navigator?.locks) {
           try {
             await send<UserProfile>('/users/me');
             return;
@@ -134,25 +144,44 @@ export function createApi({
               throw error;
           }
         }
-        await post<void>('refresh');
+        if (webSession?.isPending()) throw restartSession();
+        webSession?.markPending(true);
+        try {
+          await post<void>('refresh');
+        } catch (error) {
+          if (rejectedBeforeRotation(error)) {
+            webSession?.markPending(false);
+            throw error;
+          }
+          // The server may have committed the rotation before the response was lost.
+          await post<void>('logout').catch(() => undefined);
+          throw restartSession();
+        }
+        webSession?.markPending(false);
       } else {
         const refreshToken = await auth.store.get();
         if (!refreshToken)
           throw new ApiError(401, 'UNAUTHORIZED', 'Inicia sesión.');
+        // A restart while this request is in flight must never replay the old token.
+        await auth.store.clear();
+        accessToken = undefined;
+        let tokens: AndroidTokens;
         try {
-          await acceptTokens(
-            await post<AndroidTokens>('refresh', { refreshToken }),
-          );
+          tokens = await post<AndroidTokens>('refresh', { refreshToken });
         } catch (error) {
-          if (error instanceof ApiError && error.status === 401) {
-            accessToken = undefined;
-            await auth.store.clear();
+          if (rejectedBeforeRotation(error)) {
+            if (error instanceof ApiError && error.status !== 401) {
+              await auth.store.set(refreshToken);
+            }
+            throw error;
           }
-          throw error;
+          await post<void>('logout', { refreshToken }).catch(() => undefined);
+          throw restartSession();
         }
+        await acceptTokens(tokens);
       }
       sessionVersion++;
-    }).finally(() => {
+    }, true).finally(() => {
       refreshInFlight = undefined;
     });
     return refreshInFlight;
@@ -164,7 +193,10 @@ export function createApi({
       exclusive(async () => {
         if (auth.kind === 'android')
           await acceptTokens(await post<AndroidTokens>('login', body));
-        else await post<void>('login', body);
+        else {
+          await post<void>('login', body);
+          webSession?.markPending(false);
+        }
         sessionVersion++;
       }),
     logout: () =>
@@ -174,7 +206,10 @@ export function createApi({
           if (refreshToken) await post<void>('logout', { refreshToken });
           accessToken = undefined;
           await auth.store.clear();
-        } else await post<void>('logout');
+        } else {
+          await post<void>('logout');
+          webSession?.markPending(false);
+        }
         sessionVersion++;
       }),
     async me(signal?: AbortSignal) {

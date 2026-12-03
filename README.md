@@ -38,12 +38,15 @@ Instala Node 24 LTS y npm 11. Reutiliza el archivo `.env` anterior o genéralo c
 
 ```sh
 npm ci
+npm run hooks:install
 docker compose -f docker-compose.yml -f docker-compose.local.yml up -d --wait db
 npm run db:migrate
 npm run dev
 ```
 
 Abre `http://localhost:5173`. Vite reenvía `/api` a Express vía proxy.
+
+El pre-commit revisa el contenido preparado, TypeScript y las pruebas rápidas. GitHub Actions ejecuta la suite completa con PostgreSQL. [Verificaciones de calidad](docs/development.md#calidad-automática)
 
 | Comandos desde la raíz                                       | Uso                                           |
 | ------------------------------------------------------------ | --------------------------------------------- |
@@ -53,7 +56,9 @@ Abre `http://localhost:5173`. Vite reenvía `/api` a Express vía proxy.
 | `npm run lint`, `npm run typecheck`                          | Revisar código y tipos                        |
 | `npm run format`, `npm run format:check`                     | Aplicar o comprobar formato                   |
 | `npm test`, `npm run test:web`, `npm run test:api`           | Ejecutar Vitest                               |
+| `npm run test:quick`                                         | Ejecutar pruebas sin PostgreSQL               |
 | `npm run db:migrate`, `npm run db:revert`, `npm run db:seed` | Gestionar el esquema y datos de desarrollo    |
+| `npm run db:prune-sessions`                                  | Consultar sesiones antiguas candidatas        |
 | `npm run android:sync`, `npm run android:open`               | Preparar o abrir Android                      |
 | `npm run android:apk`, `npm run android:aab`                 | Compilar APK de depuración o AAB              |
 | `npm run docker:up`, `npm run docker:down`                   | Alias de Compose cuando npm está disponible   |
