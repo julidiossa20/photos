@@ -50,12 +50,24 @@ export function usersRoutes(
     session,
     async (req, res) => {
       validateRoute(req);
+      const user = currentUser(res.locals);
+      if (user.role === 'ADMIN')
+        throw new HttpError(
+          403,
+          'ADMIN_PASSWORD_MANAGED',
+          'Cambia la contraseña del administrador en el entorno y confírmala en Crear cuenta.',
+        );
       const { currentPassword, newPassword } = parseInput(
         changePasswordSchema,
         req.body,
       );
-      const user = currentUser(res.locals).id;
-      await changeAccountPassword(db, user, user, currentPassword, newPassword);
+      await changeAccountPassword(
+        db,
+        user.id,
+        user.id,
+        currentPassword,
+        newPassword,
+      );
       res.sendStatus(204);
     },
   );
@@ -77,7 +89,7 @@ export function usersRoutes(
         throw new HttpError(
           400,
           'USE_OWN_PASSWORD',
-          'Cambia tu contraseña desde Perfil.',
+          'Cambia la contraseña del administrador en el entorno y confírmala en Crear cuenta.',
         );
       const { currentPassword, newPassword } = parseInput(
         changePasswordSchema,

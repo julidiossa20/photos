@@ -62,7 +62,7 @@ export function AuthForm({
         }
         await api.login(parsed.data);
         await reload();
-        navigate('/dashboard', { replace: true });
+        navigate('/library', { replace: true });
       }
     } catch (problem) {
       setError(errorMessage(problem));
@@ -73,7 +73,7 @@ export function AuthForm({
   }
 
   if (session.state === 'authenticated')
-    return <Navigate to="/dashboard" replace />;
+    return <Navigate to="/library" replace />;
   return (
     <Panel className={styles.card}>
       <h1>{registering ? 'Crea tu cuenta' : 'Inicia sesión'}</h1>
@@ -82,6 +82,12 @@ export function AuthForm({
           ? 'Accede a tu espacio personal desde la web o Android.'
           : 'Entra para ver tu panel y consultar tu perfil.'}
       </p>
+      {registering && (
+        <p>
+          Para activar o recuperar la cuenta administradora, usa el correo y la
+          contraseña configurados en el servidor.
+        </p>
+      )}
       {!registering && registered && (
         <p role="status">
           Solicitud de registro procesada. Ya puedes intentar iniciar sesión.

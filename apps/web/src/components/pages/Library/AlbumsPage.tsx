@@ -1,10 +1,13 @@
 import type { Album, AlbumInput, AlbumOrigin } from '@photos/shared';
-import { type FormEvent, useEffect, useRef, useState } from 'react';
+import { type FormEvent, useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { api, errorMessage } from '../../../services/api';
-import { Button, ButtonLink } from '../../core/Button';
+import { Button } from '../../core/Button';
+import { Dialog } from '../../core/Dialog';
 import { Feedback } from '../../core/Feedback';
+import { Icon } from '../../core/Icon';
 import { PageHeading } from '../../core/PageHeading';
-import { Panel } from '../../core/Panel';
+import albumStyles from './AlbumsPage.module.css';
 import styles from './LibraryPage.module.css';
 import { MediaImage } from './MediaImage';
 
@@ -12,10 +15,10 @@ export function AlbumsPage() {
   const [albums, setAlbums] = useState<Album[]>();
   const [origins, setOrigins] = useState<AlbumOrigin[]>([]);
   const [editing, setEditing] = useState<Album>();
+  const [formOpen, setFormOpen] = useState(false);
   const [remove, setRemove] = useState<string>();
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const form = useRef<HTMLFormElement>(null);
 
   useEffect(() => {
     const request = new AbortController();
@@ -59,7 +62,7 @@ export function AlbumsPage() {
         : await api.createAlbum(data);
       remember(saved);
       setEditing(undefined);
-      form.current?.reset();
+      setFormOpen(false);
     } catch (failure) {
       setError(errorMessage(failure));
     } finally {
@@ -105,55 +108,182 @@ export function AlbumsPage() {
       <PageHeading
         title="Álbumes"
         actions={
-          <ButtonLink to="/library" variant="secondary">
-            Volver a la biblioteca
-          </ButtonLink>
+          <Button
+            type="button"
+            onClick={() => {
+              setEditing(undefined);
+              setError('');
+              setFormOpen(true);
+            }}
+          >
+            <Icon name="plus" /> Crear álbum
+          </Button>
         }
       />
-      {error && <Feedback error>{error}</Feedback>}
-      {!albums && !error && <Feedback>Cargando álbumes…</Feedback>}
-      <Panel>
-        <form
-          ref={form}
-          key={editing?.id ?? 'new'}
-          className={styles.albumForm}
-          onSubmit={(event) => void save(event)}
+      {error && !formOpen && !remove && <Feedback error>{error}</Feedback>}
+      {!albums && !error && (
+        <div role="status" className={albumStyles.cards}>
+          <span className="sr-only">Cargando álbumes…</span>
+          {[1, 2, 3, 4].map((item) => (
+            <div key={item} className={albumStyles.cover} aria-hidden="true" />
+          ))}
+        </div>
+      )}
+      {formOpen && (
+        <Dialog
+          title={editing ? 'Editar álbum' : 'Crear álbum'}
+          onClose={() => setFormOpen(false)}
         >
-          <label>
-            Nombre del álbum
-            <input
-              name="name"
-              required
-              maxLength={120}
-              defaultValue={editing?.name}
-            />
-          </label>
-          <label>
-            Descripción
-            <textarea
-              name="description"
-              rows={2}
-              maxLength={2048}
-              defaultValue={editing?.description ?? ''}
-            />
-          </label>
-          <div className={styles.actions}>
-            <Button type="submit" disabled={busy}>
-              {editing ? 'Guardar álbum' : 'Crear álbum'}
-            </Button>
-            {editing && (
+          <form
+            key={editing?.id ?? 'new'}
+            className={styles.albumForm}
+            onSubmit={(event) => void save(event)}
+          >
+            <label>
+              Nombre del álbum
+              <input
+                name="name"
+                required
+                maxLength={120}
+                defaultValue={editing?.name}
+              />
+            </label>
+            {error && <Feedback error>{error}</Feedback>}
+            <label>
+              Descripción
+              <textarea
+                name="description"
+                rows={2}
+                maxLength={2048}
+                defaultValue={editing?.description ?? ''}
+              />
+            </label>
+            <div className={styles.actions}>
+              <Button type="submit" disabled={busy}>
+                {editing ? 'Guardar álbum' : 'Crear álbum'}
+              </Button>
               <Button
                 variant="secondary"
                 type="button"
                 disabled={busy}
-                onClick={() => setEditing(undefined)}
+                onClick={() => setFormOpen(false)}
               >
-                Cancelar edición
+                Cancelar
               </Button>
-            )}
+            </div>
+          </form>
+        </Dialog>
+      )}
+      {remove && (
+        <Dialog title="Eliminar álbum" onClose={() => setRemove(undefined)}>
+          <p>
+            Se quitará el álbum. Las fotos y los vídeos quedarán en la
+            biblioteca.
+          </p>
+          {error && <Feedback error>{error}</Feedback>}
+          <div className={styles.actions}>
+            <Button
+              variant="secondary"
+              type="button"
+              disabled={busy}
+              onClick={() => setRemove(undefined)}
+            >
+              Cancelar
+            </Button>
+            <Button
+              variant="danger"
+              type="button"
+              disabled={busy}
+              onClick={() => void removeAlbum(remove)}
+            >
+              Eliminar álbum
+            </Button>
           </div>
-        </form>
-      </Panel>
+        </Dialog>
+      )}
+      {albums?.length === 0 && (
+        <section className={styles.empty}>
+          <Icon name="albums" />
+          <h2>Todavía no tienes álbumes</h2>
+          <p>Organiza tus recuerdos creando tu primer álbum.</p>
+          <Button
+            type="button"
+            onClick={() => {
+              setEditing(undefined);
+              setFormOpen(true);
+            }}
+          >
+            Crear álbum
+          </Button>
+        </section>
+      )}
+      <div className={albumStyles.cards}>
+        {albums?.map((album) => (
+          <article key={album.id} className={albumStyles.album}>
+            <Link
+              className={albumStyles.albumLink}
+              to={`/library?album=${album.id}`}
+              aria-label={album.name}
+            >
+              <div className={albumStyles.cover} aria-hidden="true">
+                {album.coverId ? (
+                  <MediaImage id={album.coverId} kind="thumbnail" alt="" lazy />
+                ) : (
+                  <Icon name="albums" />
+                )}
+              </div>
+              <div className={albumStyles.caption}>
+                <strong>{album.name}</strong>
+                <span>
+                  {album.count} {album.count === 1 ? 'elemento' : 'elementos'}
+                </span>
+              </div>
+            </Link>
+            <details
+              className={albumStyles.actions}
+              onKeyDown={(event) => {
+                if (event.key === 'Escape' && event.currentTarget.open) {
+                  event.currentTarget.open = false;
+                  event.currentTarget.querySelector('summary')?.focus();
+                }
+              }}
+            >
+              <summary
+                aria-label={`Opciones de ${album.name}`}
+                title={`Opciones de ${album.name}`}
+              >
+                <Icon name="more" />
+              </summary>
+              <div className={albumStyles.menu}>
+                <Link to={`/library?album=${album.id}&add=1`}>
+                  Añadir fotos y vídeos
+                </Link>
+                <Button
+                  variant="subtle"
+                  type="button"
+                  onClick={() => {
+                    setEditing(album);
+                    setError('');
+                    setFormOpen(true);
+                  }}
+                >
+                  Editar
+                </Button>
+                <Button
+                  variant="danger"
+                  type="button"
+                  onClick={() => {
+                    setError('');
+                    setRemove(album.id);
+                  }}
+                >
+                  Eliminar álbum
+                </Button>
+              </div>
+            </details>
+          </article>
+        ))}
+      </div>
       {origins.length > 0 && (
         <section className={styles.group}>
           <h2>Agrupaciones de Takeout</h2>
@@ -174,71 +304,6 @@ export function AlbumsPage() {
           </ul>
         </section>
       )}
-      <div className={`${styles.group} ${styles.grid}`}>
-        {albums?.map((album) => (
-          <div className={styles.card} key={album.id}>
-            <div className={styles.frame} aria-hidden="true">
-              {album.coverId ? (
-                <MediaImage id={album.coverId} kind="thumbnail" alt="" lazy />
-              ) : (
-                <span>{album.count} archivos</span>
-              )}
-            </div>
-            <div className={styles.caption}>
-              <ButtonLink to={`/library?album=${album.id}`} variant="subtle">
-                {album.name}
-              </ButtonLink>
-              <ButtonLink
-                to={`/library?album=${album.id}&add=1`}
-                variant="subtle"
-              >
-                Añadir fotos y vídeos
-              </ButtonLink>
-              <Button
-                variant="subtle"
-                disabled={busy}
-                type="button"
-                onClick={() => setEditing(album)}
-              >
-                Editar
-              </Button>
-              {remove === album.id ? (
-                <>
-                  <Feedback>
-                    Se quitará el álbum. Las fotos y los vídeos quedarán en la
-                    biblioteca.
-                  </Feedback>
-                  <Button
-                    variant="secondary"
-                    disabled={busy}
-                    type="button"
-                    onClick={() => void removeAlbum(album.id)}
-                  >
-                    Confirmar eliminación
-                  </Button>
-                  <Button
-                    variant="subtle"
-                    disabled={busy}
-                    type="button"
-                    onClick={() => setRemove(undefined)}
-                  >
-                    Cancelar
-                  </Button>
-                </>
-              ) : (
-                <Button
-                  variant="subtle"
-                  disabled={busy}
-                  type="button"
-                  onClick={() => setRemove(album.id)}
-                >
-                  Eliminar álbum
-                </Button>
-              )}
-            </div>
-          </div>
-        ))}
-      </div>
     </>
   );
 }

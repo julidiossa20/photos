@@ -20,6 +20,7 @@ import type {
   PasswordChange,
   PhotoMatches,
   Registration,
+  TakeoutEntries,
   TakeoutInbox,
   TakeoutPreview,
   UserProfile,
@@ -385,6 +386,24 @@ export function createApi({
       authenticated<{ id: string }>(
         '/takeout/start',
         { method: 'POST', body: JSON.stringify({ sources }) },
+        signal,
+      ),
+    takeoutEntries: (id: string, offset = 0, signal?: AbortSignal) =>
+      authenticated<TakeoutEntries>(
+        `/takeout/${encodeURIComponent(id)}/entries?offset=${offset}`,
+        {},
+        signal,
+      ),
+    retryTakeout: (id: string, signal?: AbortSignal) =>
+      authenticated<{ id: string }>(
+        `/takeout/${encodeURIComponent(id)}/retry`,
+        { method: 'POST' },
+        signal,
+      ),
+    cancelTakeout: (id: string, signal?: AbortSignal) =>
+      authenticated<void>(
+        `/takeout/${encodeURIComponent(id)}/cancel`,
+        { method: 'POST' },
         signal,
       ),
     retryMedia: (id: string, signal?: AbortSignal) =>

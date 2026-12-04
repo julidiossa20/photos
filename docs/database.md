@@ -3,6 +3,7 @@
 Compose ejecuta PostgreSQL 18 en su red interna. El volumen monta `/var/lib/postgresql`, ruta que agrupa los datos versionados de las imágenes 18. Cada entorno mantiene su propio volumen. Los UUID se generan en Node y los timestamps se guardan como `timestamptz`.
 
 - `users` contiene el correo normalizado único, nombre, rol y hash Argon2id. Un índice único parcial permite un solo ADMIN.
+- `import_jobs` e `import_entries` conservan trabajos y resultados por archivo. Al borrar un elemento del catálogo se retira la referencia al elemento de la entrada, y su resultado histórico sigue disponible.
 - `sessions` referencia usuarios y registra canal, caducidad y revocación.
 - `refresh_tokens` referencia sesiones y conserva hashes y su fecha de consumo para detectar reutilización.
 

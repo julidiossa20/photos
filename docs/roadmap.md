@@ -38,7 +38,7 @@ Evaluación del código, documentación y pruebas del bloque A. **Verificado** s
 
 - **Verificado** · Raíz dedicada y montaje privado, claves validadas, JPEG/PNG/MP4 por flujo, SHA-256 y tamaños. Publicación exclusiva, concurrencia, integridad, originales con datos distintos, rechazo de rutas y enlaces, volumen ausente o incorrecto, truncamiento, interrupción y limpieza de temporales propios. `storage.test.ts`.
 - **Sin verificar** · ENOSPC real, falta de permisos en el disco definitivo y corte abrupto del sistema durante escritura.
-- **Pendiente** · Inventario seguro de objetos y derivados sin referencias.
+- **Verificado** · Inspección de solo lectura y detección de alteración SHA-256 y JSON pendientes en PostgreSQL aislado. [Inspección](storage.md#uso-y-mantenimiento).
 
 #### Fase 2 · Metadatos
 
@@ -49,15 +49,14 @@ Evaluación del código, documentación y pruebas del bloque A. **Verificado** s
 #### Fase 3 · Catálogo
 
 - **Verificado** · Migraciones e integración PostgreSQL, originales y fuentes por propietario, deduplicación concurrente, metadatos normalizados, detalle, paginación, acceso privado, HTTP Range válido e inválido y reconciliación de JSON tras un fallo de escritura. `media.integration.test.ts`.
-- **Parcial** · La reconciliación cubre JSON pendientes. **Sin verificar** · Fallos de transacción en cada punto entre publicación en disco y persistencia de PostgreSQL.
-- **Pendiente** · Reconciliación sistemática de archivos ausentes, objetos sin fila y derivados huérfanos.
+- **Parcial** · La inspección compara archivos ausentes, referencias, derivados y JSON. Se verificaron corrupción y recuperación de JSON pendientes. Queda por simular un corte real en cada punto entre publicación y confirmación de PostgreSQL.
 
 #### Fase 4 · Takeout
 
 - **Verificado** · Inventario y simulación, carpetas y ZIP, múltiples partes, rutas Unicode/U+00A0, variantes de sidecar, comprobación de título, ambigüedad, huérfanos y JSON inválidos. Límites, rutas ZIP, CRC, preservación de JSON y rutas, deduplicación y reintento por lote con fuentes intactas. En web se comprobó la selección y la asociación desde multipart. `takeout-inventory.test.ts` y `media.integration.test.ts`.
-- **Parcial** · El progreso del catálogo está en PostgreSQL. La carga web, su coordinación y la referencia a los temporales dependen del proceso servidor. La CLI recibe señales de cancelación.
-- **Sin verificar** · Recuperación de la misma carga web tras reiniciar, cancelación completa, ZIP64 de gran tamaño y procesamiento de todas las partes de una exportación real.
-- **Pendiente** · Recuperación y cancelación operativas de la carga web, con estados persistentes visibles al reabrir la interfaz.
+- **Verificado** · Historial por cuenta, entradas persistentes, detección de trabajo sin propietario activo, cancelación de un lote interrumpido y reintento de fuentes completas tras recrear la API. `media.integration.test.ts`.
+- **Parcial** · La interfaz actual muestra el último lote. La API ofrece historial, errores por archivo, reintento y cancelación. Los controles correspondientes quedan para el bloque visual.
+- **Sin verificar** · Interrupción del proceso durante recepción, cancelación activa de un archivo grande, ZIP64 de gran tamaño y procesamiento de una exportación real completa. [Límites](imports.md#reanudación-y-seguridad).
 
 #### Fase 5 · Archivos sueltos
 
@@ -68,7 +67,8 @@ Evaluación del código, documentación y pruebas del bloque A. **Verificado** s
 #### Fase 6 · Procesamiento
 
 - **Verificado** · Trabajos persistentes, miniaturas y vistas previas JPEG, proporciones y orientación de foto, recuperación de una concesión vencida y publicación con original intacto. `media.integration.test.ts`.
-- **Sin verificar** · Reinicio real, trabajo que supera su concesión, generaciones concurrentes, rotación del derivado de vídeo, reintentos ante corrupción, regeneración masiva y consumo bajo carga. Hay límites de proceso y concurrencia configurable. [Worker](processing.md).
+- **Verificado** · Un worker con concesión vencida o token desplazado no ejecuta la publicación. Se regeneraron dos pares de derivados tras restaurar la copia.
+- **Sin verificar** · Apagado real durante FFmpeg, rotación del derivado de vídeo, regeneración masiva y consumo bajo carga. [Worker](processing.md).
 - **Pendiente** · Transcodificación de vídeos para códecs incompatibles.
 
 #### Fase 7 · Interfaz base
@@ -104,9 +104,8 @@ Evaluación del código, documentación y pruebas del bloque A. **Verificado** s
 
 #### Fase 12 · Exportación y recuperación
 
-- **Verificado** · Exportación de originales, JSON normalizados y fuentes, álbumes, relaciones y manifiesto con hashes. Detección de corrupción y verificación de referencias. En un ensayo anterior se restauró PostgreSQL sintético y se compararon tablas y relaciones. [Procedimiento](backup.md).
-- **Parcial** · Copia coordinada del volumen y la base documentada.
-- **Sin verificar** · Reconstrucción de una instalación completa con ambos artefactos, regeneración de derivados y descarga autenticada tras restaurar.
+- **Verificado** · Copia coordinada y recuperación aislada de PostgreSQL y del volumen con dos originales sintéticos, hashes, JSON, álbum, membresías, regeneración y descarga autenticada con Range. [Ensayo](backup.md#ensayo-reproducible-con-datos-sintéticos).
+- **Sin verificar** · Recuperación desde un medio externo cifrado con una biblioteca de tamaño real.
 - **Pendiente** · Reconstrucción del catálogo solo desde manifiestos de exportación.
 
 #### Fase 13 · Seguridad
@@ -152,3 +151,16 @@ Evaluación del código, documentación y pruebas del bloque A. **Verificado** s
 | Pruebas end-to-end                       | Entorno HTTPS de prueba y datos aislados              | Registro, login, renovación y cierre recorridos desde navegador y Android |
 
 GitHub Actions y la depuración manual de sesiones ya están disponibles. La programación diaria de la depuración se configura al desplegar.
+
+## Estabilización de Photos Web
+
+- **Verificado** · Los resultados de la consolidación técnica, medidas y restauración están en el [informe del bloque A](stability.md).
+- **Verificado** · Auditoría visual inicial en Edge con tres tamaños, dos temas y reproducción de un vídeo sintético. [Capturas y propuesta](design.md).
+- **Bloqueado** · Rediseño general a la espera de aprobación de la propuesta. La validación de accesibilidad y la prueba multimedia amplia siguen pendientes.
+- **Pendiente** · Formatos adicionales, funciones inteligentes y migración al servidor definitivo. Android conserva sus hitos separados.
+
+## Biblioteca familiar compartida
+
+- **Pendiente** · Separar la identidad de cuenta, la biblioteca, la procedencia y el permiso efectivo. Definir los derechos de escritura y las reglas de cuentas familiares antes de diseñar la migración.
+- **Pendiente** · Evolucionar catálogo y claves físicas a la identidad de biblioteca. Revisar el alcance de la deduplicación, las cuotas y las apariciones de origen. Preservar el aislamiento al migrar bibliotecas existentes.
+- **Pendiente** · Aplicar en el backend la autorización de álbumes, originales, miniaturas, metadatos, búsquedas, exportaciones y descargas. Incorporar concesión y revocación a la administración de cuentas con pruebas entre usuarios.

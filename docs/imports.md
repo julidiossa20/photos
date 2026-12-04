@@ -6,7 +6,9 @@
 
 Abre **Biblioteca → Administrar → Seleccionar carpeta de Takeout**. Elige la carpeta `Takeout` o `Google Fotos` con sus subcarpetas y pulsa **Importar carpeta**. Photos recibe los JPEG, PNG, MP4 y JSON con sus rutas relativas, vincula los metadatos de Google y guarda los originales en el volumen privado. Las agrupaciones de origen aparecen en **Álbumes**.
 
-La carga web admite hasta 50.000 archivos y 16 GiB por carpeta, con el límite de tamaño individual del servidor. Mantén la pestaña abierta hasta que termine el envío. El procesamiento del lote continúa en el servidor.
+La carga web admite hasta 50.000 archivos y 16 GiB por carpeta, con el límite individual del servidor. Mantén la pestaña abierta hasta confirmar el envío. La API guarda los archivos y un manifiesto bajo `imports/<id>` en el volumen multimedia. Cuando termina correctamente, retira esos archivos de trabajo. El original y los JSON conservados por el catálogo siguen en el volumen.
+
+La recepción exige un tamaño declarado y verifica que el volumen tenga libre al menos el doble de ese tamaño más 128 MiB para la preparación. Esta comprobación inicial comparte el volumen con otras escrituras. La API conserva el límite de cinco minutos para recibir el cuerpo. Una carpeta de 16 GiB necesitaría aproximadamente 458 Mbit/s de transferencia durante esos cinco minutos, antes de contar la sobrecarga. Si la conexión es lenta o el lote es grande, usa la CLI con las partes montadas en el servidor. El proxy de la aplicación limita a 60 segundos la inactividad al recibir o reenviar la carpeta, y a 30 segundos la espera de respuesta del upstream.
 
 ### Archivos en el servidor
 
@@ -18,7 +20,9 @@ Las carpetas anuales sirven para el contexto cronológico. Las demás se conserv
 
 ## Reanudación y seguridad
 
-- Registrar el lote, la identidad de cada parte, el identificador de entrada y su ruta de origen. Registrar estados de entradas, progreso y resultado para retomar el trabajo pendiente. La cancelación debe preservar las entradas confirmadas.
+- PostgreSQL conserva el identificador, la selección de fuentes, el inventario, el resultado y los errores por entrada. Un trabajo sin su bloqueo activo se identifica como interrumpido. Las revisiones e importaciones iniciadas por web usan un bloqueo consultivo común.
+- `GET /api/v1/takeout` devuelve los últimos 20 trabajos propios. `GET /api/v1/takeout/{id}/entries` pagina el resultado por archivo. Los POST `/{id}/retry` y `/{id}/cancel`, bajo el mismo prefijo, reintentan con las fuentes conservadas o solicitan detenerse entre archivos. Una carga multipart interrumpida antes de completar su manifiesto debe enviarse de nuevo. El reintento de un trabajo conserva lo confirmado y no reanuda bytes de HTTP.
+- La interfaz actual muestra el último lote. Los controles de historial, reintento y cancelación se integrarán en el bloque visual. Usa la inspección de almacenamiento con los escritores detenidos para identificar cargas incompletas sin retirarlas.
 - Reutilizar el [flujo de publicación y reconciliación](storage.md#deduplicación-y-recuperación). Una repetición de la misma entrada debe conservar una sola aparición de origen. Si se agrega otra parte, reevaluar los huérfanos y ambiguos.
 - Tratar el archivo comprimido como entrada no confiable. Rechazar rutas absolutas, segmentos de escape, enlaces y colisiones. Limitar entradas, bytes descomprimidos reales y proporción de compresión. Validar tamaños e integridad mientras se leen los flujos. Los nombres de entrada quedan fuera de las rutas físicas de escritura.
 - Proteger por propietario los lotes, informes y sus archivos. Evitar PII, coordenadas, URL de origen y rutas internas en logs. Usar material sintético para las pruebas. Un ensayo manual con archivos personales requiere una ubicación privada y un entorno aislado.

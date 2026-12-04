@@ -36,6 +36,14 @@ Con Node fuera de Docker, configura también `MEDIA_ROOT` como ruta absoluta a u
 
 ## Uso y mantenimiento
 
+Con los escritores detenidos, ejecuta una inspección coordinada de PostgreSQL y el volumen:
+
+```sh
+node apps/api/dist/modules/media/cli.js inspect
+```
+
+La inspección solo lee. Enumera originales sin referencias y registros cuyos archivos faltan, compara tamaños y SHA-256 por flujo, y localiza derivados huérfanos o ausentes, JSON faltantes o pendientes y temporales de trabajo. El informe muestra recuentos y hasta 20 claves internas por categoría. Si se ejecuta con escrituras activas, una publicación en curso puede aparecer como inconsistencia transitoria. El borrado definitivo en la interfaz elimina el elemento del catálogo y conserva sus bytes.
+
 El motor recibe un stream y el UUID interno de biblioteca. Devuelve SHA-256, tamaño, MIME, clave relativa y si reutilizó bytes existentes. `openOriginal` devuelve tamaño y un stream de lectura para el UUID y hash indicados. Quien lo consume debe leerlo o destruirlo para liberar el descriptor.
 
 `npm exec -- vitest run apps/api/tests/storage.test.ts` ejecuta las pruebas del motor con datos sintéticos. La detección comprueba estructuras iniciales de JPEG, PNG y MP4, incluidos truncamientos detectables por esas estructuras. La decodificación completa, las variantes de formato y los metadatos técnicos quedan para sus fases.

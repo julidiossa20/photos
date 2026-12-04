@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { MediaMetadata, MediaMime } from '@photos/shared';
 import type { DataSource } from 'typeorm';
 import type { StorageSettings } from '../storage/volume.js';
-import { publishDerivatives } from './derivatives.js';
+import { stageDerivatives } from './derivatives.js';
 
 type Job = {
   id: string;
@@ -11,6 +11,32 @@ type Job = {
   mime: MediaMime;
   metadata: MediaMetadata;
 };
+
+export async function completeProcessing(
+  db: DataSource,
+  id: string,
+  token: string,
+  staged: Pick<
+    Awaited<ReturnType<typeof stageDerivatives>>,
+    'hash' | 'publish'
+  >,
+) {
+  return db.transaction(async (manager) => {
+    const [lease] = await manager.query(
+      `SELECT media_id FROM processing_jobs WHERE media_id = $1 AND lease_token = $2
+        AND status = 'running' AND lease_until > clock_timestamp() FOR UPDATE`,
+      [id, token],
+    );
+    if (!lease) return false;
+    await staged.publish();
+    await manager.query(
+      `UPDATE processing_jobs SET status = 'ready', lease_until = NULL,
+        lease_token = NULL, photo_hash = $2 WHERE media_id = $1`,
+      [id, staged.hash],
+    );
+    return true;
+  });
+}
 
 export async function processNext(db: DataSource, storage: StorageSettings) {
   await db.query(`UPDATE processing_jobs SET status = 'failed', lease_until = NULL, lease_token = NULL
@@ -37,31 +63,28 @@ export async function processNext(db: DataSource, storage: StorageSettings) {
   );
   const job = jobs[0];
   if (!job) return null;
-  let hash: string | null;
+  let staged: Awaited<ReturnType<typeof stageDerivatives>> | undefined;
   try {
-    hash = await publishDerivatives(storage, {
+    staged = await stageDerivatives(storage, {
       id: job.id,
       owner: job.owner_id,
       sha256: job.sha256,
       mime: job.mime,
       orientation: job.metadata.orientation,
     });
+    return (await completeProcessing(db, job.id, token, staged))
+      ? 'ready'
+      : 'retry';
   } catch {
     await db.query(
       `UPDATE processing_jobs SET
       status = CASE WHEN attempts >= 3 THEN 'failed' ELSE 'pending' END,
       available_at = now() + attempts * interval '30 seconds', lease_until = NULL, lease_token = NULL
-      WHERE media_id = $1 AND lease_token = $2`,
+      WHERE media_id = $1 AND lease_token = $2 AND lease_until > clock_timestamp()`,
       [job.id, token],
     );
     return 'retry' as const;
+  } finally {
+    await staged?.dispose().catch(() => undefined);
   }
-  await db.query(
-    `
-    UPDATE processing_jobs SET status = 'ready', lease_until = NULL, lease_token = NULL, photo_hash = $3
-    WHERE media_id = $1 AND lease_token = $2
-  `,
-    [job.id, token, hash],
-  );
-  return 'ready' as const;
 }

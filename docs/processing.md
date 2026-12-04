@@ -4,6 +4,8 @@ Cada elemento de catálogo encola un trabajo persistente en PostgreSQL. Un proce
 
 El worker ejecuta FFmpeg sin shell, con entrada local y límites de memoria, tiempo, procesos concurrentes y salida. Aplica la orientación EXIF a las fotos y la rotación del contenedor a los vídeos. Cada derivado se valida y publica mediante un temporal. Los originales permanecen inmutables. La API solo entrega derivados al propietario y cuando el trabajo está listo.
 
+La miniatura y la vista previa se preparan antes de actualizar la fila del trabajo. El worker comprueba el identificador y la vigencia de su concesión bajo bloqueo de fila antes de publicar. Si falla la publicación o se interrumpe antes del commit, el estado no pasa a listo y otro intento puede regenerar los derivados.
+
 ## Ejecutar y recuperar
 
 Con el [volumen inicializado](storage.md#activación-y-comprobación), activa el perfil de procesamiento. El valor `PROCESSING_CONCURRENCY` acepta de uno a cuatro trabajos simultáneos y por defecto es uno.

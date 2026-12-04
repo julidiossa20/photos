@@ -64,7 +64,7 @@ export function authService(db: DataSource, config: Config) {
           PHOTOS_ADMIN_PASSWORD: configured,
         } = config;
         if (file || configured) {
-          const created = await bootstrapAdmin(
+          const applied = await bootstrapAdmin(
             db,
             email,
             async () => {
@@ -84,12 +84,9 @@ export function authService(db: DataSource, config: Config) {
                 );
               return password;
             },
-            name,
+            { name, allowPasswordChange: true },
           );
-          if (
-            !created &&
-            !(await db.getRepository(users).existsBy({ email, role: 'ADMIN' }))
-          )
+          if (!applied)
             throw new HttpError(
               409,
               'ADMIN_ALREADY_CONFIGURED',
@@ -100,7 +97,7 @@ export function authService(db: DataSource, config: Config) {
         throw new HttpError(
           403,
           'ADMIN_SETUP_REQUIRED',
-          'Configura la contraseña inicial del administrador e inicia sesión si su cuenta ya existe.',
+          'Configura la contraseña del administrador en el archivo de entorno para usar Crear cuenta.',
         );
       }
       if (!(config.REGISTRATION_ENABLED ?? config.NODE_ENV !== 'production'))

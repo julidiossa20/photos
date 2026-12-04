@@ -60,7 +60,7 @@ function derivativePath(
   return [root, library, join(library, media)] as const;
 }
 
-export async function publishDerivatives(
+export async function stageDerivatives(
   storage: StorageSettings,
   media: {
     id: string;
@@ -89,12 +89,21 @@ export async function publishDerivatives(
     !video && media.orientation
       ? orientationFilters[media.orientation]
       : undefined;
-  for (const kind of derivativeKinds) {
-    const maxSize = kind === 'thumbnail' ? 320 : 1280;
-    const scale = `scale=w=min(iw\\,${maxSize}):h=min(ih\\,${maxSize}):force_original_aspect_ratio=decrease`;
-    const temporary = await mkdtemp(join(storage.root, 'temporary', 'write-'));
-    const staged = join(temporary, 'data');
-    try {
+  const stagedFiles: { temporary: string; kind: DerivativeKind }[] = [];
+  async function dispose() {
+    await Promise.all(
+      stagedFiles.map(({ temporary }) => removeTemporary(temporary)),
+    );
+  }
+  try {
+    for (const kind of derivativeKinds) {
+      const maxSize = kind === 'thumbnail' ? 320 : 1280;
+      const scale = `scale=w=min(iw\\,${maxSize}):h=min(ih\\,${maxSize}):force_original_aspect_ratio=decrease`;
+      const temporary = await mkdtemp(
+        join(storage.root, 'temporary', 'write-'),
+      );
+      stagedFiles.push({ temporary, kind });
+      const staged = join(temporary, 'data');
       const args = [
         '-v',
         'error',
@@ -177,13 +186,23 @@ export async function publishDerivatives(
         ]);
         hash = photoHash(stdout);
       }
-      await rename(staged, join(folders[2], `${kind}.jpg`));
-      await syncDirectory(folders[2]);
-    } finally {
-      await removeTemporary(temporary);
     }
+    return {
+      hash,
+      async publish() {
+        for (const { temporary, kind } of stagedFiles)
+          await rename(
+            join(temporary, 'data'),
+            join(folders[2], `${kind}.jpg`),
+          );
+        await syncDirectory(folders[2]);
+      },
+      dispose,
+    };
+  } catch (error) {
+    await dispose();
+    throw error;
   }
-  return hash;
 }
 
 export async function readDerivative(

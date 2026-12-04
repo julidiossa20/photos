@@ -1,5 +1,5 @@
-import { useEffect } from 'react';
 import { App as NativeApp } from '@capacitor/app';
+import { useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { android } from '../services/api';
 

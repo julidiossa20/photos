@@ -99,6 +99,26 @@ export type TakeoutInbox = {
     completed: number;
     total: number;
   };
+  jobs?: TakeoutJob[];
+};
+
+export type TakeoutJob = {
+  id: string;
+  status: 'running' | 'finished' | 'failed' | 'cancelled' | 'interrupted';
+  kind: 'folder' | 'inbox';
+  completed: number;
+  failed: number;
+  total: number;
+};
+
+export type TakeoutEntries = {
+  items: {
+    part: number;
+    path: string;
+    status: 'pending' | 'finished' | 'failed';
+    errorCode: string | null;
+  }[];
+  nextOffset: number | null;
 };
 
 export type TakeoutPreview = {

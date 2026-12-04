@@ -6,7 +6,7 @@ Una parte de Takeout contenía 311 JPEG, 1 PNG, 117 MP4 y 429 JSON, unos 5,44 GB
 
 ## Contrato normalizado
 
-`schemaVersion: 1` se valida con Zod en `packages/shared/src/media-metadata.ts`. La extracción devuelve el documento normalizado y las etiquetas privadas por separado. PostgreSQL será la fuente operativa en la fase de catálogo. Una edición confirmada programará la regeneración de su JSON. El JSON original de Takeout conservará sus bytes y claves desconocidas cuando se incorpore el importador.
+`schemaVersion: 1` se valida con Zod en `packages/shared/src/media-metadata.ts`. La extracción de JPEG, PNG y MP4 devuelve el documento normalizado y las etiquetas privadas por separado. PostgreSQL conserva la versión operativa y la edición confirmada marca la copia JSON para sincronizar. El JSON original de Takeout conserva sus bytes y claves desconocidas. Si se vuelve a importar el mismo SHA-256, el catálogo conserva las correcciones manuales y registra la nueva procedencia por separado.
 
 | Grupo                    | Campos candidatos                                                                                                         |
 | ------------------------ | ------------------------------------------------------------------------------------------------------------------------- |

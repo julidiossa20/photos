@@ -1,5 +1,5 @@
-import { LessThanOrEqual } from 'typeorm';
 import type { DataSource } from 'typeorm';
+import { LessThanOrEqual } from 'typeorm';
 import { sessions } from '../modules/auth/entities.js';
 
 const retentionMs = 7 * 24 * 60 * 60 * 1000;

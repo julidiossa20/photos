@@ -1,6 +1,7 @@
 import { readConfig } from '../../config/env.js';
 import { makeDataSource } from '../../database/data-source.js';
 import { importLooseFiles } from '../imports/loose-files.js';
+import { inspectLibraryStorage } from '../storage/reconcile.js';
 import { storageSettings } from '../storage/settings.js';
 import { reconcileMetadataSnapshots } from './snapshots.js';
 
@@ -11,7 +12,11 @@ try {
   if (!storage) throw new Error('Configura el volumen multimedia.');
   const db = await makeDataSource(config).initialize();
   try {
-    if (
+    if (command === 'inspect' && args.length === 0) {
+      console.log(
+        JSON.stringify(await inspectLibraryStorage(db, storage), null, 2),
+      );
+    } else if (
       command === 'reconcile' &&
       (args.length === 0 || (args.length === 1 && args[0] === '--rebuild'))
     ) {
@@ -51,7 +56,7 @@ try {
   }
 } catch {
   console.error(
-    'Comprueba PostgreSQL y el volumen. Uso: catalog reconcile [--rebuild] o catalog add <propietario> <lote> <archivos-o-carpetas>.',
+    'Comprueba PostgreSQL y el volumen. Uso: catalog inspect, catalog reconcile [--rebuild] o catalog add <propietario> <lote> <archivos-o-carpetas>.',
   );
   process.exitCode = 1;
 }

@@ -11,7 +11,7 @@ import {
 } from '../storage/volume.js';
 
 export async function syncMetadataSnapshot(
-  db: DataSource,
+  db: Pick<DataSource, 'transaction'>,
   storage: StorageSettings,
   ownerId: string,
   mediaId: string,

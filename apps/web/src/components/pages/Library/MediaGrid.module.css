@@ -1,0 +1,134 @@
+.timeline {
+  display: grid;
+  gap: 24px;
+}
+.section h2 {
+  margin: 0 0 8px;
+  font-size: 16px;
+}
+.section h2::first-letter {
+  text-transform: capitalize;
+}
+.grid {
+  display: grid;
+  gap: 4px;
+}
+.row {
+  display: flex;
+  gap: 4px;
+  height: var(--row-height);
+  overflow: clip;
+}
+.tile {
+  width: var(--tile-width);
+  min-width: 0;
+  position: relative;
+  border-radius: 4px;
+  overflow: hidden;
+  background: var(--surface-secondary);
+  isolation: isolate;
+  flex-shrink: 0;
+}
+.tile:focus-within {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+.tile[data-selected]::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border: 3px solid var(--primary);
+  border-radius: inherit;
+  pointer-events: none;
+}
+.cover {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  color: var(--text-secondary);
+  text-decoration: none;
+  position: relative;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  cursor: pointer;
+}
+.cover img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  min-width: 0;
+  min-height: 0;
+}
+.cover > span:not(.badge):not(.favorite) {
+  font-size: 12px;
+  text-align: center;
+  padding: 8px;
+}
+.badge,
+.favorite {
+  position: absolute;
+  padding: 2px 6px;
+  border-radius: 4px;
+  color: var(--frame-ink);
+  background: var(--viewer-overlay);
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+  pointer-events: none;
+  font-size: 12px;
+}
+.badge {
+  bottom: 6px;
+  right: 6px;
+}
+.favorite {
+  top: 6px;
+  right: 6px;
+}
+.badge svg,
+.favorite svg {
+  width: 15px;
+  height: 15px;
+}
+.check {
+  position: absolute;
+  z-index: 1;
+  pointer-events: none;
+  top: 6px;
+  left: 6px;
+  display: grid;
+  place-items: center;
+  color: var(--viewer-controls);
+  background: var(--viewer-overlay);
+  border: 1px solid var(--viewer-controls);
+  width: 25px;
+  height: 25px;
+  border-radius: 50%;
+}
+.tile[data-selected] .check {
+  color: var(--on-primary);
+  background: var(--primary);
+}
+@media (max-width: 767px) {
+  .grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 3px;
+  }
+  .row {
+    display: contents;
+  }
+  .tile {
+    width: auto;
+    aspect-ratio: 1;
+  }
+}
+@media (max-width: 325px) {
+  .grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

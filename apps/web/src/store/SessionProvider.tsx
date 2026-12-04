@@ -1,9 +1,9 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import type { PropsWithChildren } from 'react';
 import { ApiError } from '@photos/api-client';
+import type { PropsWithChildren } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, errorMessage } from '../services/api';
-import { SessionContext } from './session-context';
 import type { Session } from './session-context';
+import { SessionContext } from './session-context';
 
 export function SessionProvider({ children }: PropsWithChildren) {
   const [session, setSession] = useState<Session>({ state: 'loading' });

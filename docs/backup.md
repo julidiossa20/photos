@@ -26,3 +26,20 @@ La exportación contiene datos privados, incluidas las coordenadas e informació
 2. Ejecuta `storage check`, comprueba `/api/v1/ready` y exporta una biblioteca restaurada. Comprueba SHA-256 de originales, metadatos, membresías y referencias de importación contra la copia verificada.
 3. Prueba inicio de sesión, miniaturas, reproducción y una descarga autenticada. Puedes ejecutar `processing retry <propietario> <id>` y el worker para regenerar derivados.
 4. Para una recuperación de producción, rota el secreto JWT y revoca las sesiones recuperadas antes de admitir tráfico. Haz este cambio en la instalación restaurada. Documenta el tiempo de recuperación y el estado del respaldo antes de retirar una copia anterior.
+
+### Ensayo reproducible con datos sintéticos
+
+Desde la raíz, elige un proyecto y un nombre de contenedor nuevos si repetiste el ensayo. `db-test` usa almacenamiento efímero. `photos_restore` es una segunda base vacía dentro de ese PostgreSQL. `restored` es una copia independiente del directorio multimedia. El programa de prueba verifica el host y la base de origen antes de escribir.
+
+```sh
+docker compose -p photos-a-recovery --profile test run -d --name photos-a-recovery-fixtures --build tools sleep 900
+docker exec photos-a-recovery-fixtures sh -lc 'npm run build:packages && npm exec -- tsx apps/api/tests/recovery-rehearsal.ts prepare'
+docker compose -p photos-a-recovery exec -T db-test pg_dump -U photos_test -d photos_test --format=custom --file=/tmp/photos-recovery.dump
+docker exec photos-a-recovery-fixtures cp -a /tmp/photos-recovery/live /tmp/photos-recovery/volume-copy
+docker compose -p photos-a-recovery exec -T db-test createdb -U photos_test photos_restore
+docker compose -p photos-a-recovery exec -T db-test pg_restore -U photos_test --exit-on-error --no-owner --dbname=photos_restore /tmp/photos-recovery.dump
+docker exec photos-a-recovery-fixtures cp -a /tmp/photos-recovery/volume-copy /tmp/photos-recovery/restored
+docker exec photos-a-recovery-fixtures npm exec -- tsx apps/api/tests/recovery-rehearsal.ts verify
+```
+
+La preparación detiene sus escrituras antes del dump y de la copia del volumen. La verificación compara el catálogo exportado, comprueba los manifiestos y originales, inicia sesión contra la base restaurada, revisa el álbum y regenera ambos derivados tras apartar la copia anterior. [Resultados medidos](stability.md#restauración-y-rendimiento).

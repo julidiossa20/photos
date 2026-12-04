@@ -1,10 +1,12 @@
 import { createHash } from 'node:crypto';
 import { link, mkdtemp, open } from 'node:fs/promises';
 import { join } from 'node:path';
-import type { DataSource } from 'typeorm';
+import type { DataSource, QueryRunner } from 'typeorm';
 import { z } from 'zod';
+import { HttpError } from '../../common/errors.js';
 import { registerOriginal } from '../media/catalog.js';
-import { hasCode } from '../storage/errors.js';
+import { MetadataError } from '../metadata/extract.js';
+import { hasCode, StorageError } from '../storage/errors.js';
 import {
   checkVolume,
   ensureDirectory,
@@ -84,6 +86,8 @@ export async function importTakeout(
     jobId: string;
     parts: TakeoutPart[];
     signal?: AbortSignal;
+    runner?: QueryRunner;
+    shouldCancel?: () => Promise<boolean>;
   },
 ) {
   const owner = id.parse(input.ownerId);
@@ -103,8 +107,11 @@ export async function importTakeout(
         .sort(),
     ]),
   );
-  const lock = db.createQueryRunner();
+  const lock = input.runner ?? db.createQueryRunner();
   await lock.connect();
+  const sql = lock.manager;
+  const cancelled = async () =>
+    Boolean(signal?.aborted || (await input.shouldCancel?.()));
   try {
     const token = `${owner}:${job}`;
     const locks: { acquired: boolean }[] = await lock.query(
@@ -113,20 +120,22 @@ export async function importTakeout(
     );
     if (!locks[0]?.acquired) throw new Error('El lote ya se está ejecutando.');
     try {
-      await db.query(
+      await sql.query(
         `
         INSERT INTO import_jobs (id, owner_id, fingerprint, status, summary)
-        VALUES ($1, $2, $3, 'running', $4) ON CONFLICT (id) DO NOTHING
+        VALUES ($1, $2, $3, 'running', $4) ON CONFLICT (id) DO UPDATE
+          SET fingerprint = EXCLUDED.fingerprint, summary = EXCLUDED.summary
+          WHERE import_jobs.owner_id = EXCLUDED.owner_id AND import_jobs.fingerprint IS NULL
       `,
         [job, owner, fingerprint, plan.summary],
       );
-      const jobs: { fingerprint: string }[] = await db.query(
+      const jobs: { fingerprint: string }[] = await sql.query(
         'SELECT fingerprint FROM import_jobs WHERE id = $1 AND owner_id = $2',
         [job, owner],
       );
       if (jobs[0]?.fingerprint !== fingerprint)
         throw new Error('El lote y las fuentes no coinciden.');
-      await db.query(
+      await sql.query(
         "UPDATE import_jobs SET status = 'running', updated_at = now() WHERE id = $1 AND owner_id = $2",
         [job, owner],
       );
@@ -138,8 +147,27 @@ export async function importTakeout(
           job,
           plan.documents,
         );
+        for (let offset = 0; offset < plan.media.length; offset += 500) {
+          const entries = plan.media.slice(offset, offset + 500).map((item) => {
+            const sidecar = plan.associations.get(item);
+            return {
+              part: item.part,
+              path: item.path,
+              sidecar: sidecar
+                ? sidecarKeys.get(key(sidecar.part, sidecar.path))
+                : null,
+            };
+          });
+          await sql.query(
+            `INSERT INTO import_entries (owner_id, job_id, part, source_path, sidecar_key, status)
+              SELECT $1, $2, entry.part, entry.path, entry.sidecar, 'pending'
+              FROM jsonb_to_recordset($3::jsonb) AS entry(part integer, path text, sidecar text)
+              ON CONFLICT DO NOTHING`,
+            [owner, job, JSON.stringify(entries)],
+          );
+        }
         const existing: { part: number; source_path: string }[] =
-          await db.query(
+          await sql.query(
             "SELECT part, source_path FROM import_entries WHERE owner_id = $1 AND job_id = $2 AND status = 'finished'",
             [owner, job],
           );
@@ -153,12 +181,12 @@ export async function importTakeout(
         );
         let failed = 0;
         for (const [part, path] of parts.entries()) {
-          if (!needed.size || signal?.aborted) break;
+          if (!needed.size || (await cancelled())) break;
           for await (const source of takeoutInput(path)) {
-            if (signal?.aborted) break;
             const sourceId = key(part, source.path);
             const item = needed.get(sourceId);
             if (!item) continue;
+            if (await cancelled()) break;
             if (
               item.size !== source.size ||
               item.revision !== takeoutRevision(source)
@@ -168,49 +196,51 @@ export async function importTakeout(
             const sidecar = plan.associations.get(item);
             const documentId = sidecar ? key(sidecar.part, sidecar.path) : null;
             const parameters = [owner, job, part, item.path];
-            await db.query(
-              `
-              INSERT INTO import_entries (owner_id, job_id, part, source_path, sidecar_key, status)
-              VALUES ($1, $2, $3, $4, $5, 'pending') ON CONFLICT DO NOTHING
-            `,
-              [...parameters, documentId ? sidecarKeys.get(documentId) : null],
-            );
-            const stream = await verifiedTakeoutStream(source);
             try {
-              const { id: mediaId } = await registerOriginal(db, storage, {
-                ownerId: owner,
-                sourceKey: `takeout:${job}:${hash(sourceId)}`,
-                originalName: item.name,
-                input: stream,
-                expectedBytes: source.size,
-                signal,
-                takeout: documentId
-                  ? plan.documents.get(documentId)?.data
-                  : undefined,
-              });
-              await db.query(
-                `UPDATE import_entries SET media_id = $5, status = 'finished'
+              const stream = await verifiedTakeoutStream(source);
+              try {
+                const { id: mediaId } = await registerOriginal(sql, storage, {
+                  ownerId: owner,
+                  sourceKey: `takeout:${job}:${hash(sourceId)}`,
+                  originalName: item.name,
+                  input: stream,
+                  expectedBytes: source.size,
+                  signal,
+                  takeout: documentId
+                    ? plan.documents.get(documentId)?.data
+                    : undefined,
+                });
+                await sql.query(
+                  `UPDATE import_entries SET media_id = $5, status = 'finished', error_code = NULL
                 WHERE owner_id = $1 AND job_id = $2 AND part = $3 AND source_path = $4`,
-                [...parameters, mediaId],
-              );
-              completed.add(sourceId);
-            } catch {
-              if (!signal?.aborted) {
+                  [...parameters, mediaId],
+                );
+                completed.add(sourceId);
+              } finally {
+                stream.destroy();
+              }
+            } catch (error) {
+              if (!(await cancelled())) {
                 failed++;
-                await db.query(
-                  `UPDATE import_entries SET status = 'failed'
+                const code =
+                  error instanceof StorageError ||
+                  error instanceof HttpError ||
+                  error instanceof MetadataError
+                    ? error.code
+                    : 'IMPORT_FILE_FAILED';
+                await sql.query(
+                  `UPDATE import_entries SET status = 'failed', error_code = $5
                   WHERE owner_id = $1 AND job_id = $2 AND part = $3 AND source_path = $4`,
-                  parameters,
+                  [...parameters, code],
                 );
               }
-            } finally {
-              stream.destroy();
             }
           }
         }
-        if (needed.size && !signal?.aborted)
+        const stopped = await cancelled();
+        if (needed.size && !stopped)
           throw new Error('Faltan entradas del inventario.');
-        status = signal?.aborted ? 'cancelled' : failed ? 'failed' : 'finished';
+        status = stopped ? 'cancelled' : failed ? 'failed' : 'finished';
         return {
           jobId: job,
           status,
@@ -219,7 +249,7 @@ export async function importTakeout(
           total: plan.media.length,
         };
       } finally {
-        await db.query(
+        await sql.query(
           'UPDATE import_jobs SET status = $3, updated_at = now() WHERE id = $1 AND owner_id = $2',
           [job, owner, status],
         );
@@ -230,6 +260,6 @@ export async function importTakeout(
       ]);
     }
   } finally {
-    await lock.release();
+    if (!input.runner) await lock.release();
   }
 }

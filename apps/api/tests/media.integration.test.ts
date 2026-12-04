@@ -28,7 +28,11 @@ import { importTakeout } from '../src/modules/imports/takeout-import.js';
 import { registerOriginal } from '../src/modules/media/catalog.js';
 import { reconcileMetadataSnapshots } from '../src/modules/media/snapshots.js';
 import { extractMetadata } from '../src/modules/metadata/extract.js';
-import { processNext } from '../src/modules/processing/worker.js';
+import {
+  completeProcessing,
+  processNext,
+} from '../src/modules/processing/worker.js';
+import { inspectLibraryStorage } from '../src/modules/storage/reconcile.js';
 import {
   initializeVolume,
   type StorageSettings,
@@ -69,7 +73,7 @@ async function account(email = `${randomUUID()}@example.test`) {
     .send(credentials)
     .expect(204);
   const profile = await agent.get(`${prefix}/users/me`).expect(200);
-  return { agent, id: profile.body.id as string };
+  return { agent, credentials, id: profile.body.id as string };
 }
 
 function register(ownerId: string, sourceKey: string, data = image) {
@@ -225,6 +229,69 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
         .get(`${prefix}/albums/origins`)
         .expect(200);
       expect(origins.body).toMatchObject([{ folder: 'Viaje', count: 1 }]);
+    });
+
+    it('expone y reintenta una carpeta íntegra al recrear la API y conserva la propiedad', async () => {
+      const owner = await account();
+      const other = await account();
+      const id = randomUUID();
+      const directory = join(storage.root, 'imports', id);
+      await mkdir(directory, { recursive: true });
+      await writeFile(join(directory, 'fixture'), image);
+      await writeFile(
+        join(directory, 'files.ndjson'),
+        `${JSON.stringify({
+          path: 'Takeout/Google Fotos/Viaje/foto.png',
+          name: 'fixture',
+          size: image.length,
+          hash: createHash('sha256').update(image).digest('hex'),
+        })}\n`,
+      );
+      await db.query(
+        `INSERT INTO import_jobs (id, owner_id, status, summary, web_source, web_worker_pid)
+          VALUES ($1, $2, 'running', '{}', '{"kind":"folder"}', 2147483647)`,
+        [id, owner.id],
+      );
+      const fresh = request.agent(createApp(config, db).app);
+      await fresh
+        .post(`${prefix}/auth/web/login`)
+        .set(csrf)
+        .send(owner.credentials)
+        .expect(204);
+      const path = `${prefix}/takeout`;
+      const initial = await fresh.get(path).expect(200);
+      expect(initial.body.jobs).toMatchObject([
+        { id, status: 'interrupted', completed: 0 },
+      ]);
+      await other.agent.get(`${path}/${id}/entries`).expect(404);
+      await other.agent.post(`${path}/${id}/retry`).set(csrf).expect(404);
+      await fresh.post(`${path}/${id}/retry`).expect(403);
+      await fresh.post(`${path}/${id}/cancel`).set(csrf).expect(204);
+      expect((await fresh.get(path).expect(200)).body.jobs[0].status).toBe(
+        'cancelled',
+      );
+      await fresh.post(`${path}/${id}/retry`).set(csrf).expect(202);
+      await expect
+        .poll(
+          async () => (await fresh.get(path).expect(200)).body.jobs[0].status,
+          { timeout: 5000 },
+        )
+        .toBe('finished');
+      expect(
+        (await fresh.get(`${path}/${id}/entries`).expect(200)).body,
+      ).toMatchObject({
+        items: [
+          {
+            status: 'finished',
+            path: 'Takeout/Google Fotos/Viaje/foto.png',
+            errorCode: null,
+          },
+        ],
+        nextOffset: null,
+      });
+      expect(
+        (await fresh.get(`${prefix}/media`).expect(200)).body.items,
+      ).toHaveLength(1);
     });
 
     it('sube un vídeo MP4 y entrega su original con Range', async () => {
@@ -468,6 +535,68 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
       await owner.agent.get(endpoint).expect(404);
     });
 
+    it('no pierde fotografías entre cursores con precisión submilisegundo', async () => {
+      const owner = await account();
+      const first = await register(owner.id, 'cursor-precise-a');
+      const second = await register(owner.id, 'cursor-precise-b', alternate);
+      await db.query(
+        `UPDATE media SET sort_at = CASE WHEN id = $1
+          THEN '2025-01-01T00:00:00.000900Z'::timestamptz ELSE '2025-01-01T00:00:00.000800Z'::timestamptz END
+          WHERE owner_id = $2`,
+        [first.id, owner.id],
+      );
+      const page = await owner.agent
+        .get(`${prefix}/media`)
+        .query({ limit: 1 })
+        .expect(200);
+      expect(page.body.items[0].id).toBe(first.id);
+      const next = await owner.agent
+        .get(`${prefix}/media`)
+        .query({
+          limit: 1,
+          sortAt: page.body.nextCursor.sortAt,
+          cursorId: page.body.nextCursor.id,
+        })
+        .expect(200);
+      expect(next.body.items.map((item: { id: string }) => item.id)).toEqual([
+        second.id,
+      ]);
+    });
+
+    it('inspecciona un original alterado y una copia JSON pendiente sin escribir', async () => {
+      const owner = await account();
+      const media = await register(owner.id, 'inspeccion-lectura');
+      const sha = createHash('sha256').update(image).digest('hex');
+      const key = `${owner.id}/${sha.slice(0, 2)}/${sha}`;
+      const path = join(storage.root, 'originals', key);
+      const changed = Buffer.from(image);
+      const lastByte = changed.length - 1;
+      changed.writeUInt8(changed.readUInt8(lastByte) ^ 1, lastByte);
+      await writeFile(path, changed);
+      await db.query('UPDATE media SET snapshot_pending = true WHERE id = $1', [
+        media.id,
+      ]);
+      try {
+        const result = await inspectLibraryStorage(db, storage);
+        expect(result.originalHashMismatch?.examples).toContain(key);
+        expect(result.pendingSnapshot?.examples).toContain(
+          `${owner.id}/${media.id}.json`,
+        );
+        expect(await readFile(path)).toEqual(changed);
+        const [item] = await db.query(
+          'SELECT snapshot_pending FROM media WHERE id = $1',
+          [media.id],
+        );
+        expect(item.snapshot_pending).toBe(true);
+      } finally {
+        await writeFile(path, image);
+        await db.query(
+          'UPDATE media SET snapshot_pending = false WHERE id = $1',
+          [media.id],
+        );
+      }
+    });
+
     it('reintenta el JSON cuando el original y el registro ya se confirmaron', async () => {
       const owner = await account();
       const blocked = join(storage.root, 'metadata', owner.id);
@@ -626,6 +755,44 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
       });
       const result = await owner.agent.get(`${prefix}/media`).expect(200);
       expect(result.body.items).toHaveLength(1);
+    });
+
+    it('impide publicar con una concesión vencida y con un token desplazado', async () => {
+      const owner = await account();
+      const media = await register(owner.id, 'lease-fence');
+      const expired = randomUUID();
+      const current = randomUUID();
+      await db.query(
+        `UPDATE processing_jobs SET status = 'running', lease_token = $2,
+          lease_until = now() - interval '1 second' WHERE media_id = $1`,
+        [media.id, expired],
+      );
+      const stale = {
+        hash: null,
+        publish: async () => {
+          throw new Error('Publicación vencida');
+        },
+      };
+      expect(await completeProcessing(db, media.id, expired, stale)).toBe(
+        false,
+      );
+      await db.query(
+        `UPDATE processing_jobs SET lease_token = $2,
+          lease_until = now() + interval '1 minute' WHERE media_id = $1`,
+        [media.id, current],
+      );
+      let publications = 0;
+      const valid = {
+        hash: null,
+        publish: async () => {
+          publications++;
+        },
+      };
+      expect(await completeProcessing(db, media.id, current, valid)).toBe(true);
+      expect(await completeProcessing(db, media.id, expired, stale)).toBe(
+        false,
+      );
+      expect(publications).toBe(1);
     });
 
     it('recupera un trabajo vencido y orienta una miniatura sin modificar el original', async () => {

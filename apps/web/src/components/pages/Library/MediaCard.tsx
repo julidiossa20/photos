@@ -1,28 +1,97 @@
 import type { MediaItem } from '@photos/shared';
-import { Link } from 'react-router-dom';
-import styles from './LibraryPage.module.css';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { Icon } from '../../core/Icon';
+import styles from './MediaGrid.module.css';
 import { MediaImage } from './MediaImage';
 
-export function MediaCard({ item, ids }: { item: MediaItem; ids: string[] }) {
-  return (
-    <Link className={styles.card} to={`/library/${item.id}`} state={{ ids }}>
-      <div className={styles.frame} aria-hidden="true">
-        {item.processingStatus === 'ready' ? (
-          <MediaImage id={item.id} kind="thumbnail" alt="" lazy />
-        ) : (
-          <span>{item.kind === 'video' ? 'Vídeo' : 'Foto'}</span>
-        )}
-      </div>
-      <div className={styles.caption}>
-        <strong>{item.title ?? item.originalName}</strong>
-        {item.processingStatus !== 'ready' && (
+function duration(seconds: number) {
+  const value = Math.max(0, Math.floor(seconds));
+  return `${Math.floor(value / 60)}:${String(value % 60).padStart(2, '0')}`;
+}
+
+export function MediaCard({
+  item,
+  ids,
+  selecting = false,
+  checked = false,
+  disabled = false,
+  onSelect,
+}: {
+  item: MediaItem;
+  ids: string[];
+  selecting?: boolean;
+  checked?: boolean;
+  disabled?: boolean;
+  onSelect?(): void;
+}) {
+  const { search } = useLocation();
+  const navigate = useNavigate();
+  const destination = `/library/${item.id}`;
+  const title = item.title ?? item.originalName;
+  const content = (
+    <>
+      {item.processingStatus === 'ready' ? (
+        <MediaImage id={item.id} kind="thumbnail" alt="" lazy />
+      ) : (
+        <>
+          <Icon name={item.kind === 'video' ? 'play' : 'photos'} />
           <span>
             {item.processingStatus === 'failed'
               ? 'Vista previa no disponible'
-              : 'Procesando vista previa'}
+              : 'Procesando'}
           </span>
-        )}
-      </div>
+        </>
+      )}
+      {item.kind === 'video' && (
+        <span className={styles.badge} aria-hidden="true">
+          <Icon name="play" />
+          {item.durationSeconds !== null && duration(item.durationSeconds)}
+        </span>
+      )}
+      {item.favorite && (
+        <span className={styles.favorite} aria-hidden="true">
+          <Icon name="favorite" />
+        </span>
+      )}
+    </>
+  );
+  return selecting ? (
+    <button
+      className={styles.cover}
+      type="button"
+      aria-pressed={checked}
+      aria-label={`Seleccionar ${title}`}
+      onClick={onSelect}
+      disabled={disabled}
+    >
+      {content}
+      <span className={styles.check} aria-hidden="true">
+        {checked && <Icon name="check" />}
+      </span>
+    </button>
+  ) : (
+    <Link
+      className={styles.cover}
+      id={`media-tile-${item.id}`}
+      aria-label={title}
+      to={destination}
+      state={{ ids, search }}
+      onClick={(event) => {
+        if (
+          event.button !== 0 ||
+          event.altKey ||
+          event.ctrlKey ||
+          event.metaKey ||
+          event.shiftKey
+        )
+          return;
+        event.preventDefault();
+        navigate(destination, {
+          state: { ids, search, scroll: window.scrollY, returnId: item.id },
+        });
+      }}
+    >
+      {content}
     </Link>
   );
 }

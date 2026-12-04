@@ -1,6 +1,5 @@
-import { randomUUID } from 'node:crypto';
 import { Router } from 'express';
-import type { DataSource } from 'typeorm';
+import type { DataSource, QueryRunner } from 'typeorm';
 import { z } from 'zod';
 import { HttpError } from '../../common/errors.js';
 import type { Config } from '../../config/env.js';
@@ -8,28 +7,28 @@ import { csrf, secureTransport } from '../../middlewares/security.js';
 import { parseInput, validateRoute } from '../../middlewares/validation.js';
 import type { AuthService } from '../auth/service.js';
 import { authenticate, currentUser } from '../auth/session-middleware.js';
+import { StorageError } from '../storage/errors.js';
 import type { StorageSettings } from '../storage/volume.js';
 import { receiveTakeoutFolder } from './folder-upload.js';
 import { listTakeoutInbox, resolveTakeoutSources } from './inbox.js';
-import { importTakeout } from './takeout-import.js';
 import type { TakeoutPart } from './takeout-input.js';
 import { inspectTakeout } from './takeout-inventory.js';
+import {
+  acquireWebImport,
+  cancelWebImport,
+  failWebImport,
+  importNotFound,
+  listWebImports,
+  openWebImport,
+  releaseWebImport,
+  retryWebSource,
+  runWebImport,
+  takeoutSelection,
+  webSourceParts,
+} from './web-jobs.js';
 
-const selection = z.strictObject({
-  sources: z
-    .array(z.string().regex(/^[0-9a-f]{64}$/))
-    .min(1)
-    .max(128)
-    .refine((ids) => ids.length === new Set(ids).size),
-});
-type ImportState = {
-  id: string;
-  owner: string;
-  selection: string[];
-  status: 'running' | 'finished' | 'failed' | 'cancelled';
-  completed: number;
-  total: number;
-};
+const selection = z.strictObject({ sources: takeoutSelection });
+const jobParams = z.strictObject({ id: z.uuid() });
 
 export function takeoutRoutes(
   db: DataSource,
@@ -39,8 +38,6 @@ export function takeoutRoutes(
 ) {
   const router = Router();
   const protectWeb = csrf(config);
-  let latest: ImportState | undefined;
-  let inspecting = false;
   router.use(secureTransport(config), authenticate(auth), (_req, res, next) => {
     res.set('Cache-Control', 'private, no-store');
     next();
@@ -49,65 +46,92 @@ export function takeoutRoutes(
     storage && config.TAKEOUT_INBOX_OWNER === email.toLowerCase()
       ? config.TAKEOUT_INBOX
       : undefined;
+  const disabledInbox = () =>
+    new HttpError(
+      403,
+      'TAKEOUT_INBOX_DISABLED',
+      'La bandeja de Takeout no está habilitada para esta cuenta.',
+    );
 
-  function startImport(
-    volume: StorageSettings,
+  async function launch(
     owner: string,
-    sources: string[],
-    parts: TakeoutPart[],
-    dispose?: () => Promise<void>,
+    prepare: (
+      runner: QueryRunner,
+      volume: StorageSettings,
+    ) => Promise<{
+      id: string;
+      parts: TakeoutPart[];
+      kind: 'folder' | 'inbox';
+    }>,
   ) {
-    const retry =
-      sources.length > 0 &&
-      latest?.owner === owner &&
-      latest.status === 'failed' &&
-      latest.selection.join(',') === sources.join(',');
-    const id = retry ? (latest?.id ?? randomUUID()) : randomUUID();
-    const job: ImportState = {
-      id,
-      owner,
-      selection: sources,
-      status: 'running',
-      completed: 0,
-      total: 0,
-    };
-    latest = job;
-    void importTakeout(db, volume, { ownerId: owner, jobId: id, parts })
-      .then(({ status, completed, total }) =>
-        Object.assign(job, { status, completed, total }),
-      )
-      .catch(() => {
-        job.status = 'failed';
-      })
-      .finally(() => dispose?.().catch(() => undefined));
-    return id;
+    if (!storage)
+      throw new HttpError(
+        503,
+        'MEDIA_NOT_CONFIGURED',
+        'Activa el almacenamiento multimedia para importar.',
+      );
+    const runner = await acquireWebImport(db);
+    try {
+      const job = await prepare(runner, storage);
+      runWebImport(db, runner, storage, owner, job.id, job.parts, job.kind);
+      return job.id;
+    } catch (error) {
+      await releaseWebImport(runner);
+      if (error instanceof StorageError)
+        throw new HttpError(
+          error.code === 'STORAGE_FULL' ? 507 : 503,
+          error.code,
+          error.message,
+        );
+      throw error;
+    }
   }
 
   router.get('/', async (req, res) => {
     validateRoute(req);
     const user = currentUser(res.locals);
     const root = inboxFor(user.email);
-    const job = latest;
-    let active = null;
-    if (job?.owner === user.id) {
-      let completed = job.completed;
-      let total = job.total;
-      if (job.status === 'running') {
-        const [progress] = await db.query(
-          `SELECT (summary->>'media')::integer AS total,
-            (SELECT count(*)::integer FROM import_entries WHERE owner_id = $1 AND job_id = $2 AND status = 'finished') AS completed
-          FROM import_jobs WHERE owner_id = $1 AND id = $2`,
-          [user.id, job.id],
-        );
-        if (progress) ({ completed, total } = progress);
-      }
-      active = { status: job.status, completed, total };
-    }
+    const jobs = await listWebImports(db, user.id);
+    const latest = jobs[0];
+    const active = latest
+      ? {
+          status: latest.status === 'interrupted' ? 'failed' : latest.status,
+          completed: latest.completed,
+          total: latest.total,
+        }
+      : null;
     res.json({
       available: Boolean(root),
       storageReady: Boolean(storage),
       sources: root ? await listTakeoutInbox(root) : [],
       active,
+      jobs,
+    });
+  });
+
+  router.get('/:id/entries', async (req, res) => {
+    const { id } = parseInput(jobParams, req.params);
+    const { offset } = parseInput(
+      z.strictObject({
+        offset: z.coerce.number().int().min(0).max(50000).default(0),
+      }),
+      req.query,
+    );
+    const owner = currentUser(res.locals).id;
+    const [job] = await db.query(
+      'SELECT id FROM import_jobs WHERE owner_id = $1 AND id = $2 AND web_source IS NOT NULL',
+      [owner, id],
+    );
+    if (!job) throw importNotFound();
+    const rows = await db.query(
+      `SELECT part, source_path AS path, status, error_code AS "errorCode"
+        FROM import_entries WHERE owner_id = $1 AND job_id = $2
+        ORDER BY part, source_path OFFSET $3 LIMIT 101`,
+      [owner, id, offset],
+    );
+    res.json({
+      items: rows.slice(0, 100),
+      nextOffset: rows.length > 100 ? offset + 100 : null,
     });
   });
 
@@ -120,19 +144,8 @@ export function takeoutRoutes(
     validateRoute(req);
     const { sources } = parseInput(selection, req.body);
     const root = inboxFor(currentUser(res.locals).email);
-    if (!root)
-      throw new HttpError(
-        403,
-        'TAKEOUT_INBOX_DISABLED',
-        'La bandeja de Takeout no está habilitada para esta cuenta.',
-      );
-    if (inspecting || latest?.status === 'running')
-      throw new HttpError(
-        409,
-        'TAKEOUT_BUSY',
-        'Ya hay una revisión o importación en curso.',
-      );
-    inspecting = true;
+    if (!root || !storage) throw disabledInbox();
+    const runner = await acquireWebImport(db);
     try {
       const parts = await resolveTakeoutSources(root, sources);
       const report = await inspectTakeout(parts).catch(() => {
@@ -144,7 +157,7 @@ export function takeoutRoutes(
       });
       res.json(report);
     } finally {
-      inspecting = false;
+      await releaseWebImport(runner);
     }
   });
   router.post('/start', async (req, res) => {
@@ -152,51 +165,64 @@ export function takeoutRoutes(
     const { sources } = parseInput(selection, req.body);
     const user = currentUser(res.locals);
     const root = inboxFor(user.email);
-    if (!root || !storage)
-      throw new HttpError(
-        403,
-        'TAKEOUT_INBOX_DISABLED',
-        'La bandeja de Takeout no está habilitada para esta cuenta.',
+    if (!root) throw disabledInbox();
+    const id = await launch(user.id, async (runner) => {
+      const source = { kind: 'inbox', sources } as const;
+      const parts = await resolveTakeoutSources(root, sources);
+      const [previous] = await runner.query(
+        `SELECT id FROM import_jobs WHERE owner_id = $1 AND web_source = $2 AND status <> 'finished'
+          ORDER BY updated_at DESC, id DESC LIMIT 1`,
+        [user.id, source],
       );
-    const parts = await resolveTakeoutSources(root, sources);
-    if (inspecting || latest?.status === 'running')
-      throw new HttpError(
-        409,
-        'TAKEOUT_BUSY',
-        'Ya hay una revisión o importación en curso.',
-      );
-    const id = startImport(storage, user.id, sources, parts);
+      return {
+        id: await openWebImport(runner, user.id, source, previous?.id),
+        parts,
+        kind: source.kind,
+      };
+    });
     res.status(202).json({ id });
   });
   router.post('/folder', async (req, res) => {
     validateRoute(req);
-    if (!storage)
-      throw new HttpError(
-        503,
-        'MEDIA_NOT_CONFIGURED',
-        'Activa el almacenamiento multimedia para importar carpetas.',
-      );
-    if (inspecting || latest?.status === 'running')
-      throw new HttpError(
-        409,
-        'TAKEOUT_BUSY',
-        'Ya hay una revisión o importación en curso.',
-      );
-    inspecting = true;
-    try {
-      const { entries, dispose } = await receiveTakeoutFolder(
-        req,
-        storage.maxBytes,
-      );
-      const owner = currentUser(res.locals).id;
-      async function* uploadedFiles() {
-        yield* entries;
+    const owner = currentUser(res.locals).id;
+    const id = await launch(owner, async (runner, volume) => {
+      const id = await openWebImport(runner, owner, { kind: 'folder' });
+      try {
+        await receiveTakeoutFolder(req, volume, id);
+        return {
+          id,
+          parts: await webSourceParts(volume, id, { kind: 'folder' }),
+          kind: 'folder',
+        };
+      } catch (error) {
+        await failWebImport(runner, owner, id);
+        throw error;
       }
-      const id = startImport(storage, owner, [], [uploadedFiles], dispose);
-      res.status(202).json({ id });
-    } finally {
-      inspecting = false;
-    }
+    });
+    res.status(202).json({ id });
+  });
+  router.post('/:id/retry', async (req, res) => {
+    const { id } = parseInput(jobParams, req.params);
+    parseInput(z.strictObject({}), req.query);
+    const user = currentUser(res.locals);
+    await launch(user.id, async (runner, volume) => {
+      const source = await retryWebSource(runner, user.id, id);
+      const parts = await webSourceParts(
+        volume,
+        id,
+        source,
+        inboxFor(user.email),
+      );
+      await openWebImport(runner, user.id, source, id);
+      return { id, parts, kind: source.kind };
+    });
+    res.status(202).json({ id });
+  });
+  router.post('/:id/cancel', async (req, res) => {
+    const { id } = parseInput(jobParams, req.params);
+    parseInput(z.strictObject({}), req.query);
+    await cancelWebImport(db, currentUser(res.locals).id, id);
+    res.status(204).end();
   });
   return router;
 }

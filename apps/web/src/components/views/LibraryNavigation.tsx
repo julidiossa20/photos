@@ -1,0 +1,141 @@
+import { Link, useLocation } from 'react-router-dom';
+import { Icon, type IconName } from '../core/Icon';
+import styles from './LibraryLayout.module.css';
+
+const groups = [
+  {
+    title: '',
+    links: [
+      { label: 'Fotografías', href: '/library', icon: 'photos' },
+      { label: 'Álbumes', href: '/library/albums', icon: 'albums' },
+    ],
+  },
+  {
+    title: 'Biblioteca',
+    links: [
+      { label: 'Favoritos', href: '/library?view=favorites', icon: 'favorite' },
+      { label: 'Archivo', href: '/library?view=archive', icon: 'archive' },
+      { label: 'Papelera', href: '/library?view=trash', icon: 'trash' },
+    ],
+  },
+  {
+    title: 'Gestionar',
+    links: [
+      { label: 'Importaciones', href: '/library/manage', icon: 'upload' },
+      { label: 'Configuración', href: '/profile', icon: 'settings' },
+    ],
+  },
+] satisfies {
+  title: string;
+  links: { label: string; href: string; icon: IconName }[];
+}[];
+
+export function LibraryNavigation({
+  bytes,
+  admin,
+}: {
+  bytes?: number;
+  admin: boolean;
+}) {
+  const { pathname, search } = useLocation();
+  const params = new URLSearchParams(search);
+  const album = pathname === '/library/albums' || params.has('album');
+  const searching = pathname === '/library' && params.has('search');
+  const current = album
+    ? '/library/albums'
+    : pathname === '/library' && !searching && params.has('view')
+      ? `/library?view=${params.get('view')}`
+      : searching
+        ? ''
+        : pathname;
+  function link(label: string, href: string, icon: IconName) {
+    return (
+      <Link
+        key={href}
+        to={href}
+        className={styles.navItem}
+        title={label}
+        aria-label={label}
+        aria-current={current === href ? 'page' : undefined}
+      >
+        <Icon name={icon} />
+        <span>{label}</span>
+      </Link>
+    );
+  }
+  return (
+    <>
+      <aside className={styles.sidebar}>
+        <nav aria-label="Biblioteca">
+          {groups.map(({ title, links }) => (
+            <div key={title} className={styles.navGroup}>
+              {title && <div className={styles.navLabel}>{title}</div>}
+              {links.map(({ label, href, icon }) => link(label, href, icon))}
+            </div>
+          ))}
+          {admin &&
+            link('Cuentas familiares', '/profile#family-accounts', 'settings')}
+        </nav>
+        {bytes !== undefined && (
+          <div className={styles.storage} title="Espacio de los originales">
+            <Icon name="archive" />
+            <span>
+              {new Intl.NumberFormat('es', { maximumFractionDigits: 1 }).format(
+                bytes / 1024 ** 2,
+              )}{' '}
+              MiB en originales
+            </span>
+          </div>
+        )}
+      </aside>
+      <nav className={styles.bottom} aria-label="Navegación móvil">
+        <Link
+          to="/library"
+          aria-current={current === '/library' ? 'page' : undefined}
+        >
+          <Icon name="photos" />
+          <span>Fotos</span>
+        </Link>
+        <Link to="/library/albums" aria-current={album ? 'page' : undefined}>
+          <Icon name="albums" />
+          <span>Álbumes</span>
+        </Link>
+        <Link
+          to="/library?search=1"
+          aria-current={searching ? 'page' : undefined}
+        >
+          <Icon name="search" />
+          <span>Buscar</span>
+        </Link>
+        <details
+          className={styles.mobileMenu}
+          key={pathname + search}
+          onKeyDown={(event) => {
+            if (event.key === 'Escape' && event.currentTarget.open) {
+              event.currentTarget.open = false;
+              event.currentTarget.querySelector('summary')?.focus();
+            }
+          }}
+        >
+          <summary>
+            <Icon name="more" />
+            <span>Más</span>
+          </summary>
+          <div className={styles.menuPanel}>
+            {groups
+              .slice(1)
+              .flatMap(({ links }) =>
+                links.map(({ label, href, icon }) => link(label, href, icon)),
+              )}
+            {admin &&
+              link(
+                'Cuentas familiares',
+                '/profile#family-accounts',
+                'settings',
+              )}
+          </div>
+        </details>
+      </nav>
+    </>
+  );
+}
