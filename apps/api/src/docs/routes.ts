@@ -1,5 +1,5 @@
-import type { Express } from 'express';
 import { API_PREFIX } from '@photos/shared';
+import type { Express } from 'express';
 import helmet from 'helmet';
 import swagger from 'swagger-ui-express';
 import type { Config } from '../config/env.js';

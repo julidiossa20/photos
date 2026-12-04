@@ -51,3 +51,5 @@ El [catálogo multimedia](database.md#catálogo-multimedia) verifica propiedad a
 La vista de administración permite seleccionar una carpeta de Takeout. El navegador envía archivos y rutas relativas a la API, que prepara los insumos por flujo y usa el mismo inventario y catálogo que la bandeja local. [ADR de importación](adr/016-importacion-takeout.md).
 
 El [worker de procesamiento](processing.md) comparte PostgreSQL y el volumen privado con la API. Genera derivados locales y el catálogo mantiene su estado.
+
+El estado web de Takeout se guarda en PostgreSQL. Las carpetas completas conservan un manifiesto y archivos de trabajo bajo `imports/` en el volumen privado hasta terminar. La API mantiene la coordinación mediante bloqueos consultivos de PostgreSQL. El worker prepara derivados fuera de la transacción y publica solo cuando conserva una concesión válida bajo bloqueo de fila.

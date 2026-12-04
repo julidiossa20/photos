@@ -1,0 +1,216 @@
+import { createHash } from 'node:crypto';
+import { opendir } from 'node:fs/promises';
+import { join } from 'node:path';
+import type { DataSource } from 'typeorm';
+import { hasCode } from './errors.js';
+import {
+  checkVolume,
+  inspectDirectory,
+  openRegularFile,
+  type StorageSettings,
+} from './volume.js';
+
+type Issue =
+  | 'unreferencedOriginal'
+  | 'missingOriginal'
+  | 'originalSizeMismatch'
+  | 'originalHashMismatch'
+  | 'orphanDerivative'
+  | 'missingDerivative'
+  | 'missingSnapshot'
+  | 'pendingSnapshot'
+  | 'missingSourceJson'
+  | 'temporary'
+  | 'incompleteImport'
+  | 'unsafeEntry';
+
+const uuid = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
+const original = new RegExp(`^${uuid}/[0-9a-f]{2}/[0-9a-f]{64}$`);
+const derivative = new RegExp(`^${uuid}/${uuid}/(?:thumbnail|preview)\\.jpg$`);
+const sourceJson = new RegExp(`^sources/${uuid}/${uuid}/[0-9a-f]{64}\\.json$`);
+const importId = new RegExp(`^${uuid}$`);
+
+async function* entries(
+  root: string,
+  device: number,
+  layers: number,
+  prefix = '',
+  unsafe?: (name: string) => void,
+): AsyncGenerator<string> {
+  const directory = join(root, prefix);
+  try {
+    await inspectDirectory(directory, device);
+    for await (const entry of await opendir(directory)) {
+      const key = prefix ? `${prefix}/${entry.name}` : entry.name;
+      if (layers > 1 && entry.isDirectory()) {
+        yield* entries(root, device, layers - 1, key, unsafe);
+      } else if (layers === 1 && entry.isFile()) {
+        yield key;
+      } else {
+        unsafe?.(key);
+      }
+    }
+  } catch (error) {
+    if (hasCode(error, 'ENOENT')) return;
+    if (!prefix) throw error;
+    unsafe?.(prefix);
+  }
+}
+
+export async function inspectLibraryStorage(
+  db: DataSource,
+  storage: StorageSettings,
+) {
+  const device = await checkVolume(storage);
+  const report: Partial<Record<Issue, { count: number; examples: string[] }>> =
+    {};
+  const add = (issue: Issue, key: string) => {
+    report[issue] ??= { count: 0, examples: [] };
+    const item = report[issue];
+    item.count++;
+    // Report internal keys only. Never echo names of unexpected filesystem entries.
+    if (issue !== 'unsafeEntry' && item.examples.length < 20)
+      item.examples.push(key);
+  };
+  const collect = async (group: string, layers: number, pattern: RegExp) => {
+    const found = new Set<string>();
+    for await (const key of entries(
+      join(storage.root, group),
+      device,
+      layers,
+      '',
+      () => add('unsafeEntry', group),
+    )) {
+      if (pattern.test(key)) found.add(key);
+      else add('unsafeEntry', group);
+    }
+    return found;
+  };
+
+  const originals = await collect('originals', 3, original);
+  const derivatives = await collect('derivatives', 3, derivative);
+  const snapshots = await collect(
+    'metadata',
+    2,
+    new RegExp(`^${uuid}/${uuid}\\.json$`),
+  );
+  const sidecars = await collect(
+    'sources',
+    3,
+    new RegExp(`^${uuid}/${uuid}/[0-9a-f]{64}\\.json$`),
+  );
+  let cursor: [string | null, string | null] = [null, null];
+  for (;;) {
+    const rows: {
+      owner_id: string;
+      sha256: string;
+      size_bytes: string;
+      referenced: boolean;
+    }[] = await db.query(
+      `SELECT object.owner_id, object.sha256, object.size_bytes,
+        EXISTS (SELECT 1 FROM media item WHERE item.owner_id = object.owner_id AND item.sha256 = object.sha256) AS referenced
+        FROM media_objects object WHERE $1::uuid IS NULL OR (object.owner_id, object.sha256) > ($1::uuid, $2::char(64))
+        ORDER BY object.owner_id, object.sha256 LIMIT 250`,
+      cursor,
+    );
+    if (!rows.length) break;
+    for (const row of rows) {
+      const key = `${row.owner_id}/${row.sha256.slice(0, 2)}/${row.sha256}`;
+      if (!row.referenced) add('unreferencedOriginal', key);
+      if (!originals.delete(key)) {
+        add('missingOriginal', key);
+        continue;
+      }
+      try {
+        const file = await openRegularFile(
+          join(storage.root, 'originals', key),
+          device,
+        );
+        if (BigInt(file.size) !== BigInt(row.size_bytes)) {
+          await file.handle.close();
+          add('originalSizeMismatch', key);
+          continue;
+        }
+        const hash = createHash('sha256');
+        for await (const chunk of file.handle.createReadStream())
+          hash.update(chunk);
+        if (hash.digest('hex') !== row.sha256) add('originalHashMismatch', key);
+      } catch {
+        add('missingOriginal', key);
+      }
+    }
+    const last = rows[rows.length - 1];
+    if (last) cursor = [last.owner_id, last.sha256];
+  }
+  for (const key of originals) add('unreferencedOriginal', key);
+
+  let after: string | null = null;
+  for (;;) {
+    const rows: {
+      id: string;
+      owner_id: string;
+      snapshot_pending: boolean;
+      status: string | null;
+    }[] = await db.query(
+      `SELECT item.id, item.owner_id, item.snapshot_pending, job.status FROM media item
+        LEFT JOIN processing_jobs job ON job.media_id = item.id AND job.owner_id = item.owner_id
+        WHERE $1::uuid IS NULL OR item.id > $1 ORDER BY item.id LIMIT 250`,
+      [after],
+    );
+    if (!rows.length) break;
+    for (const item of rows) {
+      const key = `${item.owner_id}/${item.id}`;
+      if (item.snapshot_pending) add('pendingSnapshot', `${key}.json`);
+      if (!snapshots.has(`${key}.json`)) add('missingSnapshot', `${key}.json`);
+      for (const kind of ['thumbnail', 'preview']) {
+        const name = `${key}/${kind}.jpg`;
+        if (!derivatives.delete(name) && item.status === 'ready')
+          add('missingDerivative', name);
+      }
+      after = item.id;
+    }
+  }
+  for (const key of derivatives) add('orphanDerivative', key);
+
+  let lastKey = '';
+  for (;;) {
+    const rows: { sidecar_key: string }[] = await db.query(
+      'SELECT DISTINCT sidecar_key FROM import_entries WHERE sidecar_key > $1 ORDER BY sidecar_key LIMIT 250',
+      [lastKey],
+    );
+    if (!rows.length) break;
+    for (const { sidecar_key: key } of rows) {
+      if (!sourceJson.test(key)) add('unsafeEntry', 'sources');
+      else if (!sidecars.has(key.slice('sources/'.length)))
+        add('missingSourceJson', key);
+      lastKey = key;
+    }
+  }
+
+  for (const [group, pattern, issue] of [
+    ['temporary', /^write-[a-zA-Z0-9]{6}$/, 'temporary'],
+    ['imports', importId, 'incompleteImport'],
+  ] as const) {
+    const root = join(storage.root, group);
+    try {
+      await inspectDirectory(root, device);
+      for await (const entry of await opendir(root)) {
+        if (!entry.isDirectory() || !pattern.test(entry.name)) continue;
+        if (group === 'imports') {
+          const manifest = await openRegularFile(
+            join(root, entry.name, 'files.ndjson'),
+            device,
+          ).catch(() => undefined);
+          if (manifest) {
+            await manifest.handle.close();
+            continue;
+          }
+        }
+        add(issue, entry.name);
+      }
+    } catch (error) {
+      if (!hasCode(error, 'ENOENT')) throw error;
+    }
+  }
+  return report;
+}

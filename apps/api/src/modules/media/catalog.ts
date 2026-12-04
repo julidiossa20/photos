@@ -18,7 +18,7 @@ import { syncMetadataSnapshot } from './snapshots.js';
 
 type CatalogRow = {
   id: string;
-  sort_at: Date;
+  cursor_sort_at: string;
   metadata: MediaMetadata;
   sha256: string;
   mime: MediaMime;
@@ -35,7 +35,7 @@ const sourceInput = z.strictObject({
 });
 
 export async function registerOriginal(
-  db: DataSource,
+  db: Pick<DataSource, 'transaction'>,
   storage: StorageSettings,
   {
     input,
@@ -165,7 +165,8 @@ export async function registerOriginal(
 }
 
 const select = `
-  SELECT item.id, item.sort_at, item.metadata, original.sha256, original.mime, original.size_bytes,
+  SELECT item.id, to_char(item.sort_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS cursor_sort_at,
+    item.metadata, original.sha256, original.mime, original.size_bytes,
     processing.status AS processing_status, item.favorite, item.trashed_at
   FROM media item JOIN media_objects original USING (owner_id, sha256)
   JOIN processing_jobs processing ON processing.media_id = item.id AND processing.owner_id = item.owner_id
@@ -221,7 +222,7 @@ export async function listMedia(
   const last = page.at(-1);
   const nextCursor =
     last && rows.length > limit
-      ? { sortAt: last.sort_at.toISOString(), id: last.id }
+      ? { sortAt: last.cursor_sort_at, id: last.id }
       : null;
   return { items: page.map(publicMedia), nextCursor };
 }

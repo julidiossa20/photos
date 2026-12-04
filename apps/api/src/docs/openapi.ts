@@ -203,8 +203,68 @@ export const openApi = {
       ]),
     ),
     '/takeout': protectedEndpoint(
-      'Consultar bandeja privada e importación en curso',
-      response('Fuentes y progreso de Takeout'),
+      'Consultar bandeja privada y las últimas 20 importaciones propias',
+      response('Fuentes, progreso e historial persistente de Takeout'),
+    ),
+    '/takeout/{id}/entries': {
+      get: {
+        summary: 'Consultar resultados por archivo de una importación propia',
+        security: [{ webSession: [] }, { androidBearer: [] }],
+        parameters: [
+          {
+            name: 'id',
+            in: 'path',
+            required: true,
+            schema: { type: 'string', format: 'uuid' },
+          },
+          {
+            name: 'offset',
+            in: 'query',
+            schema: { type: 'integer', minimum: 0, maximum: 50000 },
+          },
+        ],
+        responses: {
+          '200': response('Página de hasta 100 entradas'),
+          '401': error,
+          '404': error,
+        },
+      },
+    },
+    ...Object.fromEntries(
+      ['retry', 'cancel'].map((action) => [
+        `/takeout/{id}/${action}`,
+        {
+          post: {
+            summary:
+              action === 'retry'
+                ? 'Reintentar entradas pendientes o fallidas de una importación propia'
+                : 'Solicitar la cancelación de una importación propia',
+            security: [{ webSession: [] }, { androidBearer: [] }],
+            parameters: [
+              {
+                name: 'id',
+                in: 'path',
+                required: true,
+                schema: { type: 'string', format: 'uuid' },
+              },
+              {
+                name: 'X-CSRF-Protection',
+                in: 'header',
+                description: 'Obligatoria con sesión web',
+                schema: { const: '1' },
+              },
+            ],
+            responses: {
+              [action === 'retry' ? '202' : '204']:
+                response('Solicitud aceptada'),
+              '401': error,
+              '403': error,
+              '404': error,
+              '409': error,
+            },
+          },
+        },
+      ]),
     ),
     ...Object.fromEntries(
       ['preview', 'start'].map((action) => [

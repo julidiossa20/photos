@@ -30,6 +30,8 @@ Si el correo ya existía como USER, abre **Crear cuenta** con la sesión cerrada
 
 Para usar un archivo de contraseña, configura `PHOTOS_ADMIN_PASSWORD_FILE=/run/photos-secrets/admin-password` y guarda la clave en el archivo privado `.photos-secrets/admin-password`. La ruta de la variable se interpreta dentro del contenedor. El archivo debe ser legible por el usuario de la API y tiene prioridad sobre `PHOTOS_ADMIN_PASSWORD`. Después de validar el acceso puedes retirar la contraseña inicial de la configuración. La cuenta conserva el hash en PostgreSQL. Usa el restablecimiento de mantenimiento para cambiar la contraseña de un administrador existente.
 
+Los endpoints de historial y control de importaciones consultan siempre el propietario de la sesión. Las transiciones de reintento y cancelación aplican CSRF en web y autenticación por canal. Las rutas físicas y los detalles de extractores quedan fuera de las respuestas de error por archivo.
+
 En **Perfil → Cuentas familiares**, el administrador puede elegir una cuenta y confirmar su propia contraseña para asignarle una temporal. Se audita quién la cambió y se cierran las sesiones de la cuenta afectada. La persona puede cambiar su contraseña en **Perfil** después de ingresar. Las cuentas administradoras se recuperan desde mantenimiento.
 
 ### Recuperar una cuenta existente

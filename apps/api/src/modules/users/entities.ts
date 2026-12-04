@@ -1,5 +1,5 @@
-import { EntitySchema } from 'typeorm';
 import type { Role, UserProfile } from '@photos/shared';
+import { EntitySchema } from 'typeorm';
 
 interface User {
   id: string;
