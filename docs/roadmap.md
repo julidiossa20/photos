@@ -155,7 +155,8 @@ GitHub Actions y la depuración manual de sesiones ya están disponibles. La pro
 ## Estabilización de Photos Web
 
 - **Verificado** · Los resultados de la consolidación técnica, medidas y restauración están en el [informe del bloque A](stability.md).
-- **Pendiente** · Auditoría en navegador, aprobación del sistema visual, rediseño y validación de accesibilidad. La validación multimedia amplia y los escenarios de carga reales corresponden al bloque C.
+- **Verificado** · Auditoría visual inicial en Edge con tres tamaños, dos temas y reproducción de un vídeo sintético. [Capturas y propuesta](design.md).
+- **Bloqueado** · Rediseño general a la espera de aprobación de la propuesta. La validación de accesibilidad y la prueba multimedia amplia siguen pendientes.
 - **Pendiente** · Formatos adicionales, funciones inteligentes y migración al servidor definitivo. Android conserva sus hitos separados.
 
 ## Biblioteca familiar compartida

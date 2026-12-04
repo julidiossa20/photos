@@ -161,6 +161,17 @@ describe('Rutas iniciales', () => {
       items: [],
       nextCursor: null,
     });
+    vi.spyOn(api, 'takeoutInbox').mockResolvedValue({
+      available: false,
+      storageReady: true,
+      sources: [],
+      active: null,
+    });
+    vi.spyOn(api, 'mediaManagement').mockResolvedValue({
+      originals: 0,
+      bytes: 0,
+      jobs: [],
+    });
     const upload = vi
       .spyOn(api, 'uploadFile')
       .mockResolvedValue({ id: 'media', snapshotPending: false });
@@ -174,11 +185,15 @@ describe('Rutas iniciales', () => {
         createdAt: '2025-01-01T00:00:00Z',
       },
     });
-    expect(screen.getByRole('heading', { name: 'Biblioteca' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Fotografías' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('link', { name: 'Subir contenido' }));
     const file = new File(['bytes'], 'synthetic.png', { type: 'image/png' });
-    fireEvent.change(screen.getByLabelText('Fotos y vídeos JPEG, PNG o MP4'), {
-      target: { files: [file] },
-    });
+    fireEvent.change(
+      await screen.findByLabelText('Fotos y vídeos JPEG, PNG o MP4'),
+      {
+        target: { files: [file] },
+      },
+    );
     fireEvent.click(screen.getByRole('button', { name: 'Subir archivos' }));
     expect(await screen.findByText('1 de 1 archivos guardados')).toBeTruthy();
     expect(upload).toHaveBeenCalledWith(
@@ -248,7 +263,7 @@ describe('Rutas iniciales', () => {
     });
     fireEvent.click(await screen.findByRole('button', { name: 'Cargar más' }));
     expect(
-      await screen.findByRole('heading', { name: 'Fecha desconocida' }),
+      await screen.findByRole('heading', { name: 'Sin fecha conocida' }),
     ).toBeTruthy();
     expect(listMedia).toHaveBeenLastCalledWith(
       cursor,
@@ -262,6 +277,7 @@ describe('Rutas iniciales', () => {
     expect(
       await screen.findByRole('heading', { name: 'Foto sintética' }),
     ).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Información' }));
     expect(screen.getByText('64 × 48')).toBeTruthy();
     fireEvent.change(await screen.findByLabelText('Álbum de destino'), {
       target: { value: 'travel' },

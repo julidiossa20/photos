@@ -5,8 +5,10 @@ import { Feedback } from '../../core/Feedback';
 import styles from './LibraryPage.module.css';
 
 export function MediaSearchForm({
+  initial = {},
   onSearch,
 }: {
+  initial?: MediaSearch;
   onSearch(search: MediaSearch): void;
 }) {
   const [error, setError] = useState('');
@@ -36,14 +38,28 @@ export function MediaSearchForm({
     >
       <label>
         Buscar por nombre, título o descripción
-        <input type="search" name="q" maxLength={120} />
+        <input
+          type="search"
+          name="q"
+          maxLength={120}
+          defaultValue={initial.q}
+        />
       </label>
-      <details>
+      <details
+        open={Boolean(
+          initial.kind ||
+            initial.from ||
+            initial.to ||
+            initial.camera ||
+            initial.device ||
+            initial.location,
+        )}
+      >
         <summary>Más filtros</summary>
         <div className={styles.searchFilters}>
           <label>
             Tipo
-            <select name="kind">
+            <select name="kind" defaultValue={initial.kind ?? ''}>
               <option value="">Todos</option>
               <option value="photo">Fotos</option>
               <option value="video">Vídeos</option>
@@ -51,19 +67,24 @@ export function MediaSearchForm({
           </label>
           <label>
             Captura desde
-            <input type="date" name="from" />
+            <input type="date" name="from" defaultValue={initial.from} />
           </label>
           <label>
             Captura hasta
-            <input type="date" name="to" />
+            <input type="date" name="to" defaultValue={initial.to} />
           </label>
           <label>
             Cámara
-            <input type="text" name="camera" maxLength={80} />
+            <input
+              type="text"
+              name="camera"
+              maxLength={80}
+              defaultValue={initial.camera}
+            />
           </label>
           <label>
             Dispositivo
-            <select name="device">
+            <select name="device" defaultValue={initial.device ?? ''}>
               <option value="">Todos</option>
               <option value="ANDROID_PHONE">Android</option>
               <option value="IOS_PHONE">iPhone</option>
@@ -71,7 +92,7 @@ export function MediaSearchForm({
           </label>
           <label>
             Lugares
-            <select name="location">
+            <select name="location" defaultValue={initial.location ?? ''}>
               <option value="">Todos</option>
               <option value="yes">Con ubicación</option>
               <option value="no">Sin ubicación</option>

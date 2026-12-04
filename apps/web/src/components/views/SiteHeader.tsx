@@ -17,7 +17,7 @@ export function SiteHeader({
     <header className={styles['site-header']}>
       <div className={`shell ${styles['header-inner']}`}>
         <Link className={styles.brand} to="/">
-          <span className={styles['brand-mark']} aria-hidden="true" />
+          <img src="/photos.svg" width="30" height="30" alt="" />
           Photos
         </Link>
         <nav className={styles.navigation} aria-label="Navegación principal">

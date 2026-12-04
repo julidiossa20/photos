@@ -5,6 +5,7 @@ import { ButtonLink } from '../../core/Button';
 import { Feedback } from '../../core/Feedback';
 import { PageHeading } from '../../core/PageHeading';
 import { Panel } from '../../core/Panel';
+import { LibraryUpload } from './LibraryUpload';
 import { TakeoutImport } from './TakeoutImport';
 
 const jobStatus = {
@@ -50,6 +51,9 @@ export function LibraryManagement() {
           </ButtonLink>
         }
       />
+      <div id="upload">
+        <LibraryUpload onImported={refresh} />
+      </div>
       <TakeoutImport onImported={refresh} />
       {error && <Feedback error>{error}</Feedback>}
       {!data && !error && <Feedback>Cargando información…</Feedback>}

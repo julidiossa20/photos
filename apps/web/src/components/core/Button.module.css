@@ -3,23 +3,26 @@
   color: var(--on-button);
   border: 1px solid transparent;
   padding: 0.55rem 0.95rem;
-  border-radius: 0.65rem;
+  border-radius: 8px;
   font: inherit;
-  font-weight: 650;
+  font-weight: 500;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 0.45rem;
-  min-height: 2.75rem;
+  min-height: 40px;
   cursor: pointer;
   text-decoration: none;
-}
-.button:hover {
-  background: var(--button-hover);
 }
 .button:disabled {
   opacity: 0.7;
   cursor: wait;
+}
+.button:hover:not(:disabled) {
+  background: var(--button-hover);
+}
+.button:active:not(:disabled) {
+  background: var(--primary-active);
 }
 .secondary,
 .subtle {
@@ -27,13 +30,30 @@
   color: var(--ink);
   border-color: var(--border);
 }
+.subtle {
+  border-color: transparent;
+}
 .compact,
 .subtle {
   padding: 0.4rem 0.7rem;
 }
-.secondary:hover,
-.subtle:hover {
-  background: var(--surface);
+.secondary:hover:not(:disabled),
+.subtle:hover:not(:disabled) {
+  background: var(--surface-hover);
+}
+.danger,
+.danger:hover:not(:disabled),
+.danger:active:not(:disabled) {
+  color: var(--danger);
+  background: var(--danger-subtle);
+}
+.compact {
+  min-height: 32px;
+}
+@media (max-width: 767px) {
+  .button {
+    min-height: 44px;
+  }
 }
 @media (prefers-reduced-motion: no-preference) {
   .button {

@@ -9,6 +9,8 @@ import { LibraryPage } from '../components/pages/Library/LibraryPage';
 import { MediaViewerPage } from '../components/pages/Library/MediaViewer';
 import { NotFoundPage } from '../components/pages/NotFoundPage';
 import { ProfilePage } from '../components/pages/ProfilePage';
+import { AuthLayout } from '../components/views/AuthLayout';
+import { LibraryLayout } from '../components/views/LibraryLayout';
 import { SiteLayout } from '../components/views/SiteLayout';
 import { RequireSession } from './RequireSession';
 
@@ -17,17 +19,21 @@ export function AppRoutes() {
     <Routes>
       <Route element={<SiteLayout />}>
         <Route index element={<HomePage />} />
+        <Route path="*" element={<NotFoundPage />} />
+      </Route>
+      <Route element={<AuthLayout />}>
         <Route path="login" element={<LoginPage />} />
         <Route path="register" element={<RegisterPage />} />
-        <Route element={<RequireSession />}>
+      </Route>
+      <Route element={<RequireSession />}>
+        <Route element={<LibraryLayout />}>
           <Route path="dashboard" element={<DashboardPage />} />
           <Route path="library" element={<LibraryPage />} />
           <Route path="library/manage" element={<LibraryManagement />} />
           <Route path="library/albums" element={<AlbumsPage />} />
-          <Route path="library/:id" element={<MediaViewerPage />} />
           <Route path="profile" element={<ProfilePage />} />
         </Route>
-        <Route path="*" element={<NotFoundPage />} />
+        <Route path="library/:id" element={<MediaViewerPage />} />
       </Route>
     </Routes>
   );

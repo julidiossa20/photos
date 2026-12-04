@@ -1,5 +1,5 @@
-import { createContext } from 'react';
 import type { UserProfile } from '@photos/shared';
+import { createContext } from 'react';
 
 export type Session =
   | { state: 'loading' | 'anonymous' }

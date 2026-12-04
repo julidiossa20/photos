@@ -2,7 +2,7 @@ import type { ComponentProps } from 'react';
 import { Link } from 'react-router-dom';
 import styles from './Button.module.css';
 
-type Variant = 'secondary' | 'subtle' | 'compact';
+type Variant = 'secondary' | 'subtle' | 'compact' | 'danger';
 type ButtonStyle = { variant?: Variant };
 
 function buttonClass(variant?: Variant) {

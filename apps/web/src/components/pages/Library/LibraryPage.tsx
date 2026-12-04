@@ -1,62 +1,111 @@
-import type { Album, MediaItem, MediaSearch, MediaView } from '@photos/shared';
-import { useEffect, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import {
+  type Album,
+  type MediaSearch,
+  type MediaUpdate,
+  type MediaView,
+  mediaSearchSchema,
+} from '@photos/shared';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { useLocation, useSearchParams } from 'react-router-dom';
 import { android, api, errorMessage } from '../../../services/api';
 import { Button, ButtonLink } from '../../core/Button';
 import { Feedback } from '../../core/Feedback';
+import { Icon } from '../../core/Icon';
 import { PageHeading } from '../../core/PageHeading';
 import { AlbumMediaPicker } from './AlbumMediaPicker';
-import { AlbumSelection } from './AlbumSelection';
 import styles from './LibraryPage.module.css';
-import { LibraryUpload } from './LibraryUpload';
-import { MediaCard } from './MediaCard';
+import { groupByMonth, MediaGrid } from './MediaGrid';
 import { MediaSearchForm } from './MediaSearchForm';
+import { SelectionToolbar } from './SelectionToolbar';
 import { useMediaCatalog } from './useMediaCatalog';
 
-const unknown = 'unknown';
-const monthFormat = new Intl.DateTimeFormat('es', {
-  year: 'numeric',
-  month: 'long',
-  timeZone: 'UTC',
-});
+const titles: Record<MediaView, string> = {
+  library: 'Fotografías',
+  favorites: 'Favoritos',
+  archive: 'Archivo',
+  trash: 'Papelera',
+};
+const empty: Record<MediaView, [string, string?]> = {
+  library: [
+    'Tu biblioteca está vacía',
+    'Añade fotografías y vídeos para empezar.',
+  ],
+  favorites: [
+    'Tus favoritos aparecerán aquí',
+    'Marca con un corazón las fotos y los vídeos que quieras encontrar fácilmente.',
+  ],
+  archive: ['El archivo está vacío'],
+  trash: ['La papelera está vacía'],
+};
+const filterKeys = [
+  'q',
+  'kind',
+  'from',
+  'to',
+  'camera',
+  'device',
+  'location',
+] as const;
 
-function groupByMonth(items: MediaItem[]) {
-  const groups = new Map<string, MediaItem[]>();
-  for (const item of items) {
-    const month = (item.localTime ?? item.capturedAt)?.slice(0, 7) ?? unknown;
-    const bucket = groups.get(month) ?? [];
-    bucket.push(item);
-    groups.set(month, bucket);
-  }
-  return [...groups].sort(([left], [right]) =>
-    left === unknown ? 1 : right === unknown ? -1 : right.localeCompare(left),
+export function LibraryPage() {
+  const [query] = useSearchParams();
+  const albumId = query.get('album') || undefined;
+  const requested = query.get('view');
+  const view =
+    requested === 'favorites' ||
+    requested === 'archive' ||
+    requested === 'trash'
+      ? requested
+      : 'library';
+  const parsed = mediaSearchSchema.safeParse(
+    Object.fromEntries(
+      filterKeys.flatMap((key) => {
+        const value = query.get(key);
+        return value ? [[key, value]] : [];
+      }),
+    ),
+  );
+  const filters = parsed.success ? parsed.data : {};
+  const key = JSON.stringify([view, albumId, filters]);
+  return (
+    <LibraryContent key={key} view={view} albumId={albumId} filters={filters} />
   );
 }
 
-function monthLabel(month: string) {
-  return month === unknown
-    ? 'Fecha desconocida'
-    : monthFormat.format(new Date(`${month}-01T00:00:00Z`));
-}
-
-export function LibraryPage() {
+function LibraryContent({
+  view,
+  albumId,
+  filters,
+}: {
+  view: MediaView;
+  albumId?: string;
+  filters: MediaSearch;
+}) {
   const [query, setQuery] = useSearchParams();
-  const albumId = query.get('album') || undefined;
+  const { state, search: locationSearch } = useLocation();
   const adding = Boolean(albumId && query.get('add') === '1');
+  const searching = query.has('search');
   const [album, setAlbum] = useState<Album>();
   const [albumError, setAlbumError] = useState('');
-  const [view, setView] = useState<MediaView>('library');
-  const [search, setSearch] = useState<MediaSearch>({});
   const [selecting, setSelecting] = useState(false);
   const [selected, setSelected] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [selectionError, setSelectionError] = useState('');
   const [albumFeedback, setAlbumFeedback] = useState('');
+  const filterKey = JSON.stringify(filters);
+  // Keep the catalogue request stable when only unrelated state changes.
+  const search = useMemo(
+    () => JSON.parse(filterKey) as MediaSearch,
+    [filterKey],
+  );
   const { page, error, loadingMore, refresh, loadMore } = useMediaCatalog(
     view,
     albumId,
     search,
   );
+  const more = useRef<HTMLDivElement>(null);
+  const restored = useRef(false);
+
   useEffect(() => {
     if (!albumId) return;
     const request = new AbortController();
@@ -70,21 +119,90 @@ export function LibraryPage() {
       });
     return () => request.abort();
   }, [albumId]);
+
+  useEffect(() => {
+    const node = more.current;
+    if (
+      !node ||
+      !page?.nextCursor ||
+      error ||
+      loadingMore ||
+      typeof IntersectionObserver === 'undefined'
+    )
+      return;
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (entry?.isIntersecting) void loadMore();
+      },
+      { rootMargin: '280px' },
+    );
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [error, loadMore, loadingMore, page?.nextCursor]);
+
+  useEffect(() => {
+    if (!page || restored.current || typeof state?.restoreId !== 'string')
+      return;
+    const tile = document.getElementById(`media-tile-${state.restoreId}`);
+    if (!tile && page.nextCursor && !loadingMore && !error) {
+      void loadMore();
+      return;
+    }
+    if (!tile) return;
+    const frame = requestAnimationFrame(() => {
+      tile.focus({ preventScroll: true });
+      if (typeof state.scroll === 'number' && state.scroll > 0)
+        window.scrollTo(0, state.scroll);
+      tile.scrollIntoView?.({ block: 'nearest' });
+      restored.current = true;
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [error, loadMore, loadingMore, page, state]);
+
   const groups = groupByMonth(page?.items ?? []);
   const ids = groups.flatMap(([, items]) => items.map((item) => item.id));
-  async function moveSelection() {
+  const title = albumId
+    ? (album?.name ?? 'Álbum')
+    : searching
+      ? 'Buscar'
+      : titles[view];
+  const message = searching
+    ? [
+        'No encontramos resultados',
+        'Prueba con otros términos o modifica los filtros.',
+      ]
+    : albumId
+      ? ['El álbum está vacío']
+      : empty[view];
+
+  function setFilters(value: MediaSearch) {
+    setQuery(
+      (existing) => {
+        const updated = new URLSearchParams(existing);
+        for (const key of filterKeys) {
+          const filter = value[key];
+          if (filter) updated.set(key, filter);
+          else updated.delete(key);
+        }
+        return updated;
+      },
+      { replace: true },
+    );
+  }
+  async function changeSelection(changes: MediaUpdate) {
     setBusy(true);
     setSelectionError('');
     const failed: string[] = [];
     for (const id of selected) {
       try {
-        await api.editMedia(id, { trashed: view !== 'trash' });
+        await api.editMedia(id, changes);
       } catch (problem) {
         failed.push(id);
         setSelectionError(errorMessage(problem));
       }
     }
     setSelected(failed);
+    if (!failed.length) setSelecting(false);
     setBusy(false);
     refresh();
   }
@@ -102,8 +220,9 @@ export function LibraryPage() {
   function closePicker() {
     setQuery(
       (value) => {
-        value.delete('add');
-        return value;
+        const next = new URLSearchParams(value);
+        next.delete('add');
+        return next;
       },
       { replace: true },
     );
@@ -124,45 +243,59 @@ export function LibraryPage() {
       setBusy(false);
     }
   }
+
   return (
     <>
+      {albumId && (
+        <ButtonLink to="/library/albums" variant="subtle">
+          <Icon name="back" /> Álbumes
+        </ButtonLink>
+      )}
       <PageHeading
-        title={
-          albumId
-            ? album?.id === albumId
-              ? album.name
-              : 'Álbum'
-            : 'Biblioteca'
-        }
+        title={title}
         actions={
-          <>
-            <ButtonLink to="/library/albums" variant="secondary">
-              Álbumes
-            </ButtonLink>
-            <ButtonLink to="/library/manage" variant="secondary">
-              Administrar
-            </ButtonLink>
-            <Button variant="secondary" onClick={refresh} disabled={busy}>
-              Actualizar
-            </Button>
-            {albumId && album?.id === albumId && !adding && (
-              <ButtonLink
-                to={`/library?album=${encodeURIComponent(albumId)}&add=1`}
-              >
-                Añadir fotos y vídeos
-              </ButtonLink>
-            )}
-          </>
+          selecting ? undefined : (
+            <>
+              {albumId && album && !adding && (
+                <ButtonLink
+                  to={`/library?album=${encodeURIComponent(albumId)}&add=1`}
+                >
+                  <Icon name="plus" /> Añadir fotos y vídeos
+                </ButtonLink>
+              )}
+              {!!ids.length && (
+                <Button variant="secondary" onClick={() => setSelecting(true)}>
+                  Seleccionar
+                </Button>
+              )}
+            </>
+          )
         }
       />
-      {albumError && albumId && <Feedback error>{albumError}</Feedback>}
-      {albumFeedback && albumId && <Feedback>{albumFeedback}</Feedback>}
-      {adding && albumId && album?.id === albumId && (
+      {album && (
+        <p className={styles.albumDetails}>
+          {album.description && `${album.description} · `}
+          {album.count} {album.count === 1 ? 'elemento' : 'elementos'}
+        </p>
+      )}
+      {view === 'archive' && (
+        <p className={styles.albumDetails}>
+          El contenido archivado se conserva fuera de la vista principal.
+        </p>
+      )}
+      {albumError && <Feedback error>{albumError}</Feedback>}
+      {albumFeedback && <Feedback>{albumFeedback}</Feedback>}
+      {adding && albumId && album && (
         <AlbumMediaPicker
           key={albumId}
           albumId={albumId}
           onCancel={closePicker}
           onAdded={(count) => {
+            setAlbum((previous) =>
+              previous
+                ? { ...previous, count: previous.count + count }
+                : previous,
+            );
             setAlbumFeedback(
               count === 1
                 ? 'Se añadió un archivo al álbum.'
@@ -173,155 +306,105 @@ export function LibraryPage() {
           }}
         />
       )}
-      {!albumId && <LibraryUpload onImported={refresh} />}
-      <MediaSearchForm
-        onSearch={(value) => {
-          setSelected([]);
-          setSearch(value);
-        }}
-      />
-      <div className={styles.toolbar}>
-        <label htmlFor="library-view">Mostrar</label>
-        <select
-          id="library-view"
-          value={view}
-          disabled={busy}
-          onChange={(event) => {
+      {searching && (
+        <MediaSearchForm
+          key={locationSearch}
+          initial={search}
+          onSearch={setFilters}
+        />
+      )}
+      {selecting && (
+        <SelectionToolbar
+          ids={selected}
+          view={view}
+          busy={busy}
+          onClose={() => {
+            setSelecting(false);
             setSelected([]);
-            setSelectionError('');
-            setView(event.currentTarget.value as MediaView);
           }}
-        >
-          <option value="library">Biblioteca</option>
-          <option value="favorites">Favoritos</option>
-          <option value="archive">Archivo</option>
-          <option value="trash">Papelera</option>
-        </select>
-        {!!ids.length && (
-          <Button
-            variant="secondary"
-            aria-pressed={selecting}
-            disabled={busy}
-            onClick={() => {
-              setSelecting(!selecting);
-              setSelected([]);
-            }}
-          >
-            {selecting ? 'Dejar de seleccionar' : 'Seleccionar'}
-          </Button>
-        )}
-        {selected.length > 0 && (
-          <Button
-            variant="secondary"
-            disabled={busy}
-            onClick={() => void moveSelection()}
-          >
-            {view === 'trash'
-              ? 'Restaurar selección'
-              : 'Mover selección a la papelera'}
-          </Button>
-        )}
-        {selected.length > 0 && !android && (
-          <Button
-            type="button"
-            variant="secondary"
-            disabled={busy}
-            onClick={downloadSelection}
-          >
-            Descargar selección
-          </Button>
-        )}
-        {selected.length > 0 && albumId && (
-          <Button
-            type="button"
-            variant="secondary"
-            disabled={busy}
-            onClick={() => void changeAlbum()}
-          >
-            Retirar del álbum
-          </Button>
-        )}
-        {selected.length === 1 && albumId && (
-          <Button
-            type="button"
-            variant="secondary"
-            disabled={busy}
-            onClick={() => void changeAlbum(true)}
-          >
-            Usar como portada
-          </Button>
-        )}
-      </div>
-      {selected.length > 0 && view !== 'trash' && (
-        <AlbumSelection ids={selected} onAdded={() => setSelected([])} />
+          onChange={(changes) => void changeSelection(changes)}
+          onDownload={android ? undefined : downloadSelection}
+          onAdded={() => {
+            setSelecting(false);
+            setSelected([]);
+          }}
+          onUnlink={albumId ? () => void changeAlbum() : undefined}
+          onCover={
+            albumId && selected.length === 1
+              ? () => void changeAlbum(true)
+              : undefined
+          }
+        />
       )}
       {selectionError && <Feedback error>{selectionError}</Feedback>}
-      {groups.length > 1 && (
-        <div className={styles.toolbar}>
-          <label htmlFor="library-month">Ir a un mes</label>
-          <select
-            id="library-month"
-            defaultValue=""
-            onChange={(event) => {
-              document
-                .getElementById(`library-month-${event.currentTarget.value}`)
-                ?.scrollIntoView({ block: 'start' });
-            }}
-          >
-            <option value="" disabled>
-              Seleccionar
-            </option>
-            {groups.map(([month]) => (
-              <option value={month} key={month}>
-                {monthLabel(month)}
-              </option>
-            ))}
-          </select>
+      {error && (
+        <>
+          <Feedback error>{error}</Feedback>
+          {!page && (
+            <Button variant="secondary" onClick={refresh}>
+              Reintentar
+            </Button>
+          )}
+        </>
+      )}
+      {!page && !error && (
+        <div role="status" className={styles.skeleton}>
+          <span className="sr-only">Cargando biblioteca…</span>
+          {[1, 2, 3, 4, 5, 6].map((tile) => (
+            <span key={tile} aria-hidden="true" />
+          ))}
         </div>
       )}
-      <div className={styles.group}>
-        {error && <Feedback error>{error}</Feedback>}
-        {!page && !error && <Feedback>Cargando biblioteca…</Feedback>}
-        {page && page.items.length === 0 && (
-          <Feedback>Aún no hay fotos ni vídeos.</Feedback>
-        )}
-      </div>
-      {groups.map(([month, items]) => (
-        <section
-          key={month}
-          className={styles.group}
-          id={`library-month-${month}`}
-        >
-          <h2>{monthLabel(month)}</h2>
-          <div className={styles.grid}>
-            {items.map((item) => (
-              <div key={item.id}>
-                {selecting && (
-                  <label className={styles.selection}>
-                    <input
-                      type="checkbox"
-                      checked={selected.includes(item.id)}
-                      disabled={busy}
-                      onChange={(event) => {
-                        const checked = event.currentTarget.checked;
-                        setSelected((value) =>
-                          checked
-                            ? [...value, item.id]
-                            : value.filter((id) => id !== item.id),
-                        );
-                      }}
-                    />
-                    Seleccionar {item.title ?? item.originalName}
-                  </label>
-                )}
-                <MediaCard item={item} ids={ids} />
-              </div>
-            ))}
-          </div>
+      {page?.items.length === 0 && !error && (
+        <section className={styles.empty}>
+          <Icon
+            name={
+              view === 'trash'
+                ? 'trash'
+                : view === 'favorites'
+                  ? 'favorite'
+                  : searching
+                    ? 'search'
+                    : 'photos'
+            }
+          />
+          <h2>{message[0]}</h2>
+          {message[1] && <p>{message[1]}</p>}
+          {searching ? (
+            <Button variant="secondary" onClick={() => setFilters({})}>
+              Limpiar filtros
+            </Button>
+          ) : !albumId && view === 'library' ? (
+            <ButtonLink to="/library/manage#upload">
+              Subir fotografías
+            </ButtonLink>
+          ) : (
+            view === 'favorites' && (
+              <ButtonLink to="/library" variant="secondary">
+                Ver fotografías
+              </ButtonLink>
+            )
+          )}
         </section>
-      ))}
+      )}
+      {!!ids.length && (
+        <MediaGrid
+          groups={groups}
+          ids={ids}
+          selecting={selecting}
+          selected={selected}
+          disabled={busy}
+          onSelect={(id) =>
+            setSelected((value) =>
+              value.includes(id)
+                ? value.filter((item) => item !== id)
+                : [...value, id],
+            )
+          }
+        />
+      )}
       {page?.nextCursor && (
-        <div className={styles.actions}>
+        <div ref={more} className={styles.loadMore}>
           <Button
             variant="secondary"
             onClick={() => void loadMore()}

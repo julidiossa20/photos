@@ -1,6 +1,7 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+
 const task = process.argv[2];
 if (!['assembleDebug', 'bundleRelease'].includes(task))
   throw new Error('Tarea Gradle inválida');

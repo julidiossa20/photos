@@ -1,6 +1,6 @@
 import { Capacitor, registerPlugin } from '@capacitor/core';
-import { API_PREFIX } from '@photos/shared';
 import { ApiError, createApi } from '@photos/api-client';
+import { API_PREFIX } from '@photos/shared';
 
 interface SecureSessionPlugin {
   read(): Promise<{ token: string | null }>;

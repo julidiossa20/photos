@@ -1,0 +1,44 @@
+const paths = {
+  menu: 'M4 6h16M4 12h16M4 18h16',
+  photos:
+    'M4 20h16a1 1 0 0 0 1-1V5a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1Zm-.5-4 5-5 4 4 3-3 5.5 5.5M16 8h.01',
+  albums: 'M4 7h6l2 2h8v11H4zM7 4h12',
+  favorite:
+    'M20.8 5.8a5 5 0 0 0-7.1 0L12 7.5l-1.7-1.7a5 5 0 0 0-7.1 7.1l1.7 1.7L12 21l7.1-6.4 1.7-1.7a5 5 0 0 0 0-7.1Z',
+  archive: 'M4 7v13h16V7M3 4h18v3H3zM9 11h6',
+  trash: 'M4 7h16M9 7V4h6v3m3 0-1 13H7L6 7m4 4v5m4-5v5',
+  upload: 'M12 16V4m-5 5 5-5 5 5M4 16v4h16v-4',
+  download: 'M12 4v12m-5-5 5 5 5-5M4 17v3h16v-3',
+  settings: 'M4 7h16M4 12h16M4 17h16m-11-7v4m6 1v4m2-14v4',
+  search: 'M21 21l-4.5-4.5m2-5.5a7.5 7.5 0 1 1-15 0 7.5 7.5 0 0 1 15 0Z',
+  more: 'M5 12h.01M12 12h.01M19 12h.01',
+  plus: 'M12 5v14M5 12h14',
+  close: 'm6 6 12 12M18 6 6 18',
+  back: 'm11 5-7 7 7 7M4 12h16',
+  previous: 'm15 6-6 6 6 6',
+  next: 'm9 6 6 6-6 6',
+  info: 'M12 11v5m0-8h.01m9 4a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z',
+  play: 'm8 5 12 7-12 7z',
+  check: 'm5 12 4 4L19 6',
+  expand: 'M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5',
+  zoom: 'M21 21l-5-5m2-5a7 7 0 1 1-14 0 7 7 0 0 1 14 0Zm-7-3v6m-3-3h6',
+};
+export type IconName = keyof typeof paths;
+export function Icon({ name }: { name: IconName }) {
+  return (
+    <svg
+      aria-hidden="true"
+      focusable="false"
+      width="20"
+      height="20"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.75"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <path d={paths[name]} />
+    </svg>
+  );
+}

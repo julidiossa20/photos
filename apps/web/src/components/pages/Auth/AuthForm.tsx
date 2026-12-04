@@ -62,7 +62,7 @@ export function AuthForm({
         }
         await api.login(parsed.data);
         await reload();
-        navigate('/dashboard', { replace: true });
+        navigate('/library', { replace: true });
       }
     } catch (problem) {
       setError(errorMessage(problem));
@@ -73,7 +73,7 @@ export function AuthForm({
   }
 
   if (session.state === 'authenticated')
-    return <Navigate to="/dashboard" replace />;
+    return <Navigate to="/library" replace />;
   return (
     <Panel className={styles.card}>
       <h1>{registering ? 'Crea tu cuenta' : 'Inicia sesión'}</h1>

@@ -1,0 +1,20 @@
+.iconButton {
+  color: inherit;
+  background: transparent;
+  border: 0;
+  border-radius: 8px;
+  width: 44px;
+  height: 44px;
+  flex: 0 0 44px;
+  display: inline-grid;
+  place-items: center;
+  cursor: pointer;
+}
+.iconButton:hover,
+.iconButton[aria-pressed='true'] {
+  background: var(--surface-hover);
+}
+.iconButton:disabled {
+  opacity: 0.5;
+  cursor: default;
+}

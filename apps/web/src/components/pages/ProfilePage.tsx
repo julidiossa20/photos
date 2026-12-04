@@ -31,7 +31,9 @@ export function ProfilePage() {
           </dd>
         </dl>
       </Panel>
-      <AccountSessions key={session.user.id} />
+      <div id="sessions">
+        <AccountSessions key={session.user.id} />
+      </div>
       <Panel>
         <h2>Cambiar mi contraseña</h2>
         <PasswordChangeForm
@@ -42,7 +44,11 @@ export function ProfilePage() {
           }}
         />
       </Panel>
-      {role === 'ADMIN' && <FamilyAccounts />}
+      {role === 'ADMIN' && (
+        <div id="family-accounts">
+          <FamilyAccounts />
+        </div>
+      )}
     </>
   );
 }

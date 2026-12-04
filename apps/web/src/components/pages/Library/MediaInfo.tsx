@@ -48,7 +48,7 @@ export function MediaInfo({ item }: { item: MediaItem }) {
 
   return (
     <Panel>
-      <h2>Información</h2>
+      <h2>Datos del archivo</h2>
       {item.description && <p>{item.description}</p>}
       {item.conflicts.length > 0 && (
         <Feedback>
@@ -65,7 +65,9 @@ export function MediaInfo({ item }: { item: MediaItem }) {
             <dd>
               {item.captureSource.startsWith('takeout')
                 ? 'Google Takeout'
-                : item.captureSource.toUpperCase()}
+                : item.captureSource === 'user'
+                  ? 'Editado manualmente'
+                  : item.captureSource.toUpperCase()}
             </dd>
           </>
         )}

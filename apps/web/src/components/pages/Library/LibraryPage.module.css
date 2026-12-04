@@ -116,3 +116,59 @@
 .picker .selection {
   padding: var(--space-2);
 }
+.albumDetails {
+  margin: -8px 0 16px;
+}
+.selectionToolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 6px;
+  margin-bottom: 14px;
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  background: var(--surface-secondary);
+}
+.selectionToolbar strong {
+  font-weight: 600;
+  margin-inline-end: 8px;
+}
+.empty {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  min-height: 36vh;
+  text-align: center;
+  gap: 8px;
+  padding: 20px;
+  color: var(--text-secondary);
+}
+.empty > svg {
+  width: 44px;
+  height: 44px;
+  color: var(--primary);
+}
+.empty h2,
+.empty p {
+  margin: 0;
+}
+.skeleton {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
+  gap: 4px;
+}
+.skeleton > span:not(:first-child) {
+  display: block;
+  min-height: 130px;
+  border-radius: 4px;
+  background: var(--surface-secondary);
+}
+.loadMore {
+  display: flex;
+  justify-content: center;
+  padding: 24px;
+}
+.search {
+  margin: 0 0 20px;
+}
