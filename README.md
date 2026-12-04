@@ -47,13 +47,13 @@ Usa `docker-compose.prod.yml` y un archivo de entorno dedicado. La [guía de pro
 
 ## Servidor privado de D:\Server
 
-En este portátil, `D:\photos` contiene el código y `D:\Server` configura el portal y el proxy HTTPS. Para actualizar `https://photos-dev.home.arpa` con los cambios de `D:\photos`, ejecuta en PowerShell:
+En este portátil, `D:\photos` contiene el código y `D:\Server` configura el portal y el proxy HTTPS. Si el proxy está apagado, arráncalo en PowerShell:
 
 ```powershell
-& D:\Server\scripts\photos-dev.ps1 -Action Update
+docker compose -f D:/Server/compose.yaml up -d
 ```
 
-GitHub ejecuta pruebas al subir a `main`. El despliegue ocurre al ejecutar `Update`. Si el servidor está apagado, sigue los dos pasos de [arranque del servidor privado](docs/deployment.md#servidor-privado-en-windows).
+Entra en [Private Server](https://server.home.arpa/) y pulsa **Administrar**. Al pulsar **Iniciar** o **Actualizar**, Photos Dev consulta `develop` en GitHub y Photos de producción consulta `main`. GitHub Actions ejecuta las comprobaciones al subir a `main`. [Guía del servidor privado](docs/deployment.md#servidor-privado-en-windows)
 
 ## Guías
 

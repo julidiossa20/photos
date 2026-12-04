@@ -4,27 +4,25 @@ El [README](../README.md#qué-abrir-en-el-portátil) reúne los tres entornos de
 
 ## Servidor privado en Windows
 
-En este portátil, `D:\Server` contiene el portal, Nginx y el complemento de Docker Compose de Photos. El código que se despliega está en `D:\photos`. La vista previa del servidor es `https://photos-dev.home.arpa` y guarda sus datos en el proyecto Docker `photos-dev`.
+En este portátil, `D:\Server` contiene el portal, Nginx y los complementos de Docker Compose. Desde el portal se administran Photos Dev, Photos de producción y Portainer. El proceso de control arranca al iniciar sesión en Windows con la cuenta propietaria de Docker Desktop.
 
 ### Arrancar y actualizar
 
-Si el proxy está apagado, arráncalo en PowerShell:
+Abre Docker Desktop. Si el proxy está apagado, arráncalo en PowerShell:
 
 ```powershell
 docker compose -f D:/Server/compose.yaml up -d
 ```
 
-Luego ejecuta este comando para arrancar Photos con el código actual o desplegar cambios nuevos:
+Entra en [Private Server](https://server.home.arpa/) y pulsa **Administrar**. La clave inicial se guarda en `D:\Server\data\portal\clave-panel.txt`. Cada tarjeta permite **Iniciar**, **Actualizar**, **Parar** y consultar **Registros**. Parar conserva los datos.
 
-```powershell
-& D:\Server\scripts\photos-dev.ps1 -Action Update
-```
+- **Photos Dev** usa la rama `develop` de GitHub. Abre `https://photos-dev.home.arpa`.
+- **Photos** usa la rama `main` de GitHub. Abre `https://photos.home.arpa`. Su base y su biblioteca pertenecen al proyecto `photos-prod-server`.
+- **Portainer** se abre en `https://admin.home.arpa` y usa sus propias credenciales.
 
-Abre `https://photos-dev.home.arpa`. `Update` recompila el contenido presente en `D:\photos`, incluidos los cambios locales, y conserva usuarios y fotos. Para desplegar una versión que ya está en GitHub, actualiza primero el repositorio a esa versión y luego ejecuta `Update`. GitHub Actions ejecuta las comprobaciones al subir a `main`.
+**Iniciar** y **Actualizar** consultan el [repositorio de Photos en GitHub](https://github.com/julidiossa20/photos) y preparan la revisión en `D:\Server\projects`. La configuración privada de cada entorno queda en `D:\Server\data\portal`. Si GitHub no está disponible, los servicios que ya están en marcha siguen funcionando. **Parar** y **Registros** funcionan sin consultar GitHub. La guía de operación está en `D:\Server\docs\portal.md`.
 
-En el mismo comando, cambia `Update` por `Status` para ver el estado, `Logs` para ver errores o `Stop` para apagar solo Photos. Si el proxy devuelve **502**, empieza por `Status` y `Logs`. Los detalles de red, TLS y diagnóstico están en `D:\Server\docs\photos-dev.md`.
-
-`https://photos.home.arpa` está reservado para una futura instalación de producción. La vista previa del servidor también ocupa `localhost:8080` cuando está encendida. Si quieres ensayar producción en ese puerto, detén la vista previa con `-Action Stop` antes de arrancar producción. El desarrollo de Vite y la preproducción local pueden seguir funcionando en sus puertos.
+La vista previa privada también ocupa `localhost:8080` cuando está encendida. Si quieres ensayar producción en ese puerto, pulsa **Parar** en la tarjeta de **Photos Dev**. La instalación privada de producción sigue disponible en `https://photos.home.arpa`.
 
 ## Producción local en el puerto 8080
 
