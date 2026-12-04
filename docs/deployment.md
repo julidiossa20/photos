@@ -1,28 +1,92 @@
-# Producción en Linux
+﻿# Despliegue de Photos
 
-Usa Docker Engine y Compose v2. Construye desde la raíz para que npm pueda resolver todos los workspaces. La API corre como usuario `node`, Nginx como usuario sin privilegios y PostgreSQL permanece en una red privada con volumen persistente. El contenedor web escucha en el puerto 8080 y Compose lo publica solo en loopback. Mantén un proxy HTTPS en el anfitrión antes de hacer público el servicio.
+El [README](../README.md#qué-abrir-en-el-portátil) reúne los tres entornos del portátil. Esta guía cubre la actualización del servidor privado y la puesta en marcha de producción.
 
-1. Prepara un archivo de entorno protegido fuera del repositorio. Configura `POSTGRES_DB`, `POSTGRES_USER` y `POSTGRES_PASSWORD` para el propietario. Define `PROD_MIGRATION_DATABASE_URL` con el propietario y `PROD_DATABASE_URL` con un rol separado, ambos hacia `db:5432`. Configura `WEB_ORIGINS` como origen HTTPS, `ANDROID_ORIGINS`, `JWT_SECRET` y, si corresponde, TTL y tamaño del pool. Usa contraseñas codificadas en URL si contienen caracteres reservados.
-2. Arranca `db` y aplica migraciones. Concede al rol de API CONNECT, USAGE en el esquema y SELECT, INSERT y UPDATE en las tablas operativas según el flujo. Para auditoría concede INSERT en `account_audit` y USAGE en su secuencia. Para las operaciones de catálogo concede DELETE en `media`, `albums` y `album_media`. Mantén DDL y permisos privilegiados en el rol de migración.
-3. Configura el proxy TLS del anfitrión para reenviar al puerto loopback. Haz que sobrescriba `X-Forwarded-Proto` con el esquema validado y `X-Real-IP` con la IP del cliente. El proxy Nginx interno confía en la IP de gateway configurada para los metadatos de cliente y Express solo en la IP fija de Nginx. Comprueba la red y la IP real con una petición desde otro equipo antes de usar el rate limiting detrás del proxy.
-4. Arranca los servicios, verifica salud y sesión vía HTTPS, y ensaya un respaldo y una restauración. Mantén el volumen entre actualizaciones.
+## Servidor privado en Windows
 
-```sh
-docker compose --env-file /ruta/segura/photos.env -f docker-compose.prod.yml up -d --wait db
-docker compose --env-file /ruta/segura/photos.env -f docker-compose.prod.yml --profile maintenance run --build --rm migrate
-docker compose --env-file /ruta/segura/photos.env -f docker-compose.prod.yml up -d --build --wait
+En este portátil, `D:\Server` contiene el portal, Nginx y el complemento de Docker Compose de Photos. El código que se despliega está en `D:\photos`. La vista previa del servidor es `https://photos-dev.home.arpa` y guarda sus datos en el proyecto Docker `photos-dev`.
+
+### Arrancar y actualizar
+
+Si el proxy está apagado, arráncalo en PowerShell:
+
+```powershell
+docker compose -f D:/Server/compose.yaml up -d
 ```
 
-Nginx sirve las rutas SPA y reenvía `/api/`. Revisa si quieres restringir Swagger en el proxy de entrada. Esta configuración deja pendientes el dominio, los certificados y el despliegue público. Consulta [copias de seguridad](database.md).
+Luego ejecuta este comando para arrancar Photos con el código actual o desplegar cambios nuevos:
 
-Si una red fija coincide con una VPN u otro Compose, localiza el solapamiento con `docker network ls` y `docker network inspect`. Elige una subred libre y actualiza conjuntamente la subred, el gateway, la IP de `web` y `TRUSTED_PROXIES`. El contenedor web admite `PHOTOS_TLS_PROXY_IP` para indicar la IP exacta del proxy que termina TLS. Por defecto usa `172.30.106.1`, el gateway de Compose de producción. Valida la IP cliente y HTTPS desde el punto de entrada TLS antes de usar el despliegue.
+```powershell
+& D:\Server\scripts\photos-dev.ps1 -Action Update
+```
 
-Compose concede 20 segundos al apagado de la API. El servidor permite hasta 15 segundos para cerrar conexiones y libera el pool al salir.
+Abre `https://photos-dev.home.arpa`. `Update` recompila el contenido presente en `D:\photos`, incluidos los cambios locales, y conserva usuarios y fotos. Para desplegar una versión que ya está en GitHub, actualiza primero el repositorio a esa versión y luego ejecuta `Update`. GitHub Actions ejecuta las comprobaciones al subir a `main`.
 
-## Operación en una red privada
+En el mismo comando, cambia `Update` por `Status` para ver el estado, `Logs` para ver errores o `Stop` para apagar solo Photos. Si el proxy devuelve **502**, empieza por `Status` y `Logs`. Los detalles de red, TLS y diagnóstico están en `D:\Server\docs\photos-dev.md`.
 
-- Monta el disco dedicado tanto en API como en worker con `create_host_path: false`. Inicializa su marcador una vez y conserva su UUID con el [respaldo coordinado](backup.md).
-- Ejecuta `node apps/api/dist/modules/storage/cli.js status` desde el contenedor API para consultar capacidad libre y estados de importación y procesamiento. Supervisa `/api/v1/ready` desde la red de administración. Compose limita CPU, memoria y procesos y conserva hasta tres archivos de logs de 10 MiB por servicio.
-- Usa una VPN de acceso privado si todos los dispositivos se pueden enrolar. Mantén HTTPS y deja administración, PostgreSQL y archivos fuera del proxy público. Confirma la IP reenviada por el proxy con un cliente de la VPN.
-- Coolify admite despliegues desde Compose. En un ensayo revisa los montajes, el usuario efectivo y el proxy antes de activar un dominio. Valida las IP del gateway y realiza por separado la copia coordinada. [Compose en Coolify](https://coolify.io/docs/applications/builds/docker-compose).
-- Cloudflare aplica un límite de carga por petición de 100 MB en Free y Pro, 200 MB en Business y hasta 5 GB en Enterprise según configuración. También impone tiempos de espera al origen. Prueba una carga grande por ese transporte antes de usarlo con vídeo. La carga actual usa una petición por archivo. [Límite de carga 413](https://developers.cloudflare.com/support/troubleshooting/http-status-codes/4xx-client-error/error-413/) · [Tiempos de espera 524](https://developers.cloudflare.com/support/troubleshooting/http-status-codes/cloudflare-5xx-errors/error-524/).
+`https://photos.home.arpa` está reservado para una futura instalación de producción. La vista previa del servidor también ocupa `localhost:8080` cuando está encendida. Si quieres ensayar producción en ese puerto, detén la vista previa con `-Action Stop` antes de arrancar producción. El desarrollo de Vite y la preproducción local pueden seguir funcionando en sus puertos.
+
+## Producción local en el puerto 8080
+
+El proyecto `photos-prod` usa configuración y datos propios. Empieza en PowerShell, desde la raíz de Photos. Define en cada terminal la ubicación de tu archivo de entorno y las opciones de Compose:
+
+```powershell
+$prodEnv = Join-Path $env:USERPROFILE '.photos-prod.env'
+$prod = @('-f', 'docker-compose.prod.yml', '--env-file', $prodEnv, '--profile', 'processing')
+```
+
+### Preparar una sola vez
+
+Guarda estas variables en `$prodEnv`. Sustituye los marcadores por secretos distintos y guarda el archivo fuera de Git. Para generar contraseñas y el secreto de sesión puedes usar `node -p "require('node:crypto').randomBytes(32).toString('base64url')"`. Para generar el identificador de almacenamiento usa `node -p "require('node:crypto').randomUUID()"`.
+
+```dotenv
+POSTGRES_PASSWORD=CLAVE_PROPIETARIO
+PROD_MIGRATION_DATABASE_URL=postgresql://photos_owner:CLAVE_PROPIETARIO@db:5432/photos
+PROD_DATABASE_URL=postgresql://photos_app:CLAVE_APLICACION@db:5432/photos
+JWT_SECRET=SECRETO_DE_SESION
+MEDIA_VOLUME_ID=UUID_DEL_VOLUMEN
+WEB_ORIGINS=http://localhost:8080
+```
+
+Arranca PostgreSQL, crea el esquema e inicializa el volumen multimedia. Los comandos deben terminar correctamente antes de seguir.
+
+```powershell
+docker compose @prod up -d --wait db
+docker compose @prod run --rm --build migrate
+docker compose @prod run --rm --no-deps --build api node apps/api/dist/modules/storage/cli.js init
+docker compose @prod exec db psql -U photos_owner -d photos
+```
+
+Dentro de `psql`, crea el usuario que usará la API. Cuando `\password` pida la contraseña, usa `CLAVE_APLICACION` del archivo de entorno.
+
+```sql
+CREATE ROLE photos_app LOGIN;
+\password photos_app
+GRANT CONNECT ON DATABASE photos TO photos_app;
+GRANT USAGE ON SCHEMA public TO photos_app;
+GRANT SELECT, INSERT, UPDATE ON users, sessions, refresh_tokens, media_objects,
+  media, media_sources, import_jobs, import_entries, processing_jobs, albums,
+  album_media, account_bootstrap TO photos_app;
+GRANT INSERT ON account_audit TO photos_app;
+GRANT USAGE ON SEQUENCE account_audit_id_seq TO photos_app;
+GRANT DELETE ON media, albums, album_media TO photos_app;
+\q
+```
+
+Para crear la primera cuenta, añade `PHOTOS_ADMIN_EMAIL` y `PHOTOS_ADMIN_PASSWORD` al mismo archivo de entorno y sigue la [guía del administrador inicial](security.md#administrador-inicial).
+
+### Arrancar y actualizar
+
+Tras preparar el entorno, y después de cada cambio de versión, ejecuta:
+
+```powershell
+docker compose @prod up -d --wait db
+docker compose @prod run --rm --build migrate
+docker compose @prod up -d --build --wait
+```
+
+Abre `http://localhost:8080`. Este acceso web por HTTP está limitado al ensayo con ese origen como único valor de `WEB_ORIGINS` y el puerto de Docker publicado en loopback. La [comprobación de disponibilidad](http://localhost:8080/api/v1/ready) debe responder correctamente. `docker compose @prod ps` muestra los servicios. `docker compose @prod stop` los detiene y conserva los datos.
+
+### Llevar producción a otro servidor
+
+Usa el mismo Compose, una versión aprobada y secretos y volúmenes del servidor. Configura `WEB_ORIGINS` con el dominio HTTPS y un proxy del anfitrión que sobrescriba `X-Forwarded-Proto` y `X-Real-IP`. La web de Compose escucha solo en loopback. Valida el proxy, la sesión y una restauración antes de cargar una biblioteca real. Consulta [respaldos](backup.md) y [almacenamiento](storage.md#activación-y-comprobación).

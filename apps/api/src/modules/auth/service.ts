@@ -1,15 +1,21 @@
-import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import {
+  createHash,
+  randomBytes,
+  randomUUID,
+  timingSafeEqual,
+} from 'node:crypto';
 import type { Login, Registration } from '@photos/shared';
 import argon2 from 'argon2';
 import jwt from 'jsonwebtoken';
 import type { DataSource, EntityManager } from 'typeorm';
 import { IsNull, MoreThan } from 'typeorm';
 import { z } from 'zod';
-import { unauthorized } from '../../common/errors.js';
+import { HttpError, unauthorized } from '../../common/errors.js';
 import type { Config } from '../../config/env.js';
 import { profile, users } from '../users/entities.js';
 import { insertUserIfAbsent } from '../users/repository.js';
 import { revokeSession } from './account-management.js';
+import { bootstrapAdmin, readAdminPassword } from './bootstrap-admin.js';
 import { refreshTokens, sessions } from './entities.js';
 import { hashPassword } from './password.js';
 
@@ -52,6 +58,57 @@ export function authService(db: DataSource, config: Config) {
   }
   return {
     async register({ name, email, password }: Registration) {
+      if (email === config.PHOTOS_ADMIN_EMAIL) {
+        const {
+          PHOTOS_ADMIN_PASSWORD_FILE: file,
+          PHOTOS_ADMIN_PASSWORD: configured,
+        } = config;
+        if (file || configured) {
+          const created = await bootstrapAdmin(
+            db,
+            email,
+            async () => {
+              const expected = file
+                ? await readAdminPassword(file)
+                : (configured ?? '');
+              if (
+                !timingSafeEqual(
+                  Buffer.from(digest(expected), 'hex'),
+                  Buffer.from(digest(password), 'hex'),
+                )
+              )
+                throw new HttpError(
+                  403,
+                  'ADMIN_CREDENTIALS_INVALID',
+                  'La contraseña no coincide con la configurada para el administrador.',
+                );
+              return password;
+            },
+            name,
+          );
+          if (
+            !created &&
+            !(await db.getRepository(users).existsBy({ email, role: 'ADMIN' }))
+          )
+            throw new HttpError(
+              409,
+              'ADMIN_ALREADY_CONFIGURED',
+              'Ya existe una cuenta administradora en esta instalación.',
+            );
+          return;
+        }
+        throw new HttpError(
+          403,
+          'ADMIN_SETUP_REQUIRED',
+          'Configura la contraseña inicial del administrador e inicia sesión si su cuenta ya existe.',
+        );
+      }
+      if (!(config.REGISTRATION_ENABLED ?? config.NODE_ENV !== 'production'))
+        throw new HttpError(
+          403,
+          'REGISTRATION_CLOSED',
+          'El registro está cerrado.',
+        );
       const passwordHash = await hashPassword(password);
       await insertUserIfAbsent(db, { name, email, passwordHash });
     },

@@ -167,6 +167,37 @@ describe('API HTTP', () => {
       });
   });
 
+  it('admite HTTP en producción solo para la sesión web del entorno localhost', async () => {
+    const localOrigin = 'http://localhost:8080';
+    const environment = {
+      NODE_ENV: 'production',
+      DATABASE_URL: config.DATABASE_URL,
+      JWT_SECRET: config.JWT_SECRET,
+      LOG_LEVEL: 'silent',
+    };
+    expect(() =>
+      readConfig({
+        ...environment,
+        WEB_ORIGINS: `${localOrigin},https://photos.example.test`,
+      }),
+    ).toThrow(/WEB_ORIGINS/);
+    const local = readConfig({ ...environment, WEB_ORIGINS: localOrigin });
+    const client = request(createApp(local, makeDataSource(local)).app);
+    const csrf = { Origin: localOrigin, 'X-CSRF-Protection': '1' };
+    await client
+      .post(`${prefix}/auth/web/logout`)
+      .set({ ...csrf, Host: 'localhost:8080' })
+      .expect(204);
+    await client
+      .post(`${prefix}/auth/web/logout`)
+      .set({ ...csrf, Host: 'photos.example.test' })
+      .expect(403);
+    await client
+      .post(`${prefix}/auth/android/logout`)
+      .set('Host', 'localhost:8080')
+      .expect(403);
+  });
+
   it('no habilita CORS para un origen desconocido', async () => {
     const denied = await request(app)
       .options(`${prefix}/users/me`)

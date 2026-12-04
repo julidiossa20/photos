@@ -64,14 +64,11 @@ services:
       MEDIA_MAX_BYTES: ${MEDIA_MAX_BYTES:-2147483648}
       MEDIA_QUOTA_BYTES: ${MEDIA_QUOTA_BYTES:-}
       REGISTRATION_ENABLED: ${REGISTRATION_ENABLED:-1}
-      TAKEOUT_INBOX: /takeout-inbox
-      TAKEOUT_INBOX_OWNER: ${TAKEOUT_INBOX_OWNER:-}
       PHOTOS_ADMIN_EMAIL: ${PHOTOS_ADMIN_EMAIL:-}
       PHOTOS_ADMIN_PASSWORD_FILE: ${PHOTOS_ADMIN_PASSWORD_FILE:-}
       PHOTOS_ADMIN_PASSWORD: ${PHOTOS_ADMIN_PASSWORD:-}
     volumes:
       - media:/var/lib/photos/media
-      - ./takeout-inbox:/takeout-inbox:ro
       - ./.photos-secrets:/run/photos-secrets:ro
     command:
       [

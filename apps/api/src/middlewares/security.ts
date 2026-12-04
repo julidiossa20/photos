@@ -1,10 +1,19 @@
 import type { RequestHandler } from 'express';
 import { HttpError } from '../common/errors.js';
-import type { Config } from '../config/env.js';
+import { type Config, isLocalProduction } from '../config/env.js';
 
-export function secureTransport(config: Config): RequestHandler {
+export function secureTransport(
+  config: Config,
+  allowLocalBrowser = true,
+): RequestHandler {
+  const localProduction =
+    allowLocalBrowser && isLocalProduction(config.WEB_ORIGINS);
   return (req, _res, next) => {
-    if (config.NODE_ENV === 'production' && !req.secure) {
+    const localBrowser =
+      localProduction &&
+      req.hostname === 'localhost' &&
+      req.get('authorization') === undefined;
+    if (config.NODE_ENV === 'production' && !req.secure && !localBrowser) {
       return next(new HttpError(403, 'HTTPS_REQUIRED', 'Usa HTTPS.'));
     }
     next();

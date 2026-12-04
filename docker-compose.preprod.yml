@@ -1,0 +1,20 @@
+name: photos-preprod
+
+services:
+  api:
+    environment:
+      TRUSTED_PROXIES: 172.30.108.10
+      WEB_ORIGINS: http://127.0.0.1:8082,http://localhost:8082
+  web:
+    ports: !override
+      - '127.0.0.1:8082:8080'
+    networks:
+      edge:
+        ipv4_address: 172.30.108.10
+
+networks:
+  edge:
+    ipam:
+      config: !override
+        - subnet: 172.30.108.0/24
+          gateway: 172.30.108.1

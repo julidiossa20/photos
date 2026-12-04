@@ -1,20 +1,54 @@
-import { spawn } from 'node:child_process';
-const children = ['@photos/api', '@photos/web'].map((name) =>
-  spawn(
-    process.execPath,
-    [process.env.npm_execpath, 'run', 'dev', '-w', name],
-    {
-      stdio: 'inherit',
-    },
-  ),
+import { spawn, spawnSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
+
+const compose = [
+  'compose',
+  '-f',
+  'docker-compose.yml',
+  '-f',
+  'docker-compose.local.yml',
+];
+if (!existsSync(new URL('../.env', import.meta.url)))
+  await import('./configure-local.mjs');
+const docker = spawnSync(
+  'docker',
+  [...compose, 'up', '-d', '--build', '--wait'],
+  { stdio: 'inherit' },
 );
-function stop() {
-  for (const child of children) child.kill();
+if (docker.status !== 0) {
+  console.error(
+    'Photos no pudo arrancar con Docker. Comprueba que Docker Desktop esté abierto y revisa el error anterior.',
+  );
+  process.exit(docker.status ?? 1);
 }
-for (const child of children)
-  child.on('exit', (code) => {
-    process.exitCode = code ?? 0;
-    stop();
+const web = spawn(
+  process.execPath,
+  [process.env.npm_execpath, 'run', 'dev', '-w', '@photos/web'],
+  {
+    stdio: 'inherit',
+    env: { ...process.env, DEV_API_TARGET: 'http://127.0.0.1:8081' },
+  },
+);
+const watch = spawn(
+  'docker',
+  [...compose, 'watch', '--no-up', '--prune=false'],
+  {
+    stdio: 'inherit',
+  },
+);
+
+for (const child of [web, watch]) {
+  child.once('error', (error) => {
+    console.error(error.message);
+    stop(1);
   });
-process.on('SIGINT', stop);
-process.on('SIGTERM', stop);
+  child.once('exit', (code) => stop(code ?? 0));
+}
+for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => stop(0));
+
+function stop(code) {
+  process.exitCode ??= code;
+  for (const child of [web, watch]) {
+    if (child.exitCode === null && child.signalCode === null) child.kill();
+  }
+}

@@ -8,13 +8,14 @@ export async function bootstrapAdmin(
   db: DataSource,
   email: string,
   password: () => Promise<string>,
+  name = 'Administrador',
 ) {
   return db.transaction(async (manager) => {
     await manager.query(
       "SELECT pg_advisory_xact_lock(hashtext('photos:admin-bootstrap'))",
     );
     const initialized: unknown[] = await manager.query(
-      'SELECT singleton FROM account_bootstrap',
+      "SELECT 1 FROM account_bootstrap UNION ALL SELECT 1 FROM users WHERE role = 'ADMIN'",
     );
     if (initialized.length) return false;
     const hash = await hashPassword(
@@ -22,10 +23,10 @@ export async function bootstrapAdmin(
     );
     const [account]: { id: string }[] = await manager.query(
       `INSERT INTO users (id, name, email, password_hash, role)
-       VALUES ($1, 'Administrador', $2, $3, 'ADMIN')
+       VALUES ($1, $4, $2, $3, 'ADMIN')
        ON CONFLICT (email) DO UPDATE SET password_hash = $3, role = 'ADMIN', updated_at = now()
        RETURNING id`,
-      [randomUUID(), email, hash],
+      [randomUUID(), email, hash, name],
     );
     if (!account) throw new Error('No se pudo inicializar la cuenta.');
     await manager.query(

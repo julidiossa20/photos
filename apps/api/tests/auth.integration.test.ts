@@ -1,5 +1,8 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Express } from 'express';
 import request from 'supertest';
@@ -9,10 +12,7 @@ import { createApp } from '../src/app.js';
 import { type Config, readConfig } from '../src/config/env.js';
 import { makeDataSource } from '../src/database/data-source.js';
 import { pruneSessions } from '../src/database/prune-sessions.js';
-import {
-  grantAdmin,
-  resetPassword,
-} from '../src/modules/auth/account-management.js';
+import { resetPassword } from '../src/modules/auth/account-management.js';
 import { bootstrapAdmin } from '../src/modules/auth/bootstrap-admin.js';
 import { refreshTokens, sessions } from '../src/modules/auth/entities.js';
 import { users } from '../src/modules/users/entities.js';
@@ -70,22 +70,62 @@ describe.skipIf(!url)('Sesiones con PostgreSQL', () => {
   it('inicializa un administrador una sola vez y permite recuperar cuentas familiares', async () => {
     const operator = account();
     const family = account();
-    const adminBrowser = request.agent(app);
+    const previous = request.agent(app);
     const familyBrowser = request.agent(app);
     const initialPassword = 'first-admin-password';
-    await adminBrowser
+    await previous
       .post(endpoint('web', 'register'))
       .set(csrf)
       .send(operator)
       .expect(204);
+    await previous
+      .post(endpoint('web', 'login'))
+      .set(csrf)
+      .send({ email: operator.email, password: operator.password })
+      .expect(204);
+    const { body: existing } = await previous
+      .get(`${prefix}/users/me`)
+      .expect(200);
+    const directory = await mkdtemp(join(tmpdir(), 'photos-admin-test-'));
+    const passwordFile = join(directory, 'password');
+    let adminBrowser: ReturnType<typeof request.agent>;
+    try {
+      await writeFile(passwordFile, `${initialPassword}\n`, {
+        mode: 0o600,
+        flag: 'wx',
+      });
+      adminBrowser = request.agent(
+        createApp(
+          {
+            ...config,
+            PHOTOS_ADMIN_EMAIL: operator.email,
+            PHOTOS_ADMIN_PASSWORD_FILE: passwordFile,
+            REGISTRATION_ENABLED: false,
+          },
+          db,
+        ).app,
+      );
+      const wrong = await adminBrowser
+        .post(endpoint('web', 'register'))
+        .set(csrf)
+        .send(operator)
+        .expect(403);
+      expect(wrong.body.error.code).toBe('ADMIN_CREDENTIALS_INVALID');
+      await previous.get(`${prefix}/users/me`).expect(200);
+      await adminBrowser
+        .post(endpoint('web', 'register'))
+        .set(csrf)
+        .send({ ...operator, password: initialPassword })
+        .expect(204);
+    } finally {
+      await rm(directory, { recursive: true, force: true });
+    }
+    await previous.get(`${prefix}/users/me`).expect(401);
     await familyBrowser
       .post(endpoint('web', 'register'))
       .set(csrf)
       .send(family)
       .expect(204);
-    expect(
-      await bootstrapAdmin(db, operator.email, async () => initialPassword),
-    ).toBe(true);
     expect(
       await bootstrapAdmin(db, operator.email, async () => {
         throw new Error('No debe leer el secreto otra vez.');
@@ -96,6 +136,8 @@ describe.skipIf(!url)('Sesiones con PostgreSQL', () => {
       .set(csrf)
       .send({ email: operator.email, password: initialPassword })
       .expect(204);
+    const promoted = await adminBrowser.get(`${prefix}/users/me`).expect(200);
+    expect(promoted.body).toMatchObject({ id: existing.id, role: 'ADMIN' });
     await familyBrowser
       .post(endpoint('web', 'login'))
       .set(csrf)
@@ -105,6 +147,11 @@ describe.skipIf(!url)('Sesiones con PostgreSQL', () => {
     const { body: target } = await familyBrowser
       .get(`${prefix}/users/me`)
       .expect(200);
+    await expect(
+      db.getRepository(users).update({ id: target.id }, { role: 'ADMIN' }),
+    ).rejects.toMatchObject({
+      driverError: { code: '23505', constraint: 'users_single_admin_idx' },
+    });
     const reset = `${list}/${target.id}/reset`;
     const newPassword = 'temporary-family-password';
     const valid = { currentPassword: initialPassword, newPassword };
@@ -218,36 +265,20 @@ describe.skipIf(!url)('Sesiones con PostgreSQL', () => {
     ]);
   });
 
-  it('asigna administración solo por mantenimiento y exige una nueva sesión', async () => {
+  it('reserva el correo configurado si falta la contraseña de activación', async () => {
     const user = account();
-    const browser = request.agent(app);
-    await browser
+    const browser = request.agent(
+      createApp({ ...config, PHOTOS_ADMIN_EMAIL: user.email }, db).app,
+    );
+    const result = await browser
       .post(endpoint('web', 'register'))
       .set(csrf)
       .send(user)
-      .expect(204);
-    const credentials = { email: user.email, password: user.password };
-    await browser
-      .post(endpoint('web', 'login'))
-      .set(csrf)
-      .send(credentials)
-      .expect(204);
-    await browser.get(`${prefix}/users/admin`).expect(403);
-    expect(await grantAdmin(db, user.email)).toBe(true);
-    await browser.get(`${prefix}/users/admin`).expect(401);
-    await browser
-      .post(endpoint('web', 'login'))
-      .set(csrf)
-      .send(credentials)
-      .expect(204);
-    await browser.get(`${prefix}/users/admin`).expect(200);
-    expect(await grantAdmin(db, user.email)).toBe(false);
-    await browser.get(`${prefix}/users/admin`).expect(200);
-    const events = await db.query(
-      'SELECT action FROM account_audit JOIN users ON users.id = account_audit.user_id WHERE users.email = $1',
-      [user.email],
+      .expect(403);
+    expect(result.body.error.code).toBe('ADMIN_SETUP_REQUIRED');
+    expect(await db.getRepository(users).countBy({ email: user.email })).toBe(
+      0,
     );
-    expect(events).toEqual([{ action: 'admin_granted' }]);
   });
 
   it('registra, autentica, consulta el perfil, renueva y cierra una sesión web', async () => {
@@ -297,8 +328,6 @@ describe.skipIf(!url)('Sesiones con PostgreSQL', () => {
       role: 'USER',
     });
     await browser.get(`${prefix}/users/admin`).expect(403);
-    await db.getRepository(users).update({ email }, { role: 'ADMIN' });
-    await browser.get(`${prefix}/users/admin`).expect(200);
 
     await browser.post(endpoint('web', 'refresh')).set(csrf).expect(204);
     await browser.post(endpoint('web', 'logout')).set(csrf).expect(204);

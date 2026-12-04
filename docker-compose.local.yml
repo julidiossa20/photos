@@ -1,4 +1,28 @@
+name: photos-local
+
 services:
-  db:
-    ports:
-      - '127.0.0.1:${POSTGRES_PORT:-54320}:5432'
+  api:
+    environment:
+      TRUSTED_PROXIES: 172.30.107.10
+      WEB_ORIGINS: ${WEB_ORIGINS:?Configura los orígenes web},http://127.0.0.1:8081,http://localhost:8081
+    develop: &watch-backend
+      watch:
+        - action: rebuild
+          path: ./apps/api/src
+        - action: rebuild
+          path: ./packages/shared/src
+  worker:
+    develop: *watch-backend
+  web:
+    ports: !override
+      - '127.0.0.1:8081:8080'
+    networks:
+      edge:
+        ipv4_address: 172.30.107.10
+
+networks:
+  edge:
+    ipam:
+      config: !override
+        - subnet: 172.30.107.0/24
+          gateway: 172.30.107.1

@@ -91,26 +91,6 @@ export async function changeAccountPassword(
   });
 }
 
-export async function grantAdmin(db: DataSource, account: string) {
-  return db.transaction(async (manager) => {
-    const user = await findAccount(manager, account);
-    const updated: unknown[] = await manager.query(
-      `WITH changed AS (
-        UPDATE users SET role = 'ADMIN', updated_at = now()
-        WHERE id = $1 AND role <> 'ADMIN' RETURNING id
-      ) SELECT id FROM changed`,
-      [user],
-    );
-    if (!updated.length) return false;
-    await revokeAccountSessions(manager, user);
-    await manager.query(
-      "INSERT INTO account_audit (user_id, action) VALUES ($1, 'admin_granted')",
-      [user],
-    );
-    return true;
-  });
-}
-
 export async function revokeSession(
   db: DataSource,
   user: string,

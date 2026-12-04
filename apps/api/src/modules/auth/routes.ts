@@ -1,6 +1,5 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { HttpError } from '../../common/errors.js';
 import type { Config } from '../../config/env.js';
 import { createRateLimiter } from '../../middlewares/rate-limit.js';
 import { csrf, secureTransport } from '../../middlewares/security.js';
@@ -24,23 +23,10 @@ export function authRoutes(service: AuthService, config: Config) {
     const router = Router();
     const controller = authController(service, channel, config);
 
-    router.use(secureTransport(config));
+    router.use(secureTransport(config, channel === 'web'));
     if (channel === 'web') router.use(csrf(config));
 
-    router.post(
-      '/register',
-      credentialsLimit,
-      (_req, _res, next) => {
-        if (!(config.REGISTRATION_ENABLED ?? config.NODE_ENV !== 'production'))
-          throw new HttpError(
-            403,
-            'REGISTRATION_CLOSED',
-            'El registro está cerrado.',
-          );
-        next();
-      },
-      controller.register,
-    );
+    router.post('/register', credentialsLimit, controller.register);
     router.post('/login', credentialsLimit, controller.login);
     router.post('/refresh', renewalLimit, controller.refresh);
     router.post('/logout', controller.logout);

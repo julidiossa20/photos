@@ -10,6 +10,8 @@ La base debe correr con requisitos mínimos en el anfitrión.
 
 Ejecutar Nginx, API, PostgreSQL y pruebas con Compose, con volumen y redes privadas en producción.
 
+El desarrollo usa Vite en el anfitrión y Compose Watch para recompilar la API y el worker. La preproducción local arranca imágenes compiladas con la configuración de desarrollo. Cada entorno del portátil tiene un nombre de proyecto y volúmenes propios. El proxy privado del anfitrión usa su propio complemento de Compose.
+
 ## Alternativas consideradas
 
 Instalar el stack completo en el host u orquestar con Kubernetes.

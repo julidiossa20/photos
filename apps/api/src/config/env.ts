@@ -27,6 +27,9 @@ export const postgresUrl = z
 const positive = (maximum: number) =>
   z.coerce.number().int().min(1).max(maximum);
 const optionalValue = (value: unknown) => (value === '' ? undefined : value);
+export function isLocalProduction(origins: readonly string[]) {
+  return origins.length === 1 && origins[0] === 'http://localhost:8080';
+}
 const schema = z
   .object({
     NODE_ENV: z
@@ -129,10 +132,12 @@ const schema = z
   .refine(
     (env) =>
       env.NODE_ENV !== 'production' ||
+      isLocalProduction(env.WEB_ORIGINS) ||
       env.WEB_ORIGINS.every((value) => value.startsWith('https://')),
     {
       path: ['WEB_ORIGINS'],
-      message: 'Producción requiere HTTPS',
+      message:
+        'Producción requiere HTTPS o el origen local exclusivo http://localhost:8080',
     },
   )
   .refine(

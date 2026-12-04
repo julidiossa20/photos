@@ -1,12 +1,12 @@
 # Desarrollo
 
-Usa el flujo [Docker del README](../README.md) para arrancar y probar el conjunto. Si editas el frontend con frecuencia, usa la variante local con Vite y PostgreSQL en Docker.
+Para editar desde un clon, usa [`npm run dev`](../README.md#1-desarrollo-con-recarga). Vite se ejecuta en el portátil y Docker arranca PostgreSQL, la API y el procesamiento multimedia en el proyecto `photos-local`.
 
 - Usa `PascalCase` para componentes y tipos y `camelCase` para funciones. Mantén módulos pequeños por responsabilidad y valida los contratos de entrada en el límite HTTP.
 - Añade contratos en `packages/shared` cuando ambas aplicaciones los utilicen. Tras editar paquetes compartidos, ejecuta `npm run build:packages` o reinicia el proceso de desarrollo. Los proyectos TypeScript comparten `tsconfig.base.json`.
 - Elige dependencias por uso demostrado, mantenimiento, seguridad, licencia y coste. `npm install -w @photos/api <paquete>` modifica la API y conserva el lockfile común. Usa `npm ci` para builds repetibles y revisa `npm audit` sin aplicar actualizaciones mayores automáticas.
 - Usa pruebas de unidad para el cliente, React Testing Library para rutas y formularios, Supertest para HTTP y PostgreSQL dedicado para sesiones. El perfil Compose `test` trae su propio PostgreSQL. La ejecución local sin `TEST_DATABASE_URL` omite las pruebas que requieren la base.
-- Antes de entregar, ejecuta formato, tipos, lint, pruebas y compilación. Vite usa 5173, Express 3000 y Docker web 8080 de forma predeterminada. Si cambias un puerto web, ajusta `WEB_ORIGINS`. Si cambias el puerto de PostgreSQL, ajusta también `DATABASE_URL`.
+- Antes de entregar, ejecuta formato, tipos, lint, pruebas y compilación. Vite usa 5173 y reenvía las peticiones a la API por el puerto local 8081. La [tabla de entornos](../README.md#qué-abrir-en-el-portátil) indica dónde abrir la aplicación.
 
 Biome aplica lint y formato desde la raíz. Usa `npm run lint` para revisar el código, `npm run format` para formatearlo y `npm run format:check` para comprobar el formato. Las reglas de hooks son errores. TypeScript comprueba los tipos por separado con `npm run typecheck`.
 

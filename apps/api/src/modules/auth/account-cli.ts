@@ -3,7 +3,7 @@ import { Writable } from 'node:stream';
 import { z } from 'zod';
 import { readConfig } from '../../config/env.js';
 import { makeDataSource } from '../../database/data-source.js';
-import { grantAdmin, resetPassword } from './account-management.js';
+import { resetPassword } from './account-management.js';
 import { bootstrapAdmin } from './bootstrap-admin.js';
 
 async function passwordFromTerminal() {
@@ -58,24 +58,19 @@ try {
     account ??
     (command === 'bootstrap-admin' ? config.PHOTOS_ADMIN_EMAIL : undefined);
   if (
-    (command !== 'reset-password' &&
-      command !== 'grant-admin' &&
-      command !== 'bootstrap-admin') ||
+    (command !== 'reset-password' && command !== 'bootstrap-admin') ||
     !user ||
     extra.length
   )
     throw new Error(
-      'Usa bootstrap-admin [correo], reset-password <correo o UUID> o grant-admin <correo o UUID>.',
+      'Usa bootstrap-admin [correo] o reset-password <correo o UUID>.',
     );
-  const password =
-    command !== 'grant-admin'
-      ? await (process.stdin.isTTY
-          ? passwordFromTerminal()
-          : passwordFromStdin())
-      : undefined;
+  const password = await (process.stdin.isTTY
+    ? passwordFromTerminal()
+    : passwordFromStdin());
   const db = await makeDataSource(config).initialize();
   try {
-    if (command === 'bootstrap-admin' && password !== undefined) {
+    if (command === 'bootstrap-admin') {
       const email = z.email().max(254).parse(user.trim().toLowerCase());
       const created = await bootstrapAdmin(db, email, async () => password);
       console.log(
@@ -83,16 +78,9 @@ try {
           ? 'Administrador inicial configurado. Ya puedes iniciar sesión.'
           : 'La instalación ya tiene un administrador inicial. Usa reset-password para recuperar el acceso.',
       );
-    } else if (password !== undefined) {
+    } else {
       await resetPassword(db, user, password);
       console.log('Contraseña actualizada y sesiones revocadas.');
-    } else {
-      const changed = await grantAdmin(db, user);
-      console.log(
-        changed
-          ? 'Rol de administrador asignado. Vuelve a iniciar sesión.'
-          : 'La cuenta ya tiene el rol de administrador.',
-      );
     }
   } finally {
     await db.destroy();
