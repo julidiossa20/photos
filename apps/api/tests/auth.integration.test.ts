@@ -67,7 +67,7 @@ describe.skipIf(!url)('Sesiones con PostgreSQL', () => {
     if (db?.isInitialized) await db.destroy();
   });
 
-  it('inicializa un administrador una sola vez y permite recuperar cuentas familiares', async () => {
+  it('activa un único administrador, recupera cuentas familiares y cambia su propia clave desde el registro', async () => {
     const operator = account();
     const family = account();
     const previous = request.agent(app);
@@ -182,6 +182,88 @@ describe.skipIf(!url)('Sesiones con PostgreSQL', () => {
       .set(csrf)
       .send({ email: family.email, password: privatePassword })
       .expect(204);
+
+    const replacement = 'replacement-admin-password';
+    const rotated = request.agent(
+      createApp(
+        readConfig({
+          NODE_ENV: 'test',
+          DATABASE_URL: url,
+          WEB_ORIGINS: origin,
+          JWT_SECRET: config.JWT_SECRET,
+          LOG_LEVEL: 'silent',
+          PHOTOS_ADMIN_EMAIL: operator.email,
+          PHOTOS_ADMIN_PASSWORD: replacement,
+          REGISTRATION_ENABLED: '0',
+        }),
+        db,
+      ).app,
+    );
+    const newCredentials = {
+      ...operator,
+      name: 'Otro nombre',
+      password: replacement,
+    };
+    const register = endpoint('web', 'register');
+    const login = endpoint('web', 'login');
+    const wrongAgain = await rotated
+      .post(register)
+      .set(csrf)
+      .send({ ...operator, password: initialPassword })
+      .expect(403);
+    expect(wrongAgain.body.error.code).toBe('ADMIN_CREDENTIALS_INVALID');
+    await adminBrowser.get(`${prefix}/users/me`).expect(200);
+    await rotated.post(register).send(newCredentials).expect(403);
+    await rotated.post(register).set(csrf).send(newCredentials).expect(204);
+    await adminBrowser.get(`${prefix}/users/me`).expect(401);
+    await adminBrowser.post(endpoint('web', 'refresh')).set(csrf).expect(401);
+    await rotated
+      .post(login)
+      .set(csrf)
+      .send({ email: operator.email, password: initialPassword })
+      .expect(401);
+    await rotated
+      .post(login)
+      .set(csrf)
+      .send({ email: operator.email, password: replacement })
+      .expect(204);
+    await rotated.post(register).set(csrf).send(newCredentials).expect(204);
+    const recovered = await rotated.get(`${prefix}/users/me`).expect(200);
+    expect(recovered.body).toMatchObject({
+      id: existing.id,
+      role: 'ADMIN',
+      name: operator.name,
+    });
+    const profileChange = await rotated
+      .post(`${prefix}/users/me/password`)
+      .set(csrf)
+      .send({
+        currentPassword: replacement,
+        newPassword: 'new-password-from-profile',
+      })
+      .expect(403);
+    expect(profileChange.body.error.code).toBe('ADMIN_PASSWORD_MANAGED');
+    const differentEmail = account();
+    const secondSetup = request(
+      createApp(
+        {
+          ...config,
+          PHOTOS_ADMIN_EMAIL: differentEmail.email,
+          PHOTOS_ADMIN_PASSWORD: replacement,
+        },
+        db,
+      ).app,
+    );
+    await secondSetup
+      .post(register)
+      .set(csrf)
+      .send({ ...differentEmail, password: replacement })
+      .expect(409);
+    expect(await db.getRepository(users).countBy({ role: 'ADMIN' })).toBe(1);
+    expect(
+      await db.getRepository(users).existsBy({ email: differentEmail.email }),
+    ).toBe(false);
+    await familyBrowser.get(`${prefix}/users/me`).expect(200);
   });
 
   it('cierra el registro en ambos canales cuando está deshabilitado', async () => {

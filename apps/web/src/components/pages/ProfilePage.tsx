@@ -36,13 +36,21 @@ export function ProfilePage() {
       </div>
       <Panel>
         <h2>Cambiar mi contraseña</h2>
-        <PasswordChangeForm
-          onChange={api.changePassword}
-          onSuccess={() => {
-            clear();
-            navigate('/login', { replace: true });
-          }}
-        />
+        {role === 'ADMIN' ? (
+          <p>
+            Actualiza la contraseña en el archivo de entorno del servidor,
+            reinicia el servicio y confírmala en Crear cuenta con tu mismo
+            correo.
+          </p>
+        ) : (
+          <PasswordChangeForm
+            onChange={api.changePassword}
+            onSuccess={() => {
+              clear();
+              navigate('/login', { replace: true });
+            }}
+          />
+        )}
       </Panel>
       {role === 'ADMIN' && (
         <div id="family-accounts">

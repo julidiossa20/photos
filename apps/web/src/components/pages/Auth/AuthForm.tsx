@@ -82,6 +82,12 @@ export function AuthForm({
           ? 'Accede a tu espacio personal desde la web o Android.'
           : 'Entra para ver tu panel y consultar tu perfil.'}
       </p>
+      {registering && (
+        <p>
+          Para activar o recuperar la cuenta administradora, usa el correo y la
+          contraseña configurados en el servidor.
+        </p>
+      )}
       {!registering && registered && (
         <p role="status">
           Solicitud de registro procesada. Ya puedes intentar iniciar sesión.

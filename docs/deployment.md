@@ -22,6 +22,8 @@ Entra en [Private Server](https://server.home.arpa/) y pulsa **Administrar**. La
 
 **Iniciar** y **Actualizar** consultan el [repositorio de Photos en GitHub](https://github.com/julidiossa20/photos) y preparan la revisión en `D:\Server\projects`. La configuración privada de cada entorno queda en `D:\Server\data\portal`. Si GitHub no está disponible, los servicios que ya están en marcha siguen funcionando. **Parar** y **Registros** funcionan sin consultar GitHub. La guía de operación está en `D:\Server\docs\portal.md`.
 
+Para activar o recuperar el administrador, configura `PHOTOS_ADMIN_EMAIL` y `PHOTOS_ADMIN_PASSWORD` en `D:\Server\data\portal\development.env` para **Photos Dev** o en `D:\Server\data\portal\production.env` para **Photos**. Pulsa **Actualizar** en su tarjeta y sigue el [flujo de Crear cuenta](security.md#administrador-inicial). Cada entorno tiene su propio administrador y su propia contraseña.
+
 La vista previa privada también ocupa `localhost:8080` cuando está encendida. Si quieres ensayar producción en ese puerto, pulsa **Parar** en la tarjeta de **Photos Dev**. La instalación privada de producción sigue disponible en `https://photos.home.arpa`.
 
 ## Producción local en el puerto 8080

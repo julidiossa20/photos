@@ -24,11 +24,13 @@ Consulta la [retención de sesiones](database.md#retención-de-sesiones) y las t
 
 ### Administrador inicial
 
-En el `.env` del entorno donde vas a crear la cuenta, define `PHOTOS_ADMIN_EMAIL` y `PHOTOS_ADMIN_PASSWORD`. Elige una contraseña nueva de 12 a 128 caracteres y ponla entre comillas simples si contiene caracteres como `$`. Reinicia el entorno para cargar la configuración. Abre **Crear cuenta** y usa el mismo correo y contraseña.
+1. Define `PHOTOS_ADMIN_EMAIL` y `PHOTOS_ADMIN_PASSWORD` en el archivo de entorno de la API. Elige una contraseña nueva de 12 a 128 caracteres y ponla entre comillas simples si contiene caracteres como `$`. Para el servidor privado, consulta [qué archivo usa cada instancia](deployment.md#servidor-privado-en-windows).
+2. Reinicia el entorno para cargar la configuración. Con la sesión cerrada, abre **Crear cuenta** y usa el correo y la contraseña de ese archivo.
+3. Entra por **Iniciar sesión** con esa contraseña.
 
-Si el correo ya existía como USER, abre **Crear cuenta** con la sesión cerrada y usa la contraseña inicial configurada. El alta conserva la cuenta y su biblioteca, actualiza su contraseña y revoca sus sesiones anteriores. PostgreSQL permite un solo ADMIN por base, incluso si dos solicitudes llegan a la vez. La migración se detiene si encuentra varios administradores existentes para que el operador resuelva esa situación.
+Si el correo ya existía como USER y aún no hay administrador, el alta lo promueve conservando la cuenta y su biblioteca. Para cambiar la contraseña de un administrador existente, conserva su correo, actualiza la contraseña en el archivo de entorno y repite los tres pasos. El cambio conserva la cuenta, registra el evento y cierra sus sesiones anteriores. Si envías la contraseña que ya está activa, la cuenta conserva sus sesiones. Cambiar el correo configurado con un administrador ya existente no transfiere el rol. PostgreSQL permite un solo ADMIN por base.
 
-Para usar un archivo de contraseña, configura `PHOTOS_ADMIN_PASSWORD_FILE=/run/photos-secrets/admin-password` y guarda la clave en el archivo privado `.photos-secrets/admin-password`. La ruta de la variable se interpreta dentro del contenedor. El archivo debe ser legible por el usuario de la API y tiene prioridad sobre `PHOTOS_ADMIN_PASSWORD`. Después de validar el acceso puedes retirar la contraseña inicial de la configuración. La cuenta conserva el hash en PostgreSQL. Usa el restablecimiento de mantenimiento para cambiar la contraseña de un administrador existente.
+Si el contenedor tiene montado el directorio de secretos, puedes usar `PHOTOS_ADMIN_PASSWORD_FILE=/run/photos-secrets/admin-password`. El archivo debe ser legible por el usuario de la API y tiene prioridad sobre `PHOTOS_ADMIN_PASSWORD`. Después de validar el acceso puedes retirar la contraseña de la configuración y reiniciar para cerrar esta vía de recuperación. El inicio de sesión sigue funcionando con el hash guardado en PostgreSQL.
 
 Los endpoints de historial y control de importaciones consultan siempre el propietario de la sesión. Las transiciones de reintento y cancelación aplican CSRF en web y autenticación por canal. Las rutas físicas y los detalles de extractores quedan fuera de las respuestas de error por archivo.
 

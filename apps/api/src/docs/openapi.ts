@@ -47,6 +47,12 @@ const authPaths = Object.fromEntries(
           post: {
             summary: `${action} (${channel})`,
             tags: ['Sesiones'],
+            ...(action === 'register'
+              ? {
+                  description:
+                    'El correo administrativo configurado activa al único administrador o actualiza su contraseña con la clave configurada en el servidor.',
+                }
+              : {}),
             ...(channel === 'web'
               ? {
                   parameters: [
@@ -81,6 +87,7 @@ const authPaths = Object.fromEntries(
               '400': error,
               '401': error,
               '403': error,
+              ...(action === 'register' ? { '409': error } : {}),
               '429': error,
               default: error,
             },
