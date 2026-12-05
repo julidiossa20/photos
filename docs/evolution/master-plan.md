@@ -1,0 +1,852 @@
+# Photos — Plan maestro de evolución funcional y navegación cronológica avanzada
+
+## 1. Contexto del proyecto
+
+Photos es una plataforma privada para almacenar, organizar, consultar y conservar fotografías y vídeos familiares.
+
+El objetivo es construir una aplicación intuitiva, eficiente, segura y mantenible, capaz de gestionar grandes bibliotecas multimedia y facilitar su organización continua a medida que se incorporan nuevas fotografías y vídeos.
+
+El diseño visual actual está aprobado por el usuario.
+
+La arquitectura tecnológica actual está aprobada.
+
+La infraestructura del servidor privado funciona correctamente y queda fuera del alcance de este desarrollo.
+
+Comenzamos una nueva etapa de evolución funcional organizada mediante fases independientes.
+
+## 2. Instrucciones iniciales obligatorias
+
+Antes de realizar cualquier modificación:
+
+- Lee AGENTS.md.
+- Lee las skills existentes y aplica las correspondientes.
+- Inspecciona la estructura actual del repositorio.
+- Revisa la documentación técnica.
+- Revisa el roadmap existente.
+- Revisa los ADR.
+- Revisa el sistema de diseño.
+- Revisa CHANGELOG.md y la política de versionado, si existen.
+- Comprueba las ramas main y develop.
+- Comprueba el estado de Git.
+- Identifica la última versión publicada.
+- Comprueba las pruebas y el estado de CI.
+- Identifica funcionalidades ya implementadas que puedan reutilizarse.
+
+No asumas que una funcionalidad está pendiente sin comprobar el código existente.
+
+No repitas implementaciones que ya funcionan.
+
+Conserva cualquier cambio local existente.
+
+Trabaja en develop.
+
+## 3. Filosofía de desarrollo
+
+Aplica los siguientes principios:
+
+- Clean Code.
+- KISS.
+- DRY.
+- YAGNI.
+- Separación de responsabilidades.
+- Composición de componentes.
+- Tipado estricto.
+- Reutilización razonable.
+- Seguridad desde el diseño.
+- Privacidad desde el diseño.
+- Rendimiento medido.
+- Accesibilidad.
+- Mantenibilidad a largo plazo.
+
+Evita:
+
+- Sobreingeniería.
+- Abstracciones prematuras.
+- Componentes gigantes.
+- Duplicación de lógica.
+- Dependencias innecesarias.
+- Refactorizaciones sin relación con la fase activa.
+- Funcionalidades ficticias.
+- Datos simulados en producción.
+- Soluciones temporales que se conviertan en deuda técnica permanente.
+
+Utiliza nombres claros y código en inglés, respetando las convenciones existentes.
+
+Mantén la interfaz y la documentación del proyecto en español.
+
+## 4. Arquitectura tecnológica
+
+Conserva la arquitectura existente:
+
+- Monorepositorio npm workspaces.
+- Node.js.
+- TypeScript estricto.
+- React.
+- Vite.
+- React Router.
+- CSS nativo.
+- CSS Modules.
+- Fetch.
+- Express.
+- TypeORM.
+- PostgreSQL.
+- Docker.
+- Docker Compose.
+- Nginx.
+- Contratos compartidos.
+- Validación mediante los mecanismos existentes.
+- Vitest.
+- Biome.
+- GitHub Actions.
+
+Conserva también:
+
+- Almacenamiento de originales inmutables.
+- Deduplicación mediante SHA-256.
+- Metadatos normalizados.
+- Metadatos portables.
+- Procesamiento multimedia persistente.
+- Acceso autenticado a los archivos.
+- Paginación por cursor.
+- Aislamiento actual entre usuarios.
+- Separación entre desarrollo y producción.
+
+No introduzcas Redux, TanStack Query, Tailwind, Axios, Redis, Elasticsearch, MinIO, Kubernetes ni otros servicios o frameworks sin una necesidad demostrada y autorización previa.
+
+No modifiques la infraestructura del servidor privado.
+
+## 5. Plan maestro aprobado
+
+El desarrollo seguirá las siguientes fases.
+
+### Fase 00 — Consolidación técnica
+
+Objetivo: verificar que la base actual es suficientemente sólida para continuar.
+
+Alcance:
+
+- Estabilidad.
+- Seguridad.
+- Recuperación de importaciones.
+- Concurrencia.
+- Almacenamiento.
+- Procesamiento multimedia.
+- Respaldos y restauración.
+- Pulido de pantallas secundarias.
+- Validación del diseño aprobado.
+- Identificación de deuda técnica relevante.
+
+No repetir trabajos ya completados.
+
+### Fase 01 — Navegación cronológica avanzada
+
+Objetivo: encontrar fotografías y vídeos de cualquier periodo de manera inmediata.
+
+Alcance:
+
+- Barra cronológica lateral derecha.
+- Navegación por años y meses.
+- Salto directo a periodos antiguos.
+- Sincronización con el desplazamiento.
+- Navegación rápida mediante arrastre.
+- Vistas de años, meses y fotografías.
+- Densidad ajustable.
+- Conservación del contexto.
+- Experiencia móvil.
+- Fotografías sin fecha conocida.
+
+### Fase 02 — Carpetas virtuales y álbumes
+
+Objetivo: organizar grandes bibliotecas mediante estructuras jerárquicas intuitivas.
+
+Alcance:
+
+- Carpetas virtuales.
+- Subcarpetas.
+- Organización jerárquica de álbumes.
+- Mover álbumes entre carpetas.
+- Renombrar carpetas.
+- Navegación mediante breadcrumbs.
+- Búsqueda y ordenación.
+- Portadas personalizables.
+- Operaciones seguras.
+
+Una fotografía podrá pertenecer a varios álbumes sin duplicar físicamente el archivo.
+
+Las carpetas serán estructuras lógicas del catálogo, independientes del almacenamiento físico.
+
+### Fase 03 — Etiquetas y metadatos
+
+Objetivo: mejorar la clasificación y corregir información de las fotografías.
+
+Alcance:
+
+- Etiquetas reutilizables.
+- Edición individual.
+- Edición masiva.
+- Títulos.
+- Descripciones.
+- Corrección de fechas.
+- Corrección de ubicaciones.
+- Fechas aproximadas.
+- Conservación de valores originales.
+- Procedencia de metadatos.
+
+No modificar los archivos originales.
+
+No inventar fechas exactas cuando únicamente se conozca el año o el mes.
+
+### Fase 04 — Centro de organización
+
+Objetivo: facilitar el mantenimiento continuo de la biblioteca.
+
+Crear una sección denominada Organizar que permita identificar:
+
+- Fotografías sin álbum.
+- Contenido sin revisar.
+- Fotografías sin fecha.
+- Fotografías sin ubicación.
+- Metadatos incompletos.
+- Capturas de pantalla.
+- Archivos grandes.
+- Duplicados y similares cuando sus funcionalidades estén disponibles.
+
+Incorporar:
+
+- Selección por rangos.
+- Selección por días y meses.
+- Selección de resultados.
+- Operaciones masivas.
+- Clasificación.
+- Indicadores reales de organización.
+
+No convertir cada herramienta en una sección independiente del menú principal.
+
+### Fase 05 — Importaciones inteligentes
+
+Objetivo: facilitar la incorporación continua de fotografías y vídeos.
+
+Alcance:
+
+- Bandeja de entrada.
+- Añadidos recientemente.
+- Historial de importaciones.
+- Procedencia.
+- Previsualización.
+- Clasificación posterior a la importación.
+- Conservación opcional de estructuras de carpetas.
+- Creación opcional de álbumes.
+- Recuperación y reintentos.
+- Detección de duplicados.
+- Informes de importación.
+
+Permitir elegir, según corresponda:
+
+- Importar únicamente a la galería.
+- Importar a un álbum.
+- Crear álbumes por subcarpetas.
+- Conservar una estructura virtual de carpetas.
+
+No asumir que todas las carpetas de Google Takeout representan álbumes.
+
+Distinguir siempre la fecha de captura de la fecha de incorporación.
+
+### Fase 06 — Duplicados y agrupaciones
+
+Objetivo: reducir el desorden visual sin perder recuerdos.
+
+Alcance:
+
+- Consolidación de la deduplicación exacta.
+- Fotografías visualmente similares.
+- Comparación lado a lado.
+- Agrupación de ráfagas.
+- Agrupación de versiones.
+- Selección de fotografía representativa.
+- Revisión manual.
+- Comparación de resolución, tamaño y metadatos.
+
+Reutilizar los mecanismos de similitud existentes.
+
+Nunca eliminar automáticamente fotografías similares.
+
+### Fase 07 — Búsqueda y exploración
+
+Objetivo: encontrar contenido mediante múltiples criterios.
+
+Alcance:
+
+- Búsqueda por nombre.
+- Descripción.
+- Etiquetas.
+- Fechas.
+- Tipo multimedia.
+- Álbumes.
+- Cámaras.
+- Dispositivos.
+- Procedencia.
+- Resolución.
+- Duración.
+- Estado de organización.
+- Filtros combinados.
+- Categorías multimedia.
+- Álbumes inteligentes.
+
+Los álbumes inteligentes deberán representar reglas de búsqueda persistentes y actualizarse dinámicamente.
+
+Aprovechar PostgreSQL antes de considerar infraestructura adicional.
+
+### Fase 08 — Lugares y mapas
+
+Objetivo: explorar recuerdos mediante su ubicación geográfica.
+
+Alcance:
+
+- Fotografías con coordenadas.
+- Agrupación geográfica.
+- Mapa interactivo.
+- Búsqueda por lugares.
+- Corrección de ubicaciones.
+- Privacidad de coordenadas.
+- Evaluación de cartografía y resolución de nombres.
+
+No enviar coordenadas privadas a servicios externos sin evaluar previamente sus implicaciones y obtener autorización.
+
+### Fase 09 — Almacenamiento y conservación
+
+Objetivo: administrar y conservar bibliotecas de gran tamaño.
+
+Alcance:
+
+- Distribución del almacenamiento.
+- Originales.
+- Fotografías.
+- Vídeos.
+- Derivados.
+- Papelera.
+- Archivos grandes.
+- Integridad mediante hashes.
+- Inventario de archivos huérfanos.
+- Exportación portable.
+- Respaldos.
+- Restauración verificada.
+
+No introducir eliminación física automática de originales.
+
+Los respaldos deben ser independientes del almacenamiento principal.
+
+### Fase 10 — Validación integral y versión estable web
+
+Objetivo: preparar Photos para el uso familiar real.
+
+Alcance:
+
+- Pruebas funcionales.
+- Seguridad.
+- Rendimiento.
+- Concurrencia.
+- Grandes bibliotecas.
+- Importaciones representativas.
+- Reproducción multimedia.
+- Accesibilidad.
+- Recuperación ante fallos.
+- Restauración completa.
+- Validación de experiencia de usuario.
+
+Evaluar catálogos sintéticos de:
+
+- 1.000 elementos.
+- 10.000 elementos.
+- 50.000 elementos.
+- 100.000 elementos.
+
+Utilizar una cantidad representativa de archivos físicos sin generar cientos de gigabytes innecesarios.
+
+### Fase 11 — Biblioteca familiar compartida
+
+Objetivo: disponer de una biblioteca común para la familia.
+
+Requisito de producto aprobado:
+
+Todos los miembros autorizados tendrán cuentas individuales y podrán consultar la biblioteca familiar común.
+
+El administrador podrá restringir álbumes y autorizar su acceso a determinados usuarios.
+
+Antes de implementar esta fase, definir expresamente:
+
+- Roles.
+- Permisos.
+- Visualización.
+- Descarga.
+- Incorporación de fotografías.
+- Edición.
+- Organización.
+- Eliminación.
+- Administración.
+- Visibilidad de fotografías presentes en varios álbumes.
+- Reglas de acceso al contenido restringido.
+
+Ocultar un álbum no será suficiente si sus fotografías continúan siendo accesibles desde otros lugares.
+
+La autorización deberá aplicarse a:
+
+- Galería.
+- Cronología.
+- Búsqueda.
+- Álbumes.
+- Mapas.
+- Miniaturas.
+- Originales.
+- Exportaciones.
+- Enlaces directos.
+- Conteos y metadatos.
+
+No implementar todavía este nuevo modelo.
+
+Mantener el aislamiento actual entre usuarios hasta que esta fase sea aprobada.
+
+### Fase 12 — Android
+
+Objetivo: incorporar automáticamente nuevos recuerdos desde dispositivos móviles.
+
+Alcance:
+
+- Subida automática.
+- Sincronización.
+- Colas persistentes.
+- Selección de carpetas.
+- Reintentos.
+- Restricciones de red.
+- Respaldo multimedia.
+- Reproducción y descarga.
+- Pruebas en dispositivos reales.
+
+Esta fase se desarrollará después de estabilizar la aplicación web y definir la biblioteca familiar.
+
+### Fase 13 — Inteligencia multimedia local
+
+Objetivo: facilitar la organización mediante procesamiento inteligente.
+
+Evaluar posteriormente:
+
+- Reconocimiento facial.
+- Agrupación por personas.
+- Reconocimiento de texto.
+- Búsqueda semántica.
+- Reconocimiento de objetos.
+- Detección de documentos.
+- Detección de fotografías borrosas.
+- Recuerdos automáticos.
+- Sugerencias de organización.
+- Agrupación por eventos.
+
+Priorizar procesamiento local, privacidad y consumo razonable de recursos.
+
+No introducir servicios de inteligencia artificial durante las fases iniciales.
+
+## 6. Documentación permanente del plan
+
+Todo el proceso debe quedar documentado mediante archivos Markdown dentro del repositorio.
+
+No depender de conversaciones externas para retomar el desarrollo.
+
+Inspecciona la estructura documental existente y crea o adapta la siguiente organización:
+
+```text
+docs/
+├── roadmap.md
+├── design-system.md
+├── versioning.md
+├── adr/
+└── evolution/
+    ├── README.md
+    ├── master-plan.md
+    ├── progress.md
+    ├── phase-00-consolidation.md
+    ├── phase-01-timeline.md
+    ├── phase-02-folders-albums.md
+    ├── phase-03-tags-metadata.md
+    ├── phase-04-organization.md
+    ├── phase-05-smart-imports.md
+    ├── phase-06-duplicates.md
+    ├── phase-07-search-explore.md
+    ├── phase-08-places.md
+    ├── phase-09-storage.md
+    ├── phase-10-web-validation.md
+    ├── phase-11-family-library.md
+    ├── phase-12-android.md
+    └── phase-13-local-intelligence.md
+```
+
+Mantén también CHANGELOG.md en la raíz.
+
+Adapta los nombres a las convenciones existentes cuando esté justificado.
+
+No dupliques documentos de versionado ni documentación existente.
+
+No elimines el historial del roadmap anterior.
+
+Utiliza enlaces relativos.
+
+### 6.1 master-plan.md
+
+Debe contener la visión del producto, los principios y el alcance completo de las catorce fases aprobadas.
+
+Las fases futuras deben registrar los requisitos de producto, sin establecer prematuramente decisiones técnicas definitivas.
+
+### 6.2 README.md
+
+Debe contener:
+
+- Propósito de la documentación.
+- Índice de fases.
+- Enlaces.
+- Metodología.
+- Procedimiento para retomar el desarrollo.
+- Reglas de aprobación.
+- Reglas de cierre.
+
+### 6.3 progress.md
+
+Mantener una tabla con:
+
+- Fase.
+- Nombre.
+- Estado.
+- Fecha de inicio real.
+- Última actualización.
+- Especificación.
+- Evidencias.
+- Bloqueos.
+- Aprobación.
+- Commit de integración, cuando exista.
+- Versión publicada, cuando exista.
+
+Estados permitidos:
+
+- Pendiente.
+- En diseño.
+- En desarrollo.
+- En validación.
+- Pendiente de aprobación.
+- Aprobado.
+- Integrado.
+- Bloqueado.
+
+No inventar fechas, porcentajes, resultados, aprobaciones ni referencias.
+
+### 6.4 Documentación individual
+
+Cada fase deberá registrar progresivamente:
+
+1. Objetivo.
+2. Contexto.
+3. Alcance.
+4. Fuera de alcance.
+5. Requisitos funcionales.
+6. Requisitos visuales.
+7. Diseño técnico.
+8. Seguridad.
+9. Migraciones.
+10. Plan de implementación.
+11. Criterios de aceptación.
+12. Pruebas.
+13. Evidencias.
+14. Decisiones.
+15. Problemas pendientes.
+16. Resultado.
+17. Aprobación.
+18. Versión asociada.
+
+### 6.5 AGENTS.md
+
+Añade instrucciones breves para que futuras sesiones:
+
+- Consulten docs/evolution/README.md.
+- Consulten master-plan.md.
+- Consulten progress.md.
+- Identifiquen la fase activa.
+- Lean su especificación.
+- Respeten las aprobaciones.
+- Actualicen la documentación.
+- No comiencen fases posteriores automáticamente.
+
+No conviertas AGENTS.md en una copia completa del plan maestro.
+
+## 7. Metodología obligatoria por fase
+
+Cada fase seguirá este procedimiento:
+
+### Inspección
+
+- Revisar código existente.
+- Identificar funcionalidades reutilizables.
+- Identificar dependencias.
+- Identificar riesgos.
+- Comprobar el estado actual.
+
+### Diseño
+
+- Definir comportamiento.
+- Definir requisitos.
+- Proponer interfaz.
+- Definir contratos.
+- Definir criterios de aceptación.
+- Identificar migraciones necesarias.
+
+### Implementación
+
+- Realizar cambios enfocados.
+- Mantener compatibilidad.
+- Reutilizar componentes.
+- Implementar estados reales.
+- Incorporar pruebas.
+- Actualizar documentación.
+
+### Validación
+
+- Ejecutar pruebas unitarias.
+- Ejecutar pruebas de integración.
+- Verificar seguridad.
+- Verificar accesibilidad.
+- Medir rendimiento.
+- Comprobar escritorio, tablet y móvil.
+- Comprobar tema claro y oscuro.
+- Generar capturas reales.
+
+### Cierre
+
+- Presentar resultados.
+- Registrar evidencias.
+- Identificar limitaciones.
+- Actualizar el roadmap.
+- Actualizar el progreso.
+- Solicitar aprobación.
+- Detenerse.
+
+No comenzar automáticamente la siguiente fase.
+
+## 8. Política de versionado
+
+Photos utilizará versionado semántico y GitHub Releases.
+
+Mantener la política existente si ya está documentada.
+
+Utilizar CHANGELOG.md con una sección Unreleased.
+
+Registrar los cambios durante el desarrollo, pero no incrementar automáticamente la versión.
+
+No modificar las versiones de package.json ni package-lock.json por motivos de publicación durante una fase funcional sin autorización.
+
+Cuando una fase esté aprobada y lista para publicarse:
+
+- Presentar una recomendación de versión.
+- Justificar si corresponde MAJOR, MINOR o PATCH.
+- Preparar las notas de publicación.
+- Esperar autorización.
+
+El usuario decidirá cuándo preparar y publicar una versión.
+
+El flujo autorizado de publicación será:
+
+1. Preparar la versión en develop.
+2. Sincronizar los manifiestos correspondientes.
+3. Actualizar CHANGELOG.md.
+4. Ejecutar las comprobaciones.
+5. Aprobar los cambios.
+6. Commit y push autorizados.
+7. Pull Request de develop a main.
+8. Validar GitHub Actions.
+9. Merge autorizado.
+10. Crear el tag sobre el commit aprobado.
+11. Publicar GitHub Release.
+12. Sincronizar develop con main.
+
+No reutilizar ni sobrescribir tags publicados.
+
+No automatizar publicaciones ni despliegues.
+
+No realizar commits, pushes, merges, tags, releases ni despliegues sin autorización explícita.
+
+## 9. Diseño visual
+
+El diseño actual está aprobado.
+
+No realizar otro rediseño general.
+
+Conservar:
+
+- Identidad visual.
+- Logotipo.
+- Colores.
+- Tipografía.
+- Espaciados.
+- Iconografía.
+- Temas claro y oscuro.
+- Cabecera.
+- Navegación lateral.
+- Navegación móvil.
+- Galería de filas justificadas.
+- Visor multimedia.
+- Componentes reutilizables.
+- Patrones de interacción.
+
+Las fotografías deben continuar siendo las protagonistas.
+
+No convertir Photos en un dashboard administrativo genérico.
+
+Las nuevas funcionalidades deben integrarse de forma natural en el sistema de diseño existente.
+
+La evolución futura de la navegación podrá incluir:
+
+- Fotografías.
+- Álbumes.
+- Explorar.
+- Favoritos.
+- Añadidos recientemente.
+- Lugares.
+- Archivo.
+- Papelera.
+- Organizar.
+- Importaciones.
+- Almacenamiento.
+- Configuración.
+
+No incorporar todavía secciones correspondientes a funcionalidades no implementadas.
+
+No crear enlaces ficticios.
+
+## 10. Primera tarea: comprobar la fase 00
+
+Antes de implementar la navegación cronológica, inspecciona el estado real de la consolidación técnica.
+
+Verifica:
+
+- Estado del repositorio.
+- Resultado de CI.
+- Diseño aprobado.
+- Pantallas secundarias.
+- Seguridad.
+- Autorización.
+- Consistencia entre PostgreSQL y almacenamiento.
+- Integridad de originales.
+- Recuperación de importaciones.
+- Persistencia de trabajos.
+- Concurrencia de procesamiento.
+- Respaldos.
+- Restauración.
+- Pruebas relevantes.
+
+Identifica qué está:
+
+- Implementado y verificado.
+- Implementado pero no verificado.
+- Parcialmente implementado.
+- Pendiente.
+- Bloqueado.
+
+No repitas implementaciones existentes.
+
+No declares estabilidad sin evidencias.
+
+No realices pruebas destructivas sobre bibliotecas personales.
+
+Registra los resultados en phase-00-consolidation.md.
+
+Clasifica los problemas según su impacto real.
+
+Resuelve únicamente los trabajos necesarios para consolidar la base actual dentro del alcance autorizado.
+
+Si existen decisiones importantes, operaciones destructivas o cambios arquitectónicos necesarios, solicita autorización.
+
+Presenta el resultado de la fase 00 y espera aprobación antes de comenzar la fase 01.
+
+La siguiente especificación debe quedar documentada desde ahora, pero su implementación comenzará únicamente después del cierre aprobado de la fase 00.
+
+[Especificación completa de la fase 01](phase-01-timeline.md).
+
+## 33. Seguridad y conservación transversal
+
+Todas las fases deben preservar:
+
+- Integridad de originales.
+- Metadatos originales.
+- Procedencia.
+- Autorización.
+- Privacidad.
+- Consistencia entre catálogo y almacenamiento.
+- Recuperación ante interrupciones.
+- Idempotencia.
+- Capacidad de respaldo.
+- Capacidad de restauración.
+
+No realizar pruebas destructivas sobre bibliotecas personales.
+
+No importar masivamente fotografías personales sin autorización.
+
+No eliminar archivos originales automáticamente.
+
+No modificar la infraestructura del servidor.
+
+No desplegar en producción.
+
+## 34. Seguimiento documental
+
+Al finalizar cada bloque de trabajo:
+
+- Actualizar la especificación de la fase activa.
+- Actualizar progress.md.
+- Actualizar roadmap.md cuando corresponda.
+- Actualizar CHANGELOG.md en Unreleased.
+- Actualizar design-system.md cuando existan nuevos patrones visuales.
+- Registrar decisiones arquitectónicas mediante ADR cuando esté justificado.
+- Actualizar las skills existentes cuando haya patrones nuevos y consolidados.
+
+No crear documentación redundante.
+
+Mantener trazabilidad entre requisitos, implementación, pruebas y resultados.
+
+## 35. Informe de cierre
+
+Presentar en español:
+
+1. Resumen ejecutivo.
+2. Funcionalidades completadas.
+3. Archivos modificados.
+4. Cambios técnicos.
+5. Migraciones.
+6. Resultados de pruebas.
+7. Resultados de rendimiento.
+8. Estado de seguridad.
+9. Capturas reales.
+10. Documentación Markdown actualizada.
+11. Problemas pendientes.
+12. Limitaciones.
+13. Estado de la fase.
+14. Recomendación para su aprobación.
+15. Recomendación de versionado, únicamente cuando corresponda.
+
+No incrementar la versión automáticamente.
+
+No comenzar la siguiente fase sin autorización.
+
+## 36. Primera acción autorizada
+
+Comienza ahora.
+
+Primero:
+
+1. Inspecciona el repositorio.
+2. Registra el plan maestro completo en Markdown.
+3. Organiza los documentos de seguimiento.
+4. Actualiza AGENTS.md con las instrucciones necesarias.
+5. Comprueba la fase 00.
+6. Completa los trabajos de consolidación necesarios y autorizados.
+7. Presenta las evidencias y el diagnóstico final.
+8. Detente y solicita aprobación.
+
+Deja documentada la especificación completa de la fase 01.
+
+No comiences su implementación hasta que el usuario apruebe el cierre de la fase 00.
+
+El objetivo es construir Photos de manera progresiva, con calidad, seguridad, trazabilidad y una excelente experiencia de usuario.

@@ -13,6 +13,7 @@ import { csrf, secureTransport } from '../../middlewares/security.js';
 import { parseInput } from '../../middlewares/validation.js';
 import type { AuthService } from '../auth/service.js';
 import { authenticate, currentUser } from '../auth/session-middleware.js';
+import { importJobStatusSql } from '../imports/web-jobs.js';
 import { derivativeKinds, readDerivative } from '../processing/derivatives.js';
 import { StorageError } from '../storage/errors.js';
 import { openOriginal } from '../storage/originals.js';
@@ -100,9 +101,10 @@ export function mediaRoutes(
         [owner],
       ),
       db.query(
-        `SELECT job.id, job.status, job.updated_at AS "updatedAt",
+        `SELECT job.id, ${importJobStatusSql} AS status, job.updated_at AS "updatedAt",
           COALESCE((job.summary->>'media')::integer, 0) AS total,
-          (SELECT count(*)::integer FROM import_entries entry WHERE entry.job_id = job.id AND entry.status = 'finished') AS completed
+          (SELECT count(*)::integer FROM import_entries entry
+            WHERE entry.owner_id = $1 AND entry.job_id = job.id AND entry.status = 'finished') AS completed
         FROM import_jobs job WHERE job.owner_id = $1 ORDER BY job.updated_at DESC, job.id DESC LIMIT 20`,
         [owner],
       ),

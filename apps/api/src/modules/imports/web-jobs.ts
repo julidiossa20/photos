@@ -26,6 +26,10 @@ const running = `EXISTS (SELECT 1 FROM pg_locks WHERE locktype = 'advisory'
   AND database = (SELECT oid FROM pg_database WHERE datname = current_database())
   AND pid = job.web_worker_pid)`;
 
+export const importJobStatusSql = `CASE
+  WHEN job.web_source IS NOT NULL AND job.status = 'running' AND NOT ${running} THEN 'interrupted'
+  ELSE job.status END`;
+
 export async function acquireWebImport(db: DataSource) {
   const runner = db.createQueryRunner();
   await runner.connect();
@@ -74,8 +78,7 @@ export async function listWebImports(db: DataSource, owner: string) {
       kind: Source['kind'];
     }[]
   >(
-    `SELECT job.id, CASE WHEN job.status = 'running' AND NOT ${running}
-        THEN 'interrupted' ELSE job.status END AS status,
+    `SELECT job.id, ${importJobStatusSql} AS status,
         job.web_source->>'kind' AS kind,
         COALESCE((job.summary->>'media')::integer, 0) AS total,
         counts.completed, counts.failed

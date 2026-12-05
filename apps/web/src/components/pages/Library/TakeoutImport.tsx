@@ -1,4 +1,4 @@
-import type { TakeoutInbox, TakeoutPreview } from '@photos/shared';
+import type { TakeoutInbox, TakeoutJob, TakeoutPreview } from '@photos/shared';
 import { useCallback, useEffect, useState } from 'react';
 import { api, errorMessage } from '../../../services/api';
 import { Button } from '../../core/Button';
@@ -7,6 +7,14 @@ import { Panel } from '../../core/Panel';
 import styles from './LibraryUpload.module.css';
 import { TakeoutFolderPicker } from './TakeoutFolderPicker';
 
+const jobStatus = {
+  running: 'Importando',
+  finished: 'Importación completa',
+  failed: 'Importación con errores',
+  cancelled: 'Importación cancelada',
+  interrupted: 'Importación interrumpida',
+} satisfies Record<TakeoutJob['status'], string>;
+
 export function TakeoutImport({ onImported }: { onImported: () => void }) {
   const [inbox, setInbox] = useState<TakeoutInbox>();
   const [selected, setSelected] = useState<string[]>([]);
@@ -14,7 +22,11 @@ export function TakeoutImport({ onImported }: { onImported: () => void }) {
   const [busy, setBusy] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState('');
-  const running = inbox?.active?.status === 'running';
+  const [cancelRequestedFor, setCancelRequestedFor] = useState<string>();
+  const job = inbox?.jobs?.[0];
+  const current = job ?? inbox?.active;
+  const running = current?.status === 'running';
+  const cancelling = running && job?.id === cancelRequestedFor && Boolean(job);
   const readInbox = useCallback(async (signal?: AbortSignal) => {
     try {
       const current = await api.takeoutInbox(signal);
@@ -34,7 +46,7 @@ export function TakeoutImport({ onImported }: { onImported: () => void }) {
     return () => request.abort();
   }, [readInbox]);
   useEffect(() => {
-    if (!running) return;
+    if (!running || busy || uploading) return;
     const request = new AbortController();
     const timer = window.setInterval(
       () => void readInbox(request.signal),
@@ -44,14 +56,15 @@ export function TakeoutImport({ onImported }: { onImported: () => void }) {
       window.clearInterval(timer);
       request.abort();
     };
-  }, [readInbox, running]);
+  }, [busy, readInbox, running, uploading]);
   useEffect(() => {
     if (
-      inbox?.active?.status === 'finished' ||
-      inbox?.active?.status === 'failed'
+      current?.status === 'finished' ||
+      current?.status === 'failed' ||
+      current?.status === 'cancelled'
     )
       onImported();
-  }, [inbox?.active?.status, onImported]);
+  }, [current?.status, onImported]);
 
   async function submit(action: 'preview' | 'start') {
     setBusy(true);
@@ -85,6 +98,25 @@ export function TakeoutImport({ onImported }: { onImported: () => void }) {
     }
   }
 
+  async function recover(id: string, action: 'retry' | 'cancel') {
+    setBusy(true);
+    setError('');
+    try {
+      if (action === 'retry') {
+        await api.retryTakeout(id);
+        setCancelRequestedFor(undefined);
+      } else {
+        await api.cancelTakeout(id);
+        setCancelRequestedFor(id);
+      }
+      await readInbox();
+    } catch (failure) {
+      setError(errorMessage(failure));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <Panel className={styles.panel}>
       <h2>Importar desde Google Fotos</h2>
@@ -112,18 +144,39 @@ export function TakeoutImport({ onImported }: { onImported: () => void }) {
           importación.
         </Feedback>
       )}
-      {inbox?.active && (
-        <Feedback>
-          {running
-            ? 'Importando'
-            : inbox.active.status === 'finished'
-              ? 'Importación completa'
-              : 'Importación con archivos pendientes'}
-          {inbox.active.total > 0 &&
-            ` · ${inbox.active.completed} de ${inbox.active.total} guardados`}
-          {inbox.active.status === 'failed' &&
-            '. Revisa que la carpeta conserve la estructura original y vuelve a intentarlo.'}
-        </Feedback>
+      {current && (
+        <div className={styles.job}>
+          <Feedback>
+            {cancelling ? 'Cancelación solicitada' : jobStatus[current.status]}
+            {current.total > 0 &&
+              ` · ${current.completed} de ${current.total} procesados`}
+            {!!job?.failed && ` · ${job.failed} con errores`}
+            {cancelling && '. Se conservan los archivos ya importados.'}
+          </Feedback>
+          {job && job.status !== 'finished' && inbox?.storageReady && (
+            <div className={styles.actions}>
+              {running ? (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  disabled={busy || uploading || cancelling}
+                  onClick={() => void recover(job.id, 'cancel')}
+                >
+                  Cancelar importación
+                </Button>
+              ) : (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  disabled={busy || uploading}
+                  onClick={() => void recover(job.id, 'retry')}
+                >
+                  Reintentar importación
+                </Button>
+              )}
+            </div>
+          )}
+        </div>
       )}
       {inbox?.available && (
         <details>

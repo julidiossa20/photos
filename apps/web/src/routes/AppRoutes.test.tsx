@@ -71,6 +71,63 @@ describe('Rutas iniciales', () => {
     ).toEqual(file);
     await screen.findByRole('heading', { name: 'Importar desde Google Fotos' });
   });
+  it('reanuda la última importación interrumpida y solicita su cancelación', async () => {
+    vi.spyOn(api, 'mediaManagement').mockResolvedValue({
+      originals: 0,
+      bytes: 0,
+      jobs: [],
+    });
+    const inbox = {
+      available: false,
+      storageReady: true,
+      sources: [],
+      active: null,
+    };
+    const job = {
+      id: 'group-1',
+      kind: 'folder',
+      completed: 1,
+      total: 3,
+      failed: 1,
+    } as const;
+    vi.spyOn(api, 'takeoutInbox')
+      .mockResolvedValue({ ...inbox, jobs: [{ ...job, status: 'running' }] })
+      .mockResolvedValueOnce({
+        ...inbox,
+        jobs: [{ ...job, status: 'interrupted' }],
+      });
+    const retry = vi
+      .spyOn(api, 'retryTakeout')
+      .mockResolvedValue({ id: job.id });
+    const cancel = vi.spyOn(api, 'cancelTakeout').mockResolvedValue();
+    show('/library/manage', {
+      state: 'authenticated',
+      user: {
+        id: 'test',
+        name: 'Ada',
+        email: 'ada@example.test',
+        role: 'USER',
+        createdAt: '2025-01-01T00:00:00Z',
+      },
+    });
+    expect(await screen.findByText(/Importación interrumpida/)).toBeTruthy();
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Reintentar importación' }),
+    );
+    expect(retry).toHaveBeenCalledWith(job.id);
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Cancelar importación' }),
+    );
+    expect(cancel).toHaveBeenCalledWith(job.id);
+    expect(await screen.findByText(/Cancelación solicitada/)).toBeTruthy();
+    expect(
+      (
+        screen.getByRole('button', {
+          name: 'Cancelar importación',
+        }) as HTMLButtonElement
+      ).disabled,
+    ).toBe(true);
+  });
   it('intenta iniciar sesión al registrar y explica un acceso rechazado', async () => {
     const register = vi.spyOn(api, 'register').mockResolvedValue();
     const login = vi

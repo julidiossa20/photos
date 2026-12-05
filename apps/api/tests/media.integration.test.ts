@@ -263,6 +263,13 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
       expect(initial.body.jobs).toMatchObject([
         { id, status: 'interrupted', completed: 0 },
       ]);
+      const management = `${prefix}/media/management`;
+      expect((await fresh.get(management).expect(200)).body.jobs).toMatchObject(
+        [{ id, status: 'interrupted', completed: 0 }],
+      );
+      expect((await other.agent.get(management).expect(200)).body.jobs).toEqual(
+        [],
+      );
       await other.agent.get(`${path}/${id}/entries`).expect(404);
       await other.agent.post(`${path}/${id}/retry`).set(csrf).expect(404);
       await fresh.post(`${path}/${id}/retry`).expect(403);
