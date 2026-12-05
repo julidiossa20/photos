@@ -15,6 +15,8 @@ import type {
   MediaManagement,
   MediaPage,
   MediaSearch,
+  MediaTimeline,
+  MediaTimelineScope,
   MediaUpdate,
   MediaView,
   PasswordChange,
@@ -286,20 +288,27 @@ export function createApi({
       albumId?: string,
       search: MediaSearch = {},
       excludeAlbumId?: string,
+      timeline?: MediaTimelineScope,
     ) {
       const query = new URLSearchParams({ limit: '24' });
       if (view !== 'library') query.set('view', view);
       if (albumId) query.set('album', albumId);
       if (excludeAlbumId) query.set('excludeAlbum', excludeAlbumId);
+      if (timeline) query.set('timeline', timeline);
       for (const [field, value] of Object.entries(search)) {
         if (value) query.set(field, value);
       }
       if (cursor) {
         query.set('sortAt', cursor.sortAt);
         query.set('cursorId', cursor.id);
+        if (cursor.period) query.set('cursorPeriod', cursor.period);
+        if (cursor.captureTime !== undefined)
+          query.set('cursorCapture', cursor.captureTime);
       }
       return authenticated<MediaPage>(`/media?${query}`, {}, signal);
     },
+    mediaTimeline: (signal?: AbortSignal) =>
+      authenticated<MediaTimeline>('/media/timeline', {}, signal),
     listAlbums: (signal?: AbortSignal) =>
       authenticated<Album[]>('/albums', {}, signal),
     mediaAlbums: (id: string, signal?: AbortSignal) =>

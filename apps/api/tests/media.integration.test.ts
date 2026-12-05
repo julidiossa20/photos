@@ -119,6 +119,159 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
       if (storage) await rm(storage.root, { recursive: true, force: true });
     });
 
+    it('resume solo los periodos autorizados y pagina por fecha local, instante e id', async () => {
+      const owner = await account();
+      const other = await account();
+      async function seed(
+        ownerId: string,
+        instant: string | null,
+        localTime: string | null,
+        options: {
+          archived?: boolean;
+          trashed?: boolean;
+          ready?: boolean;
+        } = {},
+      ) {
+        const id = randomUUID();
+        const hash = id.replaceAll('-', '').padEnd(64, '0');
+        await db.query(
+          "INSERT INTO media_objects (owner_id, sha256, size_bytes, mime) VALUES ($1, $2, 1, 'image/png')",
+          [ownerId, hash],
+        );
+        await db.query(
+          `INSERT INTO media (id, owner_id, sha256, sort_at, metadata, trashed_at, snapshot_pending)
+           VALUES ($1, $2, $3, $4, $5, CASE WHEN $6 THEN now() END, false)`,
+          [
+            id,
+            ownerId,
+            hash,
+            instant ?? '2026-12-31T12:00:00Z',
+            {
+              capturedAt: instant || localTime ? { instant, localTime } : null,
+              kind: 'photo',
+              originalName: 'Sintética.png',
+              archived: options.archived ?? false,
+            },
+            options.trashed ?? false,
+          ],
+        );
+        await db.query(
+          'INSERT INTO processing_jobs (media_id, owner_id, status) VALUES ($1, $2, $3)',
+          [id, ownerId, options.ready ? 'ready' : 'pending'],
+        );
+        return id;
+      }
+
+      const latest = await seed(
+        owner.id,
+        '2027-01-01T04:30:00Z',
+        '2026-12-31T23:30:00',
+        { ready: true },
+      );
+      const old = await seed(owner.id, '2008-03-01T00:30:00Z', null);
+      const tied = await seed(owner.id, '2008-03-01T00:30:00Z', null);
+      const localOnly = await seed(owner.id, null, '2010-04-04T20:30:00');
+      const undated = await seed(owner.id, null, null);
+      const anotherUndated = await seed(owner.id, null, null);
+      const oldLocal = await seed(owner.id, null, '2008-03-01T00:15:00');
+      await seed(owner.id, '2009-01-01T00:00:00Z', null, { archived: true });
+      await seed(owner.id, '2011-01-01T00:00:00Z', null, { trashed: true });
+      await seed(other.id, '2012-01-01T00:00:00Z', null, { ready: true });
+      const path = `${prefix}/media`;
+      await request(app).get(`${path}/timeline`).expect(401);
+      const { body: timeline } = await owner.agent
+        .get(`${path}/timeline`)
+        .expect(200);
+      expect(timeline).toEqual({
+        months: [
+          { period: '2026-12', count: 1, coverId: latest },
+          { period: '2010-04', count: 1, coverId: null },
+          { period: '2008-03', count: 3, coverId: null },
+        ],
+        undated: 2,
+      });
+      const { body: jump } = await owner.agent
+        .get(path)
+        .query({ timeline: '2008-03', limit: 1 })
+        .expect(200);
+      const { body: next } = await owner.agent
+        .get(path)
+        .query({
+          timeline: '2008-03',
+          limit: 1,
+          sortAt: jump.nextCursor.sortAt,
+          cursorId: jump.nextCursor.id,
+          cursorCapture: jump.nextCursor.captureTime,
+        })
+        .expect(200);
+      expect([jump.items[0].id, next.items[0].id]).toEqual(
+        [old, tied].sort().reverse(),
+      );
+      const { body: all } = await owner.agent
+        .get(path)
+        .query({ timeline: 'all', limit: 1 })
+        .expect(200);
+      expect(all.items[0].id).toBe(latest);
+      expect(all.nextCursor.period).toBe('2026-12');
+      const cursor = {
+        timeline: 'all',
+        sortAt: all.nextCursor.sortAt,
+        cursorId: all.nextCursor.id,
+        cursorCapture: all.nextCursor.captureTime,
+      };
+      await owner.agent.get(path).query(cursor).expect(400);
+      const { body: remaining } = await owner.agent
+        .get(path)
+        .query({ ...cursor, cursorPeriod: all.nextCursor.period })
+        .expect(200);
+      expect(remaining.items.map((row: { id: string }) => row.id)).toEqual([
+        localOnly,
+        ...[old, tied].sort().reverse(),
+        oldLocal,
+        ...[undated, anotherUndated].sort().reverse(),
+      ]);
+      const { body: unknown } = await owner.agent
+        .get(path)
+        .query({ timeline: 'unknown', limit: 1 })
+        .expect(200);
+      expect(unknown.nextCursor.captureTime).toBe('');
+      const { body: unknownPage } = await owner.agent
+        .get(path)
+        .query({
+          timeline: 'unknown',
+          limit: 1,
+          sortAt: unknown.nextCursor.sortAt,
+          cursorId: unknown.nextCursor.id,
+          cursorCapture: '',
+        })
+        .expect(200);
+      expect([unknown.items[0].id, unknownPage.items[0].id]).toEqual(
+        [undated, anotherUndated].sort().reverse(),
+      );
+      const { body: hidden } = await other.agent
+        .get(path)
+        .query({ timeline: '2026-12' })
+        .expect(200);
+      expect(hidden.items).toEqual([]);
+      await owner.agent
+        .get(path)
+        .query({ timeline: '2008-03', view: 'archive' })
+        .expect(400);
+      const corrected = await register(owner.id, 'timeline-corrected');
+      await owner.agent
+        .patch(`${path}/${corrected.id}`)
+        .set(csrf)
+        .send({ capturedAt: '2007-01-02T03:04:05.000Z' })
+        .expect(200);
+      const correctedTimeline = await owner.agent
+        .get(`${path}/timeline`)
+        .expect(200);
+      expect(correctedTimeline.body.months.at(-1)).toMatchObject({
+        period: '2007-01',
+        count: 1,
+      });
+    });
+
     it('permite al dueño revisar e importar una carpeta Takeout desde HTTP', async () => {
       const email = `${randomUUID()}@example.test`;
       const inbox = join(storage.root, 'test-inbox');

@@ -165,9 +165,15 @@
   background: var(--surface-secondary);
 }
 .loadMore {
-  display: flex;
-  justify-content: center;
-  padding: 24px;
+  display: grid;
+  justify-items: center;
+  gap: var(--space-3);
+  padding: var(--space-6);
+}
+.catalogEnd {
+  margin: 0;
+  padding: var(--space-6);
+  text-align: center;
 }
 .search {
   margin: 0 0 20px;

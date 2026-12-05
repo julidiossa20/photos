@@ -1,0 +1,172 @@
+.layout {
+  min-width: 0;
+}
+.content {
+  min-width: 0;
+}
+.controls,
+.density,
+.yearSelect,
+.neighbors {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.controls,
+.yearSelect,
+.neighbors {
+  margin-bottom: var(--space-4);
+}
+.segment {
+  display: flex;
+  margin: 0;
+  min-inline-size: 0;
+  padding: 2px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-secondary);
+}
+.segment button,
+.rail button {
+  appearance: none;
+  border: 0;
+  color: var(--text-primary);
+  background: transparent;
+  border-radius: var(--radius-small);
+  font: inherit;
+  cursor: pointer;
+  min-height: 36px;
+  padding: 4px 10px;
+}
+.segment button[aria-pressed='true'],
+.rail button[aria-current],
+.rail button[aria-expanded='true'] {
+  font-weight: 600;
+  background: var(--primary-subtle);
+  color: var(--on-primary-subtle);
+}
+.controls select,
+.picker select,
+.yearSelect select {
+  min-height: 40px;
+  max-width: 100%;
+  padding: 4px 8px;
+  color: var(--text-primary);
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-small);
+  font: inherit;
+}
+.current {
+  display: block;
+}
+.current::first-letter,
+.cover strong::first-letter {
+  text-transform: uppercase;
+}
+.rail {
+  display: none;
+}
+.picker {
+  display: grid;
+  gap: var(--space-4);
+  margin-top: var(--space-4);
+}
+.picker label {
+  display: grid;
+  gap: var(--space-2);
+}
+.covers {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(158px, 100%), 1fr));
+  gap: var(--space-4);
+}
+.cover {
+  display: grid;
+  text-align: start;
+  gap: 4px;
+  border: 0;
+  padding: 0 0 4px;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--text-primary);
+  cursor: pointer;
+  font: inherit;
+}
+.cover > span:last-child {
+  color: var(--text-secondary);
+}
+.coverImage {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  overflow: hidden;
+  border-radius: var(--radius);
+  color: var(--text-secondary);
+  background: var(--surface-secondary);
+}
+.coverImage img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+@media (min-width: 1100px) {
+  .layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 88px;
+    align-items: start;
+    gap: var(--space-4);
+  }
+  .mobile {
+    display: none;
+  }
+  .rail {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+    position: sticky;
+    top: calc(var(--header, 64px) + 10px);
+    max-height: calc(100dvh - var(--header, 64px) - 24px);
+    border-inline-start: 1px solid var(--border);
+    padding-inline-start: 6px;
+  }
+  .years {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .rail button {
+    display: block;
+    width: 100%;
+    text-align: start;
+    padding-inline: 5px;
+    min-height: 32px;
+    font-size: 13px;
+  }
+  .rail .railMonth {
+    padding-inline-start: 12px;
+  }
+  .scrubber {
+    display: grid;
+    font-size: 12px;
+    color: var(--text-secondary);
+    padding: 0 4px 8px;
+  }
+  .scrubber input {
+    width: 100%;
+    margin: 0;
+    min-height: 32px;
+    accent-color: var(--primary);
+  }
+}
+@media (max-width: 767px) {
+  .controls input,
+  .controls select,
+  .controls button,
+  .picker select {
+    min-height: 44px;
+  }
+  .covers {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

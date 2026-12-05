@@ -39,6 +39,8 @@ La tipografía es la del sistema, con una base de 14 px, títulos de página de 
 
 ## Estados y reutilización
 
+En Fotografías, **Años / Meses / Fotos** cambia el nivel de exploración y **Densidad** ajusta las filas a 140, 200 o 260 px de altura objetivo. En móvil se usan cuatro, tres o dos columnas, con dos en la densidad normal en anchos de 325 px o menos. Desde 1100 px, la cronología lateral usa una franja de 88 px, desplazamiento independiente y años y meses seleccionables. En anchos menores, el periodo actual abre un selector accesible que conserva la navegación inferior. [Evidencias de cronología](evolution/phase-01-timeline.md#resultados-de-la-fase)
+
 - Usa `Button`, `IconButton`, los campos de formulario de `components/core` y `Dialog` para patrones compartidos. Usa `components/views` para piezas de navegación y estructura. Mantén la presentación propia de cada pantalla y sus estilos en su carpeta.
 - Mantén foco visible, nombres explícitos, etiquetas de formulario y confirmación de las acciones destructivas. Usa el estado semántico de selección, la forma del control y el texto además del color. Los diálogos nativos gestionan el foco modal.
 - En la galería, la carga inicial usa esqueletos, la lista vacía comunica el estado y los fallos muestran un mensaje. La paginación conserva el control Cargar más junto a la carga automática. El visor distingue el contenido en procesamiento del contenido disponible y respeta las acciones que la API permite.

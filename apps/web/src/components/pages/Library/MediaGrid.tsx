@@ -5,6 +5,8 @@ import { MediaCard } from './MediaCard';
 import styles from './MediaGrid.module.css';
 
 const unknown = 'unknown';
+export const galleryDensities = { compact: 140, normal: 200, spacious: 260 };
+export type GalleryDensity = keyof typeof galleryDensities;
 const monthFormat = new Intl.DateTimeFormat('es', {
   year: 'numeric',
   month: 'long',
@@ -31,6 +33,7 @@ export function MediaGrid({
   selected,
   disabled,
   onSelect,
+  density = 'normal',
 }: {
   groups: ReturnType<typeof groupByMonth>;
   ids: string[];
@@ -38,6 +41,7 @@ export function MediaGrid({
   selected: string[];
   disabled: boolean;
   onSelect(id: string): void;
+  density?: GalleryDensity;
 }) {
   const root = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(950);
@@ -53,44 +57,46 @@ export function MediaGrid({
     return () => observer.disconnect();
   }, []);
   return (
-    <div ref={root} className={styles.timeline}>
+    <div ref={root} className={styles.timeline} data-density={density}>
       {groups.map(([month, items]) => (
         <section
           key={month}
           className={styles.section}
           aria-labelledby={`library-month-${month}`}
         >
-          <h2 id={`library-month-${month}`}>
+          <h2 id={`library-month-${month}`} data-period={month} tabIndex={-1}>
             {month === unknown
               ? 'Sin fecha conocida'
               : monthFormat.format(new Date(`${month}-01T00:00:00Z`))}
           </h2>
           <div className={styles.grid}>
-            {galleryRows(items, width, 200).map(({ items: row, height }) => (
-              <div
-                key={row[0]?.item.id}
-                className={styles.row}
-                style={{ '--row-height': `${height}px` } as CSSProperties}
-              >
-                {row.map(({ item, width }) => (
-                  <div
-                    key={item.id}
-                    className={styles.tile}
-                    style={{ '--tile-width': `${width}px` } as CSSProperties}
-                    data-selected={selected.includes(item.id) || undefined}
-                  >
-                    <MediaCard
-                      item={item}
-                      ids={ids}
-                      selecting={selecting}
-                      checked={selected.includes(item.id)}
-                      disabled={disabled}
-                      onSelect={() => onSelect(item.id)}
-                    />
-                  </div>
-                ))}
-              </div>
-            ))}
+            {galleryRows(items, width, galleryDensities[density]).map(
+              ({ items: row, height }) => (
+                <div
+                  key={row[0]?.item.id}
+                  className={styles.row}
+                  style={{ '--row-height': `${height}px` } as CSSProperties}
+                >
+                  {row.map(({ item, width }) => (
+                    <div
+                      key={item.id}
+                      className={styles.tile}
+                      style={{ '--tile-width': `${width}px` } as CSSProperties}
+                      data-selected={selected.includes(item.id) || undefined}
+                    >
+                      <MediaCard
+                        item={item}
+                        ids={ids}
+                        selecting={selecting}
+                        checked={selected.includes(item.id)}
+                        disabled={disabled}
+                        onSelect={() => onSelect(item.id)}
+                      />
+                    </div>
+                  ))}
+                </div>
+              ),
+            )}
           </div>
         </section>
       ))}

@@ -1,6 +1,6 @@
 # Fase 01 · Navegación cronológica avanzada
 
-Especificación de producto. Su implementación requiere la aprobación del cierre de la [fase 00](phase-00-consolidation.md). Los contratos, índices y migraciones se decidirán en esa fase tras medir el catálogo existente.
+Especificación de producto y [resultados](#resultados-de-la-fase). El usuario aprobó el paso desde la [fase 00](phase-00-consolidation.md) el 4 de diciembre de 2026.
 
 ## 11. Objetivo
 
@@ -555,3 +555,64 @@ La fase 01 estará lista para aprobación cuando:
 - La documentación esté actualizada.
 
 No declarar la fase terminada únicamente porque compile.
+
+## Resultados de la fase
+
+Implementada en develop y pendiente de aprobación. La galería principal conserva las filas justificadas, la selección y el visor. La navegación por tiempo queda limitada a Fotografías sin filtros. Favoritos, álbumes, archivo, papelera y búsquedas siguen usando sus consultas existentes. El servidor privado, los archivos originales, el modelo de autorización y las versiones de npm se conservan.
+
+### Uso y archivos
+
+- **Años** muestra portadas y cantidades. Al seleccionar un año se abren sus meses. **Fotos** conserva la galería y permite elegir tres densidades. En escritorio, la cronología lateral sigue el desplazamiento y permite saltar a un año, a uno de sus meses o a los archivos sin fecha.
+- El control rápido muestra el destino durante el arrastre y realiza el salto al soltar. Con teclado se elige con las flechas y se confirma con Intro o Espacio. Bajo 1100 px, el botón con el periodo actual abre un diálogo con año, mes y confirmación. Cuando se abre un mes, hay controles para los periodos vecinos y para volver a la galería completa.
+- La vista y el periodo quedan en la URL. El historial conserva el elemento inicial y su desplazamiento al abrir el visor. La densidad es la única preferencia que se añade a localStorage.
+- Piezas web en `TimelineNavigation.tsx`, `TimelineNavigation.module.css`, `useMediaTimeline.ts`, `LibraryPage.tsx` y la rejilla y visor existentes. API en `media/timeline.ts`, `catalog.ts` y `routes.ts`. Esquemas, cliente Fetch y OpenAPI describen el resumen y los campos de cursor.
+
+### Seguridad, datos y migración
+
+El resumen y la página usan el propietario autenticado. La cronología excluye archivados y papelera, y las portadas se limitan a miniaturas disponibles de la misma biblioteca. Las pruebas verifican que otra cuenta no obtiene resultados del mes ajeno. Las fechas se agrupan y ordenan por fecha local de captura si existe y por instante UTC en su ausencia. La importación solo desempata los elementos sin fecha mediante la clave existente. Se verificaron medianoche, cambio de año, fechas iguales, una fecha local sin instante y la corrección manual de una fecha.
+
+La [migración 1760000012000](../../apps/api/src/database/migrations/1760000012000-media-timeline.ts) crea únicamente el índice parcial de la biblioteca. Su reversión retira ese índice. Se ejecutó contra PostgreSQL aislado. Consulta el [ADR 018](../adr/018-cronologia-catalogo.md) para el contrato, la justificación y el bloqueo de escrituras durante la creación.
+
+### Pruebas y evidencias visuales
+
+- Pasaron 90 pruebas con la suite completa en Docker y PostgreSQL dedicado. Las regresiones cubren conteos, portadas disponibles o ausentes, acceso entre cuentas, precisión y cambios de fecha, saltos, cancelación de peticiones obsoletas, cursor del grupo sin fecha y persistencia de densidad.
+- Edge 158 mostró 38 originales JPEG sintéticos en un Compose local. Se comprobó el salto, el diálogo móvil, la vuelta del visor con Escape y el regreso al mismo elemento al avanzar y retroceder en el historial. No hubo desbordamiento horizontal en las ocho resoluciones del sistema de diseño, probadas en ambos temas.
+- Para la comprobación cotidiana se reutiliza el `npm run dev` activo. Vite sirvió la ruta `/library` y el componente de cronología en el puerto 5173. La API respondió lista y exigió una sesión para consultar la cronología.
+
+| Vista                              | Evidencia                                                                                                                                                       |
+| ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Galería y cronología en escritorio | [Claro](../evidence/timeline/galeria-escritorio.png) y [oscuro](../evidence/timeline/galeria-oscura.png)                                                        |
+| Año expandido y mes elegido        | [Año expandido](../evidence/timeline/anho-expandido.png) y [marzo de 2008](../evidence/timeline/mes-seleccionado.png)                                           |
+| Niveles visuales                   | [Años](../evidence/timeline/vista-anhos.png) y [meses](../evidence/timeline/vista-meses.png)                                                                    |
+| Densidades                         | [Compacta](../evidence/timeline/densidad-compacta.png), [normal](../evidence/timeline/densidad-normal.png) y [amplia](../evidence/timeline/densidad-amplia.png) |
+| Tablet y móvil                     | [Galería en tablet](../evidence/timeline/galeria-tablet.png) y [selector móvil](../evidence/timeline/selector-movil.png)                                        |
+| Estados especiales                 | [Sin fecha conocida](../evidence/timeline/sin-fecha.png) y [biblioteca vacía](../evidence/timeline/biblioteca-vacia.png)                                        |
+
+### Rendimiento reproducible
+
+[Script de medición](../../apps/api/tests/timeline-benchmark.ts) con PostgreSQL 18 sobre Docker Desktop Linux, portátil Intel Core i7-1355U, 6 CPU y aproximadamente 3,8 GiB disponibles en Docker. Datos sintéticos repartidos en 226 meses con archivados, papelera y fechas desconocidas. Quince muestras por operación tras calentamiento, páginas de 24 y salto a marzo de 2008. Los tiempos incluyen la consulta y la proyección en Node. La serie se ejecutó en una máquina de desarrollo con otros contenedores en marcha y muestra variación entre muestras.
+
+```sh
+docker compose -p photos-timeline-bench --profile test run -T --build --rm tools sh -lc 'npm run build:packages && npm exec -- tsx apps/api/tests/timeline-benchmark.ts'
+```
+
+| Filas sintéticas | Resumen mediana / p95 | Salto mediana / p95 | Primera página mediana / p95 |
+| ---------------: | --------------------: | ------------------: | ---------------------------: |
+|            1.000 |       6,61 / 13,14 ms |      5,01 / 8,37 ms |               2,82 / 5,18 ms |
+|           10.000 |      13,92 / 31,17 ms |      4,27 / 6,01 ms |               3,99 / 5,34 ms |
+|           50.000 |    109,06 / 250,94 ms |     8,10 / 33,50 ms |              6,93 / 42,67 ms |
+|          100.000 |      54,05 / 77,68 ms |      2,15 / 2,80 ms |               2,00 / 3,27 ms |
+
+En 100.000 filas se enviaron **18.559 bytes** de resumen JSON y 24 elementos para el salto. En PostgreSQL, `EXPLAIN ANALYZE` confirmó el índice para la primera página y el salto, con 0,122 y 0,129 ms de ejecución SQL respectivamente y páginas en caché. El ensayo preliminar sin el índice descartó 99.559 filas en el salto a marzo de 2008 y motivó la migración.
+
+En el navegador, el salto a marzo de 2008 hizo **una petición de catálogo**. La última muestra tardó 122,5 ms hasta observar el encabezado en el DOM, con sondeo cada 100 ms. La galería pasó de 24 miniaturas y 133 elementos DOM a 38 miniaturas y 199 elementos DOM tras paginar los originales de prueba.
+
+El ensayo de desplazamiento abrió un solo mes con 900 filas sintéticas y sus estados de miniatura alternativa. Doce desplazamientos cargaron doce páginas adicionales en 1,92 s, con 24 lotes de mutaciones DOM y 24 cálculos de layout observados por Edge. El DOM pasó de 166 a 1.750 elementos y de 24 a 312 fichas. El espacio ocupado por objetos JavaScript fue de 12,8 MB al inicio y 12,5 MB al final. Las dos lecturas no describen el pico de memoria. El ensayo mide actualizaciones del DOM, sin contabilidad individual de renders de React ni coste de decodificar cientos de imágenes.
+
+### Límites y aprobación
+
+Se corrigió una regresión reproducida durante el desplazamiento de la biblioteca local. El límite general de solicitudes podía agotarse con las miniaturas y bloquear el catálogo. Las miniaturas y vistas previas conservan la autorización original y ahora usan un límite independiente. Si una página falla, se puede reintentar al final de la lista sin perder los elementos cargados. La verificación posterior recorrió 417 elementos en 18 páginas y cargó 417 miniaturas en el entorno de desarrollo, tanto en escritorio como en un viewport móvil de 390 × 844. Ambas ejecuciones llegaron al mensaje de fin sin respuestas 429 ni excepciones en el navegador.
+
+Quedan por verificar otros motores, lectores de pantalla y dispositivos físicos. El catálogo grande se evaluó con filas sintéticas y no con 100.000 imágenes físicas. Se conserva la carga diferida y la paginación. La virtualización queda sujeta a mediciones de una sesión larga con una muestra mayor de imágenes decodificadas.
+
+Sin commit de integración ni versión de esta fase. Se propone un incremento MINOR cuando se autorice una publicación que incorpore la funcionalidad. La fase 02 requiere aprobación explícita.

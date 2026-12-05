@@ -24,7 +24,7 @@ export function MediaCard({
   disabled?: boolean;
   onSelect?(): void;
 }) {
-  const { search } = useLocation();
+  const { pathname, search, hash, state } = useLocation();
   const navigate = useNavigate();
   const destination = `/library/${item.id}`;
   const title = item.title ?? item.originalName;
@@ -86,8 +86,16 @@ export function MediaCard({
         )
           return;
         event.preventDefault();
+        const scroll = window.scrollY;
+        navigate(
+          { pathname, search, hash },
+          {
+            replace: true,
+            state: { ...state, restoreId: item.id, scroll },
+          },
+        );
         navigate(destination, {
-          state: { ids, search, scroll: window.scrollY, returnId: item.id },
+          state: { ids, search, scroll, returnId: item.id, galleryEntry: true },
         });
       }}
     >
