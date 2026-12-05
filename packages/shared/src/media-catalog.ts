@@ -53,7 +53,7 @@ export type MediaManagement = {
   bytes: number;
   jobs: {
     id: string;
-    status: 'running' | 'cancelled' | 'finished' | 'failed';
+    status: 'running' | 'cancelled' | 'finished' | 'failed' | 'interrupted';
     updatedAt: string;
     total: number;
     completed: number;

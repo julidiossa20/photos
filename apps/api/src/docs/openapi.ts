@@ -526,6 +526,42 @@ export const openApi = {
         },
       },
     },
+    '/media/management': protectedEndpoint(
+      'Consultar el resumen privado de almacenamiento e importaciones',
+      response('Almacenamiento e importaciones de la cuenta actual', {
+        type: 'object',
+        required: ['originals', 'bytes', 'jobs'],
+        properties: {
+          originals: { type: 'integer', minimum: 0 },
+          bytes: { type: 'integer', minimum: 0 },
+          jobs: {
+            type: 'array',
+            maxItems: 20,
+            items: {
+              type: 'object',
+              required: ['id', 'status', 'updatedAt', 'total', 'completed'],
+              properties: {
+                id: { type: 'string', format: 'uuid' },
+                status: {
+                  enum: [
+                    'running',
+                    'cancelled',
+                    'finished',
+                    'failed',
+                    'interrupted',
+                  ],
+                  description:
+                    'Un trabajo web sin bloqueo activo se encuentra interrumpido.',
+                },
+                updatedAt: { type: 'string', format: 'date-time' },
+                total: { type: 'integer', minimum: 0 },
+                completed: { type: 'integer', minimum: 0 },
+              },
+            },
+          },
+        },
+      }),
+    ),
     '/media/upload': {
       post: {
         summary: 'Subir un original a la biblioteca propia',

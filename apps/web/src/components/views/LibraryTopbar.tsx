@@ -87,8 +87,9 @@ export function LibraryTopbar({
         />
         <Brand to="/library" />
       </div>
-      <search className={styles.searchRegion}>
-        <form className={styles.topSearch} onSubmit={find}>
+      <div className={styles.searchRegion}>
+        {/* biome-ignore lint/a11y/useSemanticElements: Keep the search landmark in WebViews without support for the search element. */}
+        <form role="search" className={styles.topSearch} onSubmit={find}>
           <Icon name="search" />
           <input
             key={query.get('q')}
@@ -100,7 +101,7 @@ export function LibraryTopbar({
             defaultValue={query.get('q') ?? ''}
           />
         </form>
-      </search>
+      </div>
       <div className={styles.topEnd}>
         <Link
           className={styles.mobileSearch}

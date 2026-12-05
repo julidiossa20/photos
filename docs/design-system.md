@@ -1,6 +1,6 @@
 # Sistema de diseño de Photos Web
 
-El prototipo está en `develop` y espera aprobación. Incluye la estructura privada, Fotografías, Álbumes, el visor con información y la navegación móvil. Las pantallas públicas, el acceso, las importaciones y la configuración aún tienen flujos y estilos de etapas anteriores.
+El diseño de la estructura privada, Fotografías, Álbumes, el visor con información y la navegación móvil está aprobado como base de v0.1.0. Las mejoras funcionales conservan la identidad y los patrones existentes. La consolidación añade estados y acciones de recuperación en [Importaciones](evolution/phase-00-consolidation.md#evidencias-y-validación).
 
 ## Identidad y tokens
 
