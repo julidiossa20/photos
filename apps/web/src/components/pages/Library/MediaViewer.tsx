@@ -45,14 +45,17 @@ function Viewer({ id }: { id: string }) {
   const galleryItem = typeof state?.returnId === 'string' ? state.returnId : id;
 
   useAndroidBackButton(location.pathname);
-  const closeViewer = useCallback(
-    () =>
-      navigate(`/library${originSearch}`, {
-        replace: true,
-        state: { restoreId: galleryItem, scroll: state?.scroll },
-      }),
-    [navigate, originSearch, galleryItem, state?.scroll],
-  );
+  const fromGallery = state?.galleryEntry === true;
+  const closeViewer = useCallback(() => {
+    if (fromGallery) {
+      navigate(-1);
+      return;
+    }
+    navigate(`/library${originSearch}`, {
+      replace: true,
+      state: { restoreId: galleryItem, scroll: state?.scroll },
+    });
+  }, [fromGallery, navigate, originSearch, galleryItem, state?.scroll]);
 
   const load = useCallback(() => {
     activeRequest.current?.abort();

@@ -30,7 +30,35 @@ export type MediaLocation = {
   altitude: number | null;
 };
 
-export type MediaCursor = { sortAt: string; id: string };
+const mediaMonth = z.string().regex(/^(?!0000)\d{4}-(0[1-9]|1[0-2])$/);
+export const mediaPeriodSchema = z.union([mediaMonth, z.literal('unknown')]);
+export const mediaTimelineScopeSchema = z.union([
+  mediaPeriodSchema,
+  z.literal('all'),
+]);
+export type MediaPeriod = z.infer<typeof mediaPeriodSchema>;
+export type MediaTimelineScope = z.infer<typeof mediaTimelineScopeSchema>;
+export const mediaTimelineSchema = z.object({
+  months: z.array(
+    z.object({
+      period: mediaMonth,
+      count: z.number().int().positive(),
+      coverId: z.uuid().nullable(),
+    }),
+  ),
+  undated: z.number().int().nonnegative(),
+});
+export type MediaTimeline = z.infer<typeof mediaTimelineSchema>;
+export const mediaTimelineTimeSchema = z.union([
+  z.literal(''),
+  z.iso.datetime({ local: true }),
+]);
+export type MediaCursor = {
+  sortAt: string;
+  id: string;
+  period?: MediaPeriod;
+  captureTime?: string;
+};
 export type MediaPage = { items: MediaItem[]; nextCursor: MediaCursor | null };
 export type MediaDerivative = 'thumbnail' | 'preview';
 export const mediaViews = ['library', 'favorites', 'archive', 'trash'] as const;

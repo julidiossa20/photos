@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- La galería principal incorpora cronología por año y mes, salto directo, portadas y cantidades reales, selector móvil y tres densidades de fotografías.
+- La navegación conserva el periodo y el elemento enfocado al regresar del visor. Las fotos sin fecha forman un grupo separado.
+- Las miniaturas usan un límite de peticiones separado. La galería muestra los errores de paginación y el reintento al pie de la lista.
+
 - Documentado el plan de evolución y el cierre de la fase 00 con evidencias de calidad, restauración y rendimiento.
 - La última importación de Takeout muestra si quedó interrumpida y permite reintentar o solicitar una cancelación desde la biblioteca.
 - La búsqueda de cabecera conserva su semántica en navegadores integrados que aún no reconocen el elemento `search`.

@@ -1,10 +1,14 @@
+import type { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import {
+  mediaPeriodSchema,
   mediaSearchFields,
+  mediaTimelineScopeSchema,
+  mediaTimelineTimeSchema,
   mediaUpdateSchema,
   mediaViews,
 } from '@photos/shared';
-import { Router } from 'express';
+import { type Response, Router } from 'express';
 import type { DataSource } from 'typeorm';
 import { z } from 'zod';
 import { HttpError } from '../../common/errors.js';
@@ -27,10 +31,25 @@ import {
 import { editMedia, removeFromCatalog } from './manage.js';
 import { readByteRange } from './range.js';
 import { similarPhotos } from './similarity.js';
+import { summarizeMediaTimeline } from './timeline.js';
 import { uploadOriginal } from './upload.js';
 
 const params = z.strictObject({ id: z.uuid() });
 const empty = z.strictObject({});
+
+async function sendMedia(stream: Readable, response: Response) {
+  try {
+    await pipeline(stream, response);
+  } catch (error) {
+    if (
+      !response.destroyed ||
+      !(error instanceof Error) ||
+      !('code' in error) ||
+      error.code !== 'ERR_STREAM_PREMATURE_CLOSE'
+    )
+      throw error;
+  }
+}
 const listQuery = z
   .strictObject({
     ...mediaSearchFields,
@@ -40,10 +59,25 @@ const listQuery = z
     view: z.enum(mediaViews).default('library'),
     album: z.uuid().optional(),
     excludeAlbum: z.uuid().optional(),
+    timeline: mediaTimelineScopeSchema.optional(),
+    cursorPeriod: mediaPeriodSchema.optional(),
+    cursorCapture: mediaTimelineTimeSchema.optional(),
   })
   .refine((value) => Boolean(value.sortAt) === Boolean(value.cursorId))
   .refine(({ from, to }) => !from || !to || from <= to)
-  .refine(({ album, excludeAlbum }) => !(album && excludeAlbum));
+  .refine(({ album, excludeAlbum }) => !(album && excludeAlbum))
+  .refine(
+    ({ timeline, cursorId, cursorPeriod }) =>
+      Boolean(cursorPeriod) === (timeline === 'all' && Boolean(cursorId)),
+  )
+  .refine(
+    ({ timeline, cursorId, cursorCapture }) =>
+      (cursorCapture !== undefined) === Boolean(timeline && cursorId),
+  )
+  .refine(
+    ({ timeline, view, album, excludeAlbum }) =>
+      !timeline || (view === 'library' && !album && !excludeAlbum),
+  );
 
 export function mediaRoutes(
   db: DataSource,
@@ -67,13 +101,25 @@ export function mediaRoutes(
   });
 
   router.get('/', async (req, res) => {
-    const { limit, sortAt, cursorId, view, album, excludeAlbum, ...search } =
-      parseInput(listQuery, req.query);
+    const {
+      limit,
+      sortAt,
+      cursorId,
+      cursorPeriod,
+      cursorCapture,
+      view,
+      album,
+      excludeAlbum,
+      timeline,
+      ...search
+    } = parseInput(listQuery, req.query);
     const cursor =
       sortAt && cursorId
         ? parseInput(mediaCursorSchema, {
             sortAt,
             id: cursorId,
+            period: cursorPeriod,
+            captureTime: cursorCapture,
           })
         : undefined;
     res.json(
@@ -86,11 +132,17 @@ export function mediaRoutes(
         album,
         search,
         excludeAlbum,
+        timeline,
       ),
     );
   });
 
   router.post('/upload', uploadOriginal(db, storage));
+
+  router.get('/timeline', async (req, res) => {
+    parseInput(empty, req.query);
+    res.json(await summarizeMediaTimeline(db, currentUser(res.locals).id));
+  });
 
   router.get('/management', async (req, res) => {
     parseInput(empty, req.query);
@@ -220,7 +272,7 @@ export function mediaRoutes(
       derivative.stream.destroy();
       res.end();
     } else {
-      await pipeline(derivative.stream, res);
+      await sendMedia(derivative.stream, res);
     }
   });
 
@@ -284,7 +336,7 @@ export function mediaRoutes(
       original.stream.destroy();
       res.end();
     } else {
-      await pipeline(original.stream, res);
+      await sendMedia(original.stream, res);
     }
   });
   return router;

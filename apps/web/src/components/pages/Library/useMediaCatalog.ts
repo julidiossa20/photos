@@ -1,4 +1,9 @@
-import type { MediaPage, MediaSearch, MediaView } from '@photos/shared';
+import type {
+  MediaPage,
+  MediaSearch,
+  MediaTimelineScope,
+  MediaView,
+} from '@photos/shared';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, errorMessage } from '../../../services/api';
 
@@ -7,6 +12,8 @@ export function useMediaCatalog(
   albumId: string | undefined,
   search: MediaSearch,
   excludeAlbumId?: string,
+  timeline?: MediaTimelineScope,
+  enabled = true,
 ) {
   const [page, setPage] = useState<MediaPage>();
   const [error, setError] = useState('');
@@ -15,6 +22,7 @@ export function useMediaCatalog(
   const paginating = useRef(false);
 
   const load = useCallback(() => {
+    if (!enabled) return;
     request.current?.abort();
     const active = new AbortController();
     request.current = active;
@@ -30,6 +38,7 @@ export function useMediaCatalog(
         albumId,
         search,
         excludeAlbumId,
+        timeline,
       )
       .then((result) => {
         if (!active.signal.aborted) setPage(result);
@@ -37,7 +46,7 @@ export function useMediaCatalog(
       .catch((failure) => {
         if (!active.signal.aborted) setError(errorMessage(failure));
       });
-  }, [view, albumId, search, excludeAlbumId]);
+  }, [view, albumId, search, excludeAlbumId, timeline, enabled]);
 
   useEffect(() => {
     load();
@@ -62,6 +71,7 @@ export function useMediaCatalog(
         albumId,
         search,
         excludeAlbumId,
+        timeline,
       );
       if (!active.signal.aborted) {
         setPage({

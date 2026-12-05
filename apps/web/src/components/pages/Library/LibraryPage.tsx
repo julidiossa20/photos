@@ -1,9 +1,11 @@
 import {
   type Album,
   type MediaSearch,
+  type MediaTimelineScope,
   type MediaUpdate,
   type MediaView,
   mediaSearchSchema,
+  mediaTimelineScopeSchema,
 } from '@photos/shared';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useSearchParams } from 'react-router-dom';
@@ -17,7 +19,21 @@ import styles from './LibraryPage.module.css';
 import { groupByMonth, MediaGrid } from './MediaGrid';
 import { MediaSearchForm } from './MediaSearchForm';
 import { SelectionToolbar } from './SelectionToolbar';
+import {
+  periodLabel,
+  TimelineControls,
+  TimelineOverview,
+  TimelineRail,
+  type TimelineView,
+  timelineYears,
+} from './TimelineNavigation';
+import timelineStyles from './TimelineNavigation.module.css';
 import { useMediaCatalog } from './useMediaCatalog';
+import {
+  useGalleryDensity,
+  useMediaTimeline,
+  useVisiblePeriod,
+} from './useMediaTimeline';
 
 const titles: Record<MediaView, string> = {
   library: 'Fotografías',
@@ -66,9 +82,36 @@ export function LibraryPage() {
     ),
   );
   const filters = parsed.success ? parsed.data : {};
-  const key = JSON.stringify([view, albumId, filters]);
+  const chronological =
+    view === 'library' &&
+    !albumId &&
+    !query.has('search') &&
+    !Object.keys(filters).length;
+  const timeline = useMediaTimeline(chronological);
+  const selectedPeriod = mediaTimelineScopeSchema.safeParse(
+    query.get('period'),
+  );
+  const period = chronological
+    ? selectedPeriod.success
+      ? selectedPeriod.data
+      : 'all'
+    : undefined;
+  const requestedMode = query.get('timelineView');
+  const mode =
+    chronological && (requestedMode === 'years' || requestedMode === 'months')
+      ? requestedMode
+      : 'photos';
+  const key = JSON.stringify([view, albumId, filters, period, mode]);
   return (
-    <LibraryContent key={key} view={view} albumId={albumId} filters={filters} />
+    <LibraryContent
+      key={key}
+      view={view}
+      albumId={albumId}
+      filters={filters}
+      period={period}
+      mode={mode}
+      timeline={timeline}
+    />
   );
 }
 
@@ -76,10 +119,16 @@ function LibraryContent({
   view,
   albumId,
   filters,
+  period,
+  mode,
+  timeline,
 }: {
   view: MediaView;
   albumId?: string;
   filters: MediaSearch;
+  period?: MediaTimelineScope;
+  mode: TimelineView;
+  timeline: ReturnType<typeof useMediaTimeline>;
 }) {
   const [query, setQuery] = useSearchParams();
   const { state, search: locationSearch } = useLocation();
@@ -102,9 +151,42 @@ function LibraryContent({
     view,
     albumId,
     search,
+    undefined,
+    period,
+    mode === 'photos',
   );
+  const [density, setDensity] = useGalleryDensity();
+  const years = useMemo(
+    () => timelineYears(timeline.summary?.months ?? []),
+    [timeline.summary],
+  );
+  const undated = timeline.summary?.undated ?? 0;
+  const periods = useMemo(
+    () => [
+      ...(timeline.summary?.months ?? []).map((month) => month.period),
+      ...(undated ? ['unknown'] : []),
+    ],
+    [timeline.summary, undated],
+  );
+  const visible = useVisiblePeriod(period === 'all' && mode === 'photos', page);
+  const active = period && period !== 'all' ? period : (visible ?? periods[0]);
+  const activeYear = active === 'unknown' ? undefined : active?.slice(0, 4);
+  const year =
+    mode === 'months'
+      ? (query.get('year') ?? activeYear)
+      : (activeYear ?? query.get('year') ?? undefined);
+  const position = active ? periods.indexOf(active) : -1;
   const more = useRef<HTMLDivElement>(null);
   const restored = useRef(false);
+  const focusedPeriod = useRef(false);
+
+  useEffect(() => {
+    if (!page || focusedPeriod.current || !state?.timelineJump) return;
+    document
+      .querySelector<HTMLElement>('main h2[data-period]')
+      ?.focus({ preventScroll: true });
+    focusedPeriod.current = true;
+  }, [page, state]);
 
   useEffect(() => {
     if (!albumId) return;
@@ -159,7 +241,7 @@ function LibraryContent({
     return () => cancelAnimationFrame(frame);
   }, [error, loadMore, loadingMore, page, state]);
 
-  const groups = groupByMonth(page?.items ?? []);
+  const groups = useMemo(() => groupByMonth(page?.items ?? []), [page]);
   const ids = groups.flatMap(([, items]) => items.map((item) => item.id));
   const title = albumId
     ? (album?.name ?? 'Álbum')
@@ -173,7 +255,31 @@ function LibraryContent({
       ]
     : albumId
       ? ['El álbum está vacío']
-      : empty[view];
+      : period && period !== 'all'
+        ? ['No hay archivos en este periodo']
+        : empty[view];
+
+  function showTimeline(
+    next: TimelineView,
+    targetYear?: string,
+    targetPeriod?: string,
+  ) {
+    const updated = new URLSearchParams(query);
+    if (next === 'photos') updated.delete('timelineView');
+    else updated.set('timelineView', next);
+    if (targetPeriod) {
+      if (targetPeriod === 'all') updated.delete('period');
+      else updated.set('period', targetPeriod);
+      if (targetPeriod !== 'all' && targetPeriod !== 'unknown')
+        updated.set('year', targetPeriod.slice(0, 4));
+    }
+    if (targetYear) updated.set('year', targetYear);
+    if (updated.toString() !== query.toString())
+      setQuery(updated, { state: { timelineJump: Boolean(targetPeriod) } });
+    if (window.scrollY > 0) window.scrollTo(0, 0);
+  }
+  const showPeriod = (value: string) =>
+    showTimeline('photos', undefined, value);
 
   function setFilters(value: MediaSearch) {
     setQuery(
@@ -205,6 +311,7 @@ function LibraryContent({
     if (!failed.length) setSelecting(false);
     setBusy(false);
     refresh();
+    if (period) timeline.reload();
   }
   function downloadSelection() {
     for (const item of page?.items ?? []) {
@@ -245,175 +352,265 @@ function LibraryContent({
   }
 
   return (
-    <>
-      {albumId && (
-        <ButtonLink to="/library/albums" variant="subtle">
-          <Icon name="back" /> Álbumes
-        </ButtonLink>
-      )}
-      <PageHeading
-        title={title}
-        actions={
-          selecting ? undefined : (
-            <>
-              {albumId && album && !adding && (
-                <ButtonLink
-                  to={`/library?album=${encodeURIComponent(albumId)}&add=1`}
-                >
-                  <Icon name="plus" /> Añadir fotos y vídeos
-                </ButtonLink>
-              )}
-              {!!ids.length && (
-                <Button variant="secondary" onClick={() => setSelecting(true)}>
-                  Seleccionar
-                </Button>
-              )}
-            </>
-          )
-        }
-      />
-      {album && (
-        <p className={styles.albumDetails}>
-          {album.description && `${album.description} · `}
-          {album.count} {album.count === 1 ? 'elemento' : 'elementos'}
-        </p>
-      )}
-      {view === 'archive' && (
-        <p className={styles.albumDetails}>
-          El contenido archivado se conserva fuera de la vista principal.
-        </p>
-      )}
-      {albumError && <Feedback error>{albumError}</Feedback>}
-      {albumFeedback && <Feedback>{albumFeedback}</Feedback>}
-      {adding && albumId && album && (
-        <AlbumMediaPicker
-          key={albumId}
-          albumId={albumId}
-          onCancel={closePicker}
-          onAdded={(count) => {
-            setAlbum((previous) =>
-              previous
-                ? { ...previous, count: previous.count + count }
-                : previous,
-            );
-            setAlbumFeedback(
-              count === 1
-                ? 'Se añadió un archivo al álbum.'
-                : `Se añadieron ${count} archivos al álbum.`,
-            );
-            closePicker();
-            refresh();
-          }}
-        />
-      )}
-      {searching && (
-        <MediaSearchForm
-          key={locationSearch}
-          initial={search}
-          onSearch={setFilters}
-        />
-      )}
-      {selecting && (
-        <SelectionToolbar
-          ids={selected}
-          view={view}
-          busy={busy}
-          onClose={() => {
-            setSelecting(false);
-            setSelected([]);
-          }}
-          onChange={(changes) => void changeSelection(changes)}
-          onDownload={android ? undefined : downloadSelection}
-          onAdded={() => {
-            setSelecting(false);
-            setSelected([]);
-          }}
-          onUnlink={albumId ? () => void changeAlbum() : undefined}
-          onCover={
-            albumId && selected.length === 1
-              ? () => void changeAlbum(true)
-              : undefined
+    <div
+      className={period && periods.length ? timelineStyles.layout : undefined}
+    >
+      <div className={timelineStyles.content}>
+        {albumId && (
+          <ButtonLink to="/library/albums" variant="subtle">
+            <Icon name="back" /> Álbumes
+          </ButtonLink>
+        )}
+        <PageHeading
+          title={title}
+          actions={
+            selecting ? undefined : (
+              <>
+                {albumId && album && !adding && (
+                  <ButtonLink
+                    to={`/library?album=${encodeURIComponent(albumId)}&add=1`}
+                  >
+                    <Icon name="plus" /> Añadir fotos y vídeos
+                  </ButtonLink>
+                )}
+                {mode === 'photos' && !!ids.length && (
+                  <Button
+                    variant="secondary"
+                    onClick={() => setSelecting(true)}
+                  >
+                    Seleccionar
+                  </Button>
+                )}
+              </>
+            )
           }
         />
-      )}
-      {selectionError && <Feedback error>{selectionError}</Feedback>}
-      {error && (
-        <>
-          <Feedback error>{error}</Feedback>
-          {!page && (
+        {period && (
+          <TimelineControls
+            view={mode}
+            setView={(next) => showTimeline(next, year)}
+            density={density}
+            setDensity={setDensity}
+            active={active}
+            years={years}
+            undated={undated}
+            onPeriod={showPeriod}
+          />
+        )}
+        {period && timeline.error && (
+          <Feedback error>
+            {timeline.error}{' '}
+            <Button variant="secondary" onClick={timeline.reload}>
+              Reintentar cronología
+            </Button>
+          </Feedback>
+        )}
+        {period &&
+          mode !== 'photos' &&
+          (timeline.summary ? (
+            periods.length ? (
+              <TimelineOverview
+                years={years}
+                year={year}
+                view={mode}
+                undated={undated}
+                onYear={(value) => showTimeline('months', value)}
+                onPeriod={showPeriod}
+              />
+            ) : (
+              <Feedback>Tu biblioteca está vacía.</Feedback>
+            )
+          ) : (
+            !timeline.error && <Feedback>Cargando cronología…</Feedback>
+          ))}
+        {period && period !== 'all' && mode === 'photos' && (
+          <nav
+            className={timelineStyles.neighbors}
+            aria-label="Periodos cercanos"
+          >
+            {position > 0 && (
+              <Button
+                variant="subtle"
+                onClick={() => showPeriod(periods[position - 1] ?? 'all')}
+              >
+                {periodLabel(periods[position - 1])}
+              </Button>
+            )}
+            <Button variant="subtle" onClick={() => showPeriod('all')}>
+              Todos los periodos
+            </Button>
+            {position >= 0 && position + 1 < periods.length && (
+              <Button
+                variant="subtle"
+                onClick={() => showPeriod(periods[position + 1] ?? 'all')}
+              >
+                {periodLabel(periods[position + 1])}
+              </Button>
+            )}
+          </nav>
+        )}
+        {album && (
+          <p className={styles.albumDetails}>
+            {album.description && `${album.description} · `}
+            {album.count} {album.count === 1 ? 'elemento' : 'elementos'}
+          </p>
+        )}
+        {view === 'archive' && (
+          <p className={styles.albumDetails}>
+            El contenido archivado se conserva fuera de la vista principal.
+          </p>
+        )}
+        {albumError && <Feedback error>{albumError}</Feedback>}
+        {albumFeedback && <Feedback>{albumFeedback}</Feedback>}
+        {adding && albumId && album && (
+          <AlbumMediaPicker
+            key={albumId}
+            albumId={albumId}
+            onCancel={closePicker}
+            onAdded={(count) => {
+              setAlbum((previous) =>
+                previous
+                  ? { ...previous, count: previous.count + count }
+                  : previous,
+              );
+              setAlbumFeedback(
+                count === 1
+                  ? 'Se añadió un archivo al álbum.'
+                  : `Se añadieron ${count} archivos al álbum.`,
+              );
+              closePicker();
+              refresh();
+            }}
+          />
+        )}
+        {searching && (
+          <MediaSearchForm
+            key={locationSearch}
+            initial={search}
+            onSearch={setFilters}
+          />
+        )}
+        {selecting && (
+          <SelectionToolbar
+            ids={selected}
+            view={view}
+            busy={busy}
+            onClose={() => {
+              setSelecting(false);
+              setSelected([]);
+            }}
+            onChange={(changes) => void changeSelection(changes)}
+            onDownload={android ? undefined : downloadSelection}
+            onAdded={() => {
+              setSelecting(false);
+              setSelected([]);
+            }}
+            onUnlink={albumId ? () => void changeAlbum() : undefined}
+            onCover={
+              albumId && selected.length === 1
+                ? () => void changeAlbum(true)
+                : undefined
+            }
+          />
+        )}
+        {selectionError && <Feedback error>{selectionError}</Feedback>}
+        {error && !page && (
+          <>
+            <Feedback error>{error}</Feedback>
             <Button variant="secondary" onClick={refresh}>
               Reintentar
             </Button>
-          )}
-        </>
-      )}
-      {!page && !error && (
-        <div role="status" className={styles.skeleton}>
-          <span className="sr-only">Cargando biblioteca…</span>
-          {[1, 2, 3, 4, 5, 6].map((tile) => (
-            <span key={tile} aria-hidden="true" />
-          ))}
-        </div>
-      )}
-      {page?.items.length === 0 && !error && (
-        <section className={styles.empty}>
-          <Icon
-            name={
-              view === 'trash'
-                ? 'trash'
-                : view === 'favorites'
-                  ? 'favorite'
-                  : searching
-                    ? 'search'
-                    : 'photos'
+          </>
+        )}
+        {mode === 'photos' && !page && !error && (
+          <div role="status" className={styles.skeleton}>
+            <span className="sr-only">Cargando biblioteca…</span>
+            {[1, 2, 3, 4, 5, 6].map((tile) => (
+              <span key={tile} aria-hidden="true" />
+            ))}
+          </div>
+        )}
+        {page?.items.length === 0 && !error && (
+          <section className={styles.empty}>
+            <Icon
+              name={
+                view === 'trash'
+                  ? 'trash'
+                  : view === 'favorites'
+                    ? 'favorite'
+                    : searching
+                      ? 'search'
+                      : 'photos'
+              }
+            />
+            <h2>{message[0]}</h2>
+            {message[1] && <p>{message[1]}</p>}
+            {searching ? (
+              <Button variant="secondary" onClick={() => setFilters({})}>
+                Limpiar filtros
+              </Button>
+            ) : !albumId &&
+              view === 'library' &&
+              (!period || period === 'all') ? (
+              <ButtonLink to="/library/manage#upload">
+                Subir fotografías
+              </ButtonLink>
+            ) : (
+              view === 'favorites' && (
+                <ButtonLink to="/library" variant="secondary">
+                  Ver fotografías
+                </ButtonLink>
+              )
+            )}
+          </section>
+        )}
+        {!!ids.length && (
+          <MediaGrid
+            groups={groups}
+            ids={ids}
+            selecting={selecting}
+            selected={selected}
+            disabled={busy}
+            density={period ? density : undefined}
+            onSelect={(id) =>
+              setSelected((value) =>
+                value.includes(id)
+                  ? value.filter((item) => item !== id)
+                  : [...value, id],
+              )
             }
           />
-          <h2>{message[0]}</h2>
-          {message[1] && <p>{message[1]}</p>}
-          {searching ? (
-            <Button variant="secondary" onClick={() => setFilters({})}>
-              Limpiar filtros
+        )}
+        {page?.nextCursor && (
+          <div ref={more} className={styles.loadMore}>
+            {error && <Feedback error>{error}</Feedback>}
+            <Button
+              variant="secondary"
+              onClick={() => void loadMore()}
+              disabled={loadingMore}
+            >
+              {loadingMore
+                ? 'Cargando…'
+                : error
+                  ? 'Reintentar carga'
+                  : 'Cargar más'}
             </Button>
-          ) : !albumId && view === 'library' ? (
-            <ButtonLink to="/library/manage#upload">
-              Subir fotografías
-            </ButtonLink>
-          ) : (
-            view === 'favorites' && (
-              <ButtonLink to="/library" variant="secondary">
-                Ver fotografías
-              </ButtonLink>
-            )
-          )}
-        </section>
-      )}
-      {!!ids.length && (
-        <MediaGrid
-          groups={groups}
-          ids={ids}
-          selecting={selecting}
-          selected={selected}
-          disabled={busy}
-          onSelect={(id) =>
-            setSelected((value) =>
-              value.includes(id)
-                ? value.filter((item) => item !== id)
-                : [...value, id],
-            )
-          }
+          </div>
+        )}
+        {page && !!ids.length && !page.nextCursor && (
+          <p role="status" className={styles.catalogEnd}>
+            Has llegado al final.
+          </p>
+        )}
+      </div>
+      {period && (
+        <TimelineRail
+          years={years}
+          periods={periods}
+          active={active}
+          onPeriod={showPeriod}
         />
       )}
-      {page?.nextCursor && (
-        <div ref={more} className={styles.loadMore}>
-          <Button
-            variant="secondary"
-            onClick={() => void loadMore()}
-            disabled={loadingMore}
-          >
-            {loadingMore ? 'Cargando…' : 'Cargar más'}
-          </Button>
-        </div>
-      )}
-    </>
+    </div>
   );
 }

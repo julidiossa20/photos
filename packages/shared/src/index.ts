@@ -16,13 +16,20 @@ export type {
   MediaLocation,
   MediaManagement,
   MediaPage,
+  MediaPeriod,
   MediaSearch,
+  MediaTimeline,
+  MediaTimelineScope,
   MediaUpdate,
   MediaView,
 } from './media-catalog.js';
 export {
+  mediaPeriodSchema,
   mediaSearchFields,
   mediaSearchSchema,
+  mediaTimelineSchema,
+  mediaTimelineScopeSchema,
+  mediaTimelineTimeSchema,
   mediaUpdateSchema,
   mediaViews,
 } from './media-catalog.js';

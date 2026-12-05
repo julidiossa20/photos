@@ -8,6 +8,11 @@ import proxyaddr from 'proxy-addr';
 import type { Config } from '../config/env.js';
 import { createRateLimiter } from './rate-limit.js';
 
+const derivativePath = new RegExp(
+  `^${API_PREFIX}/media/[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}/derivatives/(?:thumbnail|preview)/?$`,
+  'i',
+);
+
 export function configureHttp(app: Express, config: Config) {
   const allowedOrigins = new Set([
     ...config.WEB_ORIGINS,
@@ -23,7 +28,14 @@ export function configureHttp(app: Express, config: Config) {
         config.NODE_ENV === 'production' ? undefined : false,
     }),
   );
-  app.use(createRateLimiter({ windowMs: 60_000, limit: 300 }));
+  const apiLimit = createRateLimiter({ windowMs: 60_000, limit: 300 });
+  const derivativeLimit = createRateLimiter({ windowMs: 60_000, limit: 1200 });
+  app.use((req, res, next) => {
+    const derivative =
+      (req.method === 'GET' || req.method === 'HEAD') &&
+      derivativePath.test(req.path);
+    return (derivative ? derivativeLimit : apiLimit)(req, res, next);
+  });
   app.use(
     cors({
       origin: (origin, callback) =>

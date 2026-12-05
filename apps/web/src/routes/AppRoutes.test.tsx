@@ -1,9 +1,15 @@
 // @vitest-environment jsdom
 import { ApiError } from '@photos/api-client';
 import type { MediaItem } from '@photos/shared';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { api } from '../services/api';
 import type { Session } from '../store/session-context';
 import { SessionContext } from '../store/session-context';
@@ -11,7 +17,11 @@ import { AppRoutes } from './AppRoutes';
 
 afterEach(() => {
   cleanup();
+  localStorage.clear();
   vi.restoreAllMocks();
+});
+beforeEach(() => {
+  vi.spyOn(api, 'mediaTimeline').mockResolvedValue({ months: [], undated: 0 });
 });
 function show(path: string, session: Session) {
   return render(
@@ -26,6 +36,60 @@ function show(path: string, session: Session) {
 }
 
 describe('Rutas iniciales', () => {
+  it('salta sin páginas intermedias y cancela el periodo anterior al volver a cambiar', async () => {
+    vi.spyOn(api, 'mediaTimeline').mockResolvedValue({
+      months: [
+        { period: '2026-12', count: 5, coverId: null },
+        { period: '2008-03', count: 1, coverId: null },
+      ],
+      undated: 1,
+    });
+    const listMedia = vi
+      .spyOn(api, 'listMedia')
+      .mockImplementation(
+        async (_cursor, _signal, _view, _album, _search, _exclude, period) => {
+          if (period === '2008-03') return new Promise(() => {});
+          return { items: [], nextCursor: null };
+        },
+      );
+    show('/library', {
+      state: 'authenticated',
+      user: {
+        id: 'test',
+        name: 'Ada',
+        email: 'ada@example.test',
+        role: 'USER',
+        createdAt: '2025-01-01T00:00:00Z',
+      },
+    });
+    fireEvent.click(await screen.findByRole('button', { name: 'Años' }));
+    fireEvent.click(
+      await screen.findByRole('button', { name: '2008, 1 elemento' }),
+    );
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'marzo, 1 elemento' }),
+    );
+    await waitFor(() =>
+      expect(listMedia.mock.calls.some((call) => call[6] === '2008-03')).toBe(
+        true,
+      ),
+    );
+    const oldRequest = listMedia.mock.calls.find(
+      (call) => call[6] === '2008-03',
+    )?.[1];
+    expect(oldRequest?.aborted).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: 'Sin fecha' }));
+    await waitFor(() => expect(oldRequest?.aborted).toBe(true));
+    expect(listMedia.mock.calls.map((call) => call[6])).toEqual([
+      'all',
+      '2008-03',
+      'unknown',
+    ]);
+    fireEvent.change(screen.getByLabelText('Densidad'), {
+      target: { value: 'compact' },
+    });
+    expect(localStorage.getItem('photos-gallery-density')).toBe('compact');
+  });
   it('envía desde administración la carpeta seleccionada con sus rutas de Takeout', async () => {
     vi.spyOn(api, 'takeoutInbox').mockResolvedValue({
       available: false,
@@ -289,10 +353,26 @@ describe('Rutas iniciales', () => {
       title: 'Otra foto',
       capturedAt: null,
     };
-    const cursor = { id: first.id, sortAt: '2025-01-15T12:00:00Z' };
+    vi.spyOn(api, 'mediaTimeline').mockResolvedValue({
+      months: [],
+      undated: 0,
+    });
+    const cursor = {
+      id: first.id,
+      sortAt: '2025-01-15T12:00:00Z',
+      period: '2025-01',
+      captureTime: '2025-01-15T12:00:00',
+    };
     const listMedia = vi
       .spyOn(api, 'listMedia')
       .mockResolvedValueOnce({ items: [first], nextCursor: cursor })
+      .mockRejectedValueOnce(
+        new ApiError(
+          429,
+          'RATE_LIMITED',
+          'Espera antes de volver a intentarlo.',
+        ),
+      )
       .mockResolvedValueOnce({ items: [second], nextCursor: null });
     vi.spyOn(api, 'getMedia').mockImplementation(async (id) =>
       id === first.id ? first : second,
@@ -319,9 +399,15 @@ describe('Rutas iniciales', () => {
       },
     });
     fireEvent.click(await screen.findByRole('button', { name: 'Cargar más' }));
+    expect((await screen.findByRole('alert')).textContent).toContain(
+      'Espera antes',
+    );
+    expect(screen.getByRole('link', { name: 'Foto sintética' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Reintentar carga' }));
     expect(
       await screen.findByRole('heading', { name: 'Sin fecha conocida' }),
     ).toBeTruthy();
+    expect(screen.getByText('Has llegado al final.')).toBeTruthy();
     expect(listMedia).toHaveBeenLastCalledWith(
       cursor,
       expect.any(AbortSignal),
@@ -329,6 +415,7 @@ describe('Rutas iniciales', () => {
       undefined,
       {},
       undefined,
+      'all',
     );
     fireEvent.click(screen.getByRole('link', { name: 'Foto sintética' }));
     expect(

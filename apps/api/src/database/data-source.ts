@@ -15,6 +15,7 @@ import { AdminAudit1760000008000 } from './migrations/1760000008000-admin-audit.
 import { FamilyAdmin1760000009000 } from './migrations/1760000009000-family-admin.js';
 import { SingleAdmin1760000010000 } from './migrations/1760000010000-single-admin.js';
 import { WebImport1760000011000 } from './migrations/1760000011000-web-import.js';
+import { MediaTimeline1760000012000 } from './migrations/1760000012000-media-timeline.js';
 
 export function makeDataSource(
   config: Pick<Config, 'DATABASE_URL' | 'DB_POOL_MAX'>,
@@ -41,6 +42,7 @@ export function makeDataSource(
       FamilyAdmin1760000009000,
       SingleAdmin1760000010000,
       WebImport1760000011000,
+      MediaTimeline1760000012000,
     ],
   });
 }

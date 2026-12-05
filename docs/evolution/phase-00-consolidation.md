@@ -71,4 +71,4 @@ Portátil Intel Core i7-1355U de 12 hilos, Docker Desktop Linux con 6 CPU y apro
 
 - Impacto alto para uso familiar real. Validar respaldo externo y restauración representativa de una biblioteca de producción, además de recuperación ante corte durante escrituras. Se registra para [almacenamiento](phase-09-storage.md) y [validación integral](phase-10-web-validation.md).
 - Impacto medio. Probar importaciones y procesamiento prolongados, límites cercanos a transferencia real y comprobaciones de accesibilidad con más motores, dispositivo físico y lector de pantalla.
-- Estado **Pendiente de aprobación**. Se propone cerrar la consolidación como base de desarrollo con los límites anteriores. La fase 01 queda documentada y requiere la aprobación del usuario. Aún no hay commit de integración ni versión para esta fase.
+- Estado **Aprobado**. El usuario aprobó el cierre de la consolidación y autorizó iniciar la fase 01 el 4 de diciembre de 2026. El trabajo está en `develop` en `2b43e37`. La fase conserva los límites anteriores y aún no tiene una versión asociada.

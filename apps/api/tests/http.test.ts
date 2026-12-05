@@ -111,6 +111,21 @@ describe('API HTTP', () => {
     await client.get(`${prefix}/health`).expect(200);
   });
 
+  it('reserva el límite de la API aunque se soliciten muchas miniaturas', async () => {
+    const client = request(createApp(config, makeDataSource(config)).app);
+    const thumbnail = `${prefix}/media/27bbae87-60f5-4e31-bcff-cba666e27556/derivatives/thumbnail`;
+    for (let attempt = 0; attempt < 301; attempt++) {
+      await client.get(thumbnail).expect(503);
+    }
+    const preview = await client
+      .head(thumbnail.replace(/thumbnail$/, 'preview'))
+      .expect(503);
+    expect(preview.headers['ratelimit-policy']).toContain('q=1200');
+    const catalog = await client.get(`${prefix}/media`).expect(503);
+    expect(catalog.headers['ratelimit-policy']).toContain('q=300');
+    await client.get(`${prefix}/health`).expect(200);
+  });
+
   it('limita renovaciones por IP entre canales detrás del proxy autorizado', async () => {
     const proxyConfig = { ...config, TRUSTED_PROXIES: ['loopback'] };
     const client = request(

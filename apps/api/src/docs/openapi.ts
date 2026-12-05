@@ -4,6 +4,10 @@ import {
   albumUpdateSchema,
   changePasswordSchema,
   loginSchema,
+  mediaPeriodSchema,
+  mediaTimelineSchema,
+  mediaTimelineScopeSchema,
+  mediaTimelineTimeSchema,
   mediaUpdateSchema,
   mediaViews,
   refreshSchema,
@@ -478,6 +482,27 @@ export const openApi = {
             in: 'query',
             schema: { type: 'string', format: 'uuid' },
           },
+          {
+            name: 'timeline',
+            in: 'query',
+            description:
+              'Ordena toda la galería cronológica o abre un mes o los archivos sin fecha. Solo en la biblioteca principal.',
+            schema: z.toJSONSchema(mediaTimelineScopeSchema),
+          },
+          {
+            name: 'cursorPeriod',
+            in: 'query',
+            description:
+              'Periodo del cursor anterior. Requerido para paginar con timeline=all.',
+            schema: z.toJSONSchema(mediaPeriodSchema),
+          },
+          {
+            name: 'cursorCapture',
+            in: 'query',
+            description:
+              'Fecha local o instante del cursor anterior. Requerido para paginar una consulta cronológica, también cuando el valor es vacío.',
+            schema: z.toJSONSchema(mediaTimelineTimeSchema),
+          },
           { name: 'view', in: 'query', schema: { enum: mediaViews } },
           {
             name: 'album',
@@ -526,6 +551,13 @@ export const openApi = {
         },
       },
     },
+    '/media/timeline': protectedEndpoint(
+      'Consultar los periodos autorizados de la galería principal',
+      response(
+        'Meses disponibles, conteos, portadas y archivos sin fecha',
+        z.toJSONSchema(mediaTimelineSchema),
+      ),
+    ),
     '/media/management': protectedEndpoint(
       'Consultar el resumen privado de almacenamiento e importaciones',
       response('Almacenamiento e importaciones de la cuenta actual', {

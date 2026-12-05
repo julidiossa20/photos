@@ -4,9 +4,12 @@ import type {
   MediaItem,
   MediaMetadata,
   MediaMime,
+  MediaPeriod,
   MediaSearch,
+  MediaTimelineScope,
   MediaView,
 } from '@photos/shared';
+import { mediaPeriodSchema, mediaTimelineTimeSchema } from '@photos/shared';
 import type { DataSource } from 'typeorm';
 import { z } from 'zod';
 import { HttpError } from '../../common/errors.js';
@@ -15,6 +18,11 @@ import { withStagedOriginal } from '../storage/originals.js';
 import type { StorageSettings } from '../storage/volume.js';
 import { mediaSearchConditions } from './search.js';
 import { syncMetadataSnapshot } from './snapshots.js';
+import {
+  captureMonthSql,
+  captureTimeSql,
+  libraryVisibility,
+} from './timeline.js';
 
 type CatalogRow = {
   id: string;
@@ -26,6 +34,8 @@ type CatalogRow = {
   processing_status: 'pending' | 'running' | 'ready' | 'failed';
   favorite: boolean;
   trashed_at: Date | null;
+  cursor_period: MediaPeriod | '';
+  cursor_capture: string;
 };
 
 const sourceInput = z.strictObject({
@@ -166,6 +176,8 @@ export async function registerOriginal(
 
 const select = `
   SELECT item.id, to_char(item.sort_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS cursor_sort_at,
+    ${captureMonthSql} AS cursor_period,
+    ${captureTimeSql} AS cursor_capture,
     item.metadata, original.sha256, original.mime, original.size_bytes,
     processing.status AS processing_status, item.favorite, item.trashed_at
   FROM media item JOIN media_objects original USING (owner_id, sha256)
@@ -176,6 +188,8 @@ const select = `
 export const mediaCursorSchema = z.strictObject({
   sortAt: z.iso.datetime(),
   id: z.uuid(),
+  period: mediaPeriodSchema.optional(),
+  captureTime: mediaTimelineTimeSchema.optional(),
 });
 type MediaCursor = z.infer<typeof mediaCursorSchema>;
 
@@ -188,11 +202,10 @@ export async function listMedia(
   albumId?: string,
   search: MediaSearch = {},
   excludeAlbumId?: string,
+  timeline?: MediaTimelineScope,
 ) {
   const filter = {
-    library: albumId
-      ? 'item.trashed_at IS NULL'
-      : "item.trashed_at IS NULL AND (item.metadata->>'archived') IS DISTINCT FROM 'true'",
+    library: albumId ? 'item.trashed_at IS NULL' : libraryVisibility,
     favorites: 'item.trashed_at IS NULL AND item.favorite',
     archive: "item.trashed_at IS NULL AND item.metadata->>'archived' = 'true'",
     trash: 'item.trashed_at IS NOT NULL',
@@ -204,25 +217,53 @@ export async function listMedia(
   const parameters: (string | number | null)[] = [ownerId, albumId ?? null];
   const bind = (value: string | number) => `$${parameters.push(value)}`;
   const conditions = [filter, ...mediaSearchConditions(search, bind)];
+  if (timeline && timeline !== 'all')
+    conditions.push(
+      `${captureMonthSql} = ${bind(timeline === 'unknown' ? '' : timeline)}`,
+    );
   if (excludeAlbumId)
     conditions.push(`NOT EXISTS (
       SELECT 1 FROM album_media member WHERE member.owner_id = item.owner_id
         AND member.media_id = item.id AND member.album_id = ${bind(excludeAlbumId)}
     )`);
-  if (cursor)
+  if (cursor) {
+    const withPeriod = timeline === 'all' && cursor.period !== undefined;
+    const timeKey =
+      timeline && cursor.captureTime !== undefined ? `${captureTimeSql}, ` : '';
+    const timeValue = timeKey ? `${bind(cursor.captureTime ?? '')}, ` : '';
+    const periodKey = withPeriod ? `${captureMonthSql}, ` : '';
+    const periodValue = withPeriod
+      ? `${bind(cursor.period === 'unknown' ? '' : (cursor.period ?? ''))}, `
+      : '';
     conditions.push(
-      `(item.sort_at, item.id) < (${bind(cursor.sortAt)}, ${bind(cursor.id)})`,
+      `(${periodKey}${timeKey}item.sort_at, item.id) < (${periodValue}${timeValue}${bind(cursor.sortAt)}, ${bind(cursor.id)})`,
     );
+  }
+  const order = [
+    timeline === 'all' ? `${captureMonthSql} DESC` : '',
+    timeline ? `${captureTimeSql} DESC` : '',
+    'item.sort_at DESC',
+    'item.id DESC',
+  ]
+    .filter(Boolean)
+    .join(', ');
   const rows: CatalogRow[] = await db.query(
     `${select} AND ${conditions.join(' AND ')} ${album}
-      ORDER BY item.sort_at DESC, item.id DESC LIMIT ${bind(limit + 1)}`,
+      ORDER BY ${order} LIMIT ${bind(limit + 1)}`,
     parameters,
   );
   const page = rows.slice(0, limit);
   const last = page.at(-1);
   const nextCursor =
     last && rows.length > limit
-      ? { sortAt: last.cursor_sort_at, id: last.id }
+      ? {
+          sortAt: last.cursor_sort_at,
+          id: last.id,
+          ...(timeline ? { captureTime: last.cursor_capture } : {}),
+          ...(timeline === 'all'
+            ? { period: last.cursor_period || 'unknown' }
+            : {}),
+        }
       : null;
   return { items: page.map(publicMedia), nextCursor };
 }

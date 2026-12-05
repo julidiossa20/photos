@@ -2,7 +2,7 @@
 
 ## Evolución funcional
 
-El [plan maestro de evolución](evolution/master-plan.md) y el [seguimiento de fases](evolution/progress.md) guían el trabajo a partir de la prepublicación v0.1.0. La fase 00 se presenta para aprobación. La fase 01 tiene su especificación documentada. El plan de la biblioteca multimedia que sigue conserva el historial de la base original.
+El [plan maestro de evolución](evolution/master-plan.md) y el [seguimiento de fases](evolution/progress.md) guían el trabajo a partir de la prepublicación v0.1.0. La fase 00 está aprobada. La [fase 01](evolution/phase-01-timeline.md) presenta la cronología de Fotografías para revisión. El plan de la biblioteca multimedia que sigue conserva el historial de la base original.
 
 ## Plan de la biblioteca multimedia
 
