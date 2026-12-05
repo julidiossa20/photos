@@ -31,6 +31,10 @@ export function AppRoutes() {
           <Route path="library" element={<LibraryPage />} />
           <Route path="library/manage" element={<LibraryManagement />} />
           <Route path="library/albums" element={<AlbumsPage />} />
+          <Route
+            path="library/albums/folders/:folderId"
+            element={<AlbumsPage />}
+          />
           <Route path="profile" element={<ProfilePage />} />
         </Route>
         <Route path="library/:id" element={<MediaViewerPage />} />

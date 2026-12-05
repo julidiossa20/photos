@@ -1,0 +1,37 @@
+import type { EntityManager } from 'typeorm';
+import { HttpError } from '../../common/errors.js';
+import { noAlbum } from './album-summary.js';
+
+export async function addAlbumItems(
+  manager: EntityManager,
+  owner: string,
+  albumIds: string[],
+  mediaIds: string[],
+) {
+  const albums: unknown[] = await manager.query(
+    'SELECT id FROM albums WHERE owner_id = $1 AND id = ANY($2::uuid[]) ORDER BY id FOR UPDATE',
+    [owner, albumIds],
+  );
+  if (albums.length !== albumIds.length) throw noAlbum();
+  const items: unknown[] = await manager.query(
+    'SELECT id FROM media WHERE owner_id = $1 AND id = ANY($2::uuid[]) AND trashed_at IS NULL ORDER BY id FOR SHARE',
+    [owner, mediaIds],
+  );
+  if (items.length !== mediaIds.length)
+    throw new HttpError(
+      404,
+      'MEDIA_NOT_FOUND',
+      'No se encontraron todos los archivos.',
+    );
+  await manager.query(
+    `WITH inserted AS (
+       INSERT INTO album_media (owner_id, album_id, media_id)
+       SELECT $1, album_id, media_id FROM unnest($2::uuid[]) album_id
+       CROSS JOIN unnest($3::uuid[]) media_id ON CONFLICT DO NOTHING
+       RETURNING album_id
+     )
+     UPDATE albums SET updated_at = now()
+     WHERE owner_id = $1 AND id IN (SELECT album_id FROM inserted)`,
+    [owner, albumIds, mediaIds],
+  );
+}

@@ -70,6 +70,7 @@ GRANT SELECT, INSERT, UPDATE ON users, sessions, refresh_tokens, media_objects,
 GRANT INSERT ON account_audit TO photos_app;
 GRANT USAGE ON SEQUENCE account_audit_id_seq TO photos_app;
 GRANT DELETE ON media, albums, album_media TO photos_app;
+GRANT SELECT, INSERT, UPDATE, DELETE ON album_folders TO photos_app;
 \q
 ```
 

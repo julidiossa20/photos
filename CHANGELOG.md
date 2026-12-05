@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Álbumes incorpora carpetas virtuales, navegación por niveles, búsqueda con ubicación, vistas de cuadrícula y lista, y movimientos con confirmación.
+- Una selección de la galería o una foto del visor puede añadirse a varios álbumes en una sola operación. Los álbumes ofrecen portada manual y automática.
+
 - La galería principal incorpora cronología por año y mes, salto directo, portadas y cantidades reales, selector móvil y tres densidades de fotografías.
 - La navegación conserva el periodo y el elemento enfocado al regresar del visor. Las fotos sin fecha forman un grupo separado.
 - Las miniaturas usan un límite de peticiones separado. La galería muestra los errores de paginación y el reintento al pie de la lista.

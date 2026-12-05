@@ -176,14 +176,19 @@ export function mediaRoutes(
 
   router.get('/:id/albums', async (req, res) => {
     const { id } = parseInput(params, req.params);
-    parseInput(empty, req.query);
+    const { details } = parseInput(
+      z.strictObject({ details: z.literal('1').optional() }),
+      req.query,
+    );
     const owner = currentUser(res.locals).id;
     await findMedia(db, owner, id);
-    const rows: { album_id: string }[] = await db.query(
-      'SELECT album_id FROM album_media WHERE owner_id = $1 AND media_id = $2 ORDER BY album_id',
+    const rows: { id: string; name: string }[] = await db.query(
+      `SELECT item.id, item.name FROM album_media member
+       JOIN albums item ON item.id = member.album_id AND item.owner_id = member.owner_id
+       WHERE member.owner_id = $1 AND member.media_id = $2 ORDER BY item.name, item.id`,
       [owner, id],
     );
-    res.json(rows.map(({ album_id }) => album_id));
+    res.json(details ? rows : rows.map(({ id }) => id).sort());
   });
 
   router.patch('/:id', async (req, res) => {

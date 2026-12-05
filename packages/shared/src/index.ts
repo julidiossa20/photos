@@ -8,7 +8,6 @@ export {
   albumInputSchema,
   albumUpdateSchema,
 } from './albums.js';
-
 export type {
   MediaCursor,
   MediaDerivative,
@@ -33,12 +32,27 @@ export {
   mediaUpdateSchema,
   mediaViews,
 } from './media-catalog.js';
-
 export {
   type MediaMetadata,
   type MediaMime,
   mediaMetadataSchema,
 } from './media-metadata.js';
+export {
+  addToAlbumsSchema,
+  type FolderInput,
+  type FolderReference,
+  type FolderUpdate,
+  folderInputSchema,
+  folderUpdateSchema,
+  type OrganizationEntry,
+  type OrganizationMove,
+  type OrganizationPage,
+  type OrganizationQuery,
+  type OrganizationSort,
+  organizationMoveSchema,
+  organizationQuerySchema,
+  organizationSorts,
+} from './organization.js';
 
 export const API_PREFIX = '/api/v1';
 export const roles = ['USER', 'ADMIN'] as const;

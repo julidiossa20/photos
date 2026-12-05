@@ -377,17 +377,32 @@ describe('Rutas iniciales', () => {
     vi.spyOn(api, 'getMedia').mockImplementation(async (id) =>
       id === first.id ? first : second,
     );
-    vi.spyOn(api, 'listAlbums').mockResolvedValue([
-      {
-        id: 'travel',
-        name: 'Viaje',
-        description: null,
-        coverId: null,
-        count: 0,
-      },
-    ]);
-    vi.spyOn(api, 'mediaAlbums').mockResolvedValue([]);
-    const add = vi.spyOn(api, 'changeAlbumItems').mockResolvedValue();
+    vi.spyOn(api, 'listOrganization').mockResolvedValue({
+      breadcrumbs: [],
+      nextOffset: null,
+      items: [
+        {
+          id: 'travel',
+          name: 'Viaje',
+          description: null,
+          coverId: null,
+          count: 0,
+          kind: 'album',
+          folderId: null,
+          customCoverId: null,
+          path: [],
+          folderCount: 0,
+          albumCount: 0,
+          createdAt: '2025-01-01T00:00:00Z',
+          updatedAt: '2025-01-01T00:00:00Z',
+        },
+      ],
+    });
+    const membership = vi.spyOn(api, 'mediaAlbumDetails').mockResolvedValue([]);
+    const add = vi.spyOn(api, 'addToAlbums').mockImplementation(async () => {
+      membership.mockResolvedValue([{ id: 'travel', name: 'Viaje' }]);
+    });
+    const addFromAlbum = vi.spyOn(api, 'changeAlbumItems').mockResolvedValue();
     show('/library', {
       state: 'authenticated',
       user: {
@@ -423,12 +438,10 @@ describe('Rutas iniciales', () => {
     ).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Información' }));
     expect(screen.getByText('64 × 48')).toBeTruthy();
-    fireEvent.change(await screen.findByLabelText('Álbum de destino'), {
-      target: { value: 'travel' },
-    });
-    fireEvent.click(screen.getByRole('button', { name: 'Añadir al álbum' }));
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'Viaje' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Añadir a 1 álbum' }));
     expect(await screen.findByRole('link', { name: 'Viaje' })).toBeTruthy();
-    expect(add).toHaveBeenCalledWith('travel', 'add', [first.id]);
+    expect(add).toHaveBeenCalledWith(['travel'], [first.id]);
     fireEvent.keyDown(window, { key: 'ArrowRight' });
     expect(
       await screen.findByRole('heading', { name: 'Otra foto' }),
@@ -466,6 +479,6 @@ describe('Rutas iniciales', () => {
     expect(
       await screen.findByText('Se añadió un archivo al álbum.'),
     ).toBeTruthy();
-    expect(add).toHaveBeenLastCalledWith(album.id, 'add', [first.id]);
+    expect(addFromAlbum).toHaveBeenLastCalledWith(album.id, 'add', [first.id]);
   });
 });
