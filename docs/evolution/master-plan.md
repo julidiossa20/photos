@@ -119,6 +119,32 @@ No modifiques la infraestructura del servidor privado.
 
 El desarrollo seguirá las siguientes fases.
 
+#### Base del proyecto
+
+- [x] **v0.1.0 — Base funcional y diseño aprobado.**
+
+#### Etapa 1 · Evolución web
+
+- [x] **Fase 00 — v0.1.1 — Consolidación técnica.**
+- [x] **Fase 01 — v0.2.0 — Navegación cronológica avanzada.**
+- [ ] **Fase 02 — v0.3.0 — Carpetas virtuales y álbumes.**
+- [ ] **Fase 03 — v0.4.0 — Etiquetas y metadatos.**
+- [ ] **Fase 04 — v0.5.0 — Centro de organización.**
+- [ ] **Fase 05 — v0.6.0 — Importaciones inteligentes.**
+- [ ] **Fase 06 — v0.7.0 — Duplicados y agrupaciones.**
+- [ ] **Fase 07 — v0.8.0 — Búsqueda y exploración.**
+- [ ] **Fase 08 — v0.9.0 — Lugares y mapas.**
+- [ ] **Fase 09 — v0.10.0 — Almacenamiento y conservación.**
+- [ ] **Fase 10 — v1.0.0 — Validación integral y versión web estable.**
+
+#### Etapa 2 · Evolución posterior a la versión web estable
+
+- [ ] **Fase 11 — v1.1.0 — Biblioteca familiar compartida.**
+- [ ] **Fase 12 — v1.2.0 — Android.**
+- [ ] **Fase 13 — v1.3.0 — Inteligencia multimedia local.**
+
+Cada casilla se marca tras confirmar la Release de su versión objetivo. Las correcciones PATCH mantienen la numeración de fases. El [seguimiento oficial](progress.md) registra el estado y la evidencia de cada publicación.
+
 ### Fase 00 — Consolidación técnica
 
 Objetivo: verificar que la base actual es suficientemente sólida para continuar.
@@ -191,6 +217,7 @@ Alcance:
 - Fechas aproximadas.
 - Conservación de valores originales.
 - Procedencia de metadatos.
+- Indicadores de información incompleta y mecanismos reutilizables para Organizar.
 
 No modificar los archivos originales.
 
@@ -200,9 +227,12 @@ No inventar fechas exactas cuando únicamente se conozca el año o el mes.
 
 Objetivo: facilitar el mantenimiento continuo de la biblioteca.
 
-Crear una sección denominada Organizar que permita identificar:
+Crear un asistente de revisión progresiva llamado Organizar. Debe priorizar contenido que necesita atención, guardar el progreso y reutilizar la galería y los selectores de etiquetas y álbumes. Presentar su propuesta funcional y visual antes de implementarlo.
+
+El asistente ayuda a identificar:
 
 - Fotografías sin álbum.
+- Contenido sin revisar.
 - Contenido sin revisar.
 - Fotografías sin fecha.
 - Fotografías sin ubicación.
@@ -508,32 +538,7 @@ Debe contener:
 
 ### 6.3 progress.md
 
-Mantener una tabla con:
-
-- Fase.
-- Nombre.
-- Estado.
-- Fecha de inicio real.
-- Última actualización.
-- Especificación.
-- Evidencias.
-- Bloqueos.
-- Aprobación.
-- Commit de integración, cuando exista.
-- Versión publicada, cuando exista.
-
-Estados permitidos:
-
-- Pendiente.
-- En diseño.
-- En desarrollo.
-- En validación.
-- Pendiente de aprobación.
-- Aprobado.
-- Integrado.
-- Bloqueado.
-
-No inventar fechas, porcentajes, resultados, aprobaciones ni referencias.
+El [seguimiento](progress.md) es la fuente oficial del estado de cada fase. Mantiene el resumen actual, las versiones objetivo, evidencias, aprobaciones, commits, tags, Releases y bloqueos. Usa los estados definidos en el seguimiento.
 
 ### 6.4 Documentación individual
 
@@ -575,98 +580,11 @@ No conviertas AGENTS.md en una copia completa del plan maestro.
 
 ## 7. Metodología obligatoria por fase
 
-Cada fase seguirá este procedimiento:
-
-### Inspección
-
-- Revisar código existente.
-- Identificar funcionalidades reutilizables.
-- Identificar dependencias.
-- Identificar riesgos.
-- Comprobar el estado actual.
-
-### Diseño
-
-- Definir comportamiento.
-- Definir requisitos.
-- Proponer interfaz.
-- Definir contratos.
-- Definir criterios de aceptación.
-- Identificar migraciones necesarias.
-
-### Implementación
-
-- Realizar cambios enfocados.
-- Mantener compatibilidad.
-- Reutilizar componentes.
-- Implementar estados reales.
-- Incorporar pruebas.
-- Actualizar documentación.
-
-### Validación
-
-- Ejecutar pruebas unitarias.
-- Ejecutar pruebas de integración.
-- Verificar seguridad.
-- Verificar accesibilidad.
-- Medir rendimiento.
-- Comprobar escritorio, tablet y móvil.
-- Comprobar tema claro y oscuro.
-- Generar capturas reales.
-
-### Cierre
-
-- Presentar resultados.
-- Registrar evidencias.
-- Identificar limitaciones.
-- Actualizar el roadmap.
-- Actualizar el progreso.
-- Solicitar aprobación.
-- Detenerse.
-
-No comenzar automáticamente la siguiente fase.
+Usa la [lista de comprobación por fase](README.md#lista-de-comprobación-por-fase) desde el diseño hasta la publicación. Registra las evidencias en la ficha individual.
 
 ## 8. Política de versionado
 
-Photos utilizará versionado semántico y GitHub Releases.
-
-Mantener la política existente si ya está documentada.
-
-Utilizar CHANGELOG.md con una sección Unreleased.
-
-Registrar los cambios durante el desarrollo, pero no incrementar automáticamente la versión.
-
-No modificar las versiones de package.json ni package-lock.json por motivos de publicación durante una fase funcional sin autorización.
-
-Cuando una fase esté aprobada y lista para publicarse:
-
-- Presentar una recomendación de versión.
-- Justificar si corresponde MAJOR, MINOR o PATCH.
-- Preparar las notas de publicación.
-- Esperar autorización.
-
-El usuario decidirá cuándo preparar y publicar una versión.
-
-El flujo autorizado de publicación será:
-
-1. Preparar la versión en develop.
-2. Sincronizar los manifiestos correspondientes.
-3. Actualizar CHANGELOG.md.
-4. Ejecutar las comprobaciones.
-5. Aprobar los cambios.
-6. Commit y push autorizados.
-7. Pull Request de develop a main.
-8. Validar GitHub Actions.
-9. Merge autorizado.
-10. Crear el tag sobre el commit aprobado.
-11. Publicar GitHub Release.
-12. Sincronizar develop con main.
-
-No reutilizar ni sobrescribir tags publicados.
-
-No automatizar publicaciones ni despliegues.
-
-No realizar commits, pushes, merges, tags, releases ni despliegues sin autorización explícita.
+La [política de versionado y publicación](../versioning.md) describe la preparación autorizada, la validación del SHA integrado, el tag automático y la Release manual. La primera versión web estable es v1.0.0 y requiere cumplir los criterios de la fase 10. Cualquier cambio incompatible que altere la planificación requiere revisión y aprobación.
 
 ## 9. Diseño visual
 

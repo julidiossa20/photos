@@ -6,6 +6,9 @@ import type {
   AlbumUpdate,
   AndroidTokens,
   ApiFailure,
+  FolderInput,
+  FolderReference,
+  FolderUpdate,
   Login,
   ManagedAccount,
   MediaCursor,
@@ -19,6 +22,9 @@ import type {
   MediaTimelineScope,
   MediaUpdate,
   MediaView,
+  OrganizationMove,
+  OrganizationPage,
+  OrganizationQuery,
   PasswordChange,
   PhotoMatches,
   Registration,
@@ -311,9 +317,54 @@ export function createApi({
       authenticated<MediaTimeline>('/media/timeline', {}, signal),
     listAlbums: (signal?: AbortSignal) =>
       authenticated<Album[]>('/albums', {}, signal),
+    listOrganization: (
+      filters: OrganizationQuery = {},
+      signal?: AbortSignal,
+    ) => {
+      const query = new URLSearchParams();
+      for (const [key, value] of Object.entries(filters)) {
+        if (value !== undefined) query.set(key, String(value));
+      }
+      return authenticated<OrganizationPage>(
+        `/albums/organization?${query}`,
+        {},
+        signal,
+      );
+    },
+    createFolder: (data: FolderInput) =>
+      authenticated<{ id: string }>('/albums/folders', {
+        method: 'POST',
+        body: JSON.stringify(data),
+      }),
+    updateFolder: (id: string, data: FolderUpdate) =>
+      authenticated<void>(`/albums/folders/${encodeURIComponent(id)}`, {
+        method: 'PATCH',
+        body: JSON.stringify(data),
+      }),
+    removeFolder: (id: string, folderId?: string | null) =>
+      authenticated<void>(`/albums/folders/${encodeURIComponent(id)}/remove`, {
+        method: 'POST',
+        body: JSON.stringify({ confirm: id, folderId }),
+      }),
+    moveOrganization: (data: OrganizationMove) =>
+      authenticated<void>('/albums/organization/move', {
+        method: 'POST',
+        body: JSON.stringify(data),
+      }),
+    addToAlbums: (albumIds: string[], mediaIds: string[]) =>
+      authenticated<void>('/albums/organization/memberships', {
+        method: 'POST',
+        body: JSON.stringify({ albumIds, mediaIds }),
+      }),
     mediaAlbums: (id: string, signal?: AbortSignal) =>
       authenticated<string[]>(
         `/media/${encodeURIComponent(id)}/albums`,
+        {},
+        signal,
+      ),
+    mediaAlbumDetails: (id: string, signal?: AbortSignal) =>
+      authenticated<FolderReference[]>(
+        `/media/${encodeURIComponent(id)}/albums?details=1`,
         {},
         signal,
       ),

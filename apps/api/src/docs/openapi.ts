@@ -1,8 +1,11 @@
 import {
   API_PREFIX,
+  addToAlbumsSchema,
   albumInputSchema,
   albumUpdateSchema,
   changePasswordSchema,
+  folderInputSchema,
+  folderUpdateSchema,
   loginSchema,
   mediaPeriodSchema,
   mediaTimelineSchema,
@@ -10,6 +13,8 @@ import {
   mediaTimelineTimeSchema,
   mediaUpdateSchema,
   mediaViews,
+  organizationMoveSchema,
+  organizationSorts,
   refreshSchema,
   registerSchema,
 } from '@photos/shared';
@@ -111,6 +116,39 @@ const protectedEndpoint = (summary: string, result: object) => ({
   },
 });
 
+const collectionSecurity = [{ webSession: [] }, { androidBearer: [] }];
+const collectionId = {
+  name: 'id',
+  in: 'path',
+  required: true,
+  schema: { type: 'string', format: 'uuid' },
+};
+function collectionMutation(
+  summary: string,
+  input: z.ZodType,
+  status: '201' | '204' = '204',
+) {
+  return {
+    summary,
+    security: collectionSecurity,
+    requestBody: {
+      required: true,
+      content: {
+        'application/json': { schema: z.toJSONSchema(input, { io: 'input' }) },
+      },
+    },
+    responses: {
+      [status]: response(
+        status === '201' ? 'Carpeta creada' : 'Cambios aplicados',
+      ),
+      '400': error,
+      '403': error,
+      '404': error,
+      '409': error,
+    },
+  };
+}
+
 export const openApi = {
   openapi: '3.1.0',
   info: { title: 'Photos API', version: '1.0.0' },
@@ -154,11 +192,29 @@ export const openApi = {
             required: true,
             schema: { type: 'string', format: 'uuid' },
           },
+          {
+            name: 'details',
+            in: 'query',
+            schema: { enum: ['1'] },
+            description: 'Incluye nombre e identificador',
+          },
         ],
         responses: {
-          '200': response('Identificadores de álbum', {
-            type: 'array',
-            items: { type: 'string', format: 'uuid' },
+          '200': response('Álbumes del archivo', {
+            anyOf: [
+              { type: 'array', items: { type: 'string', format: 'uuid' } },
+              {
+                type: 'array',
+                items: {
+                  type: 'object',
+                  required: ['id', 'name'],
+                  properties: {
+                    id: { type: 'string', format: 'uuid' },
+                    name: { type: 'string' },
+                  },
+                },
+              },
+            ],
           }),
           '404': error,
         },
@@ -440,6 +496,79 @@ export const openApi = {
         },
         responses: { '200': response('Álbum'), '400': error, '404': error },
       },
+    },
+    '/albums/organization': {
+      get: {
+        summary: 'Listar carpetas y álbumes propios con ruta y paginación',
+        security: collectionSecurity,
+        parameters: [
+          {
+            name: 'folderId',
+            in: 'query',
+            schema: { type: 'string', format: 'uuid' },
+          },
+          {
+            name: 'q',
+            in: 'query',
+            schema: { type: 'string', maxLength: 120 },
+          },
+          {
+            name: 'sort',
+            in: 'query',
+            schema: { enum: organizationSorts, default: 'name' },
+          },
+          { name: 'kind', in: 'query', schema: { enum: ['folder', 'album'] } },
+          { name: 'parentOnly', in: 'query', schema: { enum: ['1'] } },
+          {
+            name: 'offset',
+            in: 'query',
+            schema: { type: 'integer', minimum: 0, maximum: 100000 },
+          },
+        ],
+        responses: {
+          '200': response(
+            'Página de hasta 40 elementos con breadcrumbs y nextOffset',
+          ),
+          '400': error,
+          '404': error,
+        },
+      },
+    },
+    '/albums/folders': {
+      post: collectionMutation(
+        'Crear carpeta virtual',
+        folderInputSchema,
+        '201',
+      ),
+    },
+    '/albums/folders/{id}': {
+      parameters: [collectionId],
+      patch: collectionMutation(
+        'Editar nombre y descripción de carpeta',
+        folderUpdateSchema,
+      ),
+    },
+    '/albums/folders/{id}/remove': {
+      parameters: [collectionId],
+      post: collectionMutation(
+        'Retirar carpeta y reubicar su contenido',
+        z.strictObject({
+          confirm: z.uuid(),
+          folderId: z.uuid().nullable().optional(),
+        }),
+      ),
+    },
+    '/albums/organization/move': {
+      post: collectionMutation(
+        'Mover carpetas y álbumes',
+        organizationMoveSchema,
+      ),
+    },
+    '/albums/organization/memberships': {
+      post: collectionMutation(
+        'Añadir archivos a varios álbumes en un lote',
+        addToAlbumsSchema,
+      ),
     },
     '/health': {
       get: {

@@ -23,7 +23,7 @@ export function SelectionToolbar({
   onClose(): void;
   onDownload?(): void;
   onChange(changes: MediaUpdate): void;
-  onAdded(): void;
+  onAdded(message: string): void;
   onUnlink?(): void;
   onCover?(): void;
 }) {
@@ -107,9 +107,9 @@ export function SelectionToolbar({
         <Dialog title="Añadir al álbum" onClose={() => setDialog(undefined)}>
           <AlbumSelection
             ids={ids}
-            onAdded={() => {
+            onAdded={(message) => {
               setDialog(undefined);
-              onAdded();
+              onAdded(message);
             }}
           />
         </Dialog>

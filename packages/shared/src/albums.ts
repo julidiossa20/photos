@@ -1,8 +1,10 @@
 import { z } from 'zod';
+import { collectionName } from './organization.js';
 
 export const albumInputSchema = z.strictObject({
-  name: z.string().trim().min(1).max(120),
+  name: collectionName,
   description: z.string().trim().max(2048).nullable().optional(),
+  folderId: z.uuid().nullable().optional(),
 });
 export const albumUpdateSchema = albumInputSchema
   .partial()
@@ -16,5 +18,7 @@ export type Album = {
   description: string | null;
   coverId: string | null;
   count: number;
+  folderId?: string | null;
+  customCoverId?: string | null;
 };
 export type AlbumOrigin = { jobId: string; folder: string; count: number };

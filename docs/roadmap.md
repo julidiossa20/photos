@@ -2,7 +2,7 @@
 
 ## Evolución funcional
 
-El [plan maestro de evolución](evolution/master-plan.md) y el [seguimiento de fases](evolution/progress.md) guían el trabajo a partir de la prepublicación v0.1.0. La fase 00 está aprobada. La [fase 01](evolution/phase-01-timeline.md) presenta la cronología de Fotografías para revisión. El plan de la biblioteca multimedia que sigue conserva el historial de la base original.
+El [plan maestro de evolución](evolution/master-plan.md) fija las fases y versiones objetivo. El [seguimiento de fases](evolution/progress.md) registra el estado oficial y las Releases confirmadas. La numeración que sigue conserva el historial de la base multimedia original.
 
 ## Plan de la biblioteca multimedia
 
@@ -97,7 +97,7 @@ Evaluación del código, documentación y pruebas del bloque A. **Verificado** s
 #### Fase 10 · Álbumes
 
 - **Verificado** · Creación, membresía múltiple, portada, aislamiento, conservación del original al retirar álbum, lista de membresías y selector de candidatos. Alta desde álbum y visor probada en DOM.
-- **Sin verificar** · Edición y ordenación en interfaz real y navegación por grandes cantidades de álbumes. Favoritos, archivo, cronología y grupos de Takeout ya tienen flujos separados.
+- **Fase 02** · Carpetas virtuales, búsqueda por nombre y descripción, lista ordenable y navegación paginada. La ficha de fase registra el aislamiento, las mediciones y las evidencias del navegador.
 - **Pendiente** · Agrupación automática por dispositivo y orden manual de álbumes.
 
 #### Fase 11 · Búsqueda y lugares

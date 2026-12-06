@@ -19,6 +19,10 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from '../src/app.js';
 import { type Config, readConfig } from '../src/config/env.js';
 import { makeDataSource } from '../src/database/data-source.js';
+import { Initial1760000000000 } from '../src/database/migrations/1760000000000-initial.js';
+import { MediaCatalog1760000001000 } from '../src/database/migrations/1760000001000-media-catalog.js';
+import { Albums1760000005000 } from '../src/database/migrations/1760000005000-albums.js';
+import { AlbumFolders1760000013000 } from '../src/database/migrations/1760000013000-album-folders.js';
 import {
   exportLibrary,
   verifyLibraryExport,
@@ -1210,7 +1214,11 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
         .send({ coverId: media.id })
         .expect(200)
         .expect((reply) => {
-          expect(reply.body).toMatchObject({ coverId: media.id, count: 1 });
+          expect(reply.body).toMatchObject({
+            customCoverId: media.id,
+            coverId: null,
+            count: 1,
+          });
         });
       await owner.agent
         .post(`${path}/${a}/remove`)
@@ -1223,6 +1231,303 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
         .expect(200);
       expect(secondAlbum.body.items[0].id).toBe(media.id);
       await owner.agent.get(`${prefix}/media/${media.id}/original`).expect(200);
+    });
+
+    it('conserva álbumes, asociaciones y originales y concede permisos al rol de aplicación', async () => {
+      const owner = await account();
+      const album = randomUUID();
+      const { id: media } = await register(owner.id, 'organization-legacy');
+      const sha256 = createHash('sha256').update(image).digest('hex');
+      const runner = db.createQueryRunner();
+      const schema = `migration_${randomUUID().replaceAll('-', '')}`;
+      await runner.startTransaction();
+      try {
+        await runner.query(
+          `CREATE SCHEMA ${schema}; SET LOCAL search_path TO ${schema}`,
+        );
+        await new Initial1760000000000().up(runner);
+        await new MediaCatalog1760000001000().up(runner);
+        await new Albums1760000005000().up(runner);
+        await runner.query(
+          "INSERT INTO users (id, email, name, password_hash) VALUES ($1, 'legacy@example.test', 'Sintético', 'unused')",
+          [owner.id],
+        );
+        await runner.query(
+          "INSERT INTO media_objects VALUES ($1, $2, $3, 'image/png')",
+          [owner.id, sha256, image.length],
+        );
+        await runner.query(
+          "INSERT INTO media (id, owner_id, sha256, sort_at, metadata) VALUES ($1, $2, $3, now(), '{}')",
+          [media, owner.id, sha256],
+        );
+        await runner.query(
+          "INSERT INTO albums (id, owner_id, name, cover_id) VALUES ($1, $2, 'Anterior', $3)",
+          [album, owner.id, media],
+        );
+        await runner.query('INSERT INTO album_media VALUES ($1, $2, $3)', [
+          owner.id,
+          album,
+          media,
+        ]);
+        await runner.query(`DO $$ BEGIN
+          IF to_regrole('photos_app') IS NULL THEN CREATE ROLE photos_app; END IF;
+        END $$`);
+        await new AlbumFolders1760000013000().up(runner);
+        expect(
+          await runner.query('SELECT name, cover_id, folder_id FROM albums'),
+        ).toEqual([{ name: 'Anterior', cover_id: media, folder_id: null }]);
+        expect(await runner.query('SELECT * FROM album_media')).toEqual([
+          { owner_id: owner.id, album_id: album, media_id: media },
+        ]);
+        expect(
+          await runner.query('SELECT sha256 FROM media WHERE id = $1', [media]),
+        ).toEqual([{ sha256 }]);
+        expect(
+          await runner.query(`
+          SELECT privilege, has_table_privilege('photos_app', 'album_folders', privilege) AS allowed
+          FROM unnest(ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE']) privilege
+        `),
+        ).toEqual([
+          { privilege: 'SELECT', allowed: true },
+          { privilege: 'INSERT', allowed: true },
+          { privilege: 'UPDATE', allowed: true },
+          { privilege: 'DELETE', allowed: true },
+          { privilege: 'TRUNCATE', allowed: false },
+        ]);
+      } finally {
+        await runner.rollbackTransaction();
+        await runner.release();
+      }
+      const original = await owner.agent
+        .get(`${prefix}/media/${media}/original`)
+        .expect(200);
+      expect(original.body).toEqual(image);
+    });
+
+    it('organiza carpetas, bloquea ciclos concurrentes y traslada contenido sin borrar álbumes', async () => {
+      const { agent } = await account();
+      const outsider = await account();
+      const root = `${prefix}/albums`;
+      async function folder(name: string, folderId?: string) {
+        const reply = await agent
+          .post(`${root}/folders`)
+          .set(csrf)
+          .send({ name, folderId })
+          .expect(201);
+        return reply.body.id as string;
+      }
+      const first = await folder('Primera');
+      const second = await folder('Segunda');
+      const inner = await folder('Subcarpeta', first);
+      const album = (
+        await agent
+          .post(root)
+          .set(csrf)
+          .send({ name: 'Río', description: 'verano', folderId: inner })
+          .expect(201)
+      ).body.id;
+      await agent
+        .patch(`${root}/folders/${inner}`)
+        .set(csrf)
+        .send({ name: 'Subcarpeta nueva' })
+        .expect(204);
+      await agent
+        .post(`${root}/folders`)
+        .set(csrf)
+        .send({ name: 'PRIMERA' })
+        .expect(409);
+      const move = (actor: typeof agent, id: string, folderId: string | null) =>
+        actor
+          .post(`${root}/organization/move`)
+          .set(csrf)
+          .send({ folderId, items: [{ id, kind: 'folder' }] });
+      await move(agent, first, inner).expect(409);
+      await move(agent, first, first).expect(409);
+      await move(agent, first, randomUUID()).expect(404);
+      await move(outsider.agent, second, null).expect(404);
+      await outsider.agent
+        .get(`${root}/organization`)
+        .query({ folderId: inner })
+        .expect(404);
+      expect(
+        (
+          await outsider.agent
+            .get(`${root}/organization`)
+            .query({ q: 'verano' })
+            .expect(200)
+        ).body.items,
+      ).toEqual([]);
+      const search = await agent
+        .get(`${root}/organization`)
+        .query({ q: 'verano' })
+        .expect(200);
+      expect(search.body.items).toMatchObject([
+        {
+          id: album,
+          path: [{ id: first }, { id: inner, name: 'Subcarpeta nueva' }],
+        },
+      ]);
+      const parallel = await Promise.all([
+        move(agent, first, second),
+        move(agent, second, first),
+      ]);
+      expect(parallel.map(({ status }) => status).sort()).toEqual([204, 409]);
+      await move(agent, first, null).expect(204);
+      const remove = (data: object) =>
+        agent.post(`${root}/folders/${inner}/remove`).set(csrf).send(data);
+      await remove({ confirm: inner }).expect(409);
+      await remove({ confirm: inner, folderId: inner }).expect(409);
+      await remove({ confirm: inner, folderId: null }).expect(204);
+      expect(
+        (await agent.get(`${root}/${album}`).expect(200)).body.folderId,
+      ).toBeNull();
+      await agent
+        .get(`${root}/organization`)
+        .query({ folderId: inner })
+        .expect(404);
+      let destination = first;
+      for (let depth = 2; depth <= 12; depth++)
+        destination = await folder(`Nivel ${depth}`, destination);
+      await agent
+        .post(`${root}/folders`)
+        .set(csrf)
+        .send({ name: 'Un nivel más', folderId: destination })
+        .expect(409);
+    });
+
+    it('pagina destinos y aplica lotes idempotentes con portadas válidas y aislamiento', async () => {
+      const owner = await account();
+      const other = await account();
+      const root = `${prefix}/albums`;
+      await db.query(
+        `INSERT INTO albums (id, owner_id, name) SELECT gen_random_uuid(), $1, 'Colección ' || lpad(i::text, 2, '0')
+         FROM generate_series(1, 41) i`,
+        [owner.id],
+      );
+      const first = (
+        await owner.agent
+          .get(`${root}/organization`)
+          .query({ kind: 'album' })
+          .expect(200)
+      ).body;
+      expect(first.items).toHaveLength(40);
+      const last = (
+        await owner.agent
+          .get(`${root}/organization`)
+          .query({ offset: first.nextOffset })
+          .expect(200)
+      ).body;
+      expect(last.items.map(({ name }: { name: string }) => name)).toEqual([
+        'Colección 41',
+      ]);
+      const concurrent = request.agent(app);
+      await concurrent
+        .post(`${prefix}/auth/web/login`)
+        .set(csrf)
+        .send(owner.credentials)
+        .expect(204);
+      const added = (
+        await concurrent
+          .post(root)
+          .set(csrf)
+          .send({ name: 'A nueva' })
+          .expect(201)
+      ).body.id;
+      const browse = async (offset = 0) =>
+        (
+          await owner.agent
+            .get(`${root}/organization`)
+            .query({ kind: 'album', offset })
+            .expect(200)
+        ).body;
+      expect(
+        (await browse(first.nextOffset)).items.map(
+          ({ id }: { id: string }) => id,
+        ),
+      ).toEqual([first.items[39].id, last.items[0].id]);
+      await concurrent
+        .patch(`${root}/${first.items[39].id}`)
+        .set(csrf)
+        .send({ name: 'Z renombrada' })
+        .expect(200);
+      expect(
+        (await browse(first.nextOffset)).items.map(
+          ({ name }: { name: string }) => name,
+        ),
+      ).toEqual(['Colección 41', 'Z renombrada']);
+      await concurrent
+        .post(`${root}/${added}/remove`)
+        .set(csrf)
+        .send({ confirm: added })
+        .expect(204);
+      const folderId = (
+        await concurrent
+          .post(`${root}/folders`)
+          .set(csrf)
+          .send({ name: 'Destino simultáneo' })
+          .expect(201)
+      ).body.id;
+      const moved = first.items[10].id;
+      await concurrent
+        .post(`${root}/organization/move`)
+        .set(csrf)
+        .send({ folderId, items: [{ id: moved, kind: 'album' }] })
+        .expect(204);
+      expect((await browse(first.nextOffset)).items).toEqual([]);
+      const refreshed = await browse();
+      expect(refreshed.items).toHaveLength(40);
+      expect(refreshed.items.at(-1).name).toBe('Z renombrada');
+      expect(refreshed.items.map(({ id }: { id: string }) => id)).not.toContain(
+        moved,
+      );
+      const media = await register(owner.id, 'organization-batch');
+      const foreign = await register(other.id, 'organization-foreign');
+      await db.query(
+        "UPDATE processing_jobs SET status = 'ready' WHERE owner_id = $1 AND media_id = $2",
+        [owner.id, media.id],
+      );
+      const albumIds = first.items
+        .slice(0, 2)
+        .map(({ id }: { id: string }) => id);
+      const add = (mediaIds: string[]) =>
+        owner.agent
+          .post(`${root}/organization/memberships`)
+          .set(csrf)
+          .send({ albumIds, mediaIds });
+      await add([media.id, foreign.id]).expect(404);
+      const memberships = `${prefix}/media/${media.id}/albums`;
+      expect((await owner.agent.get(memberships).expect(200)).body).toEqual([]);
+      await add([media.id, media.id]).expect(204);
+      await add([media.id]).expect(204);
+      expect(
+        (
+          await owner.agent.get(memberships).query({ details: '1' }).expect(200)
+        ).body.map(({ id }: { id: string }) => id),
+      ).toEqual(albumIds);
+      expect(
+        (await owner.agent.get(`${root}/${albumIds[0]}`).expect(200)).body,
+      ).toMatchObject({ coverId: media.id, count: 1, customCoverId: null });
+      await owner.agent
+        .patch(`${root}/${albumIds[0]}`)
+        .set(csrf)
+        .send({ coverId: foreign.id })
+        .expect(400);
+      await owner.agent
+        .patch(`${root}/${albumIds[0]}`)
+        .set(csrf)
+        .send({ coverId: media.id })
+        .expect(200);
+      await owner.agent
+        .patch(`${root}/${albumIds[0]}`)
+        .set(csrf)
+        .send({ coverId: null })
+        .expect(200)
+        .expect(({ body }) => {
+          expect(body).toMatchObject({
+            coverId: media.id,
+            customCoverId: null,
+          });
+        });
     });
   },
 );

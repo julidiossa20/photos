@@ -1,5 +1,6 @@
 import {
   type Album,
+  type FolderReference,
   type MediaSearch,
   type MediaTimelineScope,
   type MediaUpdate,
@@ -14,10 +15,12 @@ import { Button, ButtonLink } from '../../core/Button';
 import { Feedback } from '../../core/Feedback';
 import { Icon } from '../../core/Icon';
 import { PageHeading } from '../../core/PageHeading';
+import { AlbumActions } from './AlbumActions';
 import { AlbumMediaPicker } from './AlbumMediaPicker';
 import styles from './LibraryPage.module.css';
 import { groupByMonth, MediaGrid } from './MediaGrid';
 import { MediaSearchForm } from './MediaSearchForm';
+import { OrganizationBreadcrumbs } from './OrganizationNavigation';
 import { SelectionToolbar } from './SelectionToolbar';
 import {
   periodLabel,
@@ -135,6 +138,7 @@ function LibraryContent({
   const adding = Boolean(albumId && query.get('add') === '1');
   const searching = query.has('search');
   const [album, setAlbum] = useState<Album>();
+  const [albumPath, setAlbumPath] = useState<FolderReference[]>([]);
   const [albumError, setAlbumError] = useState('');
   const [selecting, setSelecting] = useState(false);
   const [selected, setSelected] = useState<string[]>([]);
@@ -334,14 +338,40 @@ function LibraryContent({
       { replace: true },
     );
   }
-  async function changeAlbum(cover = false) {
+  useEffect(() => {
+    if (!album?.folderId) return;
+    const request = new AbortController();
+    void api
+      .listOrganization({ folderId: album.folderId }, request.signal)
+      .then(({ breadcrumbs }) => {
+        if (!request.signal.aborted) setAlbumPath(breadcrumbs);
+      })
+      .catch(() => undefined);
+    return () => request.abort();
+  }, [album?.folderId]);
+
+  async function changeAlbum(
+    cover: 'selected' | 'automatic' | 'remove' = 'remove',
+  ) {
     if (!albumId) return;
     setBusy(true);
     setSelectionError('');
     try {
-      if (cover)
-        setAlbum(await api.updateAlbum(albumId, { coverId: selected[0] }));
+      if (cover !== 'remove')
+        setAlbum(
+          await api.updateAlbum(albumId, {
+            coverId: cover === 'automatic' ? null : selected[0],
+          }),
+        );
       else await api.changeAlbumItems(albumId, 'remove', selected);
+      if (cover !== 'remove') {
+        setSelecting(false);
+        setAlbumFeedback(
+          cover === 'automatic'
+            ? 'Portada automática activada.'
+            : 'Portada del álbum actualizada.',
+        );
+      }
       setSelected([]);
       refresh();
     } catch (problem) {
@@ -357,9 +387,7 @@ function LibraryContent({
     >
       <div className={timelineStyles.content}>
         {albumId && (
-          <ButtonLink to="/library/albums" variant="subtle">
-            <Icon name="back" /> Álbumes
-          </ButtonLink>
+          <OrganizationBreadcrumbs path={albumPath} album={album?.name} />
         )}
         <PageHeading
           title={title}
@@ -372,6 +400,26 @@ function LibraryContent({
                   >
                     <Icon name="plus" /> Añadir fotos y vídeos
                   </ButtonLink>
+                )}
+                {album?.customCoverId && !adding && (
+                  <Button
+                    variant="secondary"
+                    disabled={busy}
+                    onClick={() => void changeAlbum('automatic')}
+                  >
+                    Usar portada automática
+                  </Button>
+                )}
+                {album && !adding && (
+                  <AlbumActions
+                    album={album}
+                    path={albumPath}
+                    onUpdated={(value, message) => {
+                      if (!value.folderId) setAlbumPath([]);
+                      setAlbum(value);
+                      setAlbumFeedback(message);
+                    }}
+                  />
                 )}
                 {mode === 'photos' && !!ids.length && (
                   <Button
@@ -501,14 +549,19 @@ function LibraryContent({
             }}
             onChange={(changes) => void changeSelection(changes)}
             onDownload={android ? undefined : downloadSelection}
-            onAdded={() => {
+            onAdded={(message) => {
               setSelecting(false);
               setSelected([]);
+              setAlbumFeedback(message);
             }}
             onUnlink={albumId ? () => void changeAlbum() : undefined}
             onCover={
-              albumId && selected.length === 1
-                ? () => void changeAlbum(true)
+              albumId &&
+              selected.length === 1 &&
+              page?.items.some(
+                (item) => item.id === selected[0] && item.kind === 'photo',
+              )
+                ? () => void changeAlbum('selected')
                 : undefined
             }
           />
@@ -571,7 +624,7 @@ function LibraryContent({
             selecting={selecting}
             selected={selected}
             disabled={busy}
-            density={period ? density : undefined}
+            density={period || albumId ? density : undefined}
             onSelect={(id) =>
               setSelected((value) =>
                 value.includes(id)

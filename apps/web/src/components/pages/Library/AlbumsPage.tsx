@@ -1,291 +1,326 @@
-import type { Album, AlbumInput, AlbumOrigin } from '@photos/shared';
-import { type FormEvent, useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import {
+  type AlbumOrigin,
+  type OrganizationEntry,
+  type OrganizationSort,
+  organizationSorts,
+} from '@photos/shared';
+import { useEffect, useState } from 'react';
+import { useParams, useSearchParams } from 'react-router-dom';
 import { api, errorMessage } from '../../../services/api';
-import { Button } from '../../core/Button';
-import { Dialog } from '../../core/Dialog';
+import { Button, ButtonLink } from '../../core/Button';
 import { Feedback } from '../../core/Feedback';
-import { Icon } from '../../core/Icon';
 import { PageHeading } from '../../core/PageHeading';
-import albumStyles from './AlbumsPage.module.css';
-import styles from './LibraryPage.module.css';
-import { MediaImage } from './MediaImage';
+import styles from './AlbumsPage.module.css';
+import { OrganizationCard } from './OrganizationCard';
+import {
+  type OrganizationAction,
+  OrganizationDialog,
+} from './OrganizationDialog';
+import {
+  OrganizationBreadcrumbs,
+  OrganizationSearch,
+  organizationUrl,
+} from './OrganizationNavigation';
+import { useOrganization } from './useOrganization';
+
+const sortLabels: Record<OrganizationSort, string> = {
+  name: 'Nombre A–Z',
+  'name-desc': 'Nombre Z–A',
+  created: 'Creación reciente',
+  updated: 'Modificación reciente',
+};
+const layoutPreference = 'photos.organization.layout';
+type Layout = 'grid' | 'list';
 
 export function AlbumsPage() {
-  const [albums, setAlbums] = useState<Album[]>();
-  const [origins, setOrigins] = useState<AlbumOrigin[]>([]);
-  const [editing, setEditing] = useState<Album>();
-  const [formOpen, setFormOpen] = useState(false);
-  const [remove, setRemove] = useState<string>();
-  const [error, setError] = useState('');
-  const [busy, setBusy] = useState(false);
+  const { folderId } = useParams();
+  const [params, setParams] = useSearchParams();
+  const query = params.get('q') ?? '';
+  const requestedSort = params.get('sort');
+  const sort =
+    organizationSorts.find((value) => value === requestedSort) ?? 'name';
+  const [revision, setRevision] = useState(0);
+  const [message, setMessage] = useState('');
+  const [layout, setLayout] = useState<Layout>(() =>
+    localStorage.getItem(layoutPreference) === 'list' ? 'list' : 'grid',
+  );
+  function setFilter(key: 'q' | 'sort', value: string) {
+    setMessage('');
+    setParams((previous) => {
+      if (value) previous.set(key, value);
+      else previous.delete(key);
+      return previous;
+    });
+  }
+  function refresh(note: string) {
+    setMessage(note);
+    setRevision((value) => value + 1);
+  }
+  return (
+    <>
+      {message && <Feedback>{message}</Feedback>}
+      <OrganizationContents
+        key={JSON.stringify([folderId, query, sort, revision])}
+        folderId={folderId}
+        query={query}
+        sort={sort}
+        layout={layout}
+        onSearch={(value) => setFilter('q', value)}
+        onSort={(value) => setFilter('sort', value)}
+        onLayout={(value) => {
+          setLayout(value);
+          localStorage.setItem(layoutPreference, value);
+        }}
+        refresh={refresh}
+      />
+      {!folderId && !query && <TakeoutAlbums refresh={refresh} />}
+    </>
+  );
+}
 
+function OrganizationContents({
+  folderId,
+  query,
+  sort,
+  layout,
+  onSearch,
+  onSort,
+  onLayout,
+  refresh,
+}: {
+  folderId?: string;
+  query: string;
+  sort: OrganizationSort;
+  layout: Layout;
+  onSearch(value: string): void;
+  onSort(value: string): void;
+  onLayout(value: Layout): void;
+  refresh(note: string): void;
+}) {
+  const {
+    page,
+    error,
+    loading,
+    loadMore,
+    retry,
+    refresh: refreshPage,
+  } = useOrganization({
+    folderId,
+    query,
+    sort,
+  });
+  const [operation, setOperation] = useState<OrganizationAction>();
+  const [selection, setSelection] = useState<OrganizationEntry[]>([]);
+  const path = page?.breadcrumbs ?? [];
+
+  function toggle(item: OrganizationEntry) {
+    setSelection((current) =>
+      current.some(({ id, kind }) => id === item.id && kind === item.kind)
+        ? current.filter(({ id, kind }) => id !== item.id || kind !== item.kind)
+        : current.length < 100
+          ? [...current, item]
+          : current,
+    );
+  }
+  return (
+    <>
+      {folderId && <OrganizationBreadcrumbs path={path} />}
+      <PageHeading
+        title={
+          query
+            ? 'Resultados de álbumes'
+            : (path.at(-1)?.name ?? (folderId ? 'Carpeta' : 'Álbumes'))
+        }
+        actions={
+          !query &&
+          (!folderId || page) && (
+            <div className={styles.controls}>
+              <Button
+                type="button"
+                onClick={() =>
+                  setOperation({ action: 'create', kind: 'album' })
+                }
+              >
+                Crear álbum
+              </Button>
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() =>
+                  setOperation({ action: 'create', kind: 'folder' })
+                }
+              >
+                Crear carpeta
+              </Button>
+            </div>
+          )
+        }
+      />
+      <div className={styles.controls}>
+        <OrganizationSearch query={query} onSearch={onSearch} />
+        <label>
+          Orden{' '}
+          <select value={sort} onChange={(event) => onSort(event.target.value)}>
+            {organizationSorts.map((value) => (
+              <option key={value} value={value}>
+                {sortLabels[value]}
+              </option>
+            ))}
+          </select>
+        </label>
+        <Button
+          type="button"
+          variant="secondary"
+          aria-pressed={layout === 'grid'}
+          onClick={() => onLayout('grid')}
+        >
+          Cuadrícula
+        </Button>
+        <Button
+          type="button"
+          variant="secondary"
+          aria-pressed={layout === 'list'}
+          onClick={() => onLayout('list')}
+        >
+          Lista
+        </Button>
+      </div>
+      {selection.length > 0 && (
+        <div className={styles.controls}>
+          <span role="status">
+            {selection.length} seleccionados
+            {selection.length === 100 ? ' (máximo por movimiento)' : ''}
+          </span>
+          <Button
+            type="button"
+            onClick={() => setOperation({ action: 'move', items: selection })}
+          >
+            Mover selección
+          </Button>
+          <Button
+            type="button"
+            variant="subtle"
+            onClick={() => setSelection([])}
+          >
+            Limpiar selección
+          </Button>
+        </div>
+      )}
+      {error && (
+        <div className={styles.controls}>
+          <Feedback error>{error}</Feedback>
+          <Button type="button" onClick={retry}>
+            Reintentar
+          </Button>
+          <ButtonLink to={organizationUrl()} variant="secondary">
+            Ir a Álbumes
+          </ButtonLink>
+        </div>
+      )}
+      {loading && <Feedback>Cargando carpetas y álbumes…</Feedback>}
+      {page?.items.length === 0 && (
+        <Feedback>
+          {query
+            ? 'No encontramos carpetas ni álbumes con esa búsqueda.'
+            : 'Aquí todavía no hay carpetas ni álbumes.'}
+        </Feedback>
+      )}
+      <div className={layout === 'list' ? styles.rows : styles.cards}>
+        {page?.items.map((item) => (
+          <OrganizationCard
+            key={`${item.kind}:${item.id}`}
+            item={item}
+            selected={selection.some(
+              ({ kind, id }) => kind === item.kind && id === item.id,
+            )}
+            showPath={Boolean(query)}
+            list={layout === 'list'}
+            onToggle={() => toggle(item)}
+            onAction={setOperation}
+          />
+        ))}
+      </div>
+      {page && !error && (
+        <div className={styles.controls}>
+          {page.nextOffset != null && (
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={loadMore}
+              disabled={loading}
+            >
+              Ver más
+            </Button>
+          )}
+          <Button
+            type="button"
+            variant="subtle"
+            disabled={loading}
+            onClick={() => {
+              setSelection([]);
+              refreshPage();
+            }}
+          >
+            Actualizar lista
+          </Button>
+        </div>
+      )}
+      {operation && (
+        <OrganizationDialog
+          operation={operation}
+          initialFolder={
+            folderId
+              ? {
+                  id: folderId,
+                  label: path.map(({ name }) => name).join(' / '),
+                }
+              : undefined
+          }
+          onClose={() => setOperation(undefined)}
+          onSaved={refresh}
+        />
+      )}
+    </>
+  );
+}
+
+function TakeoutAlbums({ refresh }: { refresh(note: string): void }) {
+  const [origins, setOrigins] = useState<AlbumOrigin[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
   useEffect(() => {
     const request = new AbortController();
-    void Promise.all([
-      api.listAlbums(request.signal),
-      api.listAlbumOrigins(request.signal),
-    ])
-      .then(([value, groups]) => {
-        if (!request.signal.aborted) {
-          setAlbums(value);
-          setOrigins(groups);
-        }
-      })
+    void api
+      .listAlbumOrigins(request.signal)
+      .then(setOrigins)
       .catch((failure) => {
         if (!request.signal.aborted) setError(errorMessage(failure));
       });
     return () => request.abort();
   }, []);
-
-  function remember(album: Album) {
-    setAlbums((previous) =>
-      [...(previous ?? []).filter((item) => item.id !== album.id), album].sort(
-        (left, right) => left.name.localeCompare(right.name),
-      ),
-    );
-  }
-
-  async function save(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const fields = new FormData(event.currentTarget);
-    const data: AlbumInput = {
-      name: String(fields.get('name') ?? '').trim(),
-      description: String(fields.get('description') ?? '').trim() || null,
-    };
-    if (!data.name) return;
+  async function add(origin: AlbumOrigin) {
     setBusy(true);
     setError('');
     try {
-      const saved = editing
-        ? await api.updateAlbum(editing.id, data)
-        : await api.createAlbum(data);
-      remember(saved);
-      setEditing(undefined);
-      setFormOpen(false);
-    } catch (failure) {
-      setError(errorMessage(failure));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function addOrigin(origin: AlbumOrigin) {
-    setBusy(true);
-    setError('');
-    try {
-      remember(await api.createAlbumFromOrigin(origin));
-      setOrigins((previous) =>
-        previous.filter(
-          (item) =>
-            item.jobId !== origin.jobId || item.folder !== origin.folder,
+      await api.createAlbumFromOrigin(origin);
+      setOrigins((current) =>
+        current.filter(
+          (entry) =>
+            entry.jobId !== origin.jobId || entry.folder !== origin.folder,
         ),
       );
+      refresh('Álbum de Takeout creado.');
     } catch (failure) {
       setError(errorMessage(failure));
     } finally {
       setBusy(false);
     }
   }
-
-  async function removeAlbum(id: string) {
-    setBusy(true);
-    setError('');
-    try {
-      await api.removeAlbum(id);
-      setAlbums((previous) => previous?.filter((item) => item.id !== id));
-      setRemove(undefined);
-      if (editing?.id === id) setEditing(undefined);
-    } catch (failure) {
-      setError(errorMessage(failure));
-    } finally {
-      setBusy(false);
-    }
-  }
-
   return (
     <>
-      <PageHeading
-        title="Álbumes"
-        actions={
-          <Button
-            type="button"
-            onClick={() => {
-              setEditing(undefined);
-              setError('');
-              setFormOpen(true);
-            }}
-          >
-            <Icon name="plus" /> Crear álbum
-          </Button>
-        }
-      />
-      {error && !formOpen && !remove && <Feedback error>{error}</Feedback>}
-      {!albums && !error && (
-        <div role="status" className={albumStyles.cards}>
-          <span className="sr-only">Cargando álbumes…</span>
-          {[1, 2, 3, 4].map((item) => (
-            <div key={item} className={albumStyles.cover} aria-hidden="true" />
-          ))}
-        </div>
-      )}
-      {formOpen && (
-        <Dialog
-          title={editing ? 'Editar álbum' : 'Crear álbum'}
-          onClose={() => setFormOpen(false)}
-        >
-          <form
-            key={editing?.id ?? 'new'}
-            className={styles.albumForm}
-            onSubmit={(event) => void save(event)}
-          >
-            <label>
-              Nombre del álbum
-              <input
-                name="name"
-                required
-                maxLength={120}
-                defaultValue={editing?.name}
-              />
-            </label>
-            {error && <Feedback error>{error}</Feedback>}
-            <label>
-              Descripción
-              <textarea
-                name="description"
-                rows={2}
-                maxLength={2048}
-                defaultValue={editing?.description ?? ''}
-              />
-            </label>
-            <div className={styles.actions}>
-              <Button type="submit" disabled={busy}>
-                {editing ? 'Guardar álbum' : 'Crear álbum'}
-              </Button>
-              <Button
-                variant="secondary"
-                type="button"
-                disabled={busy}
-                onClick={() => setFormOpen(false)}
-              >
-                Cancelar
-              </Button>
-            </div>
-          </form>
-        </Dialog>
-      )}
-      {remove && (
-        <Dialog title="Eliminar álbum" onClose={() => setRemove(undefined)}>
-          <p>
-            Se quitará el álbum. Las fotos y los vídeos quedarán en la
-            biblioteca.
-          </p>
-          {error && <Feedback error>{error}</Feedback>}
-          <div className={styles.actions}>
-            <Button
-              variant="secondary"
-              type="button"
-              disabled={busy}
-              onClick={() => setRemove(undefined)}
-            >
-              Cancelar
-            </Button>
-            <Button
-              variant="danger"
-              type="button"
-              disabled={busy}
-              onClick={() => void removeAlbum(remove)}
-            >
-              Eliminar álbum
-            </Button>
-          </div>
-        </Dialog>
-      )}
-      {albums?.length === 0 && (
-        <section className={styles.empty}>
-          <Icon name="albums" />
-          <h2>Todavía no tienes álbumes</h2>
-          <p>Organiza tus recuerdos creando tu primer álbum.</p>
-          <Button
-            type="button"
-            onClick={() => {
-              setEditing(undefined);
-              setFormOpen(true);
-            }}
-          >
-            Crear álbum
-          </Button>
-        </section>
-      )}
-      <div className={albumStyles.cards}>
-        {albums?.map((album) => (
-          <article key={album.id} className={albumStyles.album}>
-            <Link
-              className={albumStyles.albumLink}
-              to={`/library?album=${album.id}`}
-              aria-label={album.name}
-            >
-              <div className={albumStyles.cover} aria-hidden="true">
-                {album.coverId ? (
-                  <MediaImage id={album.coverId} kind="thumbnail" alt="" lazy />
-                ) : (
-                  <Icon name="albums" />
-                )}
-              </div>
-              <div className={albumStyles.caption}>
-                <strong>{album.name}</strong>
-                <span>
-                  {album.count} {album.count === 1 ? 'elemento' : 'elementos'}
-                </span>
-              </div>
-            </Link>
-            <details
-              className={albumStyles.actions}
-              onKeyDown={(event) => {
-                if (event.key === 'Escape' && event.currentTarget.open) {
-                  event.currentTarget.open = false;
-                  event.currentTarget.querySelector('summary')?.focus();
-                }
-              }}
-            >
-              <summary
-                aria-label={`Opciones de ${album.name}`}
-                title={`Opciones de ${album.name}`}
-              >
-                <Icon name="more" />
-              </summary>
-              <div className={albumStyles.menu}>
-                <Link to={`/library?album=${album.id}&add=1`}>
-                  Añadir fotos y vídeos
-                </Link>
-                <Button
-                  variant="subtle"
-                  type="button"
-                  onClick={() => {
-                    setEditing(album);
-                    setError('');
-                    setFormOpen(true);
-                  }}
-                >
-                  Editar
-                </Button>
-                <Button
-                  variant="danger"
-                  type="button"
-                  onClick={() => {
-                    setError('');
-                    setRemove(album.id);
-                  }}
-                >
-                  Eliminar álbum
-                </Button>
-              </div>
-            </details>
-          </article>
-        ))}
-      </div>
+      {error && <Feedback error>{error}</Feedback>}
       {origins.length > 0 && (
-        <section className={styles.group}>
+        <section>
           <h2>Agrupaciones de Takeout</h2>
           <ul>
             {origins.map((origin) => (
@@ -295,7 +330,7 @@ export function AlbumsPage() {
                   type="button"
                   variant="subtle"
                   disabled={busy}
-                  onClick={() => void addOrigin(origin)}
+                  onClick={() => void add(origin)}
                 >
                   Crear álbum de esta agrupación
                 </Button>

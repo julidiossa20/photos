@@ -2,6 +2,7 @@
 import { ApiError } from '@photos/api-client';
 import type { MediaItem } from '@photos/shared';
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -33,6 +34,14 @@ function show(path: string, session: Session) {
       </SessionContext.Provider>
     </MemoryRouter>,
   );
+}
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((settle) => {
+    resolve = settle;
+  });
+  return { promise, resolve };
 }
 
 describe('Rutas iniciales', () => {
@@ -377,17 +386,32 @@ describe('Rutas iniciales', () => {
     vi.spyOn(api, 'getMedia').mockImplementation(async (id) =>
       id === first.id ? first : second,
     );
-    vi.spyOn(api, 'listAlbums').mockResolvedValue([
-      {
-        id: 'travel',
-        name: 'Viaje',
-        description: null,
-        coverId: null,
-        count: 0,
-      },
-    ]);
-    vi.spyOn(api, 'mediaAlbums').mockResolvedValue([]);
-    const add = vi.spyOn(api, 'changeAlbumItems').mockResolvedValue();
+    vi.spyOn(api, 'listOrganization').mockResolvedValue({
+      breadcrumbs: [],
+      nextOffset: null,
+      items: [
+        {
+          id: 'travel',
+          name: 'Viaje',
+          description: null,
+          coverId: null,
+          count: 0,
+          kind: 'album',
+          folderId: null,
+          customCoverId: null,
+          path: [],
+          folderCount: 0,
+          albumCount: 0,
+          createdAt: '2025-01-01T00:00:00Z',
+          updatedAt: '2025-01-01T00:00:00Z',
+        },
+      ],
+    });
+    const membership = vi.spyOn(api, 'mediaAlbumDetails').mockResolvedValue([]);
+    const add = vi.spyOn(api, 'addToAlbums').mockImplementation(async () => {
+      membership.mockResolvedValue([{ id: 'travel', name: 'Viaje' }]);
+    });
+    const addFromAlbum = vi.spyOn(api, 'changeAlbumItems').mockResolvedValue();
     show('/library', {
       state: 'authenticated',
       user: {
@@ -423,16 +447,61 @@ describe('Rutas iniciales', () => {
     ).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Información' }));
     expect(screen.getByText('64 × 48')).toBeTruthy();
-    fireEvent.change(await screen.findByLabelText('Álbum de destino'), {
-      target: { value: 'travel' },
-    });
-    fireEvent.click(screen.getByRole('button', { name: 'Añadir al álbum' }));
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'Viaje' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Añadir a 1 álbum' }));
     expect(await screen.findByRole('link', { name: 'Viaje' })).toBeTruthy();
-    expect(add).toHaveBeenCalledWith('travel', 'add', [first.id]);
+    expect(add).toHaveBeenCalledWith(['travel'], [first.id]);
     fireEvent.keyDown(window, { key: 'ArrowRight' });
     expect(
       await screen.findByRole('heading', { name: 'Otra foto' }),
     ).toBeTruthy();
+
+    membership.mockResolvedValue([]);
+    fireEvent.click(screen.getByRole('button', { name: 'Información' }));
+    const unchecked = await screen.findByRole<HTMLInputElement>('checkbox', {
+      name: 'Viaje',
+    });
+    expect(unchecked.checked).toBe(false);
+    expect(screen.queryByRole('link', { name: 'Viaje' })).toBeNull();
+    const pending = deferred<void>();
+    add.mockReturnValueOnce(pending.promise);
+    fireEvent.click(unchecked);
+    fireEvent.click(screen.getByRole('button', { name: 'Añadir a 1 álbum' }));
+    expect(add).toHaveBeenLastCalledWith(['travel'], [second.id]);
+
+    fireEvent.keyDown(window, { key: 'ArrowLeft' });
+    await screen.findByRole('heading', { name: 'Foto sintética' });
+    membership.mockResolvedValue([{ id: 'travel', name: 'Viaje' }]);
+    fireEvent.click(screen.getByRole('button', { name: 'Información' }));
+    await screen.findByRole('link', { name: 'Viaje' });
+    membership.mockClear();
+    await act(async () => pending.resolve());
+    expect(membership).not.toHaveBeenCalled();
+    expect(screen.queryByText('1 archivo añadido a 1 álbum.')).toBeNull();
+
+    const lateRead = deferred<{ id: string; name: string }[]>();
+    membership.mockReturnValueOnce(lateRead.promise);
+    fireEvent.keyDown(window, { key: 'ArrowRight' });
+    await screen.findByRole('heading', { name: 'Otra foto' });
+    fireEvent.click(screen.getByRole('button', { name: 'Información' }));
+    await waitFor(() =>
+      expect(membership).toHaveBeenCalledWith(
+        second.id,
+        expect.any(AbortSignal),
+      ),
+    );
+    const signal = membership.mock.lastCall?.[1];
+    fireEvent.keyDown(window, { key: 'ArrowLeft' });
+    await screen.findByRole('heading', { name: 'Foto sintética' });
+    fireEvent.click(screen.getByRole('button', { name: 'Información' }));
+    await screen.findByRole('link', { name: 'Viaje' });
+    await act(async () =>
+      lateRead.resolve([{ id: 'old', name: 'Álbum de otra foto' }]),
+    );
+    expect(signal?.aborted).toBe(true);
+    expect(
+      screen.queryByRole('link', { name: 'Álbum de otra foto' }),
+    ).toBeNull();
 
     cleanup();
     const album = {
@@ -466,6 +535,6 @@ describe('Rutas iniciales', () => {
     expect(
       await screen.findByText('Se añadió un archivo al álbum.'),
     ).toBeTruthy();
-    expect(add).toHaveBeenLastCalledWith(album.id, 'add', [first.id]);
+    expect(addFromAlbum).toHaveBeenLastCalledWith(album.id, 'add', [first.id]);
   });
 });
