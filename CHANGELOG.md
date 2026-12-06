@@ -2,12 +2,15 @@
 
 ## Unreleased
 
+## [0.3.0](https://github.com/julidiossa20/photos/releases/tag/v0.3.0)
+
 - Alineado el plan de versiones y el seguimiento de fases. El workflow de calidad puede crear tags anotados para preparaciones autorizadas que superan CI en main.
 
 - Álbumes evita filas repetidas al paginar durante cambios de otra sesión. El visor descarta lecturas de álbumes de una foto anterior aunque termine una asociación después de navegar.
 
 - Álbumes incorpora carpetas virtuales, navegación por niveles, búsqueda con ubicación, vistas de cuadrícula y lista, y movimientos con confirmación.
 - Una selección de la galería o una foto del visor puede añadirse a varios álbumes en una sola operación. Los álbumes ofrecen portada manual y automática.
+- La migración conserva los álbumes existentes en la raíz y mantiene sus asociaciones y archivos originales. La recuperación de la jerarquía requiere la copia coordinada de PostgreSQL y el volumen multimedia.
 
 ## [0.2.0](https://github.com/julidiossa20/photos/releases/tag/v0.2.0) · 2026-12-04
 
