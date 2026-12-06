@@ -58,6 +58,8 @@ export async function listOrganization(
     updated: 'item.updated_at DESC, item.id ASC',
   };
   const order = `item.kind DESC, ${sorts[sort]}`;
+  // The ID stabilizes each page, but offsets can shift across requests when
+  // another session changes the collection.
   const [rows, breadcrumbs] = await Promise.all([
     db.query<Omit<OrganizationEntry, 'path'>[]>(
       `WITH page AS MATERIALIZED (

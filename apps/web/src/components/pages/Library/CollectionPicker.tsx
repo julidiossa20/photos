@@ -100,7 +100,7 @@ function PickerEntries({
   disabled?: boolean;
 }) {
   const folderId = path.at(-1)?.id;
-  const { page, error, loading, loadMore, retry } = useOrganization({
+  const { page, error, loading, loadMore, retry, refresh } = useOrganization({
     folderId,
     query,
     kind: choice.kind === 'folder' ? 'folder' : undefined,
@@ -154,7 +154,7 @@ function PickerEntries({
       )}
       <ul className={styles.pickerEntries}>
         {items?.map((entry) => (
-          <li key={entry.id}>
+          <li key={`${entry.kind}:${entry.id}`}>
             {entry.kind === 'folder' ? (
               <Button
                 type="button"
@@ -203,6 +203,16 @@ function PickerEntries({
           onClick={loadMore}
         >
           Ver más
+        </Button>
+      )}
+      {page && !error && (
+        <Button
+          type="button"
+          variant="subtle"
+          disabled={disabled || loading}
+          onClick={refresh}
+        >
+          Actualizar destinos
         </Button>
       )}
     </>

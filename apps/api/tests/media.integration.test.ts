@@ -19,6 +19,9 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from '../src/app.js';
 import { type Config, readConfig } from '../src/config/env.js';
 import { makeDataSource } from '../src/database/data-source.js';
+import { Initial1760000000000 } from '../src/database/migrations/1760000000000-initial.js';
+import { MediaCatalog1760000001000 } from '../src/database/migrations/1760000001000-media-catalog.js';
+import { Albums1760000005000 } from '../src/database/migrations/1760000005000-albums.js';
 import { AlbumFolders1760000013000 } from '../src/database/migrations/1760000013000-album-folders.js';
 import {
   exportLibrary,
@@ -1230,10 +1233,11 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
       await owner.agent.get(`${prefix}/media/${media.id}/original`).expect(200);
     });
 
-    it('mantiene álbumes y asociaciones al migrar un esquema anterior', async () => {
+    it('conserva álbumes, asociaciones y originales y concede permisos al rol de aplicación', async () => {
       const owner = await account();
       const album = randomUUID();
-      const media = randomUUID();
+      const { id: media } = await register(owner.id, 'organization-legacy');
+      const sha256 = createHash('sha256').update(image).digest('hex');
       const runner = db.createQueryRunner();
       const schema = `migration_${randomUUID().replaceAll('-', '')}`;
       await runner.startTransaction();
@@ -1241,31 +1245,63 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
         await runner.query(
           `CREATE SCHEMA ${schema}; SET LOCAL search_path TO ${schema}`,
         );
-        await runner.query(`
-          CREATE TABLE users (id uuid PRIMARY KEY);
-          CREATE TABLE albums (id uuid PRIMARY KEY, owner_id uuid, name text, cover_id uuid);
-          CREATE TABLE album_media (album_id uuid REFERENCES albums(id), media_id uuid);
-        `);
-        await runner.query('INSERT INTO users VALUES ($1)', [owner.id]);
+        await new Initial1760000000000().up(runner);
+        await new MediaCatalog1760000001000().up(runner);
+        await new Albums1760000005000().up(runner);
         await runner.query(
-          "INSERT INTO albums VALUES ($1, $2, 'Anterior', $3)",
+          "INSERT INTO users (id, email, name, password_hash) VALUES ($1, 'legacy@example.test', 'Sintético', 'unused')",
+          [owner.id],
+        );
+        await runner.query(
+          "INSERT INTO media_objects VALUES ($1, $2, $3, 'image/png')",
+          [owner.id, sha256, image.length],
+        );
+        await runner.query(
+          "INSERT INTO media (id, owner_id, sha256, sort_at, metadata) VALUES ($1, $2, $3, now(), '{}')",
+          [media, owner.id, sha256],
+        );
+        await runner.query(
+          "INSERT INTO albums (id, owner_id, name, cover_id) VALUES ($1, $2, 'Anterior', $3)",
           [album, owner.id, media],
         );
-        await runner.query('INSERT INTO album_media VALUES ($1, $2)', [
+        await runner.query('INSERT INTO album_media VALUES ($1, $2, $3)', [
+          owner.id,
           album,
           media,
         ]);
+        await runner.query(`DO $$ BEGIN
+          IF to_regrole('photos_app') IS NULL THEN CREATE ROLE photos_app; END IF;
+        END $$`);
         await new AlbumFolders1760000013000().up(runner);
         expect(
           await runner.query('SELECT name, cover_id, folder_id FROM albums'),
         ).toEqual([{ name: 'Anterior', cover_id: media, folder_id: null }]);
         expect(await runner.query('SELECT * FROM album_media')).toEqual([
-          { album_id: album, media_id: media },
+          { owner_id: owner.id, album_id: album, media_id: media },
+        ]);
+        expect(
+          await runner.query('SELECT sha256 FROM media WHERE id = $1', [media]),
+        ).toEqual([{ sha256 }]);
+        expect(
+          await runner.query(`
+          SELECT privilege, has_table_privilege('photos_app', 'album_folders', privilege) AS allowed
+          FROM unnest(ARRAY['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE']) privilege
+        `),
+        ).toEqual([
+          { privilege: 'SELECT', allowed: true },
+          { privilege: 'INSERT', allowed: true },
+          { privilege: 'UPDATE', allowed: true },
+          { privilege: 'DELETE', allowed: true },
+          { privilege: 'TRUNCATE', allowed: false },
         ]);
       } finally {
         await runner.rollbackTransaction();
         await runner.release();
       }
+      const original = await owner.agent
+        .get(`${prefix}/media/${media}/original`)
+        .expect(200);
+      expect(original.body).toEqual(image);
     });
 
     it('organiza carpetas, bloquea ciclos concurrentes y traslada contenido sin borrar álbumes', async () => {
@@ -1384,6 +1420,66 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
       expect(last.items.map(({ name }: { name: string }) => name)).toEqual([
         'Colección 41',
       ]);
+      const concurrent = request.agent(app);
+      await concurrent
+        .post(`${prefix}/auth/web/login`)
+        .set(csrf)
+        .send(owner.credentials)
+        .expect(204);
+      const added = (
+        await concurrent
+          .post(root)
+          .set(csrf)
+          .send({ name: 'A nueva' })
+          .expect(201)
+      ).body.id;
+      const browse = async (offset = 0) =>
+        (
+          await owner.agent
+            .get(`${root}/organization`)
+            .query({ kind: 'album', offset })
+            .expect(200)
+        ).body;
+      expect(
+        (await browse(first.nextOffset)).items.map(
+          ({ id }: { id: string }) => id,
+        ),
+      ).toEqual([first.items[39].id, last.items[0].id]);
+      await concurrent
+        .patch(`${root}/${first.items[39].id}`)
+        .set(csrf)
+        .send({ name: 'Z renombrada' })
+        .expect(200);
+      expect(
+        (await browse(first.nextOffset)).items.map(
+          ({ name }: { name: string }) => name,
+        ),
+      ).toEqual(['Colección 41', 'Z renombrada']);
+      await concurrent
+        .post(`${root}/${added}/remove`)
+        .set(csrf)
+        .send({ confirm: added })
+        .expect(204);
+      const folderId = (
+        await concurrent
+          .post(`${root}/folders`)
+          .set(csrf)
+          .send({ name: 'Destino simultáneo' })
+          .expect(201)
+      ).body.id;
+      const moved = first.items[10].id;
+      await concurrent
+        .post(`${root}/organization/move`)
+        .set(csrf)
+        .send({ folderId, items: [{ id: moved, kind: 'album' }] })
+        .expect(204);
+      expect((await browse(first.nextOffset)).items).toEqual([]);
+      const refreshed = await browse();
+      expect(refreshed.items).toHaveLength(40);
+      expect(refreshed.items.at(-1).name).toBe('Z renombrada');
+      expect(refreshed.items.map(({ id }: { id: string }) => id)).not.toContain(
+        moved,
+      );
       const media = await register(owner.id, 'organization-batch');
       const foreign = await register(other.id, 'organization-foreign');
       await db.query(

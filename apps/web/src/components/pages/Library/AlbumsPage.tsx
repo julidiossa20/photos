@@ -97,7 +97,14 @@ function OrganizationContents({
   onLayout(value: Layout): void;
   refresh(note: string): void;
 }) {
-  const { page, error, loading, loadMore, retry } = useOrganization({
+  const {
+    page,
+    error,
+    loading,
+    loadMore,
+    retry,
+    refresh: refreshPage,
+  } = useOrganization({
     folderId,
     query,
     sort,
@@ -233,15 +240,28 @@ function OrganizationContents({
           />
         ))}
       </div>
-      {page?.nextOffset != null && !error && (
+      {page && !error && (
         <div className={styles.controls}>
+          {page.nextOffset != null && (
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={loadMore}
+              disabled={loading}
+            >
+              Ver más
+            </Button>
+          )}
           <Button
             type="button"
-            variant="secondary"
-            onClick={loadMore}
+            variant="subtle"
             disabled={loading}
+            onClick={() => {
+              setSelection([]);
+              refreshPage();
+            }}
           >
-            Ver más
+            Actualizar lista
           </Button>
         </div>
       )}

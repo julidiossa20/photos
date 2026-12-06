@@ -2,7 +2,7 @@
 
 ## Evolución funcional
 
-El [plan maestro de evolución](evolution/master-plan.md) y el [seguimiento de fases](evolution/progress.md) parten de la prepublicación v0.1.0. Las fases 00 y 01 están integradas. La [fase 02](evolution/phase-02-folders-albums.md) incorpora carpetas virtuales y organización de álbumes en develop. El plan de la biblioteca multimedia que sigue conserva el historial de la base original.
+El [plan maestro de evolución](evolution/master-plan.md) fija las fases y versiones objetivo. El [seguimiento de fases](evolution/progress.md) registra el estado oficial y las Releases confirmadas. La numeración que sigue conserva el historial de la base multimedia original.
 
 ## Plan de la biblioteca multimedia
 

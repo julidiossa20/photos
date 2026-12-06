@@ -2,6 +2,7 @@
 import { ApiError } from '@photos/api-client';
 import type { MediaItem } from '@photos/shared';
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -33,6 +34,14 @@ function show(path: string, session: Session) {
       </SessionContext.Provider>
     </MemoryRouter>,
   );
+}
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((settle) => {
+    resolve = settle;
+  });
+  return { promise, resolve };
 }
 
 describe('Rutas iniciales', () => {
@@ -446,6 +455,53 @@ describe('Rutas iniciales', () => {
     expect(
       await screen.findByRole('heading', { name: 'Otra foto' }),
     ).toBeTruthy();
+
+    membership.mockResolvedValue([]);
+    fireEvent.click(screen.getByRole('button', { name: 'Información' }));
+    const unchecked = await screen.findByRole<HTMLInputElement>('checkbox', {
+      name: 'Viaje',
+    });
+    expect(unchecked.checked).toBe(false);
+    expect(screen.queryByRole('link', { name: 'Viaje' })).toBeNull();
+    const pending = deferred<void>();
+    add.mockReturnValueOnce(pending.promise);
+    fireEvent.click(unchecked);
+    fireEvent.click(screen.getByRole('button', { name: 'Añadir a 1 álbum' }));
+    expect(add).toHaveBeenLastCalledWith(['travel'], [second.id]);
+
+    fireEvent.keyDown(window, { key: 'ArrowLeft' });
+    await screen.findByRole('heading', { name: 'Foto sintética' });
+    membership.mockResolvedValue([{ id: 'travel', name: 'Viaje' }]);
+    fireEvent.click(screen.getByRole('button', { name: 'Información' }));
+    await screen.findByRole('link', { name: 'Viaje' });
+    membership.mockClear();
+    await act(async () => pending.resolve());
+    expect(membership).not.toHaveBeenCalled();
+    expect(screen.queryByText('1 archivo añadido a 1 álbum.')).toBeNull();
+
+    const lateRead = deferred<{ id: string; name: string }[]>();
+    membership.mockReturnValueOnce(lateRead.promise);
+    fireEvent.keyDown(window, { key: 'ArrowRight' });
+    await screen.findByRole('heading', { name: 'Otra foto' });
+    fireEvent.click(screen.getByRole('button', { name: 'Información' }));
+    await waitFor(() =>
+      expect(membership).toHaveBeenCalledWith(
+        second.id,
+        expect.any(AbortSignal),
+      ),
+    );
+    const signal = membership.mock.lastCall?.[1];
+    fireEvent.keyDown(window, { key: 'ArrowLeft' });
+    await screen.findByRole('heading', { name: 'Foto sintética' });
+    fireEvent.click(screen.getByRole('button', { name: 'Información' }));
+    await screen.findByRole('link', { name: 'Viaje' });
+    await act(async () =>
+      lateRead.resolve([{ id: 'old', name: 'Álbum de otra foto' }]),
+    );
+    expect(signal?.aborted).toBe(true);
+    expect(
+      screen.queryByRole('link', { name: 'Álbum de otra foto' }),
+    ).toBeNull();
 
     cleanup();
     const album = {

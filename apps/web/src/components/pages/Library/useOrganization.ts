@@ -33,12 +33,16 @@ export function useOrganization({
       )
       .then((result) => {
         if (request.signal.aborted) return;
-        setPage((previous) => ({
-          ...result,
-          items: offset
-            ? [...(previous?.items ?? []), ...result.items]
-            : result.items,
-        }));
+        setPage((previous) => {
+          if (!offset) return result;
+          const items = new Map(
+            [...(previous?.items ?? []), ...result.items].map((item) => [
+              `${item.kind}:${item.id}`,
+              item,
+            ]),
+          );
+          return { ...result, items: [...items.values()] };
+        });
         setLoading(false);
       })
       .catch((failure) => {
@@ -63,6 +67,12 @@ export function useOrganization({
       setError('');
       setLoading(true);
       setRequestPage((current) => ({ ...current }));
+    },
+    refresh() {
+      setPage(undefined);
+      setError('');
+      setLoading(true);
+      setRequestPage({ offset: 0 });
     },
   };
 }

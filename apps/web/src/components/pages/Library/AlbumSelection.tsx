@@ -1,5 +1,5 @@
 import type { FolderReference } from '@photos/shared';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api, errorMessage } from '../../../services/api';
 import { Button, ButtonLink } from '../../core/Button';
@@ -26,9 +26,11 @@ export function AlbumSelection({
   const [location, setLocation] = useState(rootDestination);
   const [creating, setCreating] = useState(false);
   const [revision, setRevision] = useState(0);
+  const membershipRequest = useRef<AbortController>(null);
   useEffect(() => {
     if (!mediaId) return;
     const request = new AbortController();
+    membershipRequest.current = request;
     void api
       .mediaAlbumDetails(mediaId, request.signal)
       .then((result) => {
@@ -41,37 +43,43 @@ export function AlbumSelection({
   }, [mediaId]);
 
   async function add() {
+    const signal = membershipRequest.current?.signal;
+    const targetIds = [...ids];
+    const targetAlbums = [...selected];
     setBusy(true);
     setError('');
     setNote('');
     setProgress(0);
     let completed = 0;
     try {
-      for (let start = 0; start < ids.length; start += 100) {
-        const batch = ids.slice(start, start + 100);
-        await api.addToAlbums(selected, batch);
+      for (let start = 0; start < targetIds.length; start += 100) {
+        const batch = targetIds.slice(start, start + 100);
+        await api.addToAlbums(targetAlbums, batch);
         completed += batch.length;
+        if (signal?.aborted) return;
         setProgress(completed);
       }
       setSelected([]);
-      const message = `${completed} ${completed === 1 ? 'archivo añadido' : 'archivos añadidos'} a ${selected.length} ${selected.length === 1 ? 'álbum' : 'álbumes'}.`;
+      const message = `${completed} ${completed === 1 ? 'archivo añadido' : 'archivos añadidos'} a ${targetAlbums.length} ${targetAlbums.length === 1 ? 'álbum' : 'álbumes'}.`;
       setNote(message);
       onAdded?.(message);
     } catch (failure) {
+      if (signal?.aborted) return;
       setError(
         completed
-          ? `Se añadieron ${completed} de ${ids.length} archivos. Puedes reintentar la selección. ${errorMessage(failure)}`
+          ? `Se añadieron ${completed} de ${targetIds.length} archivos. Puedes reintentar la selección. ${errorMessage(failure)}`
           : errorMessage(failure),
       );
     } finally {
-      if (mediaId && completed) {
+      if (mediaId && completed && !signal?.aborted) {
         try {
-          setMemberships(await api.mediaAlbumDetails(mediaId));
+          const result = await api.mediaAlbumDetails(mediaId, signal);
+          if (!signal?.aborted) setMemberships(result);
         } catch (failure) {
-          setError(errorMessage(failure));
+          if (!signal?.aborted) setError(errorMessage(failure));
         }
       }
-      setBusy(false);
+      if (!signal?.aborted) setBusy(false);
     }
   }
   return (

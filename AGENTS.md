@@ -11,6 +11,7 @@ Photos es una base reutilizable para web, API y Android. Prioriza soluciones sen
 - Antes de entregar, ejecuta las comprobaciones pertinentes y cubre las regresiones observables. Instala el pre-commit con `npm run hooks:install`. Usa `npm run test:quick` para ciclos cortos y el perfil `test` de Compose para verificar integración con PostgreSQL.
 - Consulta las instrucciones de cada app, [docs](docs/architecture.md) y las skills en `.agents/skills/` según la tarea. Los [ADR](docs/adr) y el [roadmap](docs/roadmap.md) registran decisiones e integraciones pendientes.
 - Para la evolución funcional, lee la [guía](docs/evolution/README.md), el [plan maestro](docs/evolution/master-plan.md), el [progreso](docs/evolution/progress.md) y la especificación de la fase activa. Actualiza su ficha, el progreso, las evidencias y el changelog. Presenta cada fase para aprobación antes de iniciar la siguiente.
+- Usa [progress.md](docs/evolution/progress.md) como fuente oficial del estado y contrástalo con GitHub antes de elegir una tarea. Aplica la [lista de cierre](docs/evolution/README.md#lista-de-comprobación-por-fase) y el [procedimiento de versionado](docs/versioning.md). Marca una fase como completada tras verificar su Release.
 
 ## Flujo obligatorio
 
