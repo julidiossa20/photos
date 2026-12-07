@@ -289,6 +289,8 @@ No asumir que todas las carpetas de Google Takeout representan álbumes.
 
 Distinguir siempre la fecha de captura de la fecha de incorporación.
 
+El diseño inicial y las verificaciones previstas se mantienen en la [ficha de importaciones inteligentes](phase-05-smart-imports.md). La [guía de usuario](../user-guide/README.md) documenta en paralelo las capacidades disponibles y servirá de fuente para la [ayuda integrada de la fase 10](phase-10-web-validation.md#ayuda-integrada).
+
 ### Fase 06 — Duplicados y agrupaciones
 
 Objetivo: reducir el desorden visual sin perder recuerdos.

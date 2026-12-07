@@ -57,6 +57,8 @@ Entra en [Private Server](https://server.home.arpa/) y pulsa **Administrar**. Al
 
 ## Guías
 
+Si vas a usar Photos para guardar y organizar recuerdos, empieza por la [guía de usuario](docs/user-guide/README.md).
+
 - [Crear el administrador y gestionar cuentas familiares](docs/security.md#administrador-inicial)
 - [Importar una carpeta desde Google Fotos](docs/imports.md#desde-biblioteca)
 - [Desarrollo y pruebas](docs/development.md)
