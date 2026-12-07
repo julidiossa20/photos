@@ -22,6 +22,13 @@ const paths = {
   info: 'M12 11v5m0-8h.01m9 4a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z',
   play: 'm8 5 12 7-12 7z',
   check: 'm5 12 4 4L19 6',
+  monitor: 'M3 4h18v12H3zm9 12v4m-4 0h8',
+  phone:
+    'M8 3h8a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zm3 15h2',
+  calendar: 'M4 6h16v14H4zm0 4h16M8 4v4m8-4v4m-7 6h.01m3 0h.01m3 0h.01',
+  pin: 'M19 10c0 5-7 10-7 10s-7-5-7-10a7 7 0 1 1 14 0zm-5 0a2 2 0 1 1-4 0 2 2 0 0 1 4 0z',
+  tag: 'M3 5h8l10 10-6 6L5 11H3zm4 3h.01',
+  clock: 'M12 7v5l3 2m6-2a9 9 0 1 1-18 0 9 9 0 0 1 18 0z',
   expand: 'M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5',
   zoom: 'M21 21l-5-5m2-5a7 7 0 1 1-14 0 7 7 0 0 1 14 0Zm-7-3v6m-3-3h6',
 };

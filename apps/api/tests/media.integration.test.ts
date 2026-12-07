@@ -272,6 +272,81 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
       );
     });
 
+    it('sostiene 35 decisiones con reanudación y deshace solo una revisión vigente', async () => {
+      const owner = await account();
+      const item = await register(owner.id, 'revision-undo');
+      const path = `${prefix}/media/review`;
+      const update = (revision: number, state: string, undo?: true) =>
+        owner.agent
+          .post(`${path}/status`)
+          .set(csrf)
+          .send({ state, targets: [{ id: item.id, revision }], undo })
+          .expect(200);
+      for (let revision = 0; revision < 35; revision++) {
+        await owner.agent
+          .patch(`${path}/resume`)
+          .set(csrf)
+          .send({ id: item.id })
+          .expect(204);
+        const { body } = await update(
+          revision,
+          revision % 2 ? 'pending' : 'reviewed',
+        );
+        expect(body.items[0].status).toBe('applied');
+      }
+      const stale = await update(33, 'pending', true);
+      expect(stale.body.items[0].status).toBe('conflict');
+      const restored = await update(35, 'pending', true);
+      expect(restored.body.items[0].status).toBe('applied');
+      const replay = await update(35, 'pending', true);
+      expect(replay.body.items[0].status).toBe('conflict');
+    });
+
+    it('aplica selecciones de 500 y 1000 archivos en lotes de hasta 100', async () => {
+      const owner = await account();
+      const ids: { id: string }[] = await db.transaction(async (manager) => {
+        await manager.query(
+          "INSERT INTO media_objects SELECT $1, lpad(to_hex(n), 64, '0'), 1, 'image/png' FROM generate_series(1, 1000) n",
+          [owner.id],
+        );
+        return manager.query(
+          `INSERT INTO media(id, owner_id, sha256, sort_at, metadata, snapshot_pending)
+           SELECT gen_random_uuid(), owner_id, sha256, now(), '{"kind":"photo"}', false
+           FROM media_objects WHERE owner_id = $1 RETURNING id`,
+          [owner.id],
+        );
+      });
+      const path = `${prefix}/media/review`;
+      const update = (targets: { id: string; revision: number }[]) =>
+        owner.agent
+          .post(`${path}/status`)
+          .set(csrf)
+          .send({ state: 'reviewed', targets });
+      const targets = ids.map(({ id }) => ({ id, revision: 0 }));
+      await update(targets.slice(0, 101)).expect(400);
+      for (let start = 0; start < targets.length; start += 100) {
+        const batch = targets.slice(start, start + 100);
+        const { body } = await update(batch).expect(200);
+        expect(
+          body.items.every(
+            ({ status }: { status: string }) => status === 'applied',
+          ),
+        ).toBe(true);
+        if (start === 400 || start === 900) {
+          const { body: summary } = await owner.agent
+            .get(`${path}/summary`)
+            .expect(200);
+          expect(summary.states.reviewed).toBe(start + 100);
+        }
+      }
+      const replay = await update(targets.slice(0, 100)).expect(200);
+      expect(
+        replay.body.items.every(
+          ({ status }: { status: string }) => status === 'unchanged',
+        ),
+      ).toBe(true);
+    });
+
     it('rechaza una edición individual obsoleta desde otra sesión', async () => {
       const owner = await account();
       const other = request.agent(app);

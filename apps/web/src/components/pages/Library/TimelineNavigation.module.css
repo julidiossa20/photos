@@ -46,18 +46,6 @@
   background: var(--primary-subtle);
   color: var(--on-primary-subtle);
 }
-.controls select,
-.picker select,
-.yearSelect select {
-  min-height: 40px;
-  max-width: 100%;
-  padding: 4px 8px;
-  color: var(--text-primary);
-  background: var(--surface);
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-small);
-  font: inherit;
-}
 .current {
   display: block;
 }

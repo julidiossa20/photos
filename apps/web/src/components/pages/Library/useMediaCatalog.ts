@@ -1,8 +1,9 @@
-import type {
-  MediaPage,
-  MediaSearch,
-  MediaTimelineScope,
-  MediaView,
+import {
+  reviewLimit,
+  type MediaPage,
+  type MediaSearch,
+  type MediaTimelineScope,
+  type MediaView,
 } from '@photos/shared';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, errorMessage } from '../../../services/api';
@@ -20,6 +21,8 @@ export function useMediaCatalog(
   const [loadingMore, setLoadingMore] = useState(false);
   const request = useRef<AbortController | null>(null);
   const paginating = useRef(false);
+  const [revalidationError, setRevalidationError] = useState('');
+  const reloading = useRef(false);
 
   const load = useCallback(() => {
     if (!enabled) return;
@@ -27,8 +30,10 @@ export function useMediaCatalog(
     const active = new AbortController();
     request.current = active;
     paginating.current = false;
+    reloading.current = false;
     setPage(undefined);
     setError('');
+    setRevalidationError('');
     setLoadingMore(false);
     void api
       .listMedia(
@@ -57,45 +62,51 @@ export function useMediaCatalog(
     load();
   }
 
-  async function revalidate(ids: string[]) {
-    if (!ids.length || !request.current) return [];
+  async function revalidate() {
+    if (!page || !request.current) return;
     request.current.abort();
     const active = new AbortController();
     request.current = active;
+    reloading.current = true;
     paginating.current = false;
     setLoadingMore(false);
-    const updated = await api.listMedia(
-      undefined,
-      active.signal,
-      view,
-      albumId,
-      search,
-      excludeAlbumId,
-      timeline,
-      { only: ids, limit: ids.length },
-    );
-    if (active.signal.aborted) return [];
-    const affected = new Set(ids);
-    const remaining = new Map(updated.items.map((item) => [item.id, item]));
-    setPage(
-      (previous) =>
-        previous && {
-          ...previous,
-          items: previous.items.flatMap((item) =>
-            affected.has(item.id)
-              ? remaining.has(item.id)
-                ? [remaining.get(item.id) ?? item]
-                : []
-              : [item],
-          ),
-        },
-    );
-    return updated.items;
+    setRevalidationError('');
+    const items = new Map<string, MediaPage['items'][number]>();
+    let cursor: MediaPage['nextCursor'] = null;
+    try {
+      do {
+        const updated = await api.listMedia(
+          cursor ?? undefined,
+          active.signal,
+          view,
+          albumId,
+          search,
+          excludeAlbumId,
+          timeline,
+          {
+            limit: Math.min(
+              reviewLimit,
+              Math.max(24, page.items.length - items.size),
+            ),
+          },
+        );
+        if (active.signal.aborted) return;
+        for (const item of updated.items)
+          if (!items.has(item.id)) items.set(item.id, item);
+        cursor = updated.nextCursor;
+      } while (cursor && items.size < page.items.length);
+      setPage({ items: [...items.values()], nextCursor: cursor });
+    } catch (failure) {
+      if (!active.signal.aborted) setRevalidationError(errorMessage(failure));
+    } finally {
+      if (!active.signal.aborted) reloading.current = false;
+    }
   }
 
   async function loadMore() {
     const active = request.current;
-    if (!active || !page?.nextCursor || paginating.current) return;
+    if (!active || !page?.nextCursor || paginating.current || reloading.current)
+      return;
     paginating.current = true;
     setLoadingMore(true);
     setError('');
@@ -129,5 +140,13 @@ export function useMediaCatalog(
     }
   }
 
-  return { page, error, loadingMore, refresh, loadMore, revalidate };
+  return {
+    page,
+    error,
+    loadingMore,
+    refresh,
+    loadMore,
+    revalidate,
+    revalidationError,
+  };
 }

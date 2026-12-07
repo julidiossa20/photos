@@ -3,6 +3,8 @@
 ## Unreleased
 
 - Organizar muestra qué fotos y vídeos necesitan atención, abre los filtros en Fotografías y guarda en PostgreSQL el progreso de revisión entre sesiones. Se pueden marcar, omitir y reabrir archivos desde el visor o la selección.
+- Organizar permite revisar un periodo o filtro, avanzar después de archivar o enviar a Papelera, volver al archivo anterior y deshacer la última decisión. Las acciones de revisión, álbumes y etiquetas abarcan hasta 1.000 resultados en lotes que se pueden detener. Los selectores ofrecen destinos recientes.
+- Unificados los controles y diálogos de Photos. Perfil presenta la identidad y las sesiones en filas, y Organizar, Etiquetas e Importaciones muestran listas legibles con acciones y recuentos alineados.
 
 - La edición masiva conserva su resumen al volver a revisar pendientes. La revisión masiva y el listado de etiquetas tienen cuotas de consulta por cuenta.
 

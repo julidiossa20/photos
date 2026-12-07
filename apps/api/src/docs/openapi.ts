@@ -771,7 +771,7 @@ export const openApi = {
     },
     '/media/review/status': {
       post: mediaMutation(
-        'Cambiar el estado de revisión de hasta 100 archivos propios',
+        'Cambiar el estado de revisión de hasta 100 archivos propios o deshacer una decisión con revisión vigente',
         reviewUpdateSchema,
         200,
         response('Resultado por archivo'),

@@ -13,8 +13,8 @@ const groups = [
   {
     title: 'Biblioteca',
     links: [
-      { label: 'Organizar', href: '/library/organize', icon: 'albums' },
-      { label: 'Etiquetas', href: '/library/tags', icon: 'search' },
+      { label: 'Organizar', href: '/library/organize', icon: 'check' },
+      { label: 'Etiquetas', href: '/library/tags', icon: 'tag' },
       { label: 'Favoritos', href: '/library?view=favorites', icon: 'favorite' },
       { label: 'Archivo', href: '/library?view=archive', icon: 'archive' },
       { label: 'Papelera', href: '/library?view=trash', icon: 'trash' },

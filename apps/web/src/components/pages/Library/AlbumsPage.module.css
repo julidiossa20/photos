@@ -17,16 +17,6 @@
   flex: 1 1 10rem;
   min-width: 0;
 }
-.controls input,
-.controls select {
-  min-height: 40px;
-  padding: 8px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--surface);
-  color: var(--text-primary);
-  font: inherit;
-}
 .controls button[aria-pressed='true'] {
   border-color: var(--primary);
   background: var(--primary-subtle);
@@ -44,8 +34,8 @@
   z-index: 1;
   display: grid;
   place-items: center;
-  width: 36px;
-  height: 36px;
+  width: var(--control-height);
+  height: var(--control-height);
   top: 4px;
   left: 4px;
   border-radius: 8px;
@@ -190,7 +180,7 @@
 }
 .rows .album {
   display: grid;
-  grid-template-columns: 38px minmax(0, 1fr);
+  grid-template-columns: var(--control-height) minmax(0, 1fr);
   align-items: center;
   gap: 8px;
 }

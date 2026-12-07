@@ -195,7 +195,7 @@ export function mediaRoutes(
   mountMediaOrganization(router, db, storage);
   const reviewReads = mediaRequestLimit(60);
   const reviewWrites = mediaRequestLimit(60);
-  router.get('/review/summary', reviewReads, async (req, res) => {
+  router.get('/review/summary', mediaRequestLimit(60), async (req, res) => {
     parseInput(empty, req.query);
     res.json(await summarizeReview(db, currentUser(res.locals).id));
   });
@@ -206,7 +206,7 @@ export function mediaRoutes(
     );
     res.json(await nextReview(db, currentUser(res.locals).id, after));
   });
-  router.patch('/review/resume', reviewWrites, async (req, res) => {
+  router.patch('/review/resume', mediaRequestLimit(60), async (req, res) => {
     const { id } = parseInput(params, req.body);
     await saveReviewPosition(db, currentUser(res.locals).id, id);
     res.status(204).end();

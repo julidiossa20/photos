@@ -2,6 +2,7 @@ import {
   type MediaUpdate,
   type MediaView,
   metadataSelectionLimit,
+  reviewLimit,
   type ReviewState,
 } from '@photos/shared';
 import { useState } from 'react';
@@ -25,6 +26,9 @@ export function SelectionToolbar({
   onCover,
   onReview,
   onSelectResults,
+  onSelectLoaded,
+  batchProgress,
+  onStopBatch,
 }: {
   ids: string[];
   view: MediaView;
@@ -32,15 +36,21 @@ export function SelectionToolbar({
   onClose(): void;
   onDownload?(): void;
   onChange(changes: MediaUpdate): void;
-  onAdded(message: string): void;
+  onAdded(message: string, ids: string[]): void;
   onMetadataChanged(ids: string[]): void;
   onReview?(state: ReviewState): void;
   onSelectResults?(): void;
+  onSelectLoaded?(): void;
+  batchProgress?: { done: number; total: number };
+  onStopBatch?(): void;
   onUnlink?(): void;
   onCover?(): void;
 }) {
   const [dialog, setDialog] = useState<'album' | 'trash'>();
   const [metadataIds, setMetadataIds] = useState<string[]>();
+  const [tagsOnly, setTagsOnly] = useState(false);
+  const [albumBusy, setAlbumBusy] = useState(false);
+  const protectedLimit = onReview ? reviewLimit : metadataSelectionLimit;
   return (
     <section
       className={styles.selectionToolbar}
@@ -57,8 +67,23 @@ export function SelectionToolbar({
       </strong>
       {onSelectResults && (
         <Button variant="subtle" disabled={busy} onClick={onSelectResults}>
-          Seleccionar resultados
+          Seleccionar todos los resultados
         </Button>
+      )}
+      {onSelectLoaded && (
+        <Button variant="subtle" disabled={busy} onClick={onSelectLoaded}>
+          Seleccionar archivos cargados
+        </Button>
+      )}
+      {batchProgress && (
+        <>
+          <span role="status">
+            {batchProgress.done} de {batchProgress.total} archivos procesados.
+          </span>
+          <Button variant="secondary" onClick={onStopBatch}>
+            Detener después de este lote
+          </Button>
+        </>
       )}
       {ids.length > 0 && (
         <>
@@ -102,20 +127,37 @@ export function SelectionToolbar({
               </Button>
               <Button
                 variant="secondary"
-                disabled={busy || ids.length > metadataSelectionLimit}
-                onClick={() => setMetadataIds([...ids])}
+                disabled={busy || ids.length > protectedLimit}
+                onClick={() => {
+                  setTagsOnly(false);
+                  setMetadataIds([...ids]);
+                }}
               >
                 Editar información
               </Button>
-              {ids.length > metadataSelectionLimit && (
+              {onReview && ids.length > protectedLimit && (
+                <Button
+                  variant="secondary"
+                  disabled={busy}
+                  onClick={() => {
+                    setTagsOnly(true);
+                    setMetadataIds([...ids]);
+                  }}
+                >
+                  Asignar etiquetas
+                </Button>
+              )}
+              {ids.length > protectedLimit && (
                 <p>
-                  Selecciona hasta {metadataSelectionLimit} archivos para editar
-                  su información.
+                  Selecciona hasta {protectedLimit} archivos para editar su
+                  información o moverlos.
                 </p>
               )}
               <Button
                 variant="subtle"
-                disabled={busy}
+                disabled={
+                  busy || Boolean(onReview && ids.length > protectedLimit)
+                }
                 onClick={() => onChange({ favorite: view !== 'favorites' })}
               >
                 {view === 'favorites'
@@ -124,14 +166,18 @@ export function SelectionToolbar({
               </Button>
               <Button
                 variant="subtle"
-                disabled={busy}
+                disabled={
+                  busy || Boolean(onReview && ids.length > protectedLimit)
+                }
                 onClick={() => onChange({ archived: view !== 'archive' })}
               >
                 {view === 'archive' ? 'Desarchivar' : 'Archivar'}
               </Button>
               <Button
                 variant="subtle"
-                disabled={busy}
+                disabled={
+                  busy || Boolean(onReview && ids.length > protectedLimit)
+                }
                 onClick={() => setDialog('trash')}
               >
                 Mover a papelera
@@ -156,12 +202,18 @@ export function SelectionToolbar({
         </>
       )}
       {dialog === 'album' && (
-        <Dialog title="Añadir al álbum" onClose={() => setDialog(undefined)}>
+        <Dialog
+          title="Añadir al álbum"
+          onClose={() => {
+            if (!albumBusy) setDialog(undefined);
+          }}
+        >
           <AlbumSelection
             ids={ids}
-            onAdded={(message) => {
-              setDialog(undefined);
-              onAdded(message);
+            onBusy={setAlbumBusy}
+            onAdded={(message, added, complete) => {
+              if (complete) setDialog(undefined);
+              onAdded(message, added);
             }}
           />
         </Dialog>
@@ -169,6 +221,7 @@ export function SelectionToolbar({
       {metadataIds && (
         <BulkMetadataDialog
           ids={metadataIds}
+          tagsOnly={tagsOnly}
           onClose={() => setMetadataIds(undefined)}
           onApplied={onMetadataChanged}
         />

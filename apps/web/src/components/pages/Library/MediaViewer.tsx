@@ -15,6 +15,11 @@ import { MediaImage } from './MediaImage';
 import { MediaInfo } from './MediaInfo';
 import styles from './MediaViewer.module.css';
 import { reviewLabels } from './ReviewCenter';
+import {
+  nextFilteredReview,
+  type ReviewNavigation,
+  saveQueuePosition,
+} from './reviewNavigation';
 import { SimilarPhotos } from './SimilarPhotos';
 
 const compactQuery = '(max-width: 1023px)';
@@ -27,15 +32,29 @@ function Viewer({ id }: { id: string }) {
   const [reviewBusy, setReviewBusy] = useState(false);
   const [queueEnd, setQueueEnd] = useState(false);
   const [reviewFeedback, setReviewFeedback] = useState('');
-  const [panel, setPanel] = useState<'info' | 'actions'>();
+  const location = useLocation();
+  const { state } = location;
+  const [panel, setPanel] = useState<'info' | 'actions' | undefined>(
+    state?.reviewPanel,
+  );
+  const [undo, setUndo] = useState<ReviewNavigation['undo']>(
+    state?.reviewNavigation?.undo,
+  );
   const [compact, setCompact] = useState(
     () => globalThis.matchMedia?.(compactQuery).matches ?? false,
   );
   const activeRequest = useRef<AbortController | null>(null);
   const frame = useRef<HTMLDivElement>(null);
-  const location = useLocation();
-  const { state } = location;
+  const heading = useRef<HTMLHeadingElement>(null);
   const queue = new URLSearchParams(location.search).get('queue') === '1';
+  const navigation: ReviewNavigation = state?.reviewNavigation ?? {
+    entries: [{ id }],
+    index: 0,
+    processed: 0,
+  };
+  const [processed, setProcessed] = useState(navigation.processed);
+  const alive = useRef(false);
+  const actionPending = useRef(false);
   const navigate = useNavigate();
   const ids: string[] = Array.isArray(state?.ids)
     ? state.ids.filter((value: unknown) => typeof value === 'string')
@@ -55,7 +74,7 @@ function Viewer({ id }: { id: string }) {
   useAndroidBackButton(location.pathname);
   const fromGallery = state?.galleryEntry === true;
   const closeViewer = useCallback(() => {
-    if (queue) {
+    if (queue && !originSearch) {
       navigate('/library/organize', { replace: true });
       return;
     }
@@ -84,37 +103,89 @@ function Viewer({ id }: { id: string }) {
   }, [id]);
 
   useEffect(() => {
+    alive.current = true;
     load();
-    return () => activeRequest.current?.abort();
+    return () => {
+      alive.current = false;
+      activeRequest.current?.abort();
+    };
   }, [load]);
 
   useEffect(() => {
-    if (!queue) return;
+    if (!queue || navigation.filter) return;
     let active = true;
-    void api.saveReviewPosition(id).catch((failure) => {
+    void saveQueuePosition(id, () => active).catch((failure) => {
       if (active) setReviewFeedback(errorMessage(failure));
     });
     return () => {
       active = false;
     };
-  }, [id, queue]);
+  }, [id, queue, navigation.filter]);
 
-  async function advanceReview() {
-    const next = await api.nextReview(id);
-    if (next.id) navigate(`/library/${next.id}?queue=1`, { replace: true });
-    else setQueueEnd(true);
+  const loaded = Boolean(media);
+  useEffect(() => {
+    if (loaded && queue && !compact)
+      heading.current?.focus({ preventScroll: true });
+  }, [loaded, queue, compact]);
+
+  function openQueue(entry: ReviewNavigation, index: number) {
+    const target = entry.entries[index];
+    if (!alive.current || !target) return;
+    navigate(`/library/${target.id}?queue=1`, {
+      replace: true,
+      state: {
+        ...state,
+        reviewPanel: panel,
+        reviewNavigation: { ...entry, index },
+      },
+    });
   }
 
-  async function reviewFile(state?: ReviewState) {
-    if (!media?.review || reviewBusy) return;
+  async function advanceReview(entry: ReviewNavigation) {
+    if (entry.index < entry.entries.length - 1) {
+      openQueue(entry, entry.index + 1);
+      return;
+    }
+    let target: ReviewNavigation['entries'][number] | undefined;
+    if (entry.filter) {
+      let cursor = entry.entries[entry.index]?.cursor;
+      const visited = new Set(entry.entries.map(({ id }) => id));
+      while (cursor && alive.current) {
+        const found = await nextFilteredReview(entry.filter, cursor);
+        if (!found || !visited.has(found.id)) {
+          target = found;
+          break;
+        }
+        cursor = found.cursor;
+      }
+    } else {
+      const result = await api.nextReview(id);
+      if (result.id) target = { id: result.id };
+    }
+    if (target) {
+      const entries = [...entry.entries, target].slice(-100);
+      openQueue({ ...entry, entries }, entries.length - 1);
+    } else if (alive.current) setQueueEnd(true);
+  }
+
+  async function reviewFile(requested?: ReviewState) {
+    const current = media?.review;
+    if (
+      actionPending.current ||
+      (requested && (!current || media.archived || media.trashedAt))
+    )
+      return;
+    actionPending.current = true;
     setReviewBusy(true);
     setReviewFeedback('');
     try {
-      if (state) {
+      let entry = { ...navigation, undo, processed };
+      if (requested && current) {
         const { items } = await api.updateReview({
-          state,
-          targets: [{ id, revision: media.review.revision }],
+          state: requested,
+          targets: [{ id, revision: current.revision }],
         });
+        if (!alive.current) return;
         const status = items[0]?.status;
         if (status === 'conflict' || status === 'unavailable') {
           setReviewFeedback(
@@ -123,17 +194,67 @@ function Viewer({ id }: { id: string }) {
           load();
           return;
         }
-        setMedia(await api.getMedia(id));
+        if (queue && status === 'applied') {
+          const decision = {
+            id,
+            name: media.title ?? media.originalName,
+            state: current.state,
+            revision: current.revision + 1,
+          };
+          setUndo(decision);
+          setProcessed(entry.processed + 1);
+          entry = { ...entry, undo: decision, processed: entry.processed + 1 };
+        }
+        if (status === 'applied') {
+          setMedia(
+            (item) =>
+              item && {
+                ...item,
+                review: {
+                  ...current,
+                  state: requested,
+                  revision: current.revision + 1,
+                },
+              },
+          );
+        } else if (!queue) load();
         setReviewFeedback('Revisión guardada.');
       }
-      if (queue) await advanceReview();
+      if (queue) await advanceReview(entry);
     } catch (failure) {
       setReviewFeedback(errorMessage(failure));
     } finally {
+      actionPending.current = false;
       setReviewBusy(false);
     }
   }
 
+  async function undoReview() {
+    if (!undo || actionPending.current) return;
+    actionPending.current = true;
+    setReviewBusy(true);
+    try {
+      const { items } = await api.updateReview({
+        state: undo.state,
+        undo: true,
+        targets: [{ id: undo.id, revision: undo.revision }],
+      });
+      if (!alive.current) return;
+      const restored = items[0]?.status === 'applied';
+      setReviewFeedback(
+        restored
+          ? `Revisión restaurada en ${undo.name}.`
+          : 'El archivo cambió o salió de la biblioteca. No se pudo deshacer.',
+      );
+      setUndo(undefined);
+      if (undo.id === id) load();
+    } catch (failure) {
+      if (alive.current) setReviewFeedback(errorMessage(failure));
+    } finally {
+      actionPending.current = false;
+      setReviewBusy(false);
+    }
+  }
   useEffect(() => {
     const query = globalThis.matchMedia?.(compactQuery);
     if (!query) return;
@@ -142,44 +263,64 @@ function Viewer({ id }: { id: string }) {
     return () => query.removeEventListener('change', update);
   }, []);
 
-  useEffect(() => {
-    function onKey(event: KeyboardEvent) {
+  function onKey(event: KeyboardEvent) {
+    if (
+      event.defaultPrevented ||
+      event.altKey ||
+      event.ctrlKey ||
+      event.metaKey ||
+      event.repeat ||
+      document.querySelector('dialog[open], [data-metadata-editor]') ||
+      document.fullscreenElement ||
+      (event.target instanceof HTMLElement &&
+        event.target.closest(
+          'input, textarea, select, video, dialog, [contenteditable]',
+        ))
+    )
+      return;
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      if (panel) setPanel(undefined);
+      else if (zoom) setZoom(false);
+      else closeViewer();
+      return;
+    }
+    if (queue) {
+      const key = event.key.toLowerCase();
       if (
-        event.defaultPrevented ||
-        event.altKey ||
-        event.ctrlKey ||
-        event.metaKey ||
-        document.fullscreenElement ||
-        (event.target instanceof HTMLElement &&
-          event.target.closest(
-            'input, textarea, select, video, dialog, [contenteditable]',
-          ))
+        actionPending.current ||
+        !['r', 'o', 'f', 'arrowright', 'arrowleft'].includes(key)
       )
         return;
-      if (event.key === 'Escape') {
-        event.preventDefault();
-        if (panel) setPanel(undefined);
-        else if (zoom) setZoom(false);
-        else closeViewer();
-        return;
-      }
-      const target =
-        event.key === 'ArrowLeft'
-          ? previous
-          : event.key === 'ArrowRight'
-            ? next
-            : undefined;
-      if (target) {
-        event.preventDefault();
-        navigate(`/library/${encodeURIComponent(target)}`, {
-          replace: true,
-          state,
-        });
-      }
+      event.preventDefault();
+      if (key === 'arrowleft' && navigation.index > 0)
+        openQueue({ ...navigation, undo, processed }, navigation.index - 1);
+      if (key === 'arrowright' && !queueEnd) void reviewFile();
+      if (key === 'r' && !queueEnd && media?.review?.state !== 'reviewed')
+        void reviewFile('reviewed');
+      if (key === 'o' && !queueEnd && media?.review?.state === 'pending')
+        void reviewFile('deferred');
+      if (key === 'f' && !media?.trashedAt) void favorite();
+      return;
     }
+    const target =
+      event.key === 'ArrowLeft'
+        ? previous
+        : event.key === 'ArrowRight'
+          ? next
+          : undefined;
+    if (target) {
+      event.preventDefault();
+      navigate(`/library/${encodeURIComponent(target)}`, {
+        replace: true,
+        state,
+      });
+    }
+  }
+  useEffect(() => {
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [closeViewer, navigate, next, panel, previous, state, zoom]);
+  });
 
   function refresh() {
     setMedia(undefined);
@@ -199,12 +340,22 @@ function Viewer({ id }: { id: string }) {
     setFavoriteBusy(true);
     setError('');
     try {
-      setMedia(await api.editMedia(id, { favorite: !media.favorite }));
+      acceptMedia(await api.editMedia(id, { favorite: !media.favorite }));
     } catch (failure) {
       setError(errorMessage(failure));
     } finally {
       setFavoriteBusy(false);
     }
+  }
+
+  function acceptMedia(updated: MediaItem) {
+    if (!alive.current) return;
+    setMedia((current) =>
+      current?.review &&
+      current.review.revision > (updated.review?.revision ?? -1)
+        ? { ...updated, review: current.review }
+        : updated,
+    );
   }
 
   const title = media?.title ?? media?.originalName ?? 'Visor';
@@ -225,8 +376,102 @@ function Viewer({ id }: { id: string }) {
           media.processingStatus === 'ready' && <SimilarPhotos id={media.id} />}
       </>
     ) : (
-      <MediaActions item={media} onChange={setMedia} />
+      <MediaActions item={media} onChange={acceptMedia} />
     ));
+  const reviewControls = reviewing &&
+    (queue || (media?.review && !media.trashedAt && !media.archived)) && (
+      <section className={styles.reviewBar} aria-label="Revisión del archivo">
+        {media?.review && <span>{reviewLabels[media.review.state]}</span>}
+        {queue && <span>Decisiones en esta sesión: {processed}</span>}
+        {queue && navigation.index > 0 && (
+          <Button
+            variant="subtle"
+            disabled={reviewBusy}
+            onClick={() =>
+              openQueue(
+                { ...navigation, undo, processed },
+                navigation.index - 1,
+              )
+            }
+          >
+            Anterior
+          </Button>
+        )}
+        {queueEnd ? (
+          <>
+            <span role="status">
+              {navigation.filter
+                ? 'No hay más archivos en este filtro.'
+                : 'No hay más archivos pendientes.'}
+            </span>
+            {!navigation.filter && (
+              <Link to="/library?review=deferred">Ver omitidos</Link>
+            )}
+            <Link
+              to={
+                originSearch ? `/library${originSearch}` : '/library/organize'
+              }
+            >
+              {originSearch ? 'Volver a los resultados' : 'Volver a Organizar'}
+            </Link>
+          </>
+        ) : (
+          <>
+            {media?.review &&
+              !media.archived &&
+              !media.trashedAt &&
+              media.review.state !== 'reviewed' && (
+                <Button
+                  disabled={reviewBusy}
+                  onClick={() => void reviewFile('reviewed')}
+                >
+                  {queue ? 'Marcar y seguir' : 'Marcar como revisado'}
+                </Button>
+              )}
+            {media?.review &&
+              !media.archived &&
+              !media.trashedAt &&
+              media.review.state === 'pending' && (
+                <Button
+                  variant="secondary"
+                  disabled={reviewBusy}
+                  onClick={() => void reviewFile('deferred')}
+                >
+                  Omitir por ahora
+                </Button>
+              )}
+            {!queue && media?.review && media.review.state !== 'pending' && (
+              <Button
+                variant="secondary"
+                disabled={reviewBusy}
+                onClick={() => void reviewFile('pending')}
+              >
+                Volver a pendientes
+              </Button>
+            )}
+            {queue && (
+              <Button
+                variant="subtle"
+                disabled={reviewBusy}
+                onClick={() => void reviewFile()}
+              >
+                Siguiente
+              </Button>
+            )}
+          </>
+        )}
+        {undo && (
+          <Button
+            variant="secondary"
+            disabled={reviewBusy}
+            onClick={() => void undoReview()}
+          >
+            Deshacer revisión de {undo.name}
+          </Button>
+        )}
+        {reviewFeedback && <span role="status">{reviewFeedback}</span>}
+      </section>
+    );
   return (
     <main className={styles.viewer}>
       <header className={styles.viewerBar}>
@@ -235,7 +480,9 @@ function Viewer({ id }: { id: string }) {
           label="Volver a la biblioteca"
           onClick={closeViewer}
         />
-        <h1 title={title}>{title}</h1>
+        <h1 title={title} ref={heading} tabIndex={queue ? -1 : undefined}>
+          {title}
+        </h1>
         {media && (
           <div className={styles.viewerActions}>
             {!media.trashedAt && (
@@ -277,57 +524,7 @@ function Viewer({ id }: { id: string }) {
           </div>
         )}
       </header>
-      {reviewing && media?.review && !media.trashedAt && !media.archived && (
-        <section className={styles.reviewBar} aria-label="Revisión del archivo">
-          <span>{reviewLabels[media.review.state]}</span>
-          {queueEnd ? (
-            <>
-              <span role="status">No hay más archivos pendientes.</span>
-              <Link to="/library?review=deferred">Ver omitidos</Link>
-              <Link to="/library/organize">Volver a Organizar</Link>
-            </>
-          ) : (
-            <>
-              {media.review.state !== 'reviewed' && (
-                <Button
-                  disabled={reviewBusy}
-                  onClick={() => void reviewFile('reviewed')}
-                >
-                  {queue ? 'Marcar y seguir' : 'Marcar como revisado'}
-                </Button>
-              )}
-              {media.review.state === 'pending' && (
-                <Button
-                  variant="secondary"
-                  disabled={reviewBusy}
-                  onClick={() => void reviewFile('deferred')}
-                >
-                  Omitir por ahora
-                </Button>
-              )}
-              {!queue && media.review.state !== 'pending' && (
-                <Button
-                  variant="secondary"
-                  disabled={reviewBusy}
-                  onClick={() => void reviewFile('pending')}
-                >
-                  Volver a pendientes
-                </Button>
-              )}
-              {queue && (
-                <Button
-                  variant="subtle"
-                  disabled={reviewBusy}
-                  onClick={() => void reviewFile()}
-                >
-                  Siguiente
-                </Button>
-              )}
-            </>
-          )}
-          {reviewFeedback && <span role="status">{reviewFeedback}</span>}
-        </section>
-      )}
+      {!(compact && panel && details) && reviewControls}
       {error && <Feedback error>{error}</Feedback>}
       <div
         className={styles.viewerBody}
@@ -411,6 +608,7 @@ function Viewer({ id }: { id: string }) {
               sheet
               onClose={() => setPanel(undefined)}
             >
+              {reviewControls}
               {details}
             </Dialog>
           ) : (

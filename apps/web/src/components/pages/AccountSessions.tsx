@@ -3,7 +3,9 @@ import { useEffect, useState } from 'react';
 import { api, errorMessage } from '../../services/api';
 import { Button } from '../core/Button';
 import { Feedback } from '../core/Feedback';
+import { Icon } from '../core/Icon';
 import { Panel } from '../core/Panel';
+import styles from './ProfilePage.module.css';
 
 export function AccountSessions() {
   const [sessions, setSessions] = useState<AccountSession[]>();
@@ -39,23 +41,41 @@ export function AccountSessions() {
       <h2>Sesiones activas</h2>
       {error && <Feedback error>{error}</Feedback>}
       {!sessions && !error && <Feedback>Cargando sesiones…</Feedback>}
-      {sessions && (
-        <ul>
+      {sessions?.length === 0 && <p>No hay sesiones activas.</p>}
+      {!!sessions?.length && (
+        <ul className={styles.sessions}>
           {sessions.map(({ id, channel, expiresAt, current }) => (
-            <li key={id}>
-              {channel === 'android' ? 'Android' : 'Web'}
-              {current && ' · Esta sesión'}
-              {' · Vence el '}
-              <time dateTime={expiresAt}>
-                {new Intl.DateTimeFormat('es').format(new Date(expiresAt))}
-              </time>
+            <li key={id} className={styles.session}>
+              <span className={styles.sessionIcon}>
+                <Icon name={channel === 'android' ? 'phone' : 'monitor'} />
+              </span>
+              <div>
+                <div className={styles.sessionHeading}>
+                  <strong>
+                    {channel === 'android'
+                      ? 'Aplicación Android'
+                      : 'Navegador web'}
+                  </strong>
+                  {current && (
+                    <span className={styles.current}>Esta sesión</span>
+                  )}
+                </div>
+                <p>
+                  Vence el{' '}
+                  <time dateTime={expiresAt}>
+                    {new Intl.DateTimeFormat('es', {
+                      dateStyle: 'medium',
+                    }).format(new Date(expiresAt))}
+                  </time>
+                </p>
+              </div>
               {!current && (
                 <Button
                   variant="secondary"
                   disabled={revoking}
                   onClick={() => void revoke(id)}
                 >
-                  Cerrar sesión remota
+                  {revoking ? 'Cerrando…' : 'Cerrar sesión remota'}
                 </Button>
               )}
             </li>

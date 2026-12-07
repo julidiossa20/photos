@@ -44,7 +44,7 @@ export function LibraryManagement() {
   }, [load]);
 
   return (
-    <>
+    <div className={styles.management}>
       <PageHeading
         title="Administrar biblioteca"
         actions={
@@ -61,28 +61,37 @@ export function LibraryManagement() {
         {error && <Feedback error>{error}</Feedback>}
         {!data && !error && <Feedback>Cargando información…</Feedback>}
         {data && (
-          <Panel>
-            <h2>Almacenamiento</h2>
-            <p>
-              {data.originals} originales ·{' '}
-              {size.format(data.bytes / 1024 ** 2)} MiB
-            </p>
-            <h2>Importaciones Takeout</h2>
-            {data.jobs.length ? (
-              <ul>
-                {data.jobs.map((job) => (
-                  <li key={job.id}>
-                    {jobStatus[job.status]} · {job.completed} de {job.total}{' '}
-                    archivos · {date.format(new Date(job.updatedAt))}
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p>Aún no hay importaciones de Takeout.</p>
-            )}
-          </Panel>
+          <>
+            <Panel>
+              <h2>Almacenamiento</h2>
+              <p>
+                {data.originals} originales ·{' '}
+                {size.format(data.bytes / 1024 ** 2)} MiB
+              </p>
+            </Panel>
+            <Panel>
+              <h2>Importaciones Takeout</h2>
+              {data.jobs.length ? (
+                <ul className={styles.history}>
+                  {data.jobs.map((job) => (
+                    <li key={job.id}>
+                      <strong>{jobStatus[job.status]}</strong>
+                      <span>
+                        {job.completed} de {job.total} archivos
+                      </span>
+                      <time dateTime={job.updatedAt}>
+                        {date.format(new Date(job.updatedAt))}
+                      </time>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p>Aún no hay importaciones de Takeout.</p>
+              )}
+            </Panel>
+          </>
         )}
       </div>
-    </>
+    </div>
   );
 }

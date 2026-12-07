@@ -3,20 +3,26 @@
   color: var(--on-button);
   border: 1px solid transparent;
   padding: 0.55rem 0.95rem;
-  border-radius: 8px;
+  border-radius: var(--radius-small);
   font: inherit;
   font-weight: 500;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 0.45rem;
-  min-height: 40px;
+  min-height: var(--control-height);
+  max-inline-size: 100%;
+  overflow-wrap: anywhere;
+  text-align: center;
   cursor: pointer;
   text-decoration: none;
 }
 .button:disabled {
   opacity: 0.7;
-  cursor: wait;
+  cursor: not-allowed;
+}
+.button[aria-busy='true'] {
+  cursor: progress;
 }
 .button:hover:not(:disabled) {
   background: var(--button-hover);
@@ -38,7 +44,9 @@
   padding: 0.4rem 0.7rem;
 }
 .secondary:hover:not(:disabled),
-.subtle:hover:not(:disabled) {
+.subtle:hover:not(:disabled),
+.secondary:active:not(:disabled),
+.subtle:active:not(:disabled) {
   background: var(--surface-hover);
 }
 .danger,
@@ -46,13 +54,14 @@
 .danger:active:not(:disabled) {
   color: var(--danger);
   background: var(--danger-subtle);
+  border-color: var(--danger);
 }
 .compact {
   min-height: 32px;
 }
 @media (max-width: 767px) {
-  .button {
-    min-height: 44px;
+  .compact {
+    min-height: var(--control-height);
   }
 }
 @media (prefers-reduced-motion: no-preference) {

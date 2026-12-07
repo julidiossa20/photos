@@ -30,7 +30,7 @@ export function FamilyAccounts() {
       )}
       {!!accounts?.length && (
         <>
-          <label className={styles.form}>
+          <label className={styles.field}>
             Cuenta que quieres recuperar
             <select
               value={selected}
@@ -45,7 +45,7 @@ export function FamilyAccounts() {
             </select>
           </label>
           {selected && (
-            <>
+            <div className={styles.accountRecovery}>
               <p>
                 Al restablecer la contraseña se cierran las sesiones de esa
                 cuenta. Comparte la contraseña temporal en privado para que la
@@ -56,7 +56,7 @@ export function FamilyAccounts() {
                 managed
                 onChange={(body) => api.resetAccountPassword(selected, body)}
               />
-            </>
+            </div>
           )}
         </>
       )}

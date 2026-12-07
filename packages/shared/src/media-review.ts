@@ -10,21 +10,24 @@ export const organizationNeeds = [
 export type ReviewState = (typeof reviewStates)[number];
 export type OrganizationNeed = (typeof organizationNeeds)[number];
 export const reviewLimit = 100;
-export const reviewUpdateSchema = z.strictObject({
-  state: z.enum(reviewStates),
-  targets: z
-    .array(
-      z.strictObject({
-        id: z.uuid(),
-        revision: z.number().int().nonnegative(),
-      }),
-    )
-    .min(1)
-    .max(reviewLimit)
-    .refine(
-      (items) => new Set(items.map(({ id }) => id)).size === items.length,
-    ),
-});
+export const reviewUpdateSchema = z
+  .strictObject({
+    state: z.enum(reviewStates),
+    undo: z.literal(true).optional(),
+    targets: z
+      .array(
+        z.strictObject({
+          id: z.uuid(),
+          revision: z.number().int().nonnegative(),
+        }),
+      )
+      .min(1)
+      .max(reviewLimit)
+      .refine(
+        (items) => new Set(items.map(({ id }) => id)).size === items.length,
+      ),
+  })
+  .refine(({ undo, targets }) => !undo || targets.length === 1);
 export type ReviewUpdate = z.infer<typeof reviewUpdateSchema>;
 export type MediaReview = {
   state: ReviewState;

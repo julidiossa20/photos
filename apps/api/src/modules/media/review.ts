@@ -90,7 +90,7 @@ export async function nextReview(
 export function updateReview(
   db: DataSource,
   owner: string,
-  { state, targets }: ReviewUpdate,
+  { state, targets, undo }: ReviewUpdate,
 ): Promise<ReviewResult> {
   return db.transaction(async (manager) => {
     const rows: {
@@ -107,10 +107,17 @@ export function updateReview(
     const items: ReviewResult['items'] = targets.map(({ id, revision }) => {
       const row = byId.get(id);
       if (!row) return { id, status: 'unavailable' };
+      if (
+        undo &&
+        (revision !== row.review_revision ||
+          row.review_state === 'pending' ||
+          state === 'reviewed')
+      )
+        return { id, status: 'conflict' };
       if (state === row.review_state) return { id, status: 'unchanged' };
       if (
         revision !== row.review_revision ||
-        (row.review_state === 'reviewed' && state === 'deferred')
+        (row.review_state === 'reviewed' && state === 'deferred' && !undo)
       )
         return { id, status: 'conflict' };
       return { id, status: 'applied' };

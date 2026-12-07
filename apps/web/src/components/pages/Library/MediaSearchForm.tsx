@@ -1,5 +1,5 @@
 import { type MediaSearch, mediaSearchSchema } from '@photos/shared';
-import { type FormEvent, useState } from 'react';
+import { type FormEvent, useId, useState } from 'react';
 import { Button } from '../../core/Button';
 import { Feedback } from '../../core/Feedback';
 import styles from './LibraryPage.module.css';
@@ -12,6 +12,7 @@ export function MediaSearchForm({
   onSearch(search: MediaSearch): void;
 }) {
   const [error, setError] = useState('');
+  const errorId = useId();
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const data = Object.fromEntries(
@@ -67,11 +68,23 @@ export function MediaSearchForm({
           </label>
           <label>
             Captura desde
-            <input type="date" name="from" defaultValue={initial.from} />
+            <input
+              type="date"
+              name="from"
+              defaultValue={initial.from}
+              aria-invalid={Boolean(error)}
+              aria-describedby={error ? errorId : undefined}
+            />
           </label>
           <label>
             Captura hasta
-            <input type="date" name="to" defaultValue={initial.to} />
+            <input
+              type="date"
+              name="to"
+              defaultValue={initial.to}
+              aria-invalid={Boolean(error)}
+              aria-describedby={error ? errorId : undefined}
+            />
           </label>
           <label>
             Cámara
@@ -100,7 +113,11 @@ export function MediaSearchForm({
           </label>
         </div>
       </details>
-      {error && <Feedback error>{error}</Feedback>}
+      {error && (
+        <Feedback id={errorId} error>
+          {error}
+        </Feedback>
+      )}
       <div className={styles.actions}>
         <Button type="submit">Buscar</Button>
         <Button type="reset" variant="subtle">

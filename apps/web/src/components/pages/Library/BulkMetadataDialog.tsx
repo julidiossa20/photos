@@ -11,6 +11,10 @@ import { Dialog } from '../../core/Dialog';
 import { Feedback } from '../../core/Feedback';
 import styles from './LibraryPage.module.css';
 import { type MetadataDraft, MetadataEditor } from './MetadataEditor';
+import {
+  rememberDestinations,
+  useDestinationAccount,
+} from './recentDestinations';
 
 type Result = MetadataBatchResult['items'][number];
 const resultLabels: Record<Result['status'], string> = {
@@ -35,10 +39,12 @@ export function BulkMetadataDialog({
   ids,
   onClose,
   onApplied,
+  tagsOnly,
 }: {
   ids: string[];
   onClose(): void;
   onApplied(ids: string[]): void;
+  tagsOnly?: boolean;
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -54,6 +60,8 @@ export function BulkMetadataDialog({
   const [editorVersion, setEditorVersion] = useState(0);
   const [selected, setSelected] = useState(ids);
   const heading = useRef<HTMLHeadingElement>(null);
+  const stop = useRef(false);
+  const account = useDestinationAccount();
   const reviewing = draft !== undefined;
   useEffect(() => {
     if (reviewing) heading.current?.focus();
@@ -99,12 +107,14 @@ export function BulkMetadataDialog({
   }
 
   async function apply() {
+    stop.current = false;
     setStarted(true);
     setBusy(true);
     setError('');
     const changed: string[] = [];
     try {
       for (const [index, batch] of batches.entries()) {
+        if (stop.current) break;
         const response = await api.applyMetadataBatch(batch);
         setResults((previous) => {
           const byId = new Map(previous.map((item) => [item.id, item]));
@@ -122,7 +132,10 @@ export function BulkMetadataDialog({
       );
       setError(`No se pudo completar el envío. ${errorMessage(failure)}`);
     } finally {
-      if (changed.length) onApplied(changed);
+      if (changed.length) {
+        rememberDestinations(account, 'tags', draft?.usedTags ?? []);
+        onApplied(changed);
+      }
       setBusy(false);
     }
   }
@@ -154,6 +167,7 @@ export function BulkMetadataDialog({
         <MetadataEditor
           key={editorVersion}
           busy={busy}
+          tagsOnly={tagsOnly}
           onCancel={close}
           onSubmit={(next) => void prepare(next)}
         />
@@ -246,6 +260,16 @@ export function BulkMetadataDialog({
                 : started
                   ? 'Reintentar pendientes'
                   : `Confirmar cambios en ${review.count}`}
+            </Button>
+          )}
+          {busy && started && batches.length > 1 && (
+            <Button
+              variant="secondary"
+              onClick={() => {
+                stop.current = true;
+              }}
+            >
+              Detener después de este lote
             </Button>
           )}
         </div>
