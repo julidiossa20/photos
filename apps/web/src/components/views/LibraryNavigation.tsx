@@ -25,6 +25,7 @@ const groups = [
     links: [
       { label: 'Importaciones', href: '/library/manage', icon: 'upload' },
       { label: 'Configuración', href: '/profile', icon: 'settings' },
+      { label: 'Ayuda', href: '/help', icon: 'help' },
     ],
   },
 ] satisfies {
@@ -43,8 +44,9 @@ export function LibraryNavigation({
   const params = new URLSearchParams(search);
   const album = pathname === '/library/albums' || params.has('album');
   const searching = pathname === '/library' && params.has('search');
-  const current =
-    pathname === '/library' && (params.has('review') || params.has('need'))
+  const current = pathname.startsWith('/help/')
+    ? '/help'
+    : pathname === '/library' && (params.has('review') || params.has('need'))
       ? '/library/organize'
       : album
         ? '/library/albums'

@@ -24,6 +24,8 @@ flowchart LR
 
 `PageHeading` y `Feedback` comparten encabezados y estados entre rutas. La pantalla `/library` mantiene el formulario multimedia junto a sus estilos y reutiliza el cliente autenticado. La navegación usa enlaces semánticos y los tokens respetan el tema del sistema.
 
+La ruta autenticada `/help` carga los artículos y el índice generados desde la guía Markdown. La búsqueda se ejecuta en el cliente y las imágenes se sirven con la aplicación. [ADR 022](adr/022-centro-de-ayuda.md)
+
 La galería usa paginación por cursor, grupos mensuales y miniaturas. El visor usa el MP4 original por rangos en web y presenta un panel de datos. La ubicación se pide solo al abrirla y requiere propiedad. Android consume los derivados con Bearer. La reproducción y las descargas nativas corresponden a su fase de sincronización.
 
 `apps/api` es un monolito modular. `server.ts` inicializa el pool y controla el ciclo de vida HTTP, mientras `app.ts` conecta middleware, rutas y documentación. Cada módulo declara sus rutas. El controlador valida y adapta HTTP cuando esa tarea merece un archivo propio, y el servicio concentra reglas y persistencia cuando corresponde. `auth` gestiona credenciales y sesiones, `users` expone el perfil y el acceso administrativo, y `health` expone liveness y readiness. El middleware HTTP común vive en `middlewares` y OpenAPI en `docs`.

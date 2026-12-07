@@ -10,6 +10,7 @@ import { api, errorMessage } from '../../../services/api';
 import { Button, ButtonLink } from '../../core/Button';
 import { Feedback } from '../../core/Feedback';
 import { PageHeading } from '../../core/PageHeading';
+import { HelpLink } from '../Help/HelpLink';
 import styles from './AlbumsPage.module.css';
 import { OrganizationCard } from './OrganizationCard';
 import {
@@ -135,6 +136,7 @@ function OrganizationContents({
           !query &&
           (!folderId || page) && (
             <div className={styles.controls}>
+              <HelpLink article="albums" topic="carpetas y álbumes" />
               <Button
                 type="button"
                 onClick={() =>

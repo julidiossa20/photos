@@ -2,7 +2,9 @@
 
 ## Unreleased
 
-- Incorporada la guía de usuario de Photos, con recorridos de Fotografías, álbumes, etiquetas, Organizar, importaciones y cuenta.
+- Importaciones de Takeout muestran el recorrido completo en cinco estados, el destino predeterminado, el resultado por entrada paginado y la descarga privada del informe JSON.
+
+- Ayuda de Photos está disponible después de iniciar sesión. Reúne en la aplicación la guía de Fotografías, álbumes, etiquetas, Organizar, importaciones y cuenta, con búsqueda local, ejemplos, atajos, preguntas frecuentes y enlaces desde cada función.
 
 - Organizar muestra qué fotos y vídeos necesitan atención, abre los filtros en Fotografías y guarda en PostgreSQL el progreso de revisión entre sesiones. Se pueden marcar, omitir y reabrir archivos desde el visor o la selección.
 - Organizar muestra los archivos revisados, el total activo y el porcentaje de avance. Las operaciones de revisión conservan los archivos confirmados y sus revisiones durante todos los lotes.

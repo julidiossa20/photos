@@ -2,7 +2,9 @@
 
 [Volver a la guía](README.md)
 
-Esta página explica la importación disponible. Conserva tus archivos de origen y comprueba el resultado en Photos antes de reorganizar o retirar tu copia.
+Guarda fotos y vídeos en Photos desde tu equipo o desde una exportación de Google Fotos.
+
+> **Importante.** Conserva tus archivos de origen hasta comprobar el resultado en Photos. Si un archivo queda pendiente o da error, conserva la copia que ya tienes.
 
 ## Subir archivos sueltos
 
@@ -23,7 +25,11 @@ Esta página explica la importación disponible. Conserva tus archivos de origen
 
 [Ver el selector de carpeta en una versión anterior de la pantalla móvil](../evidence/stability/actual-importaciones-movil.png)
 
-La selección de carpeta depende del navegador. El formulario admite hasta 50.000 archivos y 16 GiB por carpeta. La conexión, el tiempo de envío, el espacio temporal y el límite individual también se aplican. Las fotos y los vídeos sin JSON pueden conservar los datos que traigan en el propio archivo. Si hay un JSON ambiguo, Photos evita aplicarlo como si su asociación fuera segura.
+### Detalles de las carpetas de Takeout
+
+La selección de carpeta depende del navegador. El formulario admite hasta 50.000 archivos y 16 GiB por carpeta. También influyen la conexión, el tiempo de envío, el espacio temporal y el límite de cada archivo.
+
+Los archivos JSON de Takeout son fichas que pueden incluir fechas y otros datos. Si falta una ficha, Photos puede usar los datos de la propia foto. Si no está claro a qué foto corresponde, evita aplicarla.
 
 ## Importar ZIP o varias partes desde el servidor
 
@@ -32,7 +38,10 @@ Si la persona que administra Photos ha habilitado la bandeja para tu cuenta, en 
 1. Pide que coloque en la bandeja las partes de la misma exportación. Conserva los ZIP originales.
 2. Marca las partes que pertenecen al mismo Takeout y pulsa **Revisar contenido**.
 3. Comprueba el número de archivos compatibles, los que no tienen JSON y las coincidencias dudosas. Pulsa **Iniciar importación**.
-4. Comprueba el estado al finalizar. Si falta una parte, reúne la exportación completa con quien administra Photos para decidir cómo incorporarla.
+4. Comprueba el estado al finalizar. Photos muestra cinco estados: seleccionar, analizar, revisar, importar y organizar.
+5. Revisa el destino predeterminado **Solo en Fotografías** antes de iniciar. El resultado separa los archivos conservados, los pendientes y los que tuvieron errores.
+6. Usa **Mostrar más entradas** para recorrer el informe y **Descargar informe JSON** para conservar una copia privada en tu equipo.
+7. Si falta una parte, reúne la exportación completa con quien administra Photos para decidir cómo incorporarla.
 
 Si la bandeja no aparece, usa el selector de carpeta para una exportación extraída o consulta con la persona administradora. Puede usar la [guía técnica para importar varias partes o carpetas del servidor](../imports.md#uso-de-la-cli).
 

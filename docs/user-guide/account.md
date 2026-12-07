@@ -2,6 +2,8 @@
 
 [Volver a la guía](README.md)
 
+Entra a tu biblioteca, elige cómo ver Photos y controla dónde se ha iniciado tu sesión.
+
 ## Entrar en tu biblioteca
 
 1. Abre la dirección de Photos que te dio la persona que lo administra.

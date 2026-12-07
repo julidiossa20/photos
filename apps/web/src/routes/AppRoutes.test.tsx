@@ -45,6 +45,133 @@ function deferred<T>() {
 }
 
 describe('Rutas iniciales', () => {
+  it('reserva el centro de ayuda y los artículos para una sesión activa', async () => {
+    show('/help/organize#revisión-rápida', { state: 'anonymous' });
+    expect(
+      await screen.findByRole('heading', { name: 'Inicia sesión' }),
+    ).toBeTruthy();
+    expect(
+      screen.queryByRole('heading', { name: 'Organizar tu biblioteca' }),
+    ).toBeNull();
+    expect(screen.queryByRole('link', { name: 'Ayuda' })).toBeNull();
+  });
+
+  it('busca artículos locales sin tildes y abre sus secciones y enlaces relacionados', async () => {
+    show('/help', {
+      state: 'authenticated',
+      user: {
+        id: 'help-test',
+        name: 'Ada',
+        email: 'ada@example.test',
+        role: 'USER',
+        createdAt: '2025-01-01T00:00:00Z',
+      },
+    });
+    expect(
+      await screen.findByRole('heading', { name: '¿En qué podemos ayudarte?' }),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole('link', {
+        name: '¿Por qué no puedo crear una cuenta o iniciar sesión?',
+      }),
+    ).toBeTruthy();
+    const search = screen.getByRole('searchbox', {
+      name: 'Buscar en la ayuda',
+    });
+    fireEvent.change(search, { target: { value: 'contrasena sesiones' } });
+    const result = await screen.findByRole('link', {
+      name: /Primeros pasos y cuenta/,
+    });
+    expect(result.getAttribute('href')).toBe(
+      '/help/account#perfil-contrase%C3%B1a-y-sesiones',
+    );
+    fireEvent.click(result);
+    expect(
+      await screen.findByRole('heading', { name: 'Primeros pasos y cuenta' }),
+    ).toBeTruthy();
+    expect(
+      screen.getByRole('heading', { name: 'Perfil, contraseña y sesiones' }),
+    ).toBeTruthy();
+    expect(
+      screen
+        .getByRole('link', { name: 'guía técnica de recuperación' })
+        .getAttribute('href'),
+    ).toMatch(/^https:\/\/github\.com\//);
+  });
+
+  it('abre la ayuda contextual de Organizar y permite consultar sus atajos', async () => {
+    vi.spyOn(api, 'reviewSummary').mockResolvedValue({
+      states: { pending: 0, reviewed: 0, deferred: 0 },
+      needs: { album: 0, tags: 0, capture: 0, location: 0 },
+    });
+    show('/library/organize', {
+      state: 'authenticated',
+      user: {
+        id: 'help-test',
+        name: 'Ada',
+        email: 'ada@example.test',
+        role: 'USER',
+        createdAt: '2025-01-01T00:00:00Z',
+      },
+    });
+    fireEvent.click(
+      screen.getByRole('link', { name: 'Ayuda sobre Organizar' }),
+    );
+    expect(
+      await screen.findByRole('heading', { name: 'Organizar tu biblioteca' }),
+    ).toBeTruthy();
+    fireEvent.click(
+      screen.getByRole('link', {
+        name: 'Consulta los atajos del visor y de la revisión rápida',
+      }),
+    );
+    expect(
+      await screen.findByRole('heading', { name: 'Atajos de teclado' }),
+    ).toBeTruthy();
+    expect(screen.getByRole('table')).toBeTruthy();
+  });
+
+  const helpSession: Session = {
+    state: 'authenticated',
+    user: {
+      id: 'help-learning',
+      name: 'Ada',
+      email: 'ada@example.test',
+      role: 'USER',
+      createdAt: '2025-01-01T00:00:00Z',
+    },
+  };
+
+  it('encuentra las tareas usando expresiones cotidianas', async () => {
+    show('/help', helpSession);
+    const search = await screen.findByRole('searchbox', {
+      name: 'Buscar en la ayuda',
+    });
+    expect(
+      screen.getByRole('link', { name: 'Crear un álbum' }).getAttribute('href'),
+    ).toBe('/help/albums#crear-un-%C3%A1lbum');
+    for (const [query, section] of [
+      ['borrar una foto', /Borrar una foto y enviarla a Papelera/],
+      ['recuperar recuerdos', /Recuperar una foto/],
+      ['cambiar una fecha', /Cambiar la fecha de una foto/],
+    ] as const) {
+      fireEvent.change(search, { target: { value: query } });
+      expect(await screen.findByRole('link', { name: section })).toBeTruthy();
+    }
+  });
+
+  it('abre un detalle enlazado y ofrece continuar en la aplicación', async () => {
+    show('/help/metadata#detalles-de-los-datos-originales', helpSession);
+    const summary = await screen.findByText(
+      'Detalles de los datos originales',
+      { selector: 'summary' },
+    );
+    await waitFor(() => expect(summary.closest('details')?.open).toBe(true));
+    expect(
+      screen.getByRole('link', { name: 'Ir a Etiquetas' }).getAttribute('href'),
+    ).toBe('/library/tags');
+  });
+
   it.each([
     [{ pending: 3, reviewed: 2, deferred: 5 }, 10, '20%', 'Retoma la revisión'],
     [

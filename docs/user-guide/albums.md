@@ -4,6 +4,20 @@
 
 Las carpetas virtuales agrupan otras carpetas y álbumes. Un álbum reúne fotografías y vídeos. Al añadir el mismo archivo a dos álbumes, Photos lo muestra en ambos sin mover ni duplicar el original.
 
+## Crear un álbum
+
+Reúne las fotos y vídeos de un viaje, cumpleaños u otro recuerdo en un solo lugar.
+
+1. Abre **Álbumes** y pulsa **Crear álbum**.
+2. Ponle un nombre y pulsa **Crear álbum** en el formulario. Si lo quieres dentro de una carpeta, elige **Cambiar ubicación** antes de guardar.
+3. Abre el álbum, pulsa **Añadir fotos y vídeos**, marca los recuerdos y confirma.
+
+![Formulario de Photos para crear un álbum](../evidence/organization/07-nuevo-album.png)
+
+> **Consejo.** Puedes añadir una foto a varios álbumes. Photos conserva un solo original.
+
+[Practica con un álbum familiar](examples.md#clasificar-recuerdos-familiares)
+
 ## Crear y explorar
 
 1. Abre **Álbumes** y pulsa **Crear carpeta** o **Crear álbum**.

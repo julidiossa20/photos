@@ -289,7 +289,7 @@ No asumir que todas las carpetas de Google Takeout representan álbumes.
 
 Distinguir siempre la fecha de captura de la fecha de incorporación.
 
-El diseño inicial y las verificaciones previstas se mantienen en la [ficha de importaciones inteligentes](phase-05-smart-imports.md). La [guía de usuario](../user-guide/README.md) documenta en paralelo las capacidades disponibles y servirá de fuente para la [ayuda integrada de la fase 10](phase-10-web-validation.md#ayuda-integrada).
+El diseño y las decisiones de importaciones y del [centro de ayuda](phase-05-smart-imports.md#centro-de-ayuda-dentro-de-photos) se revisan juntos en la fase 05. Los artículos, ejemplos, atajos, preguntas frecuentes y capturas usan la [guía de usuario](../user-guide/README.md) como fuente única y se actualizan con cada cambio funcional.
 
 ### Fase 06 — Duplicados y agrupaciones
 
@@ -392,6 +392,7 @@ Alcance:
 - Recuperación ante fallos.
 - Restauración completa.
 - Validación de experiencia de usuario.
+- [Validación integral de la ayuda ya implementada](phase-10-web-validation.md#validación-integral-de-la-ayuda).
 
 Evaluar catálogos sintéticos de:
 

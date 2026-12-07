@@ -1,0 +1,13 @@
+# ADR 022 · Centro de ayuda desde la guía Markdown
+
+## Decisión
+
+La ruta `/help` y sus artículos requieren sesión. La navegación de escritorio y el menú **Más** en móvil enlazan al índice. Las funciones principales enlazan al apartado pertinente.
+
+Vite compila los capítulos de `docs/user-guide` con `markdown-it` 15.0.3, una dependencia de compilación con licencia MIT y tipos incluidos. Conserva tablas, listas y enlaces de la guía sin mantener un segundo formato editorial. El parser se ejecuta al construir el frontend y la instalación reportó cero vulnerabilidades conocidas.
+
+La compilación desactiva el HTML crudo, permite un conjunto explícito de elementos y atributos, y verifica los vínculos internos y sus anclas. Solo admite imágenes de evidencia sintética dentro del directorio previsto y destinos técnicos públicos de una lista explícita. Los tokens se convierten en datos que React monta como elementos y texto. El índice y los artículos se cargan al abrir Ayuda y las búsquedas se ejecutan localmente.
+
+## Consecuencias
+
+La guía Markdown es la fuente de contenido. Los contenedores de compilación web y Android reciben la guía y sus evidencias. Los recursos compilados incluyen material general de ayuda y capturas sintéticas. La sesión protege el acceso a la ruta de la aplicación.

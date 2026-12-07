@@ -2,14 +2,14 @@
 
 ## Fase actual
 
-| Punto            | Estado                                                                                                                  |
-| ---------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| Fase             | 05 · Importaciones inteligentes y guía de usuario                                                                       |
-| Versión objetivo | `v0.6.0`                                                                                                                |
-| Desarrollo       | Guía disponible hasta la fase 04. [Diseño de importaciones](phase-05-smart-imports.md) en revisión.                     |
-| Pendiente        | Revisión independiente y aprobación del diseño antes de implementar.                                                    |
-| Pruebas          | Comprobación documental de recorridos, enlaces y capturas. Los ensayos de importación corresponden a la implementación. |
-| Siguiente tarea  | Validar decisiones de fuentes, retención, organización e informe.                                                       |
+| Punto            | Estado                                                                                                                                                          |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Fase             | 05 · Importaciones inteligentes y centro de ayuda                                                                                                               |
+| Versión objetivo | `v0.6.0`                                                                                                                                                        |
+| Desarrollo       | Ayuda autenticada y guía consolidada. Importaciones muestran análisis, estados, informe paginado y descarga JSON. [Ficha de la fase](phase-05-smart-imports.md) |
+| Pendiente        | Completar selección y confirmación de destinos, continuar validaciones técnicas y revisar toda la fase.                                                         |
+| Pruebas          | Evidencias de Ayuda y prueba web del resultado paginado de importaciones.                                                                                       |
+| Siguiente tarea  | Completar la fase 05 y presentar los cambios para revisión independiente.                                                                                       |
 
 ## Fases anteriores
 

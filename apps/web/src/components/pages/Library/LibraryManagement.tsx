@@ -5,6 +5,7 @@ import { ButtonLink } from '../../core/Button';
 import { Feedback } from '../../core/Feedback';
 import { PageHeading } from '../../core/PageHeading';
 import { Panel } from '../../core/Panel';
+import { HelpLink } from '../Help/HelpLink';
 import { LibraryUpload } from './LibraryUpload';
 import styles from './LibraryUpload.module.css';
 import { TakeoutImport } from './TakeoutImport';
@@ -48,9 +49,12 @@ export function LibraryManagement() {
       <PageHeading
         title="Administrar biblioteca"
         actions={
-          <ButtonLink to="/library" variant="secondary">
-            Volver a la biblioteca
-          </ButtonLink>
+          <>
+            <ButtonLink to="/library" variant="secondary">
+              Volver a la biblioteca
+            </ButtonLink>
+            <HelpLink article="imports" topic="importaciones" />
+          </>
         }
       />
       <div className={styles.sections}>

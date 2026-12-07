@@ -1,6 +1,8 @@
 # Guía de usuario de Photos
 
-Photos es tu biblioteca privada de fotos y vídeos. Puedes guardar originales, buscar recuerdos por fecha y organizarlos en álbumes y etiquetas. Esta guía describe las funciones disponibles en la versión local 0.5.0. Las mejoras de importación en diseño se incorporarán aquí cuando estén disponibles.
+Photos es tu biblioteca privada de fotos y vídeos. Puedes guardar originales, buscar recuerdos por fecha y organizarlos en álbumes y etiquetas. Esta guía también se puede consultar dentro de Photos después de iniciar sesión.
+
+En escritorio, abre **Gestionar → Ayuda**. En móvil, abre **Más → Ayuda**. Elige una tarea como **Crear un álbum** o escribe lo que necesitas, por ejemplo «recuperar recuerdos». Puedes seguir un ejemplo guiado sin cambiar tu biblioteca o abrir la ayuda de la pantalla en la que estás trabajando.
 
 | Quiero…                                             | Dónde empezar                                                            |
 | --------------------------------------------------- | ------------------------------------------------------------------------ |
@@ -10,6 +12,8 @@ Photos es tu biblioteca privada de fotos y vídeos. Puedes guardar originales, b
 | Revisar lo que falta y continuar otro día           | [Organizar](organize.md)                                                 |
 | Subir archivos o recuperar una importación          | [Importaciones](imports.md)                                              |
 | Seguir un recorrido con un objetivo concreto        | [Ejemplos prácticos](examples.md)                                        |
+| Moverme por Photos con el teclado                   | [Atajos de teclado](shortcuts.md)                                        |
+| Resolver una duda rápida                            | [Preguntas frecuentes](faq.md)                                           |
 
 Las imágenes de referencia se tomaron en Photos con datos sintéticos. Algunos iconos o detalles visuales pertenecen a versiones anteriores. Sigue los nombres y pasos de esta guía para la interfaz actual.
 

@@ -9,6 +9,8 @@ RUN npm ci
 COPY tsconfig.base.json ./
 COPY packages/ packages/
 COPY apps/web/ apps/web/
+COPY docs/user-guide/ docs/user-guide/
+COPY docs/evidence/ docs/evidence/
 RUN npm run build:web
 
 FROM nginxinc/nginx-unprivileged:stable-alpine

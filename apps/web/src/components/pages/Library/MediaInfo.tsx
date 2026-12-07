@@ -9,6 +9,7 @@ import { api, errorMessage } from '../../../services/api';
 import { Button } from '../../core/Button';
 import { Feedback } from '../../core/Feedback';
 import { Panel } from '../../core/Panel';
+import { HelpLink } from '../Help/HelpLink';
 import { formatPartialCapture } from './captureDate';
 import styles from './MediaViewer.module.css';
 import { metadataLabels } from './MetadataEditor';
@@ -78,6 +79,11 @@ export function MediaInfo({ item }: { item: MediaItem }) {
   return (
     <Panel>
       <h2>Datos del archivo</h2>
+      <HelpLink
+        article="library"
+        section="ver-reproducir-y-descargar"
+        topic="el visor"
+      />
       {item.description && <p>{item.description}</p>}
       {item.conflicts.length > 0 && (
         <Feedback>

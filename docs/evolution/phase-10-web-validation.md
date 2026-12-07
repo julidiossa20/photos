@@ -4,11 +4,9 @@
 
 Consulta la fase 10 en el [plan maestro](master-plan.md#5-plan-maestro-aprobado). Sus requisitos se detallarán en esta ficha cuando se autorice su diseño.
 
-## Ayuda integrada
+## Validación integral de la ayuda
 
-Ofrecer acceso desde Photos a la [guía de usuario](../user-guide/README.md) como única fuente de contenido. Mantener sus enlaces y categorías, facilitar la búsqueda por nombre de función y reutilizar pasos, ejemplos, capturas, atajos y respuestas a preguntas frecuentes. Evaluar accesos contextuales cuando ayuden a completar una acción.
-
-Usar filas interactivas, iconos y tokens existentes, ancho de lectura acotado y navegación accesible en escritorio y móvil en ambos temas. La fase 05 prepara el contenido. Esta fase definirá cómo presentarlo dentro de Photos y comprobará que la ayuda publicada corresponde a la versión instalada.
+Validar de principio a fin el [centro de ayuda introducido en la fase 05](phase-05-smart-imports.md#centro-de-ayuda-dentro-de-photos). Comprobar que el contenido de la [guía de usuario](../user-guide/README.md) coincide con la versión instalada. Revisar la búsqueda de ayuda, los accesos contextuales, los ejemplos, los atajos y la accesibilidad a partir de recorridos familiares completos.
 
 ## Seguimiento
 

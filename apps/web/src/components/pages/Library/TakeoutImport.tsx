@@ -15,6 +15,12 @@ const jobStatus = {
   interrupted: 'Importación interrumpida',
 } satisfies Record<TakeoutJob['status'], string>;
 
+const entryStatus = {
+  pending: 'Pendiente',
+  finished: 'Conservado',
+  failed: 'Con errores',
+} as const;
+
 export function TakeoutImport({ onImported }: { onImported: () => void }) {
   const [inbox, setInbox] = useState<TakeoutInbox>();
   const [selected, setSelected] = useState<string[]>([]);
@@ -23,6 +29,19 @@ export function TakeoutImport({ onImported }: { onImported: () => void }) {
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState('');
   const [cancelRequestedFor, setCancelRequestedFor] = useState<string>();
+  const [entries, setEntries] = useState<
+    {
+      part: number;
+      path: string;
+      status: 'pending' | 'finished' | 'failed';
+      errorCode: string | null;
+    }[]
+  >([]);
+  const [entryOffset, setEntryOffset] = useState<number | null | undefined>(
+    undefined,
+  );
+  const [reportError, setReportError] = useState('');
+  const [downloading, setDownloading] = useState(false);
   const job = inbox?.jobs?.[0];
   const current = job ?? inbox?.active;
   const running = current?.status === 'running';
@@ -117,6 +136,93 @@ export function TakeoutImport({ onImported }: { onImported: () => void }) {
     }
   }
 
+  useEffect(() => {
+    if (!job || job.status === 'running') {
+      setEntries([]);
+      setEntryOffset(undefined);
+      return;
+    }
+    const request = new AbortController();
+    setReportError('');
+    void api
+      .takeoutEntries(job.id, 0, request.signal)
+      .then((report) => {
+        if (request.signal.aborted) return;
+        setEntries(report.items);
+        setEntryOffset(report.nextOffset);
+      })
+      .catch((failure) => {
+        if (!request.signal.aborted) setReportError(errorMessage(failure));
+      });
+    return () => request.abort();
+  }, [job]);
+
+  async function moreEntries() {
+    if (!job || entryOffset === undefined || entryOffset === null) return;
+    setBusy(true);
+    setReportError('');
+    try {
+      const report = await api.takeoutEntries(job.id, entryOffset);
+      setEntries((items) => [...items, ...report.items]);
+      setEntryOffset(report.nextOffset);
+    } catch (failure) {
+      setReportError(errorMessage(failure));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function downloadReport() {
+    if (!job) return;
+    setDownloading(true);
+    setReportError('');
+    try {
+      const items: (typeof entries)[number][] = [];
+      let offset = 0;
+      for (;;) {
+        const report = await api.takeoutEntries(job.id, offset);
+        items.push(...report.items);
+        if (report.nextOffset === null) break;
+        offset = report.nextOffset;
+      }
+      const blob = new Blob(
+        [
+          JSON.stringify(
+            {
+              jobId: job.id,
+              status: job.status,
+              total: job.total,
+              completed: job.completed,
+              failed: job.failed,
+              entries: items,
+            },
+            null,
+            2,
+          ),
+        ],
+        { type: 'application/json' },
+      );
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `photos-importacion-${job.id}.json`;
+      link.click();
+      URL.revokeObjectURL(url);
+    } catch (failure) {
+      setReportError(errorMessage(failure));
+    } finally {
+      setDownloading(false);
+    }
+  }
+
+  const activeStep = preview
+    ? 3
+    : running
+      ? 4
+      : job && job.status !== 'running'
+        ? 5
+        : 1;
+
   return (
     <Panel className={styles.panel}>
       <h2>Importar desde Google Fotos</h2>
@@ -124,6 +230,30 @@ export function TakeoutImport({ onImported }: { onImported: () => void }) {
         Elige la carpeta completa para conservar las fechas, los JSON y las
         agrupaciones de Google Fotos.
       </p>
+      <ol className={styles.importSteps} aria-label="Pasos de la importación">
+        {['Seleccionar', 'Analizar', 'Revisar', 'Importar', 'Organizar'].map(
+          (label, index) => (
+            <li
+              key={label}
+              className={
+                index + 1 === activeStep ? styles.importStepActive : undefined
+              }
+              aria-current={index + 1 === activeStep ? 'step' : undefined}
+            >
+              <span
+                className={
+                  index + 1 === activeStep
+                    ? `${styles.importStepNumber} ${styles.importStepNumberActive}`
+                    : styles.importStepNumber
+                }
+              >
+                {index + 1}
+              </span>
+              {label}
+            </li>
+          ),
+        )}
+      </ol>
       {error && <Feedback error>{error}</Feedback>}
       {!inbox && !error && <Feedback>Comprobando almacenamiento…</Feedback>}
       {!!inbox && !inbox.storageReady && (
@@ -178,6 +308,54 @@ export function TakeoutImport({ onImported }: { onImported: () => void }) {
           )}
         </div>
       )}
+      {job && job.status !== 'running' && (
+        <div className={styles.report}>
+          <h3>Resultado de la importación</h3>
+          <p>
+            {job.completed} conservados · {job.failed} con errores · {job.total}{' '}
+            entradas inventariadas
+          </p>
+          {reportError && <Feedback error>{reportError}</Feedback>}
+          {entries.length > 0 && (
+            <ul className={styles.entries}>
+              {entries.map((entry) => (
+                <li
+                  key={`${entry.part}:${entry.path}`}
+                  className={styles.entryRow}
+                >
+                  <span>
+                    <strong>{entryStatus[entry.status]}</strong>
+                    {entry.errorCode && ` · ${entry.errorCode}`}
+                  </span>
+                  <span className={styles.entryPath} title={entry.path}>
+                    {entry.path}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+          <div className={styles.actions}>
+            {entryOffset !== undefined && entryOffset !== null && (
+              <Button
+                type="button"
+                variant="secondary"
+                disabled={busy}
+                onClick={() => void moreEntries()}
+              >
+                Mostrar más entradas
+              </Button>
+            )}
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={downloading}
+              onClick={() => void downloadReport()}
+            >
+              {downloading ? 'Preparando informe…' : 'Descargar informe JSON'}
+            </Button>
+          </div>
+        </div>
+      )}
       {inbox?.available && (
         <details>
           <summary>Importar ZIP o carpetas de la bandeja del servidor</summary>
@@ -223,6 +401,8 @@ export function TakeoutImport({ onImported }: { onImported: () => void }) {
                 ` JSON con coincidencias dudosas: ${preview.ambiguous}.`}
               {preview.media === 0 &&
                 ' Selecciona la carpeta Takeout o Google Fotos completa.'}
+              {preview.media > 0 &&
+                ' Destino predeterminado: Solo en Fotografías.'}
             </Feedback>
           )}
           <div className={styles.actions}>

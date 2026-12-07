@@ -14,7 +14,21 @@ Quitar una etiqueta de un archivo elimina solo esa asociación. **Eliminar** en 
 
 ## Corregir información de un archivo
 
-En **Más acciones → Editar información**, elige **Establecer**, **Quitar** o **Sin cambios** para cada dato. Puedes corregir título, descripción, fecha de captura y ubicación. Para una ubicación, el formulario solicita latitud y longitud. Usa solo coordenadas que conozcas. Si la foto es antigua, elige la precisión de fecha **Año**, **Mes** o **Día**. **Fecha original** restaura el valor obtenido de la fuente si está disponible.
+En **Más acciones → Editar información** puedes cambiar el título, la descripción, la fecha o la ubicación. Elige **Sin cambios** en lo que quieras conservar.
+
+### Cambiar la fecha de una foto
+
+1. Abre la foto y pulsa **Más acciones → Editar información**.
+2. En **Fecha de captura**, pulsa **Establecer**. Elige si sabes el **Año**, el **Mes** o el **Día**.
+3. Guarda y busca la foto en su nueva posición en **Fotografías**.
+
+> **Consejo.** Si solo sabes «1998», guárdala con ese año. Si te equivocas, **Fecha original** recupera la fecha que Photos leyó al importar, cuando existe.
+
+[Practica con una foto escaneada](examples.md#fechar-fotografías-escaneadas)
+
+### Detalles de los datos originales
+
+**Establecer** pone un valor y **Quitar** lo vacía. Para una ubicación, el formulario solicita latitud y longitud. Usa solo coordenadas que conozcas.
 
 Photos conserva el original. En **Información** puedes consultar la procedencia y el **Historial de cambios** de los campos editados. Un cambio de fecha puede reubicar el recuerdo en la cronología. Un cambio de título no cambia el nombre físico del original.
 

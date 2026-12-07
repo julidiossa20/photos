@@ -17,6 +17,7 @@ import { Button, ButtonLink } from '../../core/Button';
 import { Feedback } from '../../core/Feedback';
 import { Icon } from '../../core/Icon';
 import { PageHeading } from '../../core/PageHeading';
+import { HelpLink } from '../Help/HelpLink';
 import { AlbumActions } from './AlbumActions';
 import { AlbumMediaPicker } from './AlbumMediaPicker';
 import styles from './LibraryPage.module.css';
@@ -657,6 +658,10 @@ function LibraryContent({
             actions={
               selecting ? undefined : (
                 <>
+                  <HelpLink
+                    article={albumId ? 'albums' : 'library'}
+                    topic={albumId ? 'álbumes' : 'Fotografías'}
+                  />
                   {albumId && album && !adding && (
                     <ButtonLink
                       to={`/library?album=${encodeURIComponent(albumId)}&add=1`}

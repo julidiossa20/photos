@@ -1,0 +1,101 @@
+import type { HelpArticle, HelpElement, HelpNode } from './helpTypes.ts';
+
+export const helpGoals = [
+  {
+    title: 'Guardar mis recuerdos',
+    icon: 'upload',
+    article: 'imports',
+    anchor: 'subir-archivos-sueltos',
+  },
+  {
+    title: 'Encontrar una foto',
+    icon: 'search',
+    article: 'library',
+    anchor: 'explorar-y-encontrar-recuerdos',
+  },
+  {
+    title: 'Crear un álbum',
+    icon: 'albums',
+    article: 'albums',
+    anchor: 'crear-un-álbum',
+  },
+  {
+    title: 'Organizar mis fotos',
+    icon: 'check',
+    article: 'organize',
+    anchor: 'revisión-rápida',
+  },
+  {
+    title: 'Corregir una fecha',
+    icon: 'calendar',
+    article: 'metadata',
+    anchor: 'cambiar-la-fecha-de-una-foto',
+  },
+  {
+    title: 'Recuperar una foto',
+    icon: 'archive',
+    article: 'library',
+    anchor: 'recuperar-una-foto',
+  },
+] as const;
+
+const featuredExamples = [
+  'organizar-800-fotos-de-unas-vacaciones',
+  'clasificar-recuerdos-familiares',
+  'fechar-fotografías-escaneadas',
+];
+
+export function isFeaturedExample(anchor: string) {
+  return featuredExamples.includes(anchor);
+}
+
+export function exampleParts(nodes: HelpNode[], anchor: string) {
+  const start = nodes.findIndex(
+    (node) => typeof node !== 'string' && node.id === anchor,
+  );
+  if (start < 0) return;
+  const body: HelpElement[] = [];
+  for (const node of nodes.slice(start + 1)) {
+    if (typeof node === 'string') continue;
+    if (node.tag === 'h2') break;
+    body.push(node);
+  }
+  const list = body.find((node) => node.tag === 'ol');
+  const steps = list?.children?.filter(
+    (node): node is HelpElement =>
+      typeof node !== 'string' && node.tag === 'li',
+  );
+  const result = list && body[body.indexOf(list) + 1];
+  const cover = body.find((node) =>
+    node.children?.some(
+      (child) => typeof child !== 'string' && child.tag === 'img',
+    ),
+  );
+  const image = cover?.children?.find(
+    (node): node is HelpElement =>
+      typeof node !== 'string' && node.tag === 'img',
+  );
+  const description = body[0]?.children?.find(
+    (node) => typeof node === 'string',
+  );
+  if (list && steps?.length && result?.tag === 'p')
+    return { list, steps, result, image, cover, description };
+}
+
+export function validateHelpTopics(articles: HelpArticle[]) {
+  for (const goal of helpGoals)
+    if (
+      !articles
+        .find(({ id }) => id === goal.article)
+        ?.sections.some(({ anchor }) => anchor === goal.anchor)
+    )
+      throw new Error(
+        `La tarea «${goal.title}» necesita un apartado de ayuda.`,
+      );
+  const article = articles.find(({ id }) => id === 'examples');
+  for (const anchor of featuredExamples)
+    if (!article || !exampleParts(article.nodes, anchor)?.image)
+      throw new Error(
+        `El ejemplo ${anchor} necesita pasos, resultado y una captura.`,
+      );
+}

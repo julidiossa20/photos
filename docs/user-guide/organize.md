@@ -2,7 +2,21 @@
 
 [Volver a la guía](README.md)
 
-Abre **Organizar** en la barra lateral o en **Más** en móvil. Las filas abren Fotografías con el filtro correspondiente.
+Revisa tus fotos a tu ritmo. En **Organizar**, puedes continuar donde quedaste o buscar las que aún necesitan un álbum, una fecha o una etiqueta. En móvil, abre **Más → Organizar**.
+
+## Revisión rápida
+
+1. Pulsa **Continuar organizando**.
+2. Abre **Información** para ver los datos o añadir la foto a un álbum. Si quieres corregir un dato, abre **Más acciones → Editar información**.
+3. Elige **Marcar y seguir**, **Omitir por ahora** o **Siguiente**. Usa **Anterior** para volver a la foto anterior del recorrido.
+
+> **Consejo.** Si te equivocas, usa **Deshacer revisión de…** cuando aparezca. En **Revisados** u **Omitidos**, puedes usar **Volver a pendientes** más adelante.
+
+[Consulta los atajos del visor y de la revisión rápida](shortcuts.md).
+
+### Detalles de la revisión y el progreso
+
+Las filas abren Fotografías con el filtro correspondiente.
 
 | Fila                  | Qué verás                                                                     |
 | --------------------- | ----------------------------------------------------------------------------- |
@@ -16,22 +30,7 @@ Abre **Organizar** en la barra lateral o en **Más** en móvil. Las filas abren 
 
 La barra muestra los revisados sobre el total activo y su porcentaje. Los omitidos y pendientes forman parte del total. Archivo y Papelera quedan fuera hasta que vuelvas a activar sus archivos. Un recuerdo puede estar revisado aunque siga en **Sin álbum**, **Sin etiquetas** o **Sin ubicación**. Completa solo los datos que conozcas o te resulten útiles.
 
-## Revisión rápida
-
-1. Pulsa **Continuar organizando** para recuperar tu posición en la cola general, incluso al volver en otra sesión.
-2. Usa **Información** para consultar datos o añadir a álbumes. En **Más acciones → Editar información** puedes corregir los datos. El selector puede mostrar álbumes o etiquetas usados recientemente por tu cuenta durante la sesión del navegador. Escoge el destino expresamente.
-3. Pulsa **Marcar y seguir** para confirmar el archivo, **Omitir por ahora** para apartarlo o **Siguiente** para avanzar conservando su estado. **Anterior** vuelve a un archivo del recorrido actual. Puedes continuar después de archivar o enviar un archivo a Papelera.
-4. Si te equivocaste, pulsa **Deshacer revisión de…** mientras esté disponible. La acción restaura la decisión de revisión de ese archivo si sigue vigente. En **Revisados** u **Omitidos**, usa **Volver a pendientes** para ponerlo otra vez en cola.
-
-| Tecla      | Acción en revisión rápida                           |
-| ---------- | --------------------------------------------------- |
-| **R**      | Marcar y seguir.                                    |
-| **O**      | Omitir por ahora.                                   |
-| **F**      | Marcar o quitar favorito.                           |
-| **← / →**  | Ir al archivo anterior o siguiente.                 |
-| **Escape** | Cerrar el panel o el visor, según qué esté abierto. |
-
-Los atajos se suspenden mientras editas, usas un diálogo o interactúas con los controles de vídeo. En móvil usa los botones del visor.
+Photos guarda tu posición en la revisión general incluso cuando vuelves desde otra sesión. Puedes continuar después de archivar o enviar una foto a Papelera. Al elegir un álbum o etiqueta pueden aparecer destinos recientes. Revisa cuál eliges antes de confirmar.
 
 ## Trabajar por periodos o filtros
 
@@ -44,7 +43,12 @@ Los atajos se suspenden mientras editas, usas un diálogo o interactúas con los
 - Pulsa **Seleccionar** y marca archivos. Usa **Shift** al seleccionar otra miniatura para marcar un rango entre archivos cargados. Puedes desmarcar los que no quieras incluir.
 - **Seleccionar archivos cargados** usa los archivos ya leídos. **Seleccionar todos los resultados** recorre todas las páginas del filtro, hasta 1.000 archivos distintos. Si hay más, acota el periodo o usa otro filtro.
 - Espera a que aparezca el recuento y revísalo antes de confirmar. Cuando aparece, queda fijado qué archivos se reunieron. Puedes ajustar la selección manualmente, y los archivos nuevos no se agregan durante la operación.
-- Usa **Marcar como revisados**, **Añadir al álbum** o **Asignar etiquetas**, según el tamaño de la selección. Los envíos se realizan en grupos de hasta 100. **Detener después de este lote** conserva los cambios confirmados y deja el resto pendiente.
-- Consulta el resultado antes de reintentar. Los cambios de otra sesión pueden generar un conflicto o hacer que un archivo ya no esté disponible. La aplicación conserva los resultados confirmados. Para editar otros datos, archivar o usar Papelera desde Organizar, reduce la selección a 100.
+- Usa **Marcar como revisados**, **Añadir al álbum** o **Asignar etiquetas**. Consulta el resultado antes de reintentar si alguna foto quedó pendiente.
 
 Si una categoría queda vacía, usa **Volver a Organizar** para elegir otra.
+
+[Practica con las fotos de un viaje](examples.md#organizar-800-fotos-de-unas-vacaciones)
+
+### Detalles de los límites y cambios simultáneos
+
+Photos trabaja en grupos de hasta 100 archivos. **Detener después de este lote** conserva los cambios confirmados y deja el resto pendiente. Si otra sesión cambió una foto o ya no está disponible, Photos te lo indica y conserva los demás resultados. Para editar otros datos, archivar o usar Papelera desde Organizar, reduce la selección a 100.
