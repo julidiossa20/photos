@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Documentada para revisión la propuesta de Organizar, con una cola de revisión que se puede retomar entre sesiones.
+
 - La edición masiva conserva su resumen al volver a revisar pendientes. La revisión masiva y el listado de etiquetas tienen cuotas de consulta por cuenta.
 
 - La edición individual y masiva detecta cambios de otra sesión. El borrado de etiquetas pide una confirmación del total vigente, incluidos Archivo y Papelera.
