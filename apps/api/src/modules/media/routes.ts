@@ -30,7 +30,7 @@ import {
 } from './catalog.js';
 import { editMedia, removeFromCatalog } from './manage.js';
 import {
-  mediaMutationLimit,
+  mediaRequestLimit,
   mountMediaOrganization,
 } from './organization-routes.js';
 import { readByteRange } from './range.js';
@@ -197,7 +197,7 @@ export function mediaRoutes(
     res.json(details ? rows : rows.map(({ id }) => id).sort());
   });
 
-  const metadataWrites = mediaMutationLimit(60);
+  const metadataWrites = mediaRequestLimit(60);
   router.patch(
     '/:id',
     (req, res, next) => {

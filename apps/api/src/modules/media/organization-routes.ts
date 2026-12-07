@@ -25,7 +25,7 @@ const tagQuery = z.strictObject({
   offset: z.coerce.number().int().min(0).max(1_000_000).default(0),
 });
 
-export const mediaMutationLimit = (limit: number) =>
+export const mediaRequestLimit = (limit: number) =>
   createRateLimiter({
     windowMs: 60_000,
     limit,
@@ -37,10 +37,12 @@ export function mountMediaOrganization(
   db: DataSource,
   storage: StorageSettings,
 ) {
-  const tagWrites = mediaMutationLimit(30);
-  const tagRemoval = mediaMutationLimit(10);
-  const batchWrites = mediaMutationLimit(20);
-  router.get('/tags', async (req, res) => {
+  const tagListing = mediaRequestLimit(60);
+  const tagWrites = mediaRequestLimit(30);
+  const tagRemoval = mediaRequestLimit(10);
+  const batchReview = mediaRequestLimit(30);
+  const batchWrites = mediaRequestLimit(20);
+  router.get('/tags', tagListing, async (req, res) => {
     const { q, offset } = parseInput(tagQuery, req.query);
     res.json(await listTags(db, currentUser(res.locals).id, q, offset));
   });
@@ -64,7 +66,7 @@ export function mountMediaOrganization(
     await deleteTag(db, currentUser(res.locals).id, id, confirmation);
     res.status(204).end();
   });
-  router.post('/metadata/review', async (req, res) => {
+  router.post('/metadata/review', batchReview, async (req, res) => {
     const { ids } = parseInput(metadataReviewSchema, req.body);
     res.json(await reviewMetadata(db, currentUser(res.locals).id, ids));
   });

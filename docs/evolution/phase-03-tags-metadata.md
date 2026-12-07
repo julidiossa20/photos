@@ -2,7 +2,7 @@
 
 ## Alcance
 
-**Estado** · Implementada, pendiente de revisión independiente y aprobación. Versión objetivo `v0.4.0`. [Plan maestro](master-plan.md#5-plan-maestro-aprobado) · [Seguimiento](progress.md)
+**Estado** · Cierre técnico validado, pendiente de aprobación del usuario. Versión objetivo `v0.4.0`. [Plan maestro](master-plan.md#5-plan-maestro-aprobado) · [Seguimiento](progress.md)
 
 ## Punto de partida
 
@@ -114,3 +114,9 @@ Medición local con archivos sintéticos, bloqueo por propietario y el límite h
 | 100.000      | 56 ms        | 8,38 s      | 8,37 s                                                    | 10 ms              | 205 MB         |
 
 La revisión de archivos y la inserción de historial se ejecutan por separado dentro de la misma transacción. Con 100.000 asociaciones cada sentencia tomó unos 4,1 segundos, frente a 8,2 segundos cuando se ejecutaron juntas. El borrado mantiene su atomicidad. En equipos más lentos, el volumen de escritura y la espera de otras ediciones de etiquetas de esa cuenta pueden ser mayores.
+
+## Cierre técnico
+
+- Al volver a revisar fallos o lotes vencidos, el diálogo mantiene los resultados acumulados de la selección. El resultado más reciente de cada archivo sustituye al anterior y cada archivo se cuenta una sola vez.
+- La revisión masiva admite 30 consultas por minuto por cuenta y el listado de etiquetas admite 60. Cada ruta tiene un contador propio y conserva la protección general por IP. Las pruebas cubren los límites, el acceso desde otra cuenta y los reintentos con fallos o vencimientos.
+- Pasaron 109 pruebas en Docker con PostgreSQL 18, además de formato, lint, TypeScript y compilación. Las regresiones del diálogo verifican que los archivos confirmados conservan su resultado al revisar pendientes y que un reintento sustituye el resultado previo del mismo archivo.

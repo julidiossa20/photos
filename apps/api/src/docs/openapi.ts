@@ -734,6 +734,7 @@ export const openApi = {
       get: {
         ...mediaSecurity,
         summary: 'Buscar etiquetas propias ordenadas por nombre',
+        description: 'Hasta 60 consultas por minuto por cuenta.',
         parameters: [
           { in: 'query', name: 'q', schema: { type: 'string', maxLength: 80 } },
           {
@@ -754,6 +755,7 @@ export const openApi = {
           '400': error,
           '401': error,
           '403': error,
+          '429': error,
         },
       },
       post: mediaMutation(
@@ -799,7 +801,7 @@ export const openApi = {
     },
     '/media/metadata/review': {
       post: mediaMutation(
-        'Consultar las revisiones del lote sin modificar archivos',
+        'Consultar las revisiones del lote sin modificar archivos (hasta 30 consultas por minuto por cuenta)',
         metadataReviewSchema,
         200,
         response(

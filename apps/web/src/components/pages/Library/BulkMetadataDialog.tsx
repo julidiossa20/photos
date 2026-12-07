@@ -64,12 +64,12 @@ export function BulkMetadataDialog({
     setError('');
     try {
       let count = 0;
-      let unavailable = 0;
+      const unavailable = new Set<string>();
       const reviewed: MetadataBatch[] = [];
       for (const group of chunks(targets)) {
         const response = await api.reviewMetadata(group);
         count += response.targets.length;
-        unavailable += response.unavailable.length;
+        for (const id of response.unavailable) unavailable.add(id);
         if (response.targets.length)
           reviewed.push({
             operationId: response.operationId,
@@ -77,13 +77,20 @@ export function BulkMetadataDialog({
             changes: next.changes,
           });
       }
-      setReview({ count, unavailable });
+      setReview({ count, unavailable: unavailable.size });
       setDraft(next);
       setBatches(reviewed);
       setExpired(false);
       setSelected(targets);
       setStarted(false);
-      setResults([]);
+      if (unavailable.size)
+        setResults((previous) =>
+          previous.map((item) =>
+            unavailable.has(item.id)
+              ? { ...item, status: 'unavailable' }
+              : item,
+          ),
+        );
     } catch (failure) {
       setError(errorMessage(failure));
     } finally {
@@ -99,7 +106,11 @@ export function BulkMetadataDialog({
     try {
       for (const [index, batch] of batches.entries()) {
         const response = await api.applyMetadataBatch(batch);
-        setResults((previous) => [...previous, ...response.items]);
+        setResults((previous) => {
+          const byId = new Map(previous.map((item) => [item.id, item]));
+          for (const item of response.items) byId.set(item.id, item);
+          return Array.from(byId.values());
+        });
         setBatches(batches.slice(index + 1));
         changed ||= response.items.some(({ status }) => status === 'applied');
       }
@@ -164,79 +175,79 @@ export function BulkMetadataDialog({
                 : `${review.unavailable} archivos ya no están disponibles y se omitirán.`}
             </p>
           )}
-          {started && (
-            <ul aria-live="polite">
-              {Object.entries(resultLabels).map(([status, label]) => {
-                const count = results.filter(
-                  (item) => item.status === status,
-                ).length;
-                return count ? (
-                  <li key={status}>
-                    {label} ({count})
-                  </li>
-                ) : null;
-              })}
-            </ul>
-          )}
-          <div className={styles.actions}>
-            {!started && (
-              <Button
-                variant="secondary"
-                disabled={busy}
-                onClick={() => setDraft(undefined)}
-              >
-                Volver a editar
-              </Button>
-            )}
-            <Button variant="secondary" disabled={busy} onClick={close}>
-              {started ? 'Cerrar' : 'Cancelar'}
-            </Button>
-            {started && !batches.length && failed.length > 0 && (
-              <Button
-                variant="secondary"
-                disabled={busy}
-                onClick={() => {
-                  if (!staleTags) {
-                    void prepare(draft, failed);
-                    return;
-                  }
-                  setSelected(failed);
-                  setDraft(undefined);
-                  setEditorVersion(editorVersion + 1);
-                  setError(
-                    'Revisa los campos y elige las etiquetas disponibles para los archivos que faltan.',
-                  );
-                }}
-              >
-                Revisar fallidos ({failed.length})
-              </Button>
-            )}
-            {batches.length > 0 && expired && (
-              <Button
-                disabled={busy}
-                onClick={() =>
-                  void prepare(
-                    draft,
-                    batches.flatMap((batch) =>
-                      batch.targets.map(({ id }) => id),
-                    ),
-                  )
-                }
-              >
-                Volver a revisar pendientes
-              </Button>
-            )}
-            {batches.length > 0 && !expired && (
-              <Button disabled={busy} onClick={() => void apply()}>
-                {busy
-                  ? 'Aplicando…'
-                  : started
-                    ? 'Reintentar pendientes'
-                    : `Confirmar cambios en ${review.count}`}
-              </Button>
-            )}
-          </div>
         </>
+      )}
+      {results.length > 0 && (
+        <ul aria-live="polite" aria-label="Resultados acumulados">
+          {Object.entries(resultLabels).map(([status, label]) => {
+            const count = results.filter(
+              (item) => item.status === status,
+            ).length;
+            return count ? (
+              <li key={status}>
+                {label} ({count})
+              </li>
+            ) : null;
+          })}
+        </ul>
+      )}
+      {draft && review && (
+        <div className={styles.actions}>
+          {!started && (
+            <Button
+              variant="secondary"
+              disabled={busy}
+              onClick={() => setDraft(undefined)}
+            >
+              Volver a editar
+            </Button>
+          )}
+          <Button variant="secondary" disabled={busy} onClick={close}>
+            {started ? 'Cerrar' : 'Cancelar'}
+          </Button>
+          {started && !batches.length && failed.length > 0 && (
+            <Button
+              variant="secondary"
+              disabled={busy}
+              onClick={() => {
+                if (!staleTags) {
+                  void prepare(draft, failed);
+                  return;
+                }
+                setSelected(failed);
+                setDraft(undefined);
+                setEditorVersion(editorVersion + 1);
+                setError(
+                  'Revisa los campos y elige las etiquetas disponibles para los archivos que faltan.',
+                );
+              }}
+            >
+              Revisar fallidos ({failed.length})
+            </Button>
+          )}
+          {batches.length > 0 && expired && (
+            <Button
+              disabled={busy}
+              onClick={() =>
+                void prepare(
+                  draft,
+                  batches.flatMap((batch) => batch.targets.map(({ id }) => id)),
+                )
+              }
+            >
+              Volver a revisar pendientes
+            </Button>
+          )}
+          {batches.length > 0 && !expired && (
+            <Button disabled={busy} onClick={() => void apply()}>
+              {busy
+                ? 'Aplicando…'
+                : started
+                  ? 'Reintentar pendientes'
+                  : `Confirmar cambios en ${review.count}`}
+            </Button>
+          )}
+        </div>
       )}
       {error && <Feedback error>{error}</Feedback>}
     </Dialog>

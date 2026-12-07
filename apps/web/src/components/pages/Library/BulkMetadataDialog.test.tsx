@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+import { ApiError } from '@photos/api-client';
+import { metadataBatchLimit } from '@photos/shared';
 import {
   cleanup,
   fireEvent,
@@ -75,24 +77,29 @@ describe('Edición masiva desde la galería', () => {
         targets: [
           { id: 'first', revision: 1 },
           { id: 'second', revision: 2 },
+          { id: 'removed', revision: 2 },
         ],
         unavailable: [],
       })
       .mockResolvedValueOnce({
         operationId: 'review-two',
         targets: [{ id: 'second', revision: 3 }],
-        unavailable: [],
+        unavailable: ['removed'],
       });
-    const apply = vi.spyOn(api, 'applyMetadataBatch').mockResolvedValue({
-      items: [
-        { id: 'first', status: 'applied' },
-        { id: 'second', status: 'conflict' },
-      ],
-    });
+    const apply = vi
+      .spyOn(api, 'applyMetadataBatch')
+      .mockResolvedValueOnce({
+        items: [
+          { id: 'first', status: 'applied' },
+          { id: 'second', status: 'conflict' },
+          { id: 'removed', status: 'conflict' },
+        ],
+      })
+      .mockResolvedValueOnce({ items: [{ id: 'second', status: 'applied' }] });
     const refresh = vi.fn();
     render(
       <BulkMetadataDialog
-        ids={['first', 'second']}
+        ids={['first', 'second', 'removed']}
         onClose={vi.fn()}
         onApplied={refresh}
       />,
@@ -102,11 +109,11 @@ describe('Edición masiva desde la galería', () => {
     });
     fireEvent.click(screen.getByRole('button', { name: 'Revisar cambios' }));
     fireEvent.click(
-      await screen.findByRole('button', { name: 'Confirmar cambios en 2' }),
+      await screen.findByRole('button', { name: 'Confirmar cambios en 3' }),
     );
     expect(await screen.findByText('Actualizados (1)')).toBeTruthy();
     expect(
-      screen.getByText('Cambiaron después de la revisión (1)'),
+      screen.getByText('Cambiaron después de la revisión (2)'),
     ).toBeTruthy();
     expect(refresh).toHaveBeenCalledOnce();
     expect(apply).toHaveBeenCalledWith({
@@ -114,16 +121,97 @@ describe('Edición masiva desde la galería', () => {
       targets: [
         { id: 'first', revision: 1 },
         { id: 'second', revision: 2 },
+        { id: 'removed', revision: 2 },
       ],
       changes: { description: null },
     });
     fireEvent.click(
-      screen.getByRole('button', { name: 'Revisar fallidos (1)' }),
+      screen.getByRole('button', { name: 'Revisar fallidos (2)' }),
     );
-    expect(
-      await screen.findByRole('button', { name: 'Confirmar cambios en 1' }),
-    ).toBeTruthy();
-    expect(review).toHaveBeenLastCalledWith(['second']);
+    const confirm = await screen.findByRole('button', {
+      name: 'Confirmar cambios en 1',
+    });
+    expect(screen.getByText('Actualizados (1)')).toBeTruthy();
+    expect(review).toHaveBeenLastCalledWith(['second', 'removed']);
     expect(apply).toHaveBeenCalledOnce();
+    fireEvent.click(confirm);
+    expect(await screen.findByText('Actualizados (2)')).toBeTruthy();
+    expect(screen.queryByText(/Cambiaron después de la revisión/)).toBeNull();
+    expect(screen.getByText('Ya no están disponibles (1)')).toBeTruthy();
+    expect(apply).toHaveBeenLastCalledWith({
+      operationId: 'review-two',
+      targets: [{ id: 'second', revision: 3 }],
+      changes: { description: null },
+    });
+  });
+
+  it('conserva los lotes confirmados al revisar pendientes vencidos y reintenta solo los pendientes con la misma operación', async () => {
+    const first = Array.from(
+      { length: metadataBatchLimit },
+      (_, index) => `item-${index}`,
+    );
+    const pending = 'pending';
+    const review = vi
+      .spyOn(api, 'reviewMetadata')
+      .mockResolvedValueOnce({
+        operationId: 'first',
+        targets: first.map((id) => ({ id, revision: 1 })),
+        unavailable: [],
+      })
+      .mockResolvedValueOnce({
+        operationId: 'expired',
+        targets: [{ id: pending, revision: 1 }],
+        unavailable: [],
+      })
+      .mockResolvedValueOnce({
+        operationId: 'renewed',
+        targets: [{ id: pending, revision: 2 }],
+        unavailable: [],
+      });
+    const apply = vi
+      .spyOn(api, 'applyMetadataBatch')
+      .mockResolvedValueOnce({
+        items: first.map((id) => ({ id, status: 'applied' })),
+      })
+      .mockRejectedValueOnce(
+        new ApiError(409, 'METADATA_BATCH_EXPIRED', 'Revisión vencida.'),
+      )
+      .mockRejectedValueOnce(new Error('Respuesta perdida'))
+      .mockResolvedValueOnce({ items: [{ id: pending, status: 'applied' }] });
+    render(
+      <BulkMetadataDialog
+        ids={[...first, pending]}
+        onClose={vi.fn()}
+        onApplied={vi.fn()}
+      />,
+    );
+    fireEvent.change(screen.getByLabelText('Descripción'), {
+      target: { value: 'clear' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Revisar cambios' }));
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Confirmar cambios en 101' }),
+    );
+    fireEvent.click(
+      await screen.findByRole('button', {
+        name: 'Volver a revisar pendientes',
+      }),
+    );
+    const confirm = await screen.findByRole('button', {
+      name: 'Confirmar cambios en 1',
+    });
+    expect(review).toHaveBeenLastCalledWith([pending]);
+    expect(screen.getByText('Actualizados (100)')).toBeTruthy();
+    fireEvent.click(confirm);
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Reintentar pendientes' }),
+    );
+    expect(await screen.findByText('Actualizados (101)')).toBeTruthy();
+    expect(apply.mock.calls.map(([batch]) => batch.operationId)).toEqual([
+      'first',
+      'expired',
+      'renewed',
+      'renewed',
+    ]);
   });
 });

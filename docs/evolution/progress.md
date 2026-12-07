@@ -6,13 +6,13 @@
 | ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Fase             | 03 · Etiquetas y metadatos                                                                                                                                                              |
 | Versión objetivo | `v0.4.0`                                                                                                                                                                                |
-| Desarrollo       | Correcciones implementadas. Pendiente de revisión final y aprobación.                                                                                                                   |
+| Desarrollo       | Cierre técnico validado.                                                                                                                                                                |
 | Completado       | Etiquetas privadas, fechas de captura de precisión parcial, historial y edición individual y masiva.                                                                                    |
-| Pendiente        | Revisión final independiente y aprobación del usuario.                                                                                                                                  |
-| Pruebas          | 107 pruebas en Docker con PostgreSQL 18, formato, lint, tipos, compilación y validación visual en Chromium. [Evidencias](phase-03-tags-metadata.md#revisión-correctiva).                |
+| Pendiente        | Aprobación del usuario.                                                                                                                                                                 |
+| Pruebas          | 109 pruebas en Docker con PostgreSQL 18, formato, lint, tipos y compilación. [Evidencias](phase-03-tags-metadata.md#cierre-técnico).                                                    |
 | Observaciones    | El borrado de 100.000 asociaciones ocupó la biblioteca para otras escrituras de etiquetas durante unos 8,4 s. La exportación portable de etiquetas e historial se aborda en la fase 09. |
 | Bloqueos         | Ninguno para la revisión local.                                                                                                                                                         |
-| Siguiente tarea  | Revisar el resultado de las correcciones y decidir la aprobación de la fase 03.                                                                                                         |
+| Siguiente tarea  | Aprobar el cierre de la fase 03.                                                                                                                                                        |
 
 ## Fases anteriores
 

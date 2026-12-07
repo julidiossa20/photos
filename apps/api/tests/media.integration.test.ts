@@ -331,6 +331,30 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
       log.mockRestore();
     });
 
+    it('limita por cuenta las consultas de revisión masiva y listado de etiquetas', async () => {
+      const owner = await account();
+      const other = await account();
+      const path = `${prefix}/media`;
+      const ids = [randomUUID()];
+      const review = (agent: typeof owner.agent) =>
+        agent.post(`${path}/metadata/review`).set(csrf).send({ ids });
+      const list = (agent: typeof owner.agent) => agent.get(`${path}/tags`);
+
+      for (let index = 0; index < 30; index += 1)
+        await review(owner.agent).expect(200);
+      const blockedReview = await review(owner.agent);
+      expect(blockedReview.status).toBe(429);
+      expect(blockedReview.body.error.code).toBe('RATE_LIMITED');
+      await review(other.agent).expect(200);
+
+      for (let index = 0; index < 60; index += 1)
+        await list(owner.agent).expect(200);
+      const blockedList = await list(owner.agent);
+      expect(blockedList.status).toBe(429);
+      expect(blockedList.body.error.code).toBe('RATE_LIMITED');
+      await list(other.agent).expect(200);
+    });
+
     it('exige una confirmación vigente del total al borrar una etiqueta', async () => {
       const owner = await account();
       const first = await register(owner.id, 'confirmación');
