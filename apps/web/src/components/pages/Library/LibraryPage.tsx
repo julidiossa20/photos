@@ -426,30 +426,30 @@ function LibraryContent({
   }
 
   async function updateReview(state: ReviewState) {
+    const revisions = new Map(
+      page?.items.map((item) => [item.id, item.review?.revision ?? 0]),
+    );
+    const targets = selected.map((id) => ({
+      id,
+      revision: selectionRevisions.current.get(id) ?? revisions.get(id) ?? 0,
+    }));
     setBusy(true);
     setSelectionError('');
     setAlbumFeedback('');
     stopReview.current = false;
-    setBatchProgress({ done: 0, total: selected.length });
-    const pending = new Set(selected);
+    setBatchProgress({ done: 0, total: targets.length });
+    const pending = new Set(targets.map(({ id }) => id));
     let completed = 0;
     let conflicts = 0;
     let unavailable = 0;
     try {
-      const revisions = new Map(
-        page?.items.map((item) => [item.id, item.review?.revision ?? 0]),
-      );
       await runReviewBatches(
-        selected,
+        targets,
         () => stopReview.current,
         async (batch) => {
           const { items } = await api.updateReview({
             state,
-            targets: batch.map((id) => ({
-              id,
-              revision:
-                selectionRevisions.current.get(id) ?? revisions.get(id) ?? 0,
-            })),
+            targets: batch,
           });
           for (const { id, status } of items) {
             if (status === 'conflict') conflicts++;
@@ -461,7 +461,7 @@ function LibraryContent({
           }
           setBatchProgress({
             done: completed + conflicts + unavailable,
-            total: selected.length,
+            total: targets.length,
           });
           const stale = items
             .filter(({ status }) => status === 'conflict')
@@ -498,7 +498,7 @@ function LibraryContent({
       setSelected([...pending]);
       if (!pending.size) setSelecting(false);
       setAlbumFeedback(
-        `${completed} de ${selected.length} archivos procesados. ${pending.size} quedan en la selección.`,
+        `${completed} de ${targets.length} archivos procesados. ${pending.size} ${pending.size === 1 ? 'queda' : 'quedan'} en la selección.`,
       );
       setBatchProgress(undefined);
       setBusy(false);

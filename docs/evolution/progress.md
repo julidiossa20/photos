@@ -2,14 +2,14 @@
 
 ## Fase actual
 
-| Punto            | Estado                                                                                                                                         |
-| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| Fase             | 04 · Centro de organización                                                                                                                    |
-| Versión objetivo | `v0.5.0`                                                                                                                                       |
-| Desarrollo       | Revisión rápida, selección por lotes y consolidación visual implementadas.                                                                     |
-| Pendiente        | Revisión independiente y aprobación del usuario.                                                                                               |
-| Pruebas          | [Organizar](phase-04-organization.md#perfeccionamiento-de-organizar) · [Auditoría visual](../design-system.md#auditoría-visual-de-la-fase-04). |
-| Siguiente tarea  | Revisar los cambios y las evidencias de la fase 04.                                                                                            |
+| Punto            | Estado                                                                                                                                                          |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Fase             | 04 · Centro de organización                                                                                                                                     |
+| Versión objetivo | `v0.5.0`                                                                                                                                                        |
+| Desarrollo       | Fase 04 cerrada técnicamente tras los últimos ajustes de progreso y concurrencia.                                                                               |
+| Pendiente        | Aprobación del usuario y publicación de v0.5.0.                                                                                                                 |
+| Pruebas          | [Cierre técnico y verificación en navegador](phase-04-organization.md#cierre-técnico) · [Auditoría visual](../design-system.md#auditoría-visual-de-la-fase-04). |
+| Siguiente tarea  | Revisar el cierre antes de publicar v0.5.0.                                                                                                                     |
 
 ## Fases anteriores
 

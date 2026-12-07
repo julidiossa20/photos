@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { ApiError } from '@photos/api-client';
-import type { MediaItem } from '@photos/shared';
+import type { MediaItem, MediaPage, ReviewResult } from '@photos/shared';
 import {
   act,
   cleanup,
@@ -45,6 +45,187 @@ function deferred<T>() {
 }
 
 describe('Rutas iniciales', () => {
+  it.each([
+    [{ pending: 3, reviewed: 2, deferred: 5 }, 10, '20%', 'Retoma la revisión'],
+    [
+      { pending: 0, reviewed: 0, deferred: 0 },
+      1,
+      '0%',
+      'Tu biblioteca está vacía',
+    ],
+    [
+      { pending: 0, reviewed: 8, deferred: 0 },
+      8,
+      '100%',
+      'Todos los archivos activos están revisados',
+    ],
+    [
+      { pending: 0, reviewed: 1, deferred: 2 },
+      3,
+      '33,3%',
+      'Puedes recuperar los archivos omitidos',
+    ],
+    [
+      { pending: 1, reviewed: 1999, deferred: 0 },
+      2000,
+      '99,9%',
+      'Retoma la revisión',
+    ],
+  ] as const)(
+    'muestra el progreso de revisión con %j',
+    async (states, max, percent, description) => {
+      vi.spyOn(api, 'reviewSummary').mockResolvedValue({
+        states,
+        needs: { album: 0, tags: 0, capture: 0, location: 0 },
+      });
+      show('/library/organize', {
+        state: 'authenticated',
+        user: {
+          id: 'test',
+          name: 'Ada',
+          email: 'ada@example.test',
+          role: 'USER',
+          createdAt: '2025-01-01T00:00:00Z',
+        },
+      });
+      const progress = await screen.findByRole('progressbar', {
+        name: /revisados/,
+      });
+      expect(progress.getAttribute('max')).toBe(String(max));
+      expect(progress.getAttribute('value')).toBe(String(states.reviewed));
+      expect(progress.getAttribute('aria-valuetext')?.replace(/\s/g, '')).toBe(
+        percent,
+      );
+      expect(
+        screen.getByText(new RegExp(`^${percent.replace('%', '\\s*%')}$`)),
+      ).toBeTruthy();
+      expect(screen.getByText(description, { exact: false })).toBeTruthy();
+      expect(
+        screen.getByRole('link', { name: `Omitidos (${states.deferred})` }),
+      ).toBeTruthy();
+    },
+  );
+
+  it('mantiene la selección masiva al incorporar y modificar archivos durante la paginación y los lotes', async () => {
+    const photo = (id: string, revision = 0): MediaItem => ({
+      id,
+      title: id,
+      kind: 'photo',
+      revision: 0,
+      mime: 'image/png',
+      originalName: `${id}.png`,
+      size: 1,
+      description: null,
+      width: null,
+      height: null,
+      durationSeconds: null,
+      localTime: null,
+      capturedAt: null,
+      camera: null,
+      captureSource: null,
+      hasLocation: false,
+      archived: false,
+      favorite: false,
+      trashedAt: null,
+      modifiedAt: null,
+      processingStatus: 'pending',
+      conflicts: [],
+      review: { state: 'pending', revision, reviewedAt: null },
+    });
+    const first = Array.from({ length: 100 }, (_, index) =>
+      photo(`foto-${index}`),
+    );
+    const moved = photo('foto-0', 1);
+    const oldLast = photo('último');
+    let catalogue = [photo('foto-0'), oldLast];
+    const cursor = { id: 'foto-99', sortAt: '2026-12-01T00:00:00Z' };
+    const secondPage = deferred<MediaPage>();
+    const firstBatch = deferred<ReviewResult>();
+    const list = vi
+      .spyOn(api, 'listMedia')
+      .mockImplementation(
+        async (
+          after,
+          _signal,
+          _view,
+          _album,
+          _search,
+          _exclude,
+          _period,
+          options,
+        ) => {
+          if (options?.only) return { items: [moved], nextCursor: null };
+          if (after) return secondPage.promise;
+          if (options?.limit === 100)
+            return { items: first, nextCursor: cursor };
+          return { items: catalogue, nextCursor: null };
+        },
+      );
+    const update = vi
+      .spyOn(api, 'updateReview')
+      .mockReturnValueOnce(firstBatch.promise)
+      .mockImplementation(async ({ targets }) => ({
+        items: targets.map(({ id }) => ({ id, status: 'applied' })),
+      }));
+    show('/library?need=album', {
+      state: 'authenticated',
+      user: {
+        id: 'test',
+        name: 'Ada',
+        email: 'ada@example.test',
+        role: 'USER',
+        createdAt: '2025-01-01T00:00:00Z',
+      },
+    });
+    fireEvent.click(await screen.findByRole('button', { name: 'Seleccionar' }));
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Seleccionar todos los resultados' }),
+    );
+    await waitFor(() =>
+      expect(list.mock.calls.some(([after]) => after?.id === cursor.id)).toBe(
+        true,
+      ),
+    );
+    expect(
+      (
+        screen.getByRole('button', {
+          name: 'Seleccionar todos los resultados',
+        }) as HTMLButtonElement
+      ).disabled,
+    ).toBe(true);
+    // Another session moves a file across the cursor and imports an eligible file.
+    const importedWhileReading = photo('importado-durante-lectura');
+    await act(() =>
+      secondPage.resolve({
+        items: [moved, oldLast, importedWhileReading],
+        nextCursor: null,
+      }),
+    );
+    await screen.findByText('102 seleccionados');
+    expect(update).not.toHaveBeenCalled();
+    catalogue = [moved, photo('importado-después-del-recuento')];
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Marcar como revisados' }),
+    );
+    await waitFor(() => expect(update).toHaveBeenCalledTimes(1));
+    catalogue = [...catalogue, photo('importado-después-de-confirmar')];
+    await act(() =>
+      firstBatch.resolve({
+        items: first.map(({ id }) => ({
+          id,
+          status: id === moved.id ? 'conflict' : 'applied',
+        })),
+      }),
+    );
+    await screen.findByText(
+      '101 de 102 archivos procesados. 1 queda en la selección.',
+    );
+    expect(update.mock.calls.map(([body]) => body.targets)).toEqual([
+      first.map(({ id }) => ({ id, revision: 0 })),
+      [oldLast, importedWhileReading].map(({ id }) => ({ id, revision: 0 })),
+    ]);
+  });
+
   it.each(['Archivar', 'Mover a la papelera'])(
     'conserva Siguiente tras %s y mantiene el panel al avanzar',
     async (action) => {

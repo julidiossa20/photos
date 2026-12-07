@@ -74,4 +74,29 @@ describe('Selección de Organizar', () => {
     await runReviewBatches(pending(), () => false, apply);
     expect(completed.size).toBe(500);
   });
+
+  it('admite exactamente 1000 archivos cuando un elemento reaparece tras cambiar de página', async () => {
+    const fetch = vi.fn(async (cursor?: MediaCursor) => {
+      const start = Number(cursor?.id ?? 0);
+      return {
+        items:
+          start === 1000
+            ? [
+                {
+                  ...item(0),
+                  review: { state: 'reviewed', revision: 4, reviewedAt: null },
+                } as MediaItem,
+              ]
+            : Array.from({ length: 100 }, (_, index) => item(start + index)),
+        nextCursor:
+          start === 1000
+            ? null
+            : { id: String(start + 100), sortAt: '2025-01-01' },
+      };
+    });
+    const selected = await collectReviewSelection(fetch);
+    expect(selected?.size).toBe(1000);
+    expect(selected?.get('0')).toBe(3);
+    expect(fetch).toHaveBeenCalledTimes(11);
+  });
 });

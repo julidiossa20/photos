@@ -15,14 +15,16 @@
 }
 
 .action,
-.progress {
+.statusLinks,
+.progressText {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-3);
 }
 
-.action {
+.action,
+.progressText {
   justify-content: space-between;
 }
 
@@ -36,6 +38,41 @@
 }
 
 .progress {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.progressText {
+  gap: var(--space-1) var(--space-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.progressBar {
+  appearance: none;
+  display: block;
+  inline-size: 100%;
+  block-size: var(--space-2);
+  overflow: hidden;
+  border: 0;
+  border-radius: var(--radius-small);
+  background: var(--surface-hover);
+}
+
+.progressBar::-webkit-progress-bar {
+  background: var(--surface-hover);
+}
+
+.progressBar::-webkit-progress-value {
+  border-radius: var(--radius-small);
+  background: var(--primary);
+}
+
+.progressBar::-moz-progress-bar {
+  border-radius: var(--radius-small);
+  background: var(--primary);
+}
+
+.statusLinks {
   gap: var(--space-2);
   padding-block-start: var(--space-2);
   border-block-start: 1px solid var(--border);

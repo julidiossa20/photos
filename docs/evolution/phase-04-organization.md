@@ -1,10 +1,10 @@
 # Fase 04 · Centro de organización
 
-**Estado** · Implementada, pendiente de revisión y aprobación. **Versión objetivo** · `v0.5.0`. [Plan maestro](master-plan.md#5-plan-maestro-aprobado) · [Seguimiento](progress.md)
+**Estado** · Cierre técnico validado. **Versión objetivo** · `v0.5.0`. [Plan maestro](master-plan.md#5-plan-maestro-aprobado) · [Seguimiento](progress.md)
 
 ## Pantalla y flujo
 
-**Organizar** tendrá una entrada en la barra lateral y en **Más** en móvil. Usará el encabezado y los botones de Photos. Debajo de **Continuar organizando**, una frase mostrará cantidades reales de revisados, pendientes y omitidos. Una lista compacta abrirá las categorías directamente en Fotografías.
+**Organizar** se abre desde la barra lateral o desde **Más** en móvil. Debajo de **Continuar organizando** se muestra una barra con el número de archivos revisados, el total activo y el porcentaje. Una lista compacta abre las categorías directamente en Fotografías.
 
 | Categoría             | Qué incluye                             | Qué se puede hacer                                               |
 | --------------------- | --------------------------------------- | ---------------------------------------------------------------- |
@@ -113,3 +113,10 @@ La migración añade el estado y el punto de continuación a PostgreSQL. Se recu
 - El ensayo HTTP combina 35 decisiones con 35 guardados de posición dentro de un minuto. Cada ruta conserva un máximo de 60 solicitudes por cuenta y minuto. En una pestaña se serializan los guardados pendientes. Entre sesiones prevalece el último guardado procesado en PostgreSQL.
 - Se ejecutaron 120 pruebas de 14 archivos en Docker con PostgreSQL 18. El caso HTTP que alcanza 500 y 1.000 archivos, comprueba los contadores, rechaza un lote superior a 100 y reenvía un lote confirmado duró 588 ms en ese entorno. La API rechazó un deshacer con revisión obsoleta. Las pruebas web cubrieron cancelación, pérdida de conexión entre lotes, orden del catálogo por fecha parcial y recuperación de la lectura.
 - Las consultas de resumen y el índice de la cola general conservan la implementación ya medida con 10.000 y 100.000 archivos. El recorrido filtrado usa la consulta paginada existente. Se conservó la carga de vistas previas bajo demanda.
+
+## Cierre técnico
+
+- La barra relaciona los **revisados** con el total activo (**pendientes + revisados + omitidos**). Archivo y Papelera quedan fuera del total. Con una biblioteca vacía se muestra «0 de 0 archivos revisados» y 0 %. El 100 % se reserva para una biblioteca activa con todos sus archivos revisados. El porcentaje se muestra con hasta un decimal, truncado para que un archivo pendiente u omitido no se redondee a 100 %.
+- **Seleccionar todos los resultados** recorre el catálogo vigente por cursor. Mientras se cargan las páginas, una incorporación o un cambio concurrente puede entrar en el recuento si aparece en una página leída. Un archivo que reaparece se cuenta una sola vez y conserva la primera revisión observada. Al mostrar el recuento queda fijado el conjunto reunido. El usuario puede ajustar esa selección manualmente. Al pulsar una acción, se envían únicamente los identificadores confirmados en lotes de hasta 100. El marcado fija también las revisiones antes del primer lote. Una incorporación posterior al recuento requiere volver a seleccionar resultados.
+- La regresión automatizada simula una incorporación y un archivo que cruza el cursor durante la lectura, además de nuevas incorporaciones entre el recuento y la confirmación y entre lotes. Se comprobó el mismo flujo con dos sesiones HTTP y PostgreSQL aislado. De 102 archivos confirmados, 101 se marcaron y uno informó conflicto. Dos incorporaciones posteriores quedaron pendientes.
+- Chromium mostró 3 de 6 revisados (50 %) con dos pendientes y uno omitido, excluyendo un archivo archivado y otro en Papelera. Se comprobó en escritorio claro de 1440 × 900 y móvil oscuro de 390 × 844. La biblioteca vacía mostró 0 % y la completamente revisada 100 %, ambas con **Continuar organizando** desactivado.

@@ -12,11 +12,7 @@ export async function collectReviewSelection(
     for (const item of page.items)
       if (!items.has(item.id)) items.set(item.id, item.review?.revision ?? 0);
     cursor = page.nextCursor;
-    if (
-      items.size > reviewSelectionLimit ||
-      (cursor && items.size === reviewSelectionLimit)
-    )
-      return null;
+    if (items.size > reviewSelectionLimit) return null;
   } while (cursor);
   return items;
 }

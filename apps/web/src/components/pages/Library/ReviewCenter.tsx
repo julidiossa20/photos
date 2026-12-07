@@ -3,7 +3,7 @@ import {
   organizationNeeds,
   type ReviewSummary,
 } from '@photos/shared';
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api, errorMessage } from '../../../services/api';
 import { Button, ButtonLink } from '../../core/Button';
@@ -34,6 +34,11 @@ const needs: Record<
   },
   location: { icon: 'pin', description: 'Añade un lugar cuando lo conozcas.' },
 };
+const formatCount = new Intl.NumberFormat('es');
+const formatProgress = new Intl.NumberFormat('es', {
+  style: 'percent',
+  maximumFractionDigits: 1,
+});
 export const reviewLabels = {
   pending: 'Pendientes de revisar',
   reviewed: 'Revisados',
@@ -61,7 +66,7 @@ function ReviewCategory({
   icon: IconName;
   to: string;
 }) {
-  const formatted = count.toLocaleString('es');
+  const formatted = formatCount.format(count);
   return (
     <li>
       <Link
@@ -89,6 +94,24 @@ export function ReviewCenter() {
   const [busy, setBusy] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const navigate = useNavigate();
+  const progressId = useId();
+  const { pending, reviewed, deferred } = summary?.states ?? {
+    pending: 0,
+    reviewed: 0,
+    deferred: 0,
+  };
+  const total = pending + reviewed + deferred;
+  const count = `${formatCount.format(reviewed)} de ${formatCount.format(total)} archivos revisados`;
+  const percent = formatProgress.format(
+    total ? Math.floor((reviewed * 1000) / total) / 1000 : 0,
+  );
+  const reviewHint = pending
+    ? 'Retoma la revisión desde el último archivo pendiente.'
+    : total === 0
+      ? 'Tu biblioteca está vacía.'
+      : reviewed === total
+        ? 'Todos los archivos activos están revisados.'
+        : 'Puedes recuperar los archivos omitidos desde Omitidos.';
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: retry starts a fresh request.
   useEffect(() => {
@@ -147,14 +170,10 @@ export function ReviewCenter() {
             <div className={styles.action}>
               <div>
                 <h2>Revisión de la biblioteca</h2>
-                <p>
-                  {summary.states.pending
-                    ? 'Retoma la revisión desde el último archivo pendiente.'
-                    : 'No hay archivos pendientes de revisar.'}
-                </p>
+                <p>{reviewHint}</p>
               </div>
               <Button
-                disabled={busy || !summary.states.pending}
+                disabled={busy || !pending}
                 aria-busy={busy}
                 onClick={() => void resume()}
               >
@@ -162,13 +181,24 @@ export function ReviewCenter() {
               </Button>
             </div>
             <div className={styles.progress}>
+              <div className={styles.progressText}>
+                <span id={progressId}>{count}</span>
+                <strong aria-hidden="true">{percent}</strong>
+              </div>
+              <progress
+                className={styles.progressBar}
+                max={total || 1}
+                value={reviewed}
+                aria-labelledby={progressId}
+                aria-valuetext={percent}
+              />
+            </div>
+            <div className={styles.statusLinks}>
               <ButtonLink variant="subtle" to="/library?review=reviewed">
-                <Icon name="check" /> Revisados (
-                {summary.states.reviewed.toLocaleString('es')})
+                <Icon name="check" /> Revisados ({formatCount.format(reviewed)})
               </ButtonLink>
               <ButtonLink variant="subtle" to="/library?review=deferred">
-                <Icon name="clock" /> Omitidos (
-                {summary.states.deferred.toLocaleString('es')})
+                <Icon name="clock" /> Omitidos ({formatCount.format(deferred)})
               </ButtonLink>
             </div>
           </Panel>
@@ -178,7 +208,7 @@ export function ReviewCenter() {
               <ReviewCategory
                 title={reviewLabels.pending}
                 description="Revisa fotos y vídeos a tu ritmo."
-                count={summary.states.pending}
+                count={pending}
                 icon="photos"
                 to="/library?review=pending"
               />
