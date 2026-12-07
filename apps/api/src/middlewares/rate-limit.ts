@@ -1,9 +1,11 @@
+import type { Options } from 'express-rate-limit';
 import { rateLimit } from 'express-rate-limit';
 import { HttpError } from '../common/errors.js';
 
 export function createRateLimiter(options: {
   windowMs: number;
   limit: number;
+  keyGenerator?: Options['keyGenerator'];
 }) {
   return rateLimit({
     ...options,

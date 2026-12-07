@@ -2,17 +2,17 @@
 
 ## Fase actual
 
-| Punto            | Estado                                                                                                                                               |
-| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Fase             | 03 · Etiquetas y metadatos                                                                                                                           |
-| Versión objetivo | `v0.4.0`                                                                                                                                             |
-| Desarrollo       | Implementado. Pendiente de revisión independiente y aprobación.                                                                                      |
-| Completado       | Etiquetas privadas, fechas de captura de precisión parcial, historial y edición individual y masiva.                                                 |
-| Pendiente        | Revisión independiente y verificación visual en navegador móvil.                                                                                     |
-| Pruebas          | Formato, lint, TypeScript, compilación y 101 pruebas en Docker con PostgreSQL 18. [Evidencias](phase-03-tags-metadata.md#validación-y-recuperación). |
-| Observaciones    | Las etiquetas y el historial se recuperan con la copia coordinada. Su exportación portable se aborda en la fase 09.                                  |
-| Bloqueos         | Ninguno para la revisión local.                                                                                                                      |
-| Siguiente tarea  | Revisar la fase 03 y corregir las observaciones antes de pedir su aprobación.                                                                        |
+| Punto            | Estado                                                                                                                                                                                  |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Fase             | 03 · Etiquetas y metadatos                                                                                                                                                              |
+| Versión objetivo | `v0.4.0`                                                                                                                                                                                |
+| Desarrollo       | Correcciones implementadas. Pendiente de revisión final y aprobación.                                                                                                                   |
+| Completado       | Etiquetas privadas, fechas de captura de precisión parcial, historial y edición individual y masiva.                                                                                    |
+| Pendiente        | Revisión final independiente y aprobación del usuario.                                                                                                                                  |
+| Pruebas          | 107 pruebas en Docker con PostgreSQL 18, formato, lint, tipos, compilación y validación visual en Chromium. [Evidencias](phase-03-tags-metadata.md#revisión-correctiva).                |
+| Observaciones    | El borrado de 100.000 asociaciones ocupó la biblioteca para otras escrituras de etiquetas durante unos 8,4 s. La exportación portable de etiquetas e historial se aborda en la fase 09. |
+| Bloqueos         | Ninguno para la revisión local.                                                                                                                                                         |
+| Siguiente tarea  | Revisar el resultado de las correcciones y decidir la aprobación de la fase 03.                                                                                                         |
 
 ## Fases anteriores
 

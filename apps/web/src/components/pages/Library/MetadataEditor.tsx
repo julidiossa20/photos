@@ -54,11 +54,13 @@ export type MetadataDraft = { changes: MetadataPatch; summary: string[] };
 export function MetadataEditor({
   item,
   busy,
+  blocked = false,
   onCancel,
   onSubmit,
 }: {
   item?: MediaItem;
   busy: boolean;
+  blocked?: boolean;
   onCancel(): void;
   onSubmit(draft: MetadataDraft): void;
 }) {
@@ -112,14 +114,17 @@ export function MetadataEditor({
       `${latitude}, ${longitude}`,
     );
     if (tagAction === 'clear') {
-      input.tags = { action: 'replace', ids: [] };
+      input.tags = { action: 'replace', selection: [] };
       summary.push(tagActions.clear);
     } else if (tagAction) {
       if (!selected.length) {
         setError('Selecciona al menos una etiqueta para esta acción.');
         return;
       }
-      input.tags = { action: tagAction, ids: selected.map(({ id }) => id) };
+      input.tags = {
+        action: tagAction,
+        selection: selected.map(({ id, revision }) => ({ id, revision })),
+      };
       summary.push(
         `${tagActions[tagAction]}. ${selected.map(({ name }) => name).join(', ')}`,
       );
@@ -267,7 +272,7 @@ export function MetadataEditor({
       )}
       {error && <Feedback error>{error}</Feedback>}
       <div className={styles.controls}>
-        <Button type="submit" disabled={busy}>
+        <Button type="submit" disabled={busy || blocked}>
           {item ? 'Guardar cambios' : 'Revisar cambios'}
         </Button>
         <Button

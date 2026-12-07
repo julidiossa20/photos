@@ -334,6 +334,7 @@ describe('Rutas iniciales', () => {
   });
   it('pagina la biblioteca y abre el visor con navegación entre elementos', async () => {
     const first: MediaItem = {
+      revision: 0,
       id: 'media-a',
       kind: 'photo',
       mime: 'image/png',

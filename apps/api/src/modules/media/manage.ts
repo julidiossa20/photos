@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { MediaMetadata, MediaUpdate } from '@photos/shared';
 import type { DataSource, EntityManager } from 'typeorm';
 import { HttpError } from '../../common/errors.js';
+import { selectCapture } from '../metadata/normalize.js';
 import type { StorageSettings } from '../storage/volume.js';
 import { findMedia, publicMedia } from './catalog.js';
 import { syncMetadataSnapshot } from './snapshots.js';
@@ -26,7 +27,7 @@ export async function editMedia(
 ) {
   const changed = await db.transaction(async (manager) => {
     if (changes.tags) await lockTags(manager, owner);
-    return editMediaRecord(manager, owner, id, changes);
+    return editMediaRecord(manager, owner, id, changes, changes.revision);
   });
   if (changed)
     await syncMetadataSnapshot(db, storage, owner, id).catch(() => undefined);
@@ -38,7 +39,8 @@ export async function editMediaRecord(
   owner: string,
   id: string,
   changes: MediaUpdate,
-  review?: { revision: number; operationId: string },
+  revision?: number,
+  operationId?: string,
 ) {
   const records: {
     metadata: MediaMetadata;
@@ -50,9 +52,9 @@ export async function editMediaRecord(
     [owner, id],
   );
   const row = records[0];
-  if (!row || (review && row.trashed_at))
+  if (!row || (operationId && row.trashed_at))
     throw new HttpError(404, 'MEDIA_NOT_FOUND', 'No se encontró el archivo.');
-  if (review && review.revision !== row.metadata_revision)
+  if (revision !== undefined && revision !== row.metadata_revision)
     throw new HttpError(
       409,
       'METADATA_CONFLICT',
@@ -89,9 +91,7 @@ export async function editMediaRecord(
   if (changes.captureDate !== undefined) {
     const date = changes.captureDate;
     const originals = userCandidate(metadata.candidates.capturedAt, null);
-    const original =
-      originals.find(({ instant }) => instant !== null) ??
-      originals.find(({ source }) => source !== 'quicktime');
+    const original = selectCapture(originals);
     if (date?.precision === 'original' && !original)
       throw new HttpError(
         409,
@@ -151,7 +151,7 @@ export async function editMediaRecord(
     await manager.query(
       `INSERT INTO media_metadata_history(id, owner_id, media_id, actor_id, operation_id, changes)
         VALUES ($1, $2, $3, $2, $4, $5)`,
-      [randomUUID(), owner, id, review?.operationId ?? null, history],
+      [randomUUID(), owner, id, operationId ?? null, history],
     );
   await manager.query(
     `UPDATE media SET metadata = $3, favorite = $4, trashed_at = $5,
@@ -175,6 +175,7 @@ export async function removeFromCatalog(
   id: string,
 ) {
   await db.transaction(async (manager) => {
+    await lockTags(manager, owner);
     const records: { trashed_at: Date | null }[] = await manager.query(
       'SELECT trashed_at FROM media WHERE owner_id = $1 AND id = $2 FOR UPDATE',
       [owner, id],

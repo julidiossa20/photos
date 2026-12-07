@@ -16,7 +16,15 @@ import { Readable } from 'node:stream';
 import type { Express } from 'express';
 import request from 'supertest';
 import type { DataSource } from 'typeorm';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import {
+  afterAll,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 import { createApp } from '../src/app.js';
 import { type Config, readConfig } from '../src/config/env.js';
 import { makeDataSource } from '../src/database/data-source.js';
@@ -26,6 +34,7 @@ import { MediaManagement1760000004000 } from '../src/database/migrations/1760000
 import { Albums1760000005000 } from '../src/database/migrations/1760000005000-albums.js';
 import { AlbumFolders1760000013000 } from '../src/database/migrations/1760000013000-album-folders.js';
 import { MediaOrganization1760000014000 } from '../src/database/migrations/1760000014000-media-organization.js';
+import { MetadataReview1760000015000 } from '../src/database/migrations/1760000015000-metadata-review.js';
 import {
   exportLibrary,
   verifyLibraryExport,
@@ -33,8 +42,10 @@ import {
 import { importLooseFiles } from '../src/modules/imports/loose-files.js';
 import { importTakeout } from '../src/modules/imports/takeout-import.js';
 import { registerOriginal } from '../src/modules/media/catalog.js';
+import { applyMetadataBatch } from '../src/modules/media/metadata-batch.js';
 import { reconcileMetadataSnapshots } from '../src/modules/media/snapshots.js';
 import { extractMetadata } from '../src/modules/metadata/extract.js';
+import { normalizeMetadata } from '../src/modules/metadata/normalize.js';
 import {
   completeProcessing,
   processNext,
@@ -126,6 +137,244 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
       if (storage) await rm(storage.root, { recursive: true, force: true });
     });
 
+    it('rechaza una edición individual obsoleta desde otra sesión', async () => {
+      const owner = await account();
+      const other = request.agent(app);
+      await other
+        .post(`${prefix}/auth/web/login`)
+        .set(csrf)
+        .send(owner.credentials)
+        .expect(204);
+      const item = await register(owner.id, 'revision-individual');
+      const path = `${prefix}/media/${item.id}`;
+      const a = await owner.agent.get(path).expect(200);
+      const b = await other.get(path).expect(200);
+      await other
+        .patch(path)
+        .set(csrf)
+        .send({ title: 'Sin revisión' })
+        .expect(428);
+      await owner.agent
+        .patch(path)
+        .set(csrf)
+        .send({ title: 'Primera sesión', revision: a.body.revision })
+        .expect(200);
+      const stale = await other
+        .patch(path)
+        .set(csrf)
+        .send({ title: 'Segunda sesión', revision: b.body.revision });
+      expect(stale.status).toBe(409);
+      expect(stale.body.error.code).toBe('METADATA_CONFLICT');
+      expect((await other.get(path).expect(200)).body.title).toBe(
+        'Primera sesión',
+      );
+    });
+
+    it('rechaza operaciones vencidas antes y después de depurarlas', async () => {
+      const owner = await account();
+      const item = await register(owner.id, 'expiración');
+      const path = `${prefix}/media/metadata`;
+      const [{ id }] = await db.query(
+        "SELECT uuidv7(interval '-8 days') AS id",
+      );
+      await db.query(
+        "INSERT INTO media_metadata_batches(owner_id, id, fingerprint, result, expires_at) VALUES ($1,$2,'expired','{}',now() - interval '1 day')",
+        [owner.id, id],
+      );
+      const { body: review } = await owner.agent
+        .post(`${path}/review`)
+        .set(csrf)
+        .send({ ids: [item.id] })
+        .expect(200);
+      const apply = (operationId: string) =>
+        owner.agent
+          .post(`${path}/batch`)
+          .set(csrf)
+          .send({
+            operationId,
+            targets: review.targets,
+            changes: { title: 'Guardado' },
+          });
+      const expired = await apply(id).expect(409);
+      expect(expired.body.error.code).toBe('METADATA_BATCH_EXPIRED');
+      const applied = await apply(review.operationId).expect(200);
+      expect((await apply(review.operationId).expect(200)).body).toEqual(
+        applied.body,
+      );
+      expect(
+        await db.query('SELECT id FROM media_metadata_batches WHERE id=$1', [
+          id,
+        ]),
+      ).toEqual([]);
+      expect((await apply(id).expect(409)).body.error.code).toBe(
+        'METADATA_BATCH_EXPIRED',
+      );
+    });
+
+    it('detecta el renombrado de una etiqueta elegida y el borrado de una asociación ya revisada', async () => {
+      const { agent, id } = await account();
+      const item = await register(id, 'revisión-etiquetas');
+      const media = `${prefix}/media`;
+      const tags = `${media}/tags`;
+      const { body: tag } = await agent
+        .post(tags)
+        .set(csrf)
+        .send({ name: 'Inicial' })
+        .expect(201);
+      const preview = () =>
+        agent
+          .post(`${media}/metadata/review`)
+          .set(csrf)
+          .send({ ids: [item.id] })
+          .expect(200);
+      const apply = (
+        review: { operationId: string; targets: unknown[] },
+        changes: object,
+      ) =>
+        agent
+          .post(`${media}/metadata/batch`)
+          .set(csrf)
+          .send({
+            operationId: review.operationId,
+            targets: review.targets,
+            changes,
+          })
+          .expect(200);
+      const reviewed = await preview();
+      const { body: updated } = await agent
+        .patch(`${tags}/${tag.id}`)
+        .set(csrf)
+        .send({ name: 'Actualizada' })
+        .expect(200);
+      expect(updated.revision).toBe(tag.revision + 1);
+      const changed = await apply(reviewed.body, {
+        tags: {
+          action: 'add',
+          selection: [{ id: tag.id, revision: tag.revision }],
+        },
+      });
+      expect(changed.body.items).toEqual([
+        { id: item.id, status: 'tag_changed' },
+      ]);
+      await agent
+        .patch(`${media}/${item.id}`)
+        .set(csrf)
+        .send({
+          revision: 0,
+          tags: {
+            action: 'add',
+            selection: [{ id: tag.id, revision: updated.revision }],
+          },
+        })
+        .expect(200);
+      const reviewedMembership = await preview();
+      const removing = await agent.get(`${tags}/${tag.id}/removal`).expect(200);
+      await agent
+        .post(`${tags}/${tag.id}/remove`)
+        .set(csrf)
+        .send({ confirmation: removing.body.confirmation })
+        .expect(204);
+      const conflict = await apply(reviewedMembership.body, {
+        tags: { action: 'replace', selection: [] },
+      });
+      expect(conflict.body.items).toEqual([
+        { id: item.id, status: 'conflict' },
+      ]);
+      const afterRemoval = await preview();
+      const missing = await apply(afterRemoval.body, {
+        tags: {
+          action: 'add',
+          selection: [{ id: tag.id, revision: updated.revision }],
+        },
+      });
+      expect(missing.body.items).toEqual([
+        { id: item.id, status: 'tag_unavailable' },
+      ]);
+    });
+
+    it('limita la creación de etiquetas por cuenta y no registra datos privados de las solicitudes', async () => {
+      const built = createApp(config, db);
+      app = built.app;
+      const log = vi.spyOn(built.logger, 'info');
+      const owner = await account();
+      const outsider = await account();
+      const name = 'Etiqueta particular de prueba';
+      const path = `${prefix}/media/tags`;
+      const { body: tag } = await owner.agent
+        .post(path)
+        .set(csrf)
+        .send({ name })
+        .expect(201);
+      const privateData = await outsider.agent
+        .get(`${path}/${tag.id}/removal`)
+        .expect(404);
+      expect(JSON.stringify(privateData.body)).not.toContain(name);
+      await outsider.agent.get(path).query({ q: name }).expect(200);
+      for (let n = 0; n < 29; n += 1)
+        await owner.agent
+          .post(path)
+          .set(csrf)
+          .send({ name: `Etiqueta ${n}` })
+          .expect(201);
+      await owner.agent
+        .post(path)
+        .set(csrf)
+        .send({ name: 'Exceso' })
+        .expect(429);
+      await outsider.agent
+        .post(path)
+        .set(csrf)
+        .send({ name: 'Mi etiqueta' })
+        .expect(201);
+      expect(JSON.stringify(log.mock.calls)).not.toContain(name);
+      expect(JSON.stringify(log.mock.calls)).not.toContain(tag.id);
+      log.mockRestore();
+    });
+
+    it('exige una confirmación vigente del total al borrar una etiqueta', async () => {
+      const owner = await account();
+      const first = await register(owner.id, 'confirmación');
+      const second = await register(owner.id, 'papelera', alternate);
+      const path = `${prefix}/media`;
+      const { body: tag } = await owner.agent
+        .post(`${path}/tags`)
+        .set(csrf)
+        .send({ name: 'Revisión' })
+        .expect(201);
+      const file = (id: string) => owner.agent.patch(`${path}/${id}`).set(csrf);
+      await file(first.id)
+        .send({
+          tags: { action: 'add', selection: [{ id: tag.id, revision: 0 }] },
+          archived: true,
+          revision: 0,
+        })
+        .expect(200);
+      const preview = await owner.agent.get(`${path}/tags/${tag.id}/removal`);
+      expect(preview.status).toBe(200);
+      expect(preview.body.count).toBe(1);
+      await file(second.id)
+        .send({
+          tags: { action: 'add', selection: [{ id: tag.id, revision: 0 }] },
+          trashed: true,
+          revision: 0,
+        })
+        .expect(200);
+      await owner.agent
+        .post(`${path}/tags/${tag.id}/remove`)
+        .set(csrf)
+        .send({ confirmation: preview.body.confirmation })
+        .expect(409);
+      const current = await owner.agent
+        .get(`${path}/tags/${tag.id}/removal`)
+        .expect(200);
+      expect(current.body.count).toBe(2);
+      await owner.agent
+        .post(`${path}/tags/${tag.id}/remove`)
+        .set(csrf)
+        .send({ confirmation: current.body.confirmation })
+        .expect(204);
+    });
+
     it('edita las fechas por precisión, pagina los periodos y conserva el original y sus candidatos', async () => {
       const { agent, id: owner } = await account();
       const path = `${prefix}/media`;
@@ -149,7 +398,10 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
       const { body: edited } = await agent
         .patch(`${path}/${month.id}`)
         .set(csrf)
-        .send({ captureDate: { precision: 'month', value: '2005-08' } })
+        .send({
+          revision: 0,
+          captureDate: { precision: 'month', value: '2005-08' },
+        })
         .expect(200);
       expect(edited).toMatchObject({
         partialCapture: { precision: 'month', value: '2005-08' },
@@ -160,7 +412,10 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
       await agent
         .patch(`${path}/${year.id}`)
         .set(csrf)
-        .send({ captureDate: { precision: 'year', value: '2005' } })
+        .send({
+          revision: 0,
+          captureDate: { precision: 'year', value: '2005' },
+        })
         .expect(200);
       const { body: summary } = await agent.get(`${path}/timeline`).expect(200);
       expect(summary).toEqual({
@@ -216,7 +471,10 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
       await agent
         .patch(`${path}/${year.id}`)
         .set(csrf)
-        .send({ captureDate: { precision: 'day', value: '2004-02-29' } })
+        .send({
+          revision: 1,
+          captureDate: { precision: 'day', value: '2004-02-29' },
+        })
         .expect(200);
       const { body: leapDay } = await agent
         .get(path)
@@ -228,7 +486,10 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
       const { body: restored } = await agent
         .patch(`${path}/${month.id}`)
         .set(csrf)
-        .send({ captureDate: { precision: 'original' } })
+        .send({
+          revision: edited.revision,
+          captureDate: { precision: 'original' },
+        })
         .expect(200);
       expect(restored.capturedAt).toBe(before[0].metadata.capturedAt.instant);
       expect(restored.partialCapture).toBeUndefined();
@@ -244,6 +505,9 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
         .get(`${path}/${month.id}/original`)
         .expect(200);
       expect(original.body).toEqual(image);
+      expect(createHash('sha256').update(original.body).digest('hex')).toBe(
+        before[0].sha256,
+      );
       const { body: details } = await agent
         .get(`${path}/${month.id}/metadata`)
         .expect(200);
@@ -293,12 +557,20 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
       await secondSession
         .patch(`${path}/${second.id}`)
         .set(csrf)
-        .send({ title: 'Otra sesión' })
+        .send({ title: 'Otra sesión', revision: 0 })
         .expect(200);
       const body = {
-        operationId: randomUUID(),
+        operationId: review.operationId,
         targets: review.targets,
-        changes: { tags: { action: 'add', ids: [tag.id, extra.id] } },
+        changes: {
+          tags: {
+            action: 'add',
+            selection: [tag, extra].map(({ id, revision }) => ({
+              id,
+              revision,
+            })),
+          },
+        },
       };
       const apply = (data: unknown) =>
         owner.agent
@@ -342,7 +614,13 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
       await owner.agent
         .patch(`${path}/${first.id}`)
         .set(csrf)
-        .send({ tags: { action: 'remove', ids: [extra.id] } })
+        .send({
+          revision: 1,
+          tags: {
+            action: 'remove',
+            selection: [{ id: extra.id, revision: 0 }],
+          },
+        })
         .expect(200);
       const { body: renamed } = await owner.agent
         .get(`${path}/${first.id}/metadata`)
@@ -351,17 +629,126 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
       await owner.agent
         .patch(`${path}/${first.id}`)
         .set(csrf)
-        .send({ tags: { action: 'replace', ids: [extra.id] } })
+        .send({
+          revision: 2,
+          tags: {
+            action: 'replace',
+            selection: [{ id: extra.id, revision: 0 }],
+          },
+        })
+        .expect(200);
+      const confirmation = await owner.agent
+        .get(`${path}/tags/${extra.id}/removal`)
         .expect(200);
       await owner.agent
         .post(`${path}/tags/${extra.id}/remove`)
         .set(csrf)
-        .send({})
+        .send({ confirmation: confirmation.body.confirmation })
         .expect(204);
       const { body: deleted } = await owner.agent
         .get(`${path}/${first.id}/metadata`)
         .expect(200);
       expect(deleted.tags).toEqual([]);
+    });
+
+    it('restaura la prioridad de importación y conserva la fecha parcial en álbumes, favoritos y archivo', async () => {
+      const owner = await account();
+      const path = `${prefix}/media`;
+      const item = await register(owner.id, 'prioridad');
+      const inputs = [
+        {
+          exif: {
+            'ExifIFD:DateTimeOriginal': '2001:02:03 10:00:00',
+            'XMP-exif:DateTimeOriginal': '2002:03:04 11:00:00+00:00',
+          },
+          source: 'xmp',
+        },
+        {
+          exif: {
+            'ExifIFD:DateTimeOriginal': '2001:02:03 10:00:00',
+            'XMP-exif:DateTimeOriginal': '2002:03:04 11:00:00',
+          },
+          source: 'exif',
+        },
+        {
+          takeout: { photoTakenTime: { timestamp: '1124107200' } },
+          exif: {
+            'ExifIFD:DateTimeOriginal': '2001:02:03 10:00:00',
+            'ExifIFD:OffsetTimeOriginal': '+00:00',
+          },
+          source: 'takeout.photoTakenTime',
+        },
+      ];
+      let revision = 0;
+      const patch = (data: object) =>
+        owner.agent
+          .patch(`${path}/${item.id}`)
+          .set(csrf)
+          .send({ revision, ...data })
+          .expect(200);
+      for (const { source, ...input } of inputs) {
+        const normalized = normalizeMetadata({
+          originalName: 'Sintética.png',
+          mime: 'image/png',
+          size: image.length,
+          ...input,
+        });
+        expect(normalized.capturedAt?.source).toBe(source);
+        await db.query(
+          'UPDATE media SET metadata = metadata || $2::jsonb WHERE id = $1',
+          [
+            item.id,
+            {
+              capturedAt: normalized.capturedAt,
+              candidates: normalized.candidates,
+            },
+          ],
+        );
+        revision = (
+          await patch({ captureDate: { precision: 'year', value: '1998' } })
+        ).body.revision;
+        const restored = await patch({
+          captureDate: { precision: 'original' },
+        });
+        revision = restored.body.revision;
+        expect(restored.body).toMatchObject({
+          captureSource: source,
+          capturedAt: normalized.capturedAt?.instant,
+          localTime: normalized.capturedAt?.localTime,
+        });
+      }
+      const partialCapture = { precision: 'month', value: '2005-08' };
+      await patch({
+        captureDate: partialCapture,
+        favorite: true,
+        archived: true,
+      });
+      const albums = `${prefix}/albums`;
+      const { body: album } = await owner.agent
+        .post(albums)
+        .set(csrf)
+        .send({ name: 'Recuerdos' })
+        .expect(201);
+      await owner.agent
+        .post(`${albums}/${album.id}/items`)
+        .set(csrf)
+        .send({ action: 'add', ids: [item.id] })
+        .expect(204);
+      for (const query of [
+        { album: album.id },
+        { view: 'favorites' },
+        { view: 'archive', from: '2005-08-01', to: '2005-08-31' },
+      ]) {
+        const { body } = await owner.agent.get(path).query(query).expect(200);
+        expect(body.items).toMatchObject([{ id: item.id, partialCapture }]);
+      }
+      expect(
+        (await owner.agent.get(path).query({ timeline: 'all' }).expect(200))
+          .body.items,
+      ).toEqual([]);
+      expect(
+        (await owner.agent.get(`${path}/${item.id}`).expect(200)).body,
+      ).toMatchObject({ partialCapture, capturedAt: null, localTime: null });
     });
 
     it('confirma la edición masiva aunque la copia derivada deba reconciliarse', async () => {
@@ -387,7 +774,7 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
           .post(`${path}/metadata/batch`)
           .set(csrf)
           .send({
-            operationId: randomUUID(),
+            operationId: review.operationId,
             targets: review.targets,
             changes: { captureDate: { precision: 'year', value: '1998' } },
           })
@@ -553,7 +940,7 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
       await owner.agent
         .patch(`${path}/${corrected.id}`)
         .set(csrf)
-        .send({ capturedAt: '2007-01-02T03:04:05.000Z' })
+        .send({ revision: 0, capturedAt: '2007-01-02T03:04:05.000Z' })
         .expect(200);
       const correctedTimeline = await owner.agent
         .get(`${path}/timeline`)
@@ -1334,13 +1721,14 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
       await other.agent
         .patch(route)
         .set(csrf)
-        .send({ title: 'Ajeno' })
+        .send({ title: 'Ajeno', revision: 0 })
         .expect(404);
       await owner.agent
         .patch(route)
         .set(csrf)
         .send({
           title: 'Cambios de prueba',
+          revision: 0,
           description: 'Descripción',
           favorite: true,
           archived: true,
@@ -1556,6 +1944,7 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
                 instant: '1999-01-01T03:00:00Z',
                 localTime: '1998-12-31T22:00:00',
               },
+              title: null,
             },
           ],
         );
@@ -1574,6 +1963,8 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
         await new AlbumFolders1760000013000().up(runner);
         const migration = new MediaOrganization1760000014000();
         await migration.up(runner);
+        const reviewMigration = new MetadataReview1760000015000();
+        await reviewMigration.up(runner);
         expect(
           await runner.query(
             'SELECT photos_capture_key(metadata) AS capture, metadata_revision FROM media WHERE id = $1',
@@ -1594,7 +1985,7 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
             addMembership: true,
             appendHistory: true,
             rewriteHistory: false,
-            removeBatch: false,
+            removeBatch: true,
           },
         ]);
         expect(
@@ -1618,6 +2009,41 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
           { privilege: 'DELETE', allowed: true },
           { privilege: 'TRUNCATE', allowed: false },
         ]);
+        expect(
+          await runner.query(`
+          SELECT has_table_privilege('photos_app', 'media_metadata_batches', 'UPDATE') AS "rewriteBatch",
+          has_table_privilege('photos_app', 'media_metadata_history', 'DELETE') AS "removeHistory"
+        `),
+        ).toEqual([{ rewriteBatch: false, removeHistory: false }]);
+        const [{ id: expired, current }]: [{ id: string; current: string }] =
+          await runner.query(
+            "SELECT uuidv7(interval '-8 days') AS id, uuidv7() AS current",
+          );
+        await runner.query(
+          "INSERT INTO media_metadata_batches(owner_id,id,fingerprint,result,expires_at) VALUES ($1,$2,'expired','{}',now() - interval '1 day')",
+          [owner.id, expired],
+        );
+        await runner.query(
+          `GRANT USAGE ON SCHEMA ${schema} TO photos_app; GRANT SELECT, UPDATE ON media TO photos_app; SET LOCAL ROLE photos_app`,
+        );
+        const scoped: Pick<DataSource, 'transaction'> = {
+          transaction: runner.manager.transaction.bind(runner.manager),
+        };
+        expect(
+          await applyMetadataBatch(scoped, storage, owner.id, {
+            operationId: current,
+            targets: [{ id: media, revision: 0 }],
+            changes: { title: null },
+          }),
+        ).toEqual({ items: [{ id: media, status: 'unchanged' }] });
+        expect(
+          await runner.query(
+            'SELECT id FROM media_metadata_batches WHERE id = $1',
+            [expired],
+          ),
+        ).toEqual([]);
+        await runner.query('RESET ROLE');
+        await reviewMigration.down(runner);
         await migration.down(runner);
         expect(
           await runner.query('SELECT sha256 FROM media WHERE id = $1', [media]),

@@ -1,5 +1,9 @@
 import { randomUUID } from 'node:crypto';
-import type { MediaTag, MediaTagChange } from '@photos/shared';
+import type {
+  MediaTag,
+  MediaTagChange,
+  TagRemovalPreview,
+} from '@photos/shared';
 import type { DataSource, EntityManager } from 'typeorm';
 import { HttpError } from '../../common/errors.js';
 
@@ -17,7 +21,7 @@ export async function listTags(
   offset: number,
 ) {
   const items: MediaTag[] = await db.query(
-    `SELECT tag.id, tag.name, count(item.id)::integer AS count FROM media_tags tag
+    `SELECT tag.id, tag.name, tag.revision, count(item.id)::integer AS count FROM media_tags tag
       LEFT JOIN media_tag_memberships membership ON (membership.owner_id, membership.tag_id) = (tag.owner_id, tag.id)
       LEFT JOIN media item ON (item.owner_id, item.id) = (membership.owner_id, membership.media_id)
         AND item.trashed_at IS NULL
@@ -55,7 +59,17 @@ export async function saveTag(
         'Ya existe una etiqueta con ese nombre.',
       );
     if (!id) {
-      const created = { id: randomUUID(), name, count: 0 };
+      const [usage]: { full: boolean }[] = await manager.query(
+        'SELECT EXISTS (SELECT 1 FROM media_tags WHERE owner_id = $1 OFFSET 9999 LIMIT 1) AS full',
+        [owner],
+      );
+      if (usage?.full)
+        throw new HttpError(
+          409,
+          'TAG_CATALOG_LIMIT',
+          'La biblioteca admite hasta 10.000 etiquetas.',
+        );
+      const created = { id: randomUUID(), name, count: 0, revision: 0 };
       await manager.query(
         'INSERT INTO media_tags(id, owner_id, name, normalized_name) VALUES ($1, $2, $3, $4)',
         [created.id, owner, name, normalized],
@@ -64,8 +78,9 @@ export async function saveTag(
     }
     const rows: MediaTag[] = await manager.query(
       `WITH updated AS (
-        UPDATE media_tags SET name = $3, normalized_name = $4, updated_at = now()
-        WHERE owner_id = $1 AND id = $2 RETURNING id, name
+        UPDATE media_tags SET name = $3::text, normalized_name = $4, updated_at = now(),
+          revision = revision + CASE WHEN name::text IS DISTINCT FROM $3::text THEN 1 ELSE 0 END
+        WHERE owner_id = $1 AND id = $2 RETURNING id, name, revision
       ) SELECT updated.*, (SELECT count(*)::integer FROM media_tag_memberships member
         JOIN media item ON (item.owner_id, item.id) = (member.owner_id, member.media_id)
         WHERE member.owner_id = $1 AND member.tag_id = updated.id AND item.trashed_at IS NULL
@@ -78,13 +93,47 @@ export async function saveTag(
   });
 }
 
-export async function deleteTag(db: DataSource, owner: string, id: string) {
+export async function previewTagRemoval(
+  db: Pick<DataSource, 'query'>,
+  owner: string,
+  id: string,
+) {
+  const [preview]: TagRemovalPreview[] = await db.query(
+    `SELECT tag.name, count(member.media_id)::integer AS count,
+      encode(sha256(convert_to(tag.id::text || ':' || tag.revision::text || ':' ||
+        coalesce(string_agg(member.media_id::text, ',' ORDER BY member.media_id), ''),
+        'UTF8')), 'hex') AS confirmation
+    FROM media_tags tag LEFT JOIN media_tag_memberships member
+      ON (member.owner_id, member.tag_id) = (tag.owner_id, tag.id)
+    WHERE tag.owner_id = $1 AND tag.id = $2 GROUP BY tag.id`,
+    [owner, id],
+  );
+  if (!preview) throw missingTag();
+  return preview;
+}
+
+export async function deleteTag(
+  db: DataSource,
+  owner: string,
+  id: string,
+  confirmation: string,
+) {
   await db.transaction(async (manager) => {
     await lockTags(manager, owner);
+    if (
+      (await previewTagRemoval(manager, owner, id)).confirmation !==
+      confirmation
+    )
+      throw new HttpError(
+        409,
+        'TAG_REMOVAL_CHANGED',
+        'La etiqueta o sus archivos asociados cambiaron. Revisa el total actualizado.',
+      );
     await manager.query(
       `UPDATE media item SET metadata_revision = metadata_revision + 1
-        WHERE item.owner_id = $1 AND EXISTS (SELECT 1 FROM media_tag_memberships member
-        WHERE member.owner_id = $1 AND member.tag_id = $2 AND member.media_id = item.id)`,
+        FROM media_tag_memberships member
+        WHERE (member.owner_id, member.media_id) = (item.owner_id, item.id)
+          AND member.owner_id = $1 AND member.tag_id = $2`,
       [owner, id],
     );
     await manager.query(
@@ -108,18 +157,27 @@ export async function planTags(
   media: string,
   change: MediaTagChange,
 ) {
-  const found: { id: string }[] = await manager.query(
-    'SELECT id FROM media_tags WHERE owner_id = $1 AND id = ANY($2::uuid[])',
-    [owner, change.ids],
+  const requested = new Map(
+    change.selection.map(({ id, revision }) => [id, revision]),
   );
-  if (found.length !== change.ids.length) throw missingTag();
+  const found: { id: string; revision: number }[] = await manager.query(
+    'SELECT id, revision FROM media_tags WHERE owner_id = $1 AND id = ANY($2::uuid[])',
+    [owner, [...requested.keys()]],
+  );
+  if (found.length !== requested.size) throw missingTag();
+  if (found.some(({ id, revision }) => requested.get(id) !== revision))
+    throw new HttpError(
+      409,
+      'TAG_CHANGED',
+      'Una etiqueta cambió de nombre. Actualiza la selección antes de guardar.',
+    );
   const rows: { tag_id: string }[] = await manager.query(
     'SELECT tag_id FROM media_tag_memberships WHERE owner_id = $1 AND media_id = $2 ORDER BY tag_id',
     [owner, media],
   );
   const before = rows.map(({ tag_id }) => tag_id);
   const next = new Set(change.action === 'replace' ? [] : before);
-  for (const id of change.ids) {
+  for (const id of requested.keys()) {
     if (change.action === 'remove') next.delete(id);
     else next.add(id);
   }

@@ -89,4 +89,28 @@ La [decisión de arquitectura](../adr/020-etiquetas-y-fechas-de-captura.md) expl
 - Pasaron formato, lint, TypeScript, compilación de API y web, y 101 pruebas en Docker con PostgreSQL 18 limpio.
 - Las pruebas cubren tipos de fecha y bisiestos, paginación, aislamiento, conflictos entre dos sesiones, reintentos, cancelación, migración y permisos. Se compararon el SHA-256 y los bytes originales y se verificó la reconciliación de una copia JSON pendiente.
 - Con 100.000 filas sintéticas y páginas de 25 elementos, PostgreSQL usó el índice de captura. La primera página y el salto mensual tomaron 0,60 y 0,59 ms. El filtro de un mes pasó de 191 ms a 0,87 ms al acotar por periodo antes de comprobar la precisión. Son tiempos de ejecución SQL del ensayo local, sin latencia HTTP.
-- Pendiente la revisión visual en un navegador móvil. Las pruebas de interfaz verificaron el foco, la revisión y la cancelación en un DOM de pruebas.
+- Las pruebas de interfaz verificaron el foco, la revisión y la cancelación en un DOM de pruebas.
+
+## Revisión correctiva
+
+- Dos sesiones podían sobrescribir una corrección individual. Ahora el visor envía la revisión capturada al abrir el editor. Si otra sesión ya guardó cambios, la API rechaza el guardado obsoleto y el visor permite descartar el borrador y cargar la versión actual.
+- El renombrado incrementa la revisión de la etiqueta. Si cambia una etiqueta elegida para un lote, se devuelve el motivo y se requiere volver a elegirla. Borrar una etiqueta deja una entrada de historial e incrementa la revisión de los archivos afectados. La vista previa del borrado cuenta todo el catálogo, incluidos Archivo y Papelera, y se revalida en la transacción antes de retirar asociaciones.
+- Un resultado de lote se puede recuperar durante siete días. Después, el servidor rechaza ese identificador incluso si ya retiró su resultado. Una operación válida nueva depura hasta 100 resultados vencidos de la misma cuenta. Cada cuenta admite hasta 5.000 resultados vigentes. Los vencidos de una biblioteca inactiva quedan en PostgreSQL hasta que vuelva a aplicar un lote.
+- Se aplican límites por cuenta y minuto. Hasta 60 escrituras individuales de información, 20 confirmaciones de lotes, 30 altas o cambios de nombre de etiquetas y 10 solicitudes entre consultas de impacto y borrados. Se conservan los límites de entrada y el control general por IP. El catálogo admite hasta 10.000 etiquetas propias y cada archivo hasta 50.
+- La migración `1760000015000` añade revisiones de etiqueta y vencimiento de lotes. El rol de aplicación puede leer, insertar y depurar los resultados de lotes. El historial admite lectura e inserción. La prueba ejecuta la depuración y aplica un lote bajo el rol de aplicación.
+- La importación y la restauración seleccionan la fecha con la misma función. Se probó la prioridad de Takeout, EXIF y XMP, la presentación de fechas parciales en las distintas vistas y la conservación del SHA-256 de los originales.
+
+En Chromium se revisó el editor individual y la confirmación masiva con datos de prueba. Se usaron 1366 × 900 y 390 × 844 con temas claro y oscuro. Se comprobó el recorrido por teclado, el foco en la revisión, el retorno al cerrar con Escape, el resultado tras confirmar y el total del borrado en móvil. Las capturas de la sesión muestran estos estados.
+
+Pasaron 107 pruebas en Docker con PostgreSQL 18, además del formato, lint, TypeScript y la compilación. Después de separar las dos escrituras principales del borrado, se volvieron a ejecutar con éxito las cuatro pruebas afectadas y los tipos de la API.
+
+### Borrado con muchas asociaciones
+
+Medición local con archivos sintéticos, bloqueo por propietario y el límite habitual de 10 segundos por sentencia SQL. El WAL incluye las revisiones de los archivos, el historial y la retirada de asociaciones.
+
+| Asociaciones | Vista previa | Transacción | Espera de otra escritura con etiquetas de la misma cuenta | Lectura simultánea | WAL aproximado |
+| ------------ | ------------ | ----------- | --------------------------------------------------------- | ------------------ | -------------- |
+| 10.000       | 9 ms         | 1,24 s      | 1,21 s                                                    | 2 ms               | 26 MB          |
+| 100.000      | 56 ms        | 8,38 s      | 8,37 s                                                    | 10 ms              | 205 MB         |
+
+La revisión de archivos y la inserción de historial se ejecutan por separado dentro de la misma transacción. Con 100.000 asociaciones cada sentencia tomó unos 4,1 segundos, frente a 8,2 segundos cuando se ejecutaron juntas. El borrado mantiene su atomicidad. En equipos más lentos, el volumen de escritura y la espera de otras ediciones de etiquetas de esa cuenta pueden ser mayores.

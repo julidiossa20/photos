@@ -32,6 +32,7 @@ describe('Edición masiva desde la galería', () => {
 
   it('permite revisar y cancelar sin enviar escrituras', async () => {
     const review = vi.spyOn(api, 'reviewMetadata').mockResolvedValue({
+      operationId: 'review-one',
       targets: [{ id: 'first', revision: 0 }],
       unavailable: ['removed'],
     });
@@ -70,6 +71,7 @@ describe('Edición masiva desde la galería', () => {
     const review = vi
       .spyOn(api, 'reviewMetadata')
       .mockResolvedValueOnce({
+        operationId: 'review-one',
         targets: [
           { id: 'first', revision: 1 },
           { id: 'second', revision: 2 },
@@ -77,6 +79,7 @@ describe('Edición masiva desde la galería', () => {
         unavailable: [],
       })
       .mockResolvedValueOnce({
+        operationId: 'review-two',
         targets: [{ id: 'second', revision: 3 }],
         unavailable: [],
       });
@@ -107,7 +110,7 @@ describe('Edición masiva desde la galería', () => {
     ).toBeTruthy();
     expect(refresh).toHaveBeenCalledOnce();
     expect(apply).toHaveBeenCalledWith({
-      operationId: expect.any(String),
+      operationId: 'review-one',
       targets: [
         { id: 'first', revision: 1 },
         { id: 'second', revision: 2 },

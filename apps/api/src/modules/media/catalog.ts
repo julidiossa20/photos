@@ -26,6 +26,7 @@ import {
 } from './timeline.js';
 
 type CatalogRow = {
+  metadata_revision: number;
   id: string;
   cursor_sort_at: string;
   metadata: MediaMetadata;
@@ -176,7 +177,7 @@ export async function registerOriginal(
 }
 
 const select = `
-  SELECT item.id, to_char(item.sort_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS cursor_sort_at,
+  SELECT item.id, item.metadata_revision, to_char(item.sort_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS cursor_sort_at,
     ${captureMonthSql} AS cursor_period,
     ${captureTimeSql} AS cursor_capture,
     item.metadata, original.sha256, original.mime, original.size_bytes,
@@ -299,6 +300,7 @@ export function publicMedia(item: CatalogRow): MediaItem {
     video,
   } = item.metadata;
   return {
+    revision: item.metadata_revision,
     id: item.id,
     kind,
     mime: item.mime,

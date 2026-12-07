@@ -1,7 +1,7 @@
+import { ApiError } from '@photos/api-client';
 import {
   type MetadataBatch,
   type MetadataBatchResult,
-  type MetadataReview,
   metadataBatchLimit,
 } from '@photos/shared';
 import { useEffect, useRef, useState } from 'react';
@@ -21,6 +21,7 @@ const resultLabels: Record<Result['status'], string> = {
   no_source: 'Sin fecha original',
   tag_limit: 'Superan el máximo de etiquetas',
   tag_unavailable: 'Alguna etiqueta ya no está disponible',
+  tag_changed: 'Alguna etiqueta cambió de nombre',
 };
 
 function chunks<T>(items: T[]) {
@@ -42,10 +43,15 @@ export function BulkMetadataDialog({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [draft, setDraft] = useState<MetadataDraft>();
-  const [review, setReview] = useState<MetadataReview>();
+  const [review, setReview] = useState<{
+    count: number;
+    unavailable: number;
+  }>();
   const [batches, setBatches] = useState<MetadataBatch[]>([]);
   const [results, setResults] = useState<Result[]>([]);
   const [started, setStarted] = useState(false);
+  const [expired, setExpired] = useState(false);
+  const [editorVersion, setEditorVersion] = useState(0);
   const [selected, setSelected] = useState(ids);
   const heading = useRef<HTMLHeadingElement>(null);
   const reviewing = draft !== undefined;
@@ -57,21 +63,24 @@ export function BulkMetadataDialog({
     setBusy(true);
     setError('');
     try {
-      const reviewed: MetadataReview = { targets: [], unavailable: [] };
+      let count = 0;
+      let unavailable = 0;
+      const reviewed: MetadataBatch[] = [];
       for (const group of chunks(targets)) {
         const response = await api.reviewMetadata(group);
-        reviewed.targets.push(...response.targets);
-        reviewed.unavailable.push(...response.unavailable);
+        count += response.targets.length;
+        unavailable += response.unavailable.length;
+        if (response.targets.length)
+          reviewed.push({
+            operationId: response.operationId,
+            targets: response.targets,
+            changes: next.changes,
+          });
       }
-      setReview(reviewed);
+      setReview({ count, unavailable });
       setDraft(next);
-      setBatches(
-        chunks(reviewed.targets).map((targets) => ({
-          operationId: crypto.randomUUID(),
-          targets,
-          changes: next.changes,
-        })),
-      );
+      setBatches(reviewed);
+      setExpired(false);
       setSelected(targets);
       setStarted(false);
       setResults([]);
@@ -95,6 +104,10 @@ export function BulkMetadataDialog({
         changed ||= response.items.some(({ status }) => status === 'applied');
       }
     } catch (failure) {
+      setExpired(
+        failure instanceof ApiError &&
+          failure.code === 'METADATA_BATCH_EXPIRED',
+      );
       setError(`No se pudo completar el envío. ${errorMessage(failure)}`);
     } finally {
       if (changed) onApplied();
@@ -113,6 +126,9 @@ export function BulkMetadataDialog({
         status !== 'unavailable',
     )
     .map(({ id }) => id);
+  const staleTags = results.some(
+    ({ status }) => status === 'tag_changed' || status === 'tag_unavailable',
+  );
 
   return (
     <Dialog title="Editar información de la selección" onClose={close}>
@@ -124,6 +140,7 @@ export function BulkMetadataDialog({
       </p>
       <div hidden={Boolean(draft)} inert={Boolean(draft)}>
         <MetadataEditor
+          key={editorVersion}
           busy={busy}
           onCancel={close}
           onSubmit={(next) => void prepare(next)}
@@ -140,11 +157,11 @@ export function BulkMetadataDialog({
             ))}
           </ul>
           <p>Los demás campos conservarán sus valores.</p>
-          {review.unavailable.length > 0 && (
+          {review.unavailable > 0 && (
             <p>
-              {review.unavailable.length === 1
+              {review.unavailable === 1
                 ? '1 archivo ya no está disponible y se omitirá.'
-                : `${review.unavailable.length} archivos ya no están disponibles y se omitirán.`}
+                : `${review.unavailable} archivos ya no están disponibles y se omitirán.`}
             </p>
           )}
           {started && (
@@ -178,18 +195,44 @@ export function BulkMetadataDialog({
               <Button
                 variant="secondary"
                 disabled={busy}
-                onClick={() => void prepare(draft, failed)}
+                onClick={() => {
+                  if (!staleTags) {
+                    void prepare(draft, failed);
+                    return;
+                  }
+                  setSelected(failed);
+                  setDraft(undefined);
+                  setEditorVersion(editorVersion + 1);
+                  setError(
+                    'Revisa los campos y elige las etiquetas disponibles para los archivos que faltan.',
+                  );
+                }}
               >
                 Revisar fallidos ({failed.length})
               </Button>
             )}
-            {batches.length > 0 && (
+            {batches.length > 0 && expired && (
+              <Button
+                disabled={busy}
+                onClick={() =>
+                  void prepare(
+                    draft,
+                    batches.flatMap((batch) =>
+                      batch.targets.map(({ id }) => id),
+                    ),
+                  )
+                }
+              >
+                Volver a revisar pendientes
+              </Button>
+            )}
+            {batches.length > 0 && !expired && (
               <Button disabled={busy} onClick={() => void apply()}>
                 {busy
                   ? 'Aplicando…'
                   : started
                     ? 'Reintentar pendientes'
-                    : `Confirmar cambios en ${review.targets.length}`}
+                    : `Confirmar cambios en ${review.count}`}
               </Button>
             )}
           </div>

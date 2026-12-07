@@ -34,6 +34,7 @@ import type {
   PasswordChange,
   PhotoMatches,
   Registration,
+  TagRemovalPreview,
   TakeoutEntries,
   TakeoutInbox,
   TakeoutPreview,
@@ -335,11 +336,22 @@ export function createApi({
           body: JSON.stringify({ name }),
         },
       ),
-    removeTag: (id: string) =>
-      authenticated<void>(`/media/tags/${encodeURIComponent(id)}/remove`, {
-        method: 'POST',
-        body: '{}',
-      }),
+    previewTagRemoval: (id: string, signal?: AbortSignal) =>
+      authenticated<TagRemovalPreview>(
+        `/media/tags/${encodeURIComponent(id)}/removal`,
+        {},
+        signal,
+      ),
+    removeTag: (id: string, confirmation: string) =>
+      authenticated<void>(
+        `/media/tags/${encodeURIComponent(id)}/remove`,
+        {
+          method: 'POST',
+          body: JSON.stringify({ confirmation }),
+        },
+        undefined,
+        60_000,
+      ),
     mediaOrganization: (id: string, signal?: AbortSignal) =>
       authenticated<MediaOrganization>(
         `/media/${encodeURIComponent(id)}/metadata`,

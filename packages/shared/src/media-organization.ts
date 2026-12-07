@@ -25,24 +25,41 @@ export const mediaTagInputSchema = z.strictObject({
     .transform((name) => name.normalize('NFC').trim().replace(/\s+/gu, ' '))
     .pipe(z.string().min(1).max(80)),
 });
-const tagIds = z
-  .array(z.uuid())
+export const metadataRevisionSchema = z.number().int().nonnegative();
+const tagSelection = z
+  .array(z.strictObject({ id: z.uuid(), revision: metadataRevisionSchema }))
   .max(50)
-  .refine((ids) => new Set(ids).size === ids.length);
+  .refine(
+    (selection) =>
+      new Set(selection.map(({ id }) => id)).size === selection.length,
+  );
 export const mediaTagChangeSchema = z.discriminatedUnion('action', [
   z.strictObject({
     action: z.literal('add'),
-    ids: tagIds.refine((ids) => ids.length > 0),
+    selection: tagSelection.min(1),
   }),
   z.strictObject({
     action: z.literal('remove'),
-    ids: tagIds.refine((ids) => ids.length > 0),
+    selection: tagSelection.min(1),
   }),
-  z.strictObject({ action: z.literal('replace'), ids: tagIds }),
+  z.strictObject({ action: z.literal('replace'), selection: tagSelection }),
 ]);
 export type MediaTagChange = z.infer<typeof mediaTagChangeSchema>;
-export type MediaTag = { id: string; name: string; count: number };
+export type MediaTag = {
+  id: string;
+  name: string;
+  count: number;
+  revision: number;
+};
 export type MediaTagPage = { items: MediaTag[]; nextOffset: number | null };
+export const tagRemovalSchema = z.strictObject({
+  confirmation: z.string().regex(/^[a-f0-9]{64}$/),
+});
+export type TagRemovalPreview = {
+  name: string;
+  count: number;
+  confirmation: string;
+};
 
 export const metadataFields = {
   title: z.string().trim().min(1).max(255).nullable().optional(),
@@ -81,7 +98,7 @@ export const metadataBatchSchema = z.strictObject({
     .array(
       z.strictObject({
         id: z.uuid(),
-        revision: z.number().int().nonnegative(),
+        revision: metadataRevisionSchema,
       }),
     )
     .min(1)
@@ -93,6 +110,7 @@ export const metadataBatchSchema = z.strictObject({
 });
 export type MetadataBatch = z.infer<typeof metadataBatchSchema>;
 export type MetadataReview = {
+  operationId: string;
   targets: MetadataBatch['targets'];
   unavailable: string[];
 };
@@ -106,6 +124,7 @@ export type MetadataBatchResult = {
       | 'unavailable'
       | 'no_source'
       | 'tag_limit'
+      | 'tag_changed'
       | 'tag_unavailable';
   }[];
 };

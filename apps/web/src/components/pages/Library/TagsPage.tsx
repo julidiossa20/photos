@@ -1,4 +1,9 @@
-import { type MediaTag, mediaTagInputSchema } from '@photos/shared';
+import { ApiError } from '@photos/api-client';
+import {
+  type MediaTag,
+  mediaTagInputSchema,
+  type TagRemovalPreview,
+} from '@photos/shared';
 import { type FormEvent, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api, errorMessage } from '../../../services/api';
@@ -9,7 +14,10 @@ import { PageHeading } from '../../core/PageHeading';
 import { Panel } from '../../core/Panel';
 import styles from './LibraryPage.module.css';
 
-type Action = { type: 'create' } | { type: 'rename' | 'delete'; tag: MediaTag };
+type Action =
+  | { type: 'create' }
+  | { type: 'rename'; tag: MediaTag }
+  | { type: 'delete'; tag: MediaTag };
 
 export function TagsPage() {
   const [query, setQuery] = useState('');
@@ -128,7 +136,18 @@ export function TagsPage() {
           </Button>
         )}
       </Panel>
-      {action && (
+      {action?.type === 'delete' && (
+        <TagRemovalDialog
+          id={action.tag.id}
+          onClose={() => setAction(undefined)}
+          onRemoved={() => {
+            setAction(undefined);
+            setNotice('Etiqueta eliminada.');
+            reload();
+          }}
+        />
+      )}
+      {action && action.type !== 'delete' && (
         <TagDialog
           action={action}
           onClose={() => setAction(undefined)}
@@ -148,29 +167,20 @@ function TagDialog({
   onClose,
   onSaved,
 }: {
-  action: Action;
+  action: { type: 'create' } | { type: 'rename'; tag: MediaTag };
   onClose(): void;
   onSaved(message: string): void;
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const title =
-    action.type === 'create'
-      ? 'Crear etiqueta'
-      : action.type === 'rename'
-        ? 'Renombrar etiqueta'
-        : 'Eliminar etiqueta';
+    action.type === 'create' ? 'Crear etiqueta' : 'Renombrar etiqueta';
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const data = new FormData(event.currentTarget);
     setBusy(true);
     setError('');
     try {
-      if (action.type === 'delete') {
-        await api.removeTag(action.tag.id);
-        onSaved('Etiqueta eliminada.');
-        return;
-      }
       const name = mediaTagInputSchema.safeParse({ name: data.get('name') });
       if (!name.success) {
         setError('Escribe un nombre válido de hasta 80 caracteres.');
@@ -190,23 +200,15 @@ function TagDialog({
   return (
     <Dialog title={title} onClose={() => !busy && onClose()}>
       <form onSubmit={(event) => void submit(event)}>
-        {action.type === 'delete' ? (
-          <p>
-            «{action.tag.name}» aparece en {action.tag.count} archivos de la
-            galería. Al eliminarla se quitará de todos sus archivos, incluso los
-            que estén en Archivo o Papelera.
-          </p>
-        ) : (
-          <label>
-            Nombre
-            <input
-              name="name"
-              required
-              maxLength={80}
-              defaultValue={action.type === 'rename' ? action.tag.name : ''}
-            />
-          </label>
-        )}
+        <label>
+          Nombre
+          <input
+            name="name"
+            required
+            maxLength={80}
+            defaultValue={action.type === 'rename' ? action.tag.name : ''}
+          />
+        </label>
         {error && <Feedback error>{error}</Feedback>}
         <div className={styles.actions}>
           <Button
@@ -217,17 +219,109 @@ function TagDialog({
           >
             Cancelar
           </Button>
-          <Button
-            type="submit"
-            variant={action.type === 'delete' ? 'danger' : undefined}
-            disabled={busy}
-          >
-            {action.type === 'delete'
-              ? 'Eliminar etiqueta'
-              : 'Guardar etiqueta'}
+          <Button type="submit" disabled={busy}>
+            Guardar etiqueta
           </Button>
         </div>
       </form>
+    </Dialog>
+  );
+}
+
+function TagRemovalDialog({
+  id,
+  onClose,
+  onRemoved,
+}: {
+  id: string;
+  onClose(): void;
+  onRemoved(): void;
+}) {
+  const [preview, setPreview] = useState<TagRemovalPreview>();
+  const [pending, setPending] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [attempt, setAttempt] = useState(0);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a new attempt refreshes the confirmation.
+  useEffect(() => {
+    const request = new AbortController();
+    void api.previewTagRemoval(id, request.signal).then(
+      (data) => {
+        if (request.signal.aborted) return;
+        setPreview(data);
+        setPending(false);
+      },
+      (failure) => {
+        if (request.signal.aborted) return;
+        setError(errorMessage(failure));
+        setPending(false);
+      },
+    );
+    return () => request.abort();
+  }, [id, attempt]);
+
+  function refresh() {
+    setPreview(undefined);
+    setPending(true);
+    setAttempt((value) => value + 1);
+  }
+
+  async function remove() {
+    if (!preview || busy) return;
+    setBusy(true);
+    setError('');
+    try {
+      await api.removeTag(id, preview.confirmation);
+      onRemoved();
+    } catch (failure) {
+      setError(errorMessage(failure));
+      if (failure instanceof ApiError && failure.code === 'TAG_REMOVAL_CHANGED')
+        refresh();
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <Dialog title="Eliminar etiqueta" onClose={() => !busy && onClose()}>
+      {pending && <p role="status">Consultando los archivos asociados…</p>}
+      {preview && (
+        <p role="status">
+          «{preview.name}» se quitará de {preview.count}{' '}
+          {preview.count === 1 ? 'archivo asociado' : 'archivos asociados'} en
+          total, incluidos Archivo y Papelera.
+        </p>
+      )}
+      {error && <Feedback error>{error}</Feedback>}
+      <div className={styles.actions}>
+        <Button
+          type="button"
+          variant="secondary"
+          disabled={busy}
+          onClick={onClose}
+        >
+          Cancelar
+        </Button>
+        {!pending && !preview && (
+          <Button
+            type="button"
+            variant="secondary"
+            onClick={() => {
+              setError('');
+              refresh();
+            }}
+          >
+            Reintentar consulta
+          </Button>
+        )}
+        <Button
+          type="button"
+          variant="danger"
+          disabled={!preview || busy}
+          onClick={() => void remove()}
+        >
+          {busy ? 'Eliminando…' : 'Confirmar eliminación'}
+        </Button>
+      </div>
     </Dialog>
   );
 }

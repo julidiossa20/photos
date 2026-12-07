@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- La edición individual y masiva detecta cambios de otra sesión. El borrado de etiquetas pide una confirmación del total vigente, incluidos Archivo y Papelera.
+- Los reintentos de edición masiva conservan su resultado durante siete días, con límites por cuenta y depuración de resultados vencidos.
 - Añadidas etiquetas privadas reutilizables para organizar y filtrar la biblioteca.
 - El visor admite fechas con precisión de año, mes o día y muestra la procedencia y el historial de cambios.
 - La edición masiva permite revisar los campos y el número de archivos antes de aplicar cambios. Informa conflictos y resultados por lote.

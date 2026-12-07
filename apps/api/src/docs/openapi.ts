@@ -20,6 +20,7 @@ import {
   organizationSorts,
   refreshSchema,
   registerSchema,
+  tagRemovalSchema,
 } from '@photos/shared';
 import { z } from 'zod';
 
@@ -155,11 +156,12 @@ function collectionMutation(
 const mediaSecurity = { security: collectionSecurity, tags: ['Biblioteca'] };
 const tagSchema = {
   type: 'object',
-  required: ['id', 'name', 'count'],
+  required: ['id', 'name', 'count', 'revision'],
   properties: {
     id: collectionId.schema,
     name: { type: 'string' },
     count: { type: 'integer' },
+    revision: { type: 'integer', minimum: 0 },
   },
 };
 function mediaMutation(
@@ -184,6 +186,7 @@ function mediaMutation(
       '403': error,
       '404': error,
       '409': error,
+      '429': error,
     },
   };
 }
@@ -769,11 +772,27 @@ export const openApi = {
         response('Etiqueta renombrada', tagSchema),
       ),
     },
+    '/media/tags/{id}/removal': {
+      parameters: [collectionId],
+      get: {
+        ...mediaSecurity,
+        summary:
+          'Consultar el total de asociaciones y la confirmación del borrado',
+        responses: {
+          '200': response(
+            'Nombre, total incluidas Archivo y Papelera, y confirmación',
+          ),
+          '401': error,
+          '404': error,
+          '429': error,
+        },
+      },
+    },
     '/media/tags/{id}/remove': {
       parameters: [collectionId],
       post: mediaMutation(
         'Eliminar una etiqueta y retirar sus asociaciones',
-        z.strictObject({}),
+        tagRemovalSchema,
         204,
         response('Etiqueta eliminada'),
       ),
@@ -784,7 +803,7 @@ export const openApi = {
         metadataReviewSchema,
         200,
         response(
-          'Objetivos disponibles con sus revisiones e identificadores no disponibles',
+          'Identificador de operación válido durante siete días, objetivos con revisiones e identificadores no disponibles',
         ),
       ),
     },
@@ -911,7 +930,7 @@ export const openApi = {
         tags: ['Multimedia'],
         security: [{ webSession: [] }, { androidBearer: [] }],
         responses: {
-          '200': response('Elemento multimedia'),
+          '200': response('Elemento multimedia con revisión de metadatos'),
           '401': error,
           '404': error,
           default: error,
@@ -919,6 +938,8 @@ export const openApi = {
       },
       patch: {
         summary: 'Editar la información o el estado del elemento propio',
+        description:
+          'Título, descripción, fecha, ubicación y etiquetas requieren la revisión leída al abrir el editor.',
         tags: ['Multimedia'],
         security: [{ webSession: [] }, { androidBearer: [] }],
         parameters: [
@@ -943,6 +964,9 @@ export const openApi = {
           '401': error,
           '403': error,
           '404': error,
+          '409': error,
+          '428': error,
+          '429': error,
         },
       },
     },
