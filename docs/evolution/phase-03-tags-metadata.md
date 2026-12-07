@@ -2,7 +2,7 @@
 
 ## Alcance
 
-**Estado** · Cierre técnico validado, pendiente de aprobación del usuario. Versión objetivo `v0.4.0`. [Plan maestro](master-plan.md#5-plan-maestro-aprobado) · [Seguimiento](progress.md)
+**Estado** · Aprobada técnicamente. Versión objetivo `v0.4.0`. [Plan maestro](master-plan.md#5-plan-maestro-aprobado) · [Seguimiento](progress.md)
 
 ## Punto de partida
 
