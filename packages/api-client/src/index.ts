@@ -16,12 +16,18 @@ import type {
   MediaItem,
   MediaLocation,
   MediaManagement,
+  MediaOrganization,
   MediaPage,
   MediaSearch,
+  MediaTag,
+  MediaTagPage,
   MediaTimeline,
   MediaTimelineScope,
   MediaUpdate,
   MediaView,
+  MetadataBatch,
+  MetadataBatchResult,
+  MetadataReview,
   OrganizationMove,
   OrganizationPage,
   OrganizationQuery,
@@ -315,6 +321,43 @@ export function createApi({
     },
     mediaTimeline: (signal?: AbortSignal) =>
       authenticated<MediaTimeline>('/media/timeline', {}, signal),
+    listTags: (q = '', offset = 0, signal?: AbortSignal) =>
+      authenticated<MediaTagPage>(
+        `/media/tags?${new URLSearchParams({ q, offset: String(offset) })}`,
+        {},
+        signal,
+      ),
+    saveTag: (name: string, id?: string) =>
+      authenticated<MediaTag>(
+        id ? `/media/tags/${encodeURIComponent(id)}` : '/media/tags',
+        {
+          method: id ? 'PATCH' : 'POST',
+          body: JSON.stringify({ name }),
+        },
+      ),
+    removeTag: (id: string) =>
+      authenticated<void>(`/media/tags/${encodeURIComponent(id)}/remove`, {
+        method: 'POST',
+        body: '{}',
+      }),
+    mediaOrganization: (id: string, signal?: AbortSignal) =>
+      authenticated<MediaOrganization>(
+        `/media/${encodeURIComponent(id)}/metadata`,
+        {},
+        signal,
+      ),
+    reviewMetadata: (ids: string[]) =>
+      authenticated<MetadataReview>('/media/metadata/review', {
+        method: 'POST',
+        body: JSON.stringify({ ids }),
+      }),
+    applyMetadataBatch: (batch: MetadataBatch) =>
+      authenticated<MetadataBatchResult>(
+        '/media/metadata/batch',
+        { method: 'POST', body: JSON.stringify(batch) },
+        undefined,
+        60_000,
+      ),
     listAlbums: (signal?: AbortSignal) =>
       authenticated<Album[]>('/albums', {}, signal),
     listOrganization: (

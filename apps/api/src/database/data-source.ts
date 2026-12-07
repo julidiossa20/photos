@@ -17,6 +17,7 @@ import { SingleAdmin1760000010000 } from './migrations/1760000010000-single-admi
 import { WebImport1760000011000 } from './migrations/1760000011000-web-import.js';
 import { MediaTimeline1760000012000 } from './migrations/1760000012000-media-timeline.js';
 import { AlbumFolders1760000013000 } from './migrations/1760000013000-album-folders.js';
+import { MediaOrganization1760000014000 } from './migrations/1760000014000-media-organization.js';
 
 export function makeDataSource(
   config: Pick<Config, 'DATABASE_URL' | 'DB_POOL_MAX'>,
@@ -45,6 +46,7 @@ export function makeDataSource(
       WebImport1760000011000,
       MediaTimeline1760000012000,
       AlbumFolders1760000013000,
+      MediaOrganization1760000014000,
     ],
   });
 }

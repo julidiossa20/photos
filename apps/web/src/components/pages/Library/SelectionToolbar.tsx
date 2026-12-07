@@ -1,9 +1,14 @@
-import type { MediaUpdate, MediaView } from '@photos/shared';
+import {
+  type MediaUpdate,
+  type MediaView,
+  metadataSelectionLimit,
+} from '@photos/shared';
 import { useState } from 'react';
 import { Button } from '../../core/Button';
 import { Dialog } from '../../core/Dialog';
 import { IconButton } from '../../core/IconButton';
 import { AlbumSelection } from './AlbumSelection';
+import { BulkMetadataDialog } from './BulkMetadataDialog';
 import styles from './LibraryPage.module.css';
 
 export function SelectionToolbar({
@@ -14,6 +19,7 @@ export function SelectionToolbar({
   onDownload,
   onChange,
   onAdded,
+  onMetadataChanged,
   onUnlink,
   onCover,
 }: {
@@ -24,10 +30,12 @@ export function SelectionToolbar({
   onDownload?(): void;
   onChange(changes: MediaUpdate): void;
   onAdded(message: string): void;
+  onMetadataChanged(): void;
   onUnlink?(): void;
   onCover?(): void;
 }) {
   const [dialog, setDialog] = useState<'album' | 'trash'>();
+  const [metadataIds, setMetadataIds] = useState<string[]>();
   return (
     <section
       className={styles.selectionToolbar}
@@ -61,6 +69,19 @@ export function SelectionToolbar({
               >
                 Añadir al álbum
               </Button>
+              <Button
+                variant="secondary"
+                disabled={busy || ids.length > metadataSelectionLimit}
+                onClick={() => setMetadataIds([...ids])}
+              >
+                Editar información
+              </Button>
+              {ids.length > metadataSelectionLimit && (
+                <p>
+                  Selecciona hasta {metadataSelectionLimit} archivos para editar
+                  su información.
+                </p>
+              )}
               <Button
                 variant="subtle"
                 disabled={busy}
@@ -113,6 +134,13 @@ export function SelectionToolbar({
             }}
           />
         </Dialog>
+      )}
+      {metadataIds && (
+        <BulkMetadataDialog
+          ids={metadataIds}
+          onClose={() => setMetadataIds(undefined)}
+          onApplied={onMetadataChanged}
+        />
       )}
       {dialog === 'trash' && (
         <Dialog title="Mover a papelera" onClose={() => setDialog(undefined)}>

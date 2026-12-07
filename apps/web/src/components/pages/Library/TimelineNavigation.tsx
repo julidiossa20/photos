@@ -27,17 +27,23 @@ const monthDate = (period: string) => new Date(`${period}-01T00:00:00Z`);
 
 export function periodLabel(period?: string) {
   if (!period) return 'Todos los periodos';
+  if (period.length === 4) return `${period} · Mes desconocido`;
   return period === 'unknown'
     ? 'Sin fecha conocida'
     : fullMonth.format(monthDate(period));
 }
+
+const labelMonth = (period: string, format = monthName) =>
+  period.length === 4 ? 'Mes desconocido' : format.format(monthDate(period));
 
 export function timelineYears(months: Month[]) {
   const years = new Map<
     string,
     { year: string; count: number; coverId: string | null; months: Month[] }
   >();
-  for (const month of months) {
+  for (const month of [...months].sort((left, right) =>
+    right.period.localeCompare(left.period),
+  )) {
     const year = month.period.slice(0, 4);
     const entry = years.get(year) ?? {
       year,
@@ -195,7 +201,7 @@ function TimelinePicker({
             >
               {available.map((item) => (
                 <option key={item.period} value={item.period}>
-                  {monthName.format(monthDate(item.period))}
+                  {labelMonth(item.period)}
                 </option>
               ))}
             </select>
@@ -242,7 +248,7 @@ export function TimelineRail({
       )}
       <div ref={rail} className={styles.years}>
         {years.map(({ year, months }) => {
-          const expanded = active?.startsWith(`${year}-`);
+          const expanded = active?.slice(0, 4) === year;
           const latest = months[0];
           return (
             <div key={year}>
@@ -263,7 +269,7 @@ export function TimelineRail({
                     aria-current={active === period ? 'date' : undefined}
                     onClick={() => onPeriod(period)}
                   >
-                    {shortMonth.format(monthDate(period))}
+                    {labelMonth(period, shortMonth)}
                   </button>
                 ))}
             </div>
@@ -319,7 +325,7 @@ function TimelineScrubber({
       />
       <span>
         {period && period !== 'unknown'
-          ? `${shortMonth.format(monthDate(period))} ${period.slice(0, 4)}`
+          ? `${labelMonth(period, shortMonth)} ${period.slice(0, 4)}`
           : 'Sin fecha'}
       </span>
     </div>
@@ -373,7 +379,7 @@ export function TimelineOverview({
           : current?.months.map((item) => (
               <PeriodCover
                 key={item.period}
-                title={monthName.format(monthDate(item.period))}
+                title={labelMonth(item.period)}
                 count={item.count}
                 coverId={item.coverId}
                 onClick={() => onPeriod(item.period)}

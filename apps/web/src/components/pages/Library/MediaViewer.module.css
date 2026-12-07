@@ -173,6 +173,7 @@
   gap: 8px;
 }
 .edit input,
+.edit select,
 .edit textarea {
   max-width: 100%;
   padding: 8px;

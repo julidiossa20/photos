@@ -2,9 +2,14 @@
 
 ## Unreleased
 
-## [0.3.0](https://github.com/julidiossa20/photos/releases/tag/v0.3.0)
+- Añadidas etiquetas privadas reutilizables para organizar y filtrar la biblioteca.
+- El visor admite fechas con precisión de año, mes o día y muestra la procedencia y el historial de cambios.
+- La edición masiva permite revisar los campos y el número de archivos antes de aplicar cambios. Informa conflictos y resultados por lote.
+- GitHub Actions ejecuta las comprobaciones de calidad con permisos de lectura. El usuario administra las publicaciones.
 
-- Alineado el plan de versiones y el seguimiento de fases. El workflow de calidad puede crear tags anotados para preparaciones autorizadas que superan CI en main.
+## [0.3.0](https://github.com/julidiossa20/photos/releases/tag/v0.3.0) · 2026-12-06
+
+- Alineado el plan de versiones y el seguimiento de fases.
 
 - Álbumes evita filas repetidas al paginar durante cambios de otra sesión. El visor descarta lecturas de álbumes de una foto anterior aunque termine una asociación después de navegar.
 

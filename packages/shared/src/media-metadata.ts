@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { partialCaptureSchema } from './media-organization.js';
 
 const nullableText = z.string().nullable();
 const nullableNumber = z.number().nullable();
@@ -44,6 +45,7 @@ export const mediaMetadataSchema = z.strictObject({
   archived: z.boolean().nullable(),
   description: description.nullable(),
   capturedAt: capture.nullable(),
+  partialCapture: partialCaptureSchema.optional(),
   sourceCreatedAt: z.iso.datetime().nullable(),
   deviceType: z.enum(['ANDROID_PHONE', 'IOS_PHONE']).nullable().optional(),
   importedAt: z.iso.datetime().nullable(),

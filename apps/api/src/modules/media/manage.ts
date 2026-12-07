@@ -1,9 +1,11 @@
+import { randomUUID } from 'node:crypto';
 import type { MediaMetadata, MediaUpdate } from '@photos/shared';
-import type { DataSource } from 'typeorm';
+import type { DataSource, EntityManager } from 'typeorm';
 import { HttpError } from '../../common/errors.js';
 import type { StorageSettings } from '../storage/volume.js';
 import { findMedia, publicMedia } from './catalog.js';
 import { syncMetadataSnapshot } from './snapshots.js';
+import { lockTags, planTags, writeTags } from './tags.js';
 
 function userCandidate<T extends { source: string }>(
   candidates: T[],
@@ -22,76 +24,149 @@ export async function editMedia(
   id: string,
   changes: MediaUpdate,
 ) {
-  await db.transaction(async (manager) => {
-    const records: {
-      metadata: MediaMetadata;
-      favorite: boolean;
-      trashed_at: Date | null;
-    }[] = await manager.query(
-      'SELECT metadata, favorite, trashed_at FROM media WHERE owner_id = $1 AND id = $2 FOR UPDATE',
-      [owner, id],
-    );
-    const row = records[0];
-    if (!row)
-      throw new HttpError(404, 'MEDIA_NOT_FOUND', 'No se encontró el archivo.');
-    const metadata = row.metadata;
-    if (changes.title !== undefined) metadata.title = changes.title;
-    if (changes.archived !== undefined) metadata.archived = changes.archived;
-    if (changes.description !== undefined) {
-      metadata.description = changes.description
-        ? { text: changes.description, source: 'user' }
-        : null;
-      metadata.candidates.description = userCandidate(
-        metadata.candidates.description,
-        metadata.description,
-      );
-    }
-    if (changes.capturedAt !== undefined) {
-      metadata.capturedAt = changes.capturedAt
-        ? {
-            instant: changes.capturedAt,
-            localTime: null,
-            offsetMinutes: null,
-            source: 'user',
-          }
-        : null;
-      metadata.candidates.capturedAt = userCandidate(
-        metadata.candidates.capturedAt,
-        metadata.capturedAt,
-      );
-    }
-    if (changes.location !== undefined) {
-      metadata.location = changes.location
-        ? { ...changes.location, source: 'user' }
-        : null;
-      metadata.candidates.location = userCandidate(
-        metadata.candidates.location,
-        metadata.location,
-      );
-    }
-    const now = new Date().toISOString();
-    metadata.modifiedAt = now;
-    const trashed =
-      changes.trashed === undefined
-        ? row.trashed_at
-        : changes.trashed
-          ? (row.trashed_at ?? now)
-          : null;
-    await manager.query(
-      `UPDATE media SET metadata = $3, favorite = $4, trashed_at = $5,
-      sort_at = $6, snapshot_pending = true WHERE owner_id = $1 AND id = $2`,
-      [
-        owner,
-        id,
-        metadata,
-        changes.favorite ?? row.favorite,
-        trashed,
-        metadata.capturedAt?.instant ?? metadata.importedAt ?? now,
-      ],
-    );
+  const changed = await db.transaction(async (manager) => {
+    if (changes.tags) await lockTags(manager, owner);
+    return editMediaRecord(manager, owner, id, changes);
   });
-  await syncMetadataSnapshot(db, storage, owner, id).catch(() => undefined);
+  if (changed)
+    await syncMetadataSnapshot(db, storage, owner, id).catch(() => undefined);
   return publicMedia(await findMedia(db, owner, id));
+}
+
+export async function editMediaRecord(
+  manager: EntityManager,
+  owner: string,
+  id: string,
+  changes: MediaUpdate,
+  review?: { revision: number; operationId: string },
+) {
+  const records: {
+    metadata: MediaMetadata;
+    favorite: boolean;
+    trashed_at: Date | null;
+    metadata_revision: number;
+  }[] = await manager.query(
+    'SELECT metadata, favorite, trashed_at, metadata_revision FROM media WHERE owner_id = $1 AND id = $2 FOR UPDATE',
+    [owner, id],
+  );
+  const row = records[0];
+  if (!row || (review && row.trashed_at))
+    throw new HttpError(404, 'MEDIA_NOT_FOUND', 'No se encontró el archivo.');
+  if (review && review.revision !== row.metadata_revision)
+    throw new HttpError(
+      409,
+      'METADATA_CONFLICT',
+      'El archivo cambió después de la revisión.',
+    );
+  const metadata = row.metadata;
+  const before = structuredClone(metadata);
+  if (changes.title !== undefined) metadata.title = changes.title;
+  if (changes.archived !== undefined) metadata.archived = changes.archived;
+  if (changes.description !== undefined) {
+    metadata.description = changes.description
+      ? { text: changes.description, source: 'user' }
+      : null;
+    metadata.candidates.description = userCandidate(
+      metadata.candidates.description,
+      metadata.description,
+    );
+  }
+  if (changes.capturedAt !== undefined) {
+    delete metadata.partialCapture;
+    metadata.capturedAt = changes.capturedAt
+      ? {
+          instant: changes.capturedAt,
+          localTime: null,
+          offsetMinutes: null,
+          source: 'user',
+        }
+      : null;
+    metadata.candidates.capturedAt = userCandidate(
+      metadata.candidates.capturedAt,
+      metadata.capturedAt,
+    );
+  }
+  if (changes.captureDate !== undefined) {
+    const date = changes.captureDate;
+    const originals = userCandidate(metadata.candidates.capturedAt, null);
+    const original =
+      originals.find(({ instant }) => instant !== null) ??
+      originals.find(({ source }) => source !== 'quicktime');
+    if (date?.precision === 'original' && !original)
+      throw new HttpError(
+        409,
+        'NO_CAPTURE_SOURCE',
+        'El archivo no tiene una fecha original.',
+      );
+    delete metadata.partialCapture;
+    metadata.capturedAt =
+      date?.precision === 'original' ? (original ?? null) : null;
+    metadata.candidates.capturedAt = originals;
+    if (date && date.precision !== 'original') metadata.partialCapture = date;
+  }
+  if (changes.location !== undefined) {
+    metadata.location = changes.location
+      ? { ...changes.location, source: 'user' }
+      : null;
+    metadata.candidates.location = userCandidate(
+      metadata.candidates.location,
+      metadata.location,
+    );
+  }
+  const tags = changes.tags
+    ? await planTags(manager, owner, id, changes.tags)
+    : undefined;
+  const history: Record<string, { before: unknown; after: unknown }> = {};
+  function record(field: string, previous: unknown, next: unknown) {
+    if (JSON.stringify(previous) !== JSON.stringify(next))
+      history[field] = { before: previous ?? null, after: next ?? null };
+  }
+  record('title', before.title, metadata.title);
+  record('description', before.description, metadata.description);
+  record(
+    'captureDate',
+    before.partialCapture ?? before.capturedAt,
+    metadata.partialCapture ?? metadata.capturedAt,
+  );
+  record('location', before.location, metadata.location);
+  if (tags) record('tags', tags.before, tags.after);
+  const now = new Date().toISOString();
+  metadata.modifiedAt = now;
+  const trashed =
+    changes.trashed === undefined
+      ? row.trashed_at
+      : changes.trashed
+        ? (row.trashed_at ?? now)
+        : null;
+  const favorite = changes.favorite ?? row.favorite;
+  if (
+    !Object.keys(history).length &&
+    before.archived === metadata.archived &&
+    favorite === row.favorite &&
+    trashed === row.trashed_at
+  )
+    return false;
+  if (tags && history.tags) await writeTags(manager, owner, id, tags);
+  if (Object.keys(history).length)
+    await manager.query(
+      `INSERT INTO media_metadata_history(id, owner_id, media_id, actor_id, operation_id, changes)
+        VALUES ($1, $2, $3, $2, $4, $5)`,
+      [randomUUID(), owner, id, review?.operationId ?? null, history],
+    );
+  await manager.query(
+    `UPDATE media SET metadata = $3, favorite = $4, trashed_at = $5,
+      sort_at = $6, snapshot_pending = true, metadata_revision = metadata_revision + 1
+      WHERE owner_id = $1 AND id = $2`,
+    [
+      owner,
+      id,
+      metadata,
+      favorite,
+      trashed,
+      metadata.capturedAt?.instant ?? metadata.importedAt ?? now,
+    ],
+  );
+  return true;
 }
 
 export async function removeFromCatalog(

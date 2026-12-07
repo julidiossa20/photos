@@ -8,11 +8,14 @@ import {
   folderUpdateSchema,
   loginSchema,
   mediaPeriodSchema,
+  mediaTagInputSchema,
   mediaTimelineSchema,
   mediaTimelineScopeSchema,
   mediaTimelineTimeSchema,
   mediaUpdateSchema,
   mediaViews,
+  metadataBatchSchema,
+  metadataReviewSchema,
   organizationMoveSchema,
   organizationSorts,
   refreshSchema,
@@ -142,6 +145,42 @@ function collectionMutation(
         status === '201' ? 'Carpeta creada' : 'Cambios aplicados',
       ),
       '400': error,
+      '403': error,
+      '404': error,
+      '409': error,
+    },
+  };
+}
+
+const mediaSecurity = { security: collectionSecurity, tags: ['Biblioteca'] };
+const tagSchema = {
+  type: 'object',
+  required: ['id', 'name', 'count'],
+  properties: {
+    id: collectionId.schema,
+    name: { type: 'string' },
+    count: { type: 'integer' },
+  },
+};
+function mediaMutation(
+  summary: string,
+  input: z.ZodType,
+  code: 200 | 201 | 204,
+  result: object,
+) {
+  return {
+    ...mediaSecurity,
+    summary,
+    requestBody: {
+      required: true,
+      content: {
+        'application/json': { schema: z.toJSONSchema(input, { io: 'input' }) },
+      },
+    },
+    responses: {
+      [code]: result,
+      '400': error,
+      '401': error,
       '403': error,
       '404': error,
       '409': error,
@@ -671,6 +710,7 @@ export const openApi = {
             schema: { enum: ['ANDROID_PHONE', 'IOS_PHONE'] },
           },
           { name: 'location', in: 'query', schema: { enum: ['yes', 'no'] } },
+          { name: 'tag', in: 'query', schema: collectionId.schema },
         ],
         responses: {
           '200': response('Página y cursor siguiente'),
@@ -683,10 +723,94 @@ export const openApi = {
     '/media/timeline': protectedEndpoint(
       'Consultar los periodos autorizados de la galería principal',
       response(
-        'Meses disponibles, conteos, portadas y archivos sin fecha',
+        'Meses, grupos con solo año, conteos, portadas y archivos sin fecha',
         z.toJSONSchema(mediaTimelineSchema),
       ),
     ),
+    '/media/tags': {
+      get: {
+        ...mediaSecurity,
+        summary: 'Buscar etiquetas propias ordenadas por nombre',
+        parameters: [
+          { in: 'query', name: 'q', schema: { type: 'string', maxLength: 80 } },
+          {
+            in: 'query',
+            name: 'offset',
+            schema: { type: 'integer', minimum: 0, maximum: 1000000 },
+          },
+        ],
+        responses: {
+          '200': response('Hasta 50 etiquetas y el desplazamiento siguiente', {
+            type: 'object',
+            required: ['items', 'nextOffset'],
+            properties: {
+              items: { type: 'array', items: tagSchema },
+              nextOffset: { type: ['integer', 'null'] },
+            },
+          }),
+          '400': error,
+          '401': error,
+          '403': error,
+        },
+      },
+      post: mediaMutation(
+        'Crear una etiqueta propia',
+        mediaTagInputSchema,
+        201,
+        response('Etiqueta creada', tagSchema),
+      ),
+    },
+    '/media/tags/{id}': {
+      parameters: [collectionId],
+      patch: mediaMutation(
+        'Renombrar una etiqueta propia',
+        mediaTagInputSchema,
+        200,
+        response('Etiqueta renombrada', tagSchema),
+      ),
+    },
+    '/media/tags/{id}/remove': {
+      parameters: [collectionId],
+      post: mediaMutation(
+        'Eliminar una etiqueta y retirar sus asociaciones',
+        z.strictObject({}),
+        204,
+        response('Etiqueta eliminada'),
+      ),
+    },
+    '/media/metadata/review': {
+      post: mediaMutation(
+        'Consultar las revisiones del lote sin modificar archivos',
+        metadataReviewSchema,
+        200,
+        response(
+          'Objetivos disponibles con sus revisiones e identificadores no disponibles',
+        ),
+      ),
+    },
+    '/media/metadata/batch': {
+      post: mediaMutation(
+        'Aplicar o reintentar un lote con revisiones e identificador de operación',
+        metadataBatchSchema,
+        200,
+        response(
+          'Estado por archivo. Una respuesta parcial preserva los cambios aplicados',
+        ),
+      ),
+    },
+    '/media/{id}/metadata': {
+      parameters: [collectionId],
+      get: {
+        ...mediaSecurity,
+        summary: 'Consultar etiquetas y cambios recientes de un archivo propio',
+        responses: {
+          '200': response('Etiquetas y resumen privado del historial'),
+          '401': error,
+          '403': error,
+          '404': error,
+        },
+      },
+    },
     '/media/management': protectedEndpoint(
       'Consultar el resumen privado de almacenamiento e importaciones',
       response('Almacenamiento e importaciones de la cuenta actual', {

@@ -8,10 +8,11 @@ Photos es una base reutilizable para web, API y Android. Prioriza soluciones sen
 - Mantén cambios enfocados. Justifica cambios arquitectónicos en un ADR. Evita funcionalidades no solicitadas y modificaciones ajenas a la tarea.
 - Respeta los mecanismos de autenticación, autorización, CSRF, cifrado y configuración. Guarda secretos fuera del repositorio. Usa migraciones revisadas, `synchronize: false` y pruebas con PostgreSQL dedicado. Verifica los datos en riesgo antes de cambiar el esquema.
 - Docker Compose es la ruta principal. El [README](README.md) reúne los comandos de contenedores, compilación, lint, formato, tipos, pruebas y Android.
-- Antes de entregar, ejecuta las comprobaciones pertinentes y cubre las regresiones observables. Instala el pre-commit con `npm run hooks:install`. Usa `npm run test:quick` para ciclos cortos y el perfil `test` de Compose para verificar integración con PostgreSQL.
+- Antes de entregar, ejecuta las comprobaciones pertinentes y cubre las regresiones observables. Usa `npm run test:quick` para ciclos cortos y el perfil `test` de Compose para verificar integración con PostgreSQL.
 - Consulta las instrucciones de cada app, [docs](docs/architecture.md) y las skills en `.agents/skills/` según la tarea. Los [ADR](docs/adr) y el [roadmap](docs/roadmap.md) registran decisiones e integraciones pendientes.
 - Para la evolución funcional, lee la [guía](docs/evolution/README.md), el [plan maestro](docs/evolution/master-plan.md), el [progreso](docs/evolution/progress.md) y la especificación de la fase activa. Actualiza su ficha, el progreso, las evidencias y el changelog. Presenta cada fase para aprobación antes de iniciar la siguiente.
-- Usa [progress.md](docs/evolution/progress.md) como fuente oficial del estado y contrástalo con GitHub antes de elegir una tarea. Aplica la [lista de cierre](docs/evolution/README.md#lista-de-comprobación-por-fase) y el [procedimiento de versionado](docs/versioning.md). Marca una fase como completada tras verificar su Release.
+- Usa [progress.md](docs/evolution/progress.md) como referencia de la fase actual. Después de implementar y probar, presenta el resultado para revisión independiente y aprobación del usuario. Avanza de fase cuando el usuario lo indique.
+- El usuario administra Git, las versiones, las publicaciones y los despliegues. Las consultas de Git del asistente son de solo lectura, por ejemplo `git status`, `git diff` y `git log`. Informa al usuario de cualquier problema de ramas o sincronización.
 
 ## Flujo obligatorio
 
@@ -28,4 +29,4 @@ Photos es una base reutilizable para web, API y Android. Prioriza soluciones sen
 11. Actualiza documentación y ADR cuando cambien contratos o decisiones.
 12. Informa los cambios, las pruebas ejecutadas, sus resultados y los pendientes verificables.
 
-Una tarea termina cuando funciona desde su entrada habitual y se han comprobado los criterios de aceptación alcanzables. Solicita autorización explícita antes de operaciones destructivas, publicación, despliegues externos, commits o pushes. Nunca subas secretos.
+Una tarea termina cuando funciona desde su entrada habitual y se han comprobado los criterios de aceptación alcanzables. Solicita autorización explícita antes de operaciones destructivas. Mantén los secretos fuera del repositorio.

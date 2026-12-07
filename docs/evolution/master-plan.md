@@ -127,7 +127,7 @@ El desarrollo seguirá las siguientes fases.
 
 - [x] **Fase 00 — v0.1.1 — Consolidación técnica.**
 - [x] **Fase 01 — v0.2.0 — Navegación cronológica avanzada.**
-- [ ] **Fase 02 — v0.3.0 — Carpetas virtuales y álbumes.**
+- [x] **Fase 02 — v0.3.0 — Carpetas virtuales y álbumes.**
 - [ ] **Fase 03 — v0.4.0 — Etiquetas y metadatos.**
 - [ ] **Fase 04 — v0.5.0 — Centro de organización.**
 - [ ] **Fase 05 — v0.6.0 — Importaciones inteligentes.**
@@ -143,7 +143,7 @@ El desarrollo seguirá las siguientes fases.
 - [ ] **Fase 12 — v1.2.0 — Android.**
 - [ ] **Fase 13 — v1.3.0 — Inteligencia multimedia local.**
 
-Cada casilla se marca tras confirmar la Release de su versión objetivo. Las correcciones PATCH mantienen la numeración de fases. El [seguimiento oficial](progress.md) registra el estado y la evidencia de cada publicación.
+Cada casilla se marca tras la aprobación del desarrollo por el usuario. El [seguimiento](progress.md) registra el estado y enlaza las evidencias.
 
 ### Fase 00 — Consolidación técnica
 
@@ -538,7 +538,7 @@ Debe contener:
 
 ### 6.3 progress.md
 
-El [seguimiento](progress.md) es la fuente oficial del estado de cada fase. Mantiene el resumen actual, las versiones objetivo, evidencias, aprobaciones, commits, tags, Releases y bloqueos. Usa los estados definidos en el seguimiento.
+El [seguimiento](progress.md) registra la fase actual, su versión objetivo, el trabajo completado y pendiente, las pruebas y los bloqueos que afecten la siguiente tarea.
 
 ### 6.4 Documentación individual
 
@@ -580,11 +580,11 @@ No conviertas AGENTS.md en una copia completa del plan maestro.
 
 ## 7. Metodología obligatoria por fase
 
-Usa la [lista de comprobación por fase](README.md#lista-de-comprobación-por-fase) desde el diseño hasta la publicación. Registra las evidencias en la ficha individual.
+Usa la [lista de comprobación por fase](README.md#lista-de-comprobación-por-fase) desde el diseño hasta la aprobación del usuario. Registra las evidencias en la ficha individual.
 
 ## 8. Política de versionado
 
-La [política de versionado y publicación](../versioning.md) describe la preparación autorizada, la validación del SHA integrado, el tag automático y la Release manual. La primera versión web estable es v1.0.0 y requiere cumplir los criterios de la fase 10. Cualquier cambio incompatible que altere la planificación requiere revisión y aprobación.
+Las versiones objetivo sirven para planificar. El usuario administra [el versionado y la publicación](../versioning.md). La primera versión web estable es v1.0.0 y requiere cumplir los criterios de la fase 10. Cualquier cambio de alcance, orden o numeración requiere aprobación del usuario.
 
 ## 9. Diseño visual
 
