@@ -6,6 +6,7 @@ import {
   readFile,
   realpath,
   rm,
+  rmdir,
   unlink,
   writeFile,
 } from 'node:fs/promises';
@@ -21,8 +22,10 @@ import { type Config, readConfig } from '../src/config/env.js';
 import { makeDataSource } from '../src/database/data-source.js';
 import { Initial1760000000000 } from '../src/database/migrations/1760000000000-initial.js';
 import { MediaCatalog1760000001000 } from '../src/database/migrations/1760000001000-media-catalog.js';
+import { MediaManagement1760000004000 } from '../src/database/migrations/1760000004000-media-management.js';
 import { Albums1760000005000 } from '../src/database/migrations/1760000005000-albums.js';
 import { AlbumFolders1760000013000 } from '../src/database/migrations/1760000013000-album-folders.js';
+import { MediaOrganization1760000014000 } from '../src/database/migrations/1760000014000-media-organization.js';
 import {
   exportLibrary,
   verifyLibraryExport,
@@ -121,6 +124,291 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
     afterAll(async () => {
       if (db?.isInitialized) await db.destroy();
       if (storage) await rm(storage.root, { recursive: true, force: true });
+    });
+
+    it('edita las fechas por precisión, pagina los periodos y conserva el original y sus candidatos', async () => {
+      const { agent, id: owner } = await account();
+      const path = `${prefix}/media`;
+      const month = await registerOriginal(db, storage, {
+        ownerId: owner,
+        sourceKey: 'mes',
+        originalName: 'mes.png',
+        input: Readable.from([image]),
+        takeout: { photoTakenTime: { timestamp: '1124107200' } },
+      });
+      const year = await register(owner, 'año', alternate);
+      const before = await db.query(
+        'SELECT metadata, sha256 FROM media WHERE id = $1',
+        [month.id],
+      );
+      await agent
+        .patch(`${path}/${month.id}`)
+        .set(csrf)
+        .send({ captureDate: { precision: 'day', value: '2005-02-29' } })
+        .expect(400);
+      const { body: edited } = await agent
+        .patch(`${path}/${month.id}`)
+        .set(csrf)
+        .send({ captureDate: { precision: 'month', value: '2005-08' } })
+        .expect(200);
+      expect(edited).toMatchObject({
+        partialCapture: { precision: 'month', value: '2005-08' },
+        capturedAt: null,
+        localTime: null,
+        captureSource: 'user',
+      });
+      await agent
+        .patch(`${path}/${year.id}`)
+        .set(csrf)
+        .send({ captureDate: { precision: 'year', value: '2005' } })
+        .expect(200);
+      const { body: summary } = await agent.get(`${path}/timeline`).expect(200);
+      expect(summary).toEqual({
+        months: [{ period: '2005-08', count: 1, coverId: null }],
+        yearOnly: [{ period: '2005', count: 1, coverId: null }],
+        undated: 0,
+      });
+      const { body: first } = await agent
+        .get(path)
+        .query({ timeline: 'all', limit: 1 })
+        .expect(200);
+      const { body: second } = await agent
+        .get(path)
+        .query({
+          timeline: 'all',
+          limit: 1,
+          sortAt: first.nextCursor.sortAt,
+          cursorId: first.nextCursor.id,
+          cursorCapture: first.nextCursor.captureTime,
+          cursorPeriod: first.nextCursor.period,
+        })
+        .expect(200);
+      expect([first.items[0].id, second.items[0].id]).toEqual([
+        month.id,
+        year.id,
+      ]);
+      const { body: august } = await agent
+        .get(path)
+        .query({ from: '2005-08-01', to: '2005-08-31' })
+        .expect(200);
+      expect(august.items.map(({ id }: { id: string }) => id)).toEqual([
+        month.id,
+      ]);
+      const { body: narrower } = await agent
+        .get(path)
+        .query({ from: '2005-08-15', to: '2005-08-20' })
+        .expect(200);
+      expect(narrower.items).toEqual([]);
+      const { body: fullYear } = await agent
+        .get(path)
+        .query({ from: '2005-01-01', to: '2005-12-31' })
+        .expect(200);
+      expect(fullYear.items.map(({ id }: { id: string }) => id).sort()).toEqual(
+        [month.id, year.id].sort(),
+      );
+      const { body: afterFirst } = await agent
+        .get(path)
+        .query({ from: '2005-01-02', to: '2005-12-31' })
+        .expect(200);
+      expect(afterFirst.items.map(({ id }: { id: string }) => id)).toEqual([
+        month.id,
+      ]);
+      await agent
+        .patch(`${path}/${year.id}`)
+        .set(csrf)
+        .send({ captureDate: { precision: 'day', value: '2004-02-29' } })
+        .expect(200);
+      const { body: leapDay } = await agent
+        .get(path)
+        .query({ from: '2004-02-29', to: '2004-02-29' })
+        .expect(200);
+      expect(leapDay.items.map(({ id }: { id: string }) => id)).toEqual([
+        year.id,
+      ]);
+      const { body: restored } = await agent
+        .patch(`${path}/${month.id}`)
+        .set(csrf)
+        .send({ captureDate: { precision: 'original' } })
+        .expect(200);
+      expect(restored.capturedAt).toBe(before[0].metadata.capturedAt.instant);
+      expect(restored.partialCapture).toBeUndefined();
+      const after = await db.query(
+        'SELECT metadata, sha256 FROM media WHERE id = $1',
+        [month.id],
+      );
+      expect(after[0].metadata.candidates).toEqual(
+        before[0].metadata.candidates,
+      );
+      expect(after[0].sha256).toBe(before[0].sha256);
+      const original = await agent
+        .get(`${path}/${month.id}/original`)
+        .expect(200);
+      expect(original.body).toEqual(image);
+      const { body: details } = await agent
+        .get(`${path}/${month.id}/metadata`)
+        .expect(200);
+      expect(
+        details.history.map(({ fields }: { fields: string[] }) => fields),
+      ).toEqual([['captureDate'], ['captureDate']]);
+    });
+
+    it('mantiene propiedad, historial y resultados idempotentes al editar etiquetas por lote', async () => {
+      const owner = await account();
+      const other = await account();
+      const first = await register(owner.id, 'first');
+      const second = await register(owner.id, 'second', alternate);
+      const privateItem = await register(other.id, 'private');
+      const path = `${prefix}/media`;
+      const create = (name: string) =>
+        owner.agent.post(`${path}/tags`).set(csrf).send({ name });
+      const { body: tag } = await create('Vacaciones  de verano').expect(201);
+      await create(' vacaciones de VERANO ').expect(409);
+      const { body: extra } = await create('Otra etiqueta').expect(201);
+      const { body: ownTags } = await owner.agent
+        .get(`${path}/tags`)
+        .expect(200);
+      expect(ownTags.items).toHaveLength(2);
+      const { body: otherTags } = await other.agent
+        .get(`${path}/tags`)
+        .expect(200);
+      expect(otherTags.items).toEqual([]);
+      await other.agent
+        .patch(`${path}/tags/${tag.id}`)
+        .set(csrf)
+        .send({ name: 'Ajena' })
+        .expect(404);
+      await other.agent.get(`${path}/${first.id}/metadata`).expect(404);
+      const { body: review } = await owner.agent
+        .post(`${path}/metadata/review`)
+        .set(csrf)
+        .send({ ids: [first.id, second.id, privateItem.id] })
+        .expect(200);
+      expect(review.unavailable).toEqual([privateItem.id]);
+      const secondSession = request.agent(app);
+      await secondSession
+        .post(`${prefix}/auth/web/login`)
+        .set(csrf)
+        .send(owner.credentials)
+        .expect(204);
+      await secondSession
+        .patch(`${path}/${second.id}`)
+        .set(csrf)
+        .send({ title: 'Otra sesión' })
+        .expect(200);
+      const body = {
+        operationId: randomUUID(),
+        targets: review.targets,
+        changes: { tags: { action: 'add', ids: [tag.id, extra.id] } },
+      };
+      const apply = (data: unknown) =>
+        owner.agent
+          .post(`${path}/metadata/batch`)
+          .set(csrf)
+          .send(data as object);
+      const { body: result } = await apply(body).expect(200);
+      expect(result.items).toEqual(
+        expect.arrayContaining([
+          { id: first.id, status: 'applied' },
+          { id: second.id, status: 'conflict' },
+        ]),
+      );
+      const retry = await apply(body).expect(200);
+      expect(retry.body).toEqual(result);
+      await apply({ ...body, changes: { title: 'Cambio distinto' } }).expect(
+        409,
+      );
+      const { body: filtered } = await owner.agent
+        .get(path)
+        .query({ tag: tag.id })
+        .expect(200);
+      expect(filtered.items).toHaveLength(1);
+      expect(filtered.items[0]).toMatchObject({
+        id: first.id,
+        hasLocation: true,
+        title: null,
+      });
+      const { body: details } = await owner.agent
+        .get(`${path}/${first.id}/metadata`)
+        .expect(200);
+      expect(details.tags).toHaveLength(2);
+      expect(details.history).toEqual([
+        expect.objectContaining({ fields: ['tags'], mode: 'batch' }),
+      ]);
+      await owner.agent
+        .patch(`${path}/tags/${tag.id}`)
+        .set(csrf)
+        .send({ name: 'Verano' })
+        .expect(200);
+      await owner.agent
+        .patch(`${path}/${first.id}`)
+        .set(csrf)
+        .send({ tags: { action: 'remove', ids: [extra.id] } })
+        .expect(200);
+      const { body: renamed } = await owner.agent
+        .get(`${path}/${first.id}/metadata`)
+        .expect(200);
+      expect(renamed.tags).toEqual([{ id: tag.id, name: 'Verano' }]);
+      await owner.agent
+        .patch(`${path}/${first.id}`)
+        .set(csrf)
+        .send({ tags: { action: 'replace', ids: [extra.id] } })
+        .expect(200);
+      await owner.agent
+        .post(`${path}/tags/${extra.id}/remove`)
+        .set(csrf)
+        .send({})
+        .expect(204);
+      const { body: deleted } = await owner.agent
+        .get(`${path}/${first.id}/metadata`)
+        .expect(200);
+      expect(deleted.tags).toEqual([]);
+    });
+
+    it('confirma la edición masiva aunque la copia derivada deba reconciliarse', async () => {
+      const owner = await account();
+      const path = `${prefix}/media`;
+      const item = await register(owner.id, 'batch-snapshot');
+      const snapshot = join(
+        storage.root,
+        'metadata',
+        owner.id,
+        `${item.id}.json`,
+      );
+      const initial = await readFile(snapshot);
+      await unlink(snapshot);
+      await mkdir(snapshot);
+      try {
+        const { body: review } = await owner.agent
+          .post(`${path}/metadata/review`)
+          .set(csrf)
+          .send({ ids: [item.id] })
+          .expect(200);
+        const { body: result } = await owner.agent
+          .post(`${path}/metadata/batch`)
+          .set(csrf)
+          .send({
+            operationId: randomUUID(),
+            targets: review.targets,
+            changes: { captureDate: { precision: 'year', value: '1998' } },
+          })
+          .expect(200);
+        expect(result.items).toEqual([{ id: item.id, status: 'applied' }]);
+        expect(
+          await db.query('SELECT snapshot_pending FROM media WHERE id = $1', [
+            item.id,
+          ]),
+        ).toEqual([{ snapshot_pending: true }]);
+      } finally {
+        await rmdir(snapshot);
+        await writeFile(snapshot, initial);
+      }
+      expect(await reconcileMetadataSnapshots(db, storage)).toEqual({
+        repaired: 1,
+        failed: 0,
+      });
+      expect(JSON.parse(await readFile(snapshot, 'utf8'))).toMatchObject({
+        partialCapture: { precision: 'year', value: '1998' },
+      });
     });
 
     it('resume solo los periodos autorizados y pagina por fecha local, instante e id', async () => {
@@ -1247,6 +1535,7 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
         );
         await new Initial1760000000000().up(runner);
         await new MediaCatalog1760000001000().up(runner);
+        await new MediaManagement1760000004000().up(runner);
         await new Albums1760000005000().up(runner);
         await runner.query(
           "INSERT INTO users (id, email, name, password_hash) VALUES ($1, 'legacy@example.test', 'Sintético', 'unused')",
@@ -1257,8 +1546,18 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
           [owner.id, sha256, image.length],
         );
         await runner.query(
-          "INSERT INTO media (id, owner_id, sha256, sort_at, metadata) VALUES ($1, $2, $3, now(), '{}')",
-          [media, owner.id, sha256],
+          'INSERT INTO media (id, owner_id, sha256, sort_at, metadata) VALUES ($1, $2, $3, now(), $4)',
+          [
+            media,
+            owner.id,
+            sha256,
+            {
+              capturedAt: {
+                instant: '1999-01-01T03:00:00Z',
+                localTime: '1998-12-31T22:00:00',
+              },
+            },
+          ],
         );
         await runner.query(
           "INSERT INTO albums (id, owner_id, name, cover_id) VALUES ($1, $2, 'Anterior', $3)",
@@ -1273,6 +1572,31 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
           IF to_regrole('photos_app') IS NULL THEN CREATE ROLE photos_app; END IF;
         END $$`);
         await new AlbumFolders1760000013000().up(runner);
+        const migration = new MediaOrganization1760000014000();
+        await migration.up(runner);
+        expect(
+          await runner.query(
+            'SELECT photos_capture_key(metadata) AS capture, metadata_revision FROM media WHERE id = $1',
+            [media],
+          ),
+        ).toEqual([{ capture: '1998-12-31T22:00:00', metadata_revision: 0 }]);
+        expect(
+          await runner.query(`
+          SELECT has_table_privilege('photos_app', 'media_tags', 'DELETE') AS "removeTag",
+            has_table_privilege('photos_app', 'media_tag_memberships', 'INSERT') AS "addMembership",
+            has_table_privilege('photos_app', 'media_metadata_history', 'INSERT') AS "appendHistory",
+            has_table_privilege('photos_app', 'media_metadata_history', 'UPDATE') AS "rewriteHistory",
+            has_table_privilege('photos_app', 'media_metadata_batches', 'DELETE') AS "removeBatch"
+        `),
+        ).toEqual([
+          {
+            removeTag: true,
+            addMembership: true,
+            appendHistory: true,
+            rewriteHistory: false,
+            removeBatch: false,
+          },
+        ]);
         expect(
           await runner.query('SELECT name, cover_id, folder_id FROM albums'),
         ).toEqual([{ name: 'Anterior', cover_id: media, folder_id: null }]);
@@ -1294,6 +1618,10 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
           { privilege: 'DELETE', allowed: true },
           { privilege: 'TRUNCATE', allowed: false },
         ]);
+        await migration.down(runner);
+        expect(
+          await runner.query('SELECT sha256 FROM media WHERE id = $1', [media]),
+        ).toEqual([{ sha256 }]);
       } finally {
         await runner.rollbackTransaction();
         await runner.release();

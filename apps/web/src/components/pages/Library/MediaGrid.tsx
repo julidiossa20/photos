@@ -16,7 +16,11 @@ const monthFormat = new Intl.DateTimeFormat('es', {
 export function groupByMonth(items: readonly MediaItem[]) {
   const groups = new Map<string, MediaItem[]>();
   for (const item of items) {
-    const month = (item.localTime ?? item.capturedAt)?.slice(0, 7) ?? unknown;
+    const month =
+      (item.partialCapture?.value ?? item.localTime ?? item.capturedAt)?.slice(
+        0,
+        7,
+      ) ?? unknown;
     const bucket = groups.get(month) ?? [];
     bucket.push(item);
     groups.set(month, bucket);
@@ -58,48 +62,75 @@ export function MediaGrid({
   }, []);
   return (
     <div ref={root} className={styles.timeline} data-density={density}>
-      {groups.map(([month, items]) => (
-        <section
-          key={month}
-          className={styles.section}
-          aria-labelledby={`library-month-${month}`}
-        >
-          <h2 id={`library-month-${month}`} data-period={month} tabIndex={-1}>
-            {month === unknown
-              ? 'Sin fecha conocida'
-              : monthFormat.format(new Date(`${month}-01T00:00:00Z`))}
-          </h2>
-          <div className={styles.grid}>
-            {galleryRows(items, width, galleryDensities[density]).map(
-              ({ items: row, height }) => (
-                <div
-                  key={row[0]?.item.id}
-                  className={styles.row}
-                  style={{ '--row-height': `${height}px` } as CSSProperties}
-                >
-                  {row.map(({ item, width }) => (
-                    <div
-                      key={item.id}
-                      className={styles.tile}
-                      style={{ '--tile-width': `${width}px` } as CSSProperties}
-                      data-selected={selected.includes(item.id) || undefined}
-                    >
-                      <MediaCard
-                        item={item}
-                        ids={ids}
-                        selecting={selecting}
-                        checked={selected.includes(item.id)}
-                        disabled={disabled}
-                        onSelect={() => onSelect(item.id)}
-                      />
-                    </div>
-                  ))}
-                </div>
-              ),
+      {groups.map(([month, items]) => {
+        const dated = items.filter(
+          (item) => item.partialCapture?.precision !== 'month',
+        );
+        const monthOnly = items.filter(
+          (item) => item.partialCapture?.precision === 'month',
+        );
+        return (
+          <section
+            key={month}
+            className={styles.section}
+            aria-labelledby={`library-month-${month}`}
+          >
+            <h2 id={`library-month-${month}`} data-period={month} tabIndex={-1}>
+              {month === unknown
+                ? 'Sin fecha conocida'
+                : month.length === 4
+                  ? `${month} · Mes desconocido`
+                  : monthFormat.format(new Date(`${month}-01T00:00:00Z`))}
+            </h2>
+            {[dated, monthOnly].map(
+              (bucket, index) =>
+                bucket.length > 0 && (
+                  <div
+                    key={index === 0 ? 'dated' : 'month-only'}
+                    className={styles.grid}
+                  >
+                    {index === 1 && <h3>Día desconocido</h3>}
+                    {galleryRows(bucket, width, galleryDensities[density]).map(
+                      ({ items: row, height }) => (
+                        <div
+                          key={row[0]?.item.id}
+                          className={styles.row}
+                          style={
+                            { '--row-height': `${height}px` } as CSSProperties
+                          }
+                        >
+                          {row.map(({ item, width }) => (
+                            <div
+                              key={item.id}
+                              className={styles.tile}
+                              style={
+                                {
+                                  '--tile-width': `${width}px`,
+                                } as CSSProperties
+                              }
+                              data-selected={
+                                selected.includes(item.id) || undefined
+                              }
+                            >
+                              <MediaCard
+                                item={item}
+                                ids={ids}
+                                selecting={selecting}
+                                checked={selected.includes(item.id)}
+                                disabled={disabled}
+                                onSelect={() => onSelect(item.id)}
+                              />
+                            </div>
+                          ))}
+                        </div>
+                      ),
+                    )}
+                  </div>
+                ),
             )}
-          </div>
-        </section>
-      ))}
+          </section>
+        );
+      })}
     </div>
   );
 }

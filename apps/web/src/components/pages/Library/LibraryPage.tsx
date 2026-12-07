@@ -64,6 +64,7 @@ const filterKeys = [
   'camera',
   'device',
   'location',
+  'tag',
 ] as const;
 
 export function LibraryPage() {
@@ -151,26 +152,35 @@ function LibraryContent({
     () => JSON.parse(filterKey) as MediaSearch,
     [filterKey],
   );
+  const catalogPeriod =
+    period ??
+    (view === 'library' && !albumId && Object.keys(search).length
+      ? 'all'
+      : undefined);
   const { page, error, loadingMore, refresh, loadMore } = useMediaCatalog(
     view,
     albumId,
     search,
     undefined,
-    period,
+    catalogPeriod,
     mode === 'photos',
   );
   const [density, setDensity] = useGalleryDensity();
   const years = useMemo(
-    () => timelineYears(timeline.summary?.months ?? []),
+    () =>
+      timelineYears([
+        ...(timeline.summary?.months ?? []),
+        ...(timeline.summary?.yearOnly ?? []),
+      ]),
     [timeline.summary],
   );
   const undated = timeline.summary?.undated ?? 0;
   const periods = useMemo(
     () => [
-      ...(timeline.summary?.months ?? []).map((month) => month.period),
+      ...years.flatMap((entry) => entry.months.map(({ period }) => period)),
       ...(undated ? ['unknown'] : []),
     ],
-    [timeline.summary, undated],
+    [years, undated],
   );
   const visible = useVisiblePeriod(period === 'all' && mode === 'photos', page);
   const active = period && period !== 'all' ? period : (visible ?? periods[0]);
@@ -290,6 +300,7 @@ function LibraryContent({
       (existing) => {
         const updated = new URLSearchParams(existing);
         for (const key of filterKeys) {
+          if (key === 'tag') continue;
           const filter = value[key];
           if (filter) updated.set(key, filter);
           else updated.delete(key);
@@ -538,6 +549,18 @@ function LibraryContent({
             onSearch={setFilters}
           />
         )}
+        {search.tag && (
+          <Button
+            variant="secondary"
+            onClick={() => {
+              const next = new URLSearchParams(query);
+              next.delete('tag');
+              setQuery(next);
+            }}
+          >
+            Quitar filtro de etiqueta
+          </Button>
+        )}
         {selecting && (
           <SelectionToolbar
             ids={selected}
@@ -548,6 +571,10 @@ function LibraryContent({
               setSelected([]);
             }}
             onChange={(changes) => void changeSelection(changes)}
+            onMetadataChanged={() => {
+              refresh();
+              timeline.reload();
+            }}
             onDownload={android ? undefined : downloadSelection}
             onAdded={(message) => {
               setSelecting(false);

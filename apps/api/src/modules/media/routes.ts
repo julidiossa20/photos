@@ -29,6 +29,7 @@ import {
   publicMedia,
 } from './catalog.js';
 import { editMedia, removeFromCatalog } from './manage.js';
+import { mountMediaOrganization } from './organization-routes.js';
 import { readByteRange } from './range.js';
 import { similarPhotos } from './similarity.js';
 import { summarizeMediaTimeline } from './timeline.js';
@@ -167,6 +168,8 @@ export function mediaRoutes(
       jobs,
     });
   });
+
+  mountMediaOrganization(router, db, storage);
 
   router.get('/:id', async (req, res) => {
     const { id } = parseInput(params, req.params);

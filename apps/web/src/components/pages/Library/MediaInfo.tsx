@@ -1,10 +1,17 @@
-import type { MediaItem, MediaLocation } from '@photos/shared';
-import { useState } from 'react';
+import type {
+  MediaItem,
+  MediaLocation,
+  MediaOrganization,
+} from '@photos/shared';
+import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { api, errorMessage } from '../../../services/api';
 import { Button } from '../../core/Button';
 import { Feedback } from '../../core/Feedback';
 import { Panel } from '../../core/Panel';
+import { formatPartialCapture } from './captureDate';
 import styles from './MediaViewer.module.css';
+import { metadataLabels } from './MetadataEditor';
 
 const localDate = new Intl.DateTimeFormat('es', {
   dateStyle: 'medium',
@@ -25,11 +32,33 @@ export function MediaInfo({ item }: { item: MediaItem }) {
   const [location, setLocation] = useState<MediaLocation | null>();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
-  const date = item.localTime
-    ? localDate.format(new Date(`${item.localTime}Z`))
-    : item.capturedAt
-      ? instantDate.format(new Date(item.capturedAt))
-      : 'Fecha desconocida';
+  const [organization, setOrganization] = useState<MediaOrganization>();
+  const [organizationError, setOrganizationError] = useState('');
+  const [retry, setRetry] = useState(0);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: retry restarts the failed request for this item.
+  useEffect(() => {
+    const request = new AbortController();
+    void api.mediaOrganization(item.id, request.signal).then(
+      (data) => {
+        if (!request.signal.aborted) {
+          setOrganization(data);
+          setOrganizationError('');
+        }
+      },
+      (failure) => {
+        if (!request.signal.aborted)
+          setOrganizationError(errorMessage(failure));
+      },
+    );
+    return () => request.abort();
+  }, [item.id, retry]);
+  const date = item.partialCapture
+    ? formatPartialCapture(item.partialCapture)
+    : item.localTime
+      ? localDate.format(new Date(`${item.localTime}Z`))
+      : item.capturedAt
+        ? instantDate.format(new Date(item.capturedAt))
+        : 'Fecha desconocida';
   const camera = [item.camera?.make, item.camera?.model]
     .filter(Boolean)
     .join(' ');
@@ -109,6 +138,48 @@ export function MediaInfo({ item }: { item: MediaItem }) {
           </>
         )}
       </dl>
+      <h3>Etiquetas</h3>
+      {organizationError ? (
+        <Feedback error>
+          {organizationError}{' '}
+          <Button variant="secondary" onClick={() => setRetry(retry + 1)}>
+            Reintentar
+          </Button>
+        </Feedback>
+      ) : organization ? (
+        organization.tags.length ? (
+          <ul>
+            {organization.tags.map(({ id, name }) => (
+              <li key={id}>
+                <Link to={`/library?tag=${id}`}>{name}</Link>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p>Sin etiquetas</p>
+        )
+      ) : (
+        <p role="status">Cargando etiquetas…</p>
+      )}
+      {organization && organization.history.length > 0 && (
+        <details>
+          <summary>Historial de cambios</summary>
+          <ul>
+            {organization.history.map((event) => (
+              <li key={event.id}>
+                <time dateTime={event.changedAt}>
+                  {instantDate.format(new Date(event.changedAt))}
+                </time>
+                {' · '}
+                {event.fields
+                  .map((field) => metadataLabels[field] ?? field)
+                  .join(', ')}
+                {event.mode === 'batch' && ' · Edición masiva'}
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
       {error && <Feedback error>{error}</Feedback>}
       {item.hasLocation && location === undefined && (
         <Button

@@ -56,6 +56,16 @@ export function configureHttp(app: Express, config: Config) {
     res.set('Cache-Control', 'no-store');
     next();
   });
-  app.use(express.json({ limit: '16kb' }));
+  const json = express.json({ limit: '16kb' });
+  const metadataBatchJson = express.json({ limit: '32kb' });
+  app.use((req, res, next) =>
+    (req.method === 'POST' &&
+      [
+        `${API_PREFIX}/media/metadata/batch`,
+        `${API_PREFIX}/media/metadata/batch/`,
+      ].includes(req.path)
+      ? metadataBatchJson
+      : json)(req, res, next),
+  );
   app.use(cookieParser());
 }

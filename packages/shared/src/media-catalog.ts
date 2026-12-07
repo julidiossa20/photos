@@ -1,5 +1,12 @@
 import { z } from 'zod';
 import type { MediaMime } from './media-metadata.js';
+import {
+  captureDaySchema,
+  captureMonthSchema,
+  captureYearSchema,
+  metadataFields,
+  type PartialCapture,
+} from './media-organization.js';
 
 export type MediaItem = {
   id: string;
@@ -10,6 +17,7 @@ export type MediaItem = {
   originalName: string;
   capturedAt: string | null;
   localTime: string | null;
+  partialCapture?: PartialCapture;
   width: number | null;
   height: number | null;
   archived: boolean | null;
@@ -30,8 +38,11 @@ export type MediaLocation = {
   altitude: number | null;
 };
 
-const mediaMonth = z.string().regex(/^(?!0000)\d{4}-(0[1-9]|1[0-2])$/);
-export const mediaPeriodSchema = z.union([mediaMonth, z.literal('unknown')]);
+export const mediaPeriodSchema = z.union([
+  captureMonthSchema,
+  captureYearSchema,
+  z.literal('unknown'),
+]);
 export const mediaTimelineScopeSchema = z.union([
   mediaPeriodSchema,
   z.literal('all'),
@@ -41,17 +52,29 @@ export type MediaTimelineScope = z.infer<typeof mediaTimelineScopeSchema>;
 export const mediaTimelineSchema = z.object({
   months: z.array(
     z.object({
-      period: mediaMonth,
+      period: captureMonthSchema,
       count: z.number().int().positive(),
       coverId: z.uuid().nullable(),
     }),
   ),
+  yearOnly: z
+    .array(
+      z.object({
+        period: captureYearSchema,
+        count: z.number().int().positive(),
+        coverId: z.uuid().nullable(),
+      }),
+    )
+    .optional(),
   undated: z.number().int().nonnegative(),
 });
 export type MediaTimeline = z.infer<typeof mediaTimelineSchema>;
 export const mediaTimelineTimeSchema = z.union([
   z.literal(''),
   z.iso.datetime({ local: true }),
+  captureYearSchema,
+  captureMonthSchema,
+  captureDaySchema,
 ]);
 export type MediaCursor = {
   sortAt: string;
@@ -66,11 +89,12 @@ export type MediaView = (typeof mediaViews)[number];
 export const mediaSearchFields = {
   q: z.string().trim().min(1).max(120).optional(),
   kind: z.enum(['photo', 'video']).optional(),
-  from: z.iso.date().optional(),
-  to: z.iso.date().optional(),
+  from: captureDaySchema.optional(),
+  to: captureDaySchema.optional(),
   camera: z.string().trim().min(1).max(80).optional(),
   device: z.enum(['ANDROID_PHONE', 'IOS_PHONE']).optional(),
   location: z.enum(['yes', 'no']).optional(),
+  tag: z.uuid().optional(),
 };
 export const mediaSearchSchema = z
   .strictObject(mediaSearchFields)
@@ -89,20 +113,15 @@ export type MediaManagement = {
 };
 export const mediaUpdateSchema = z
   .strictObject({
-    title: z.string().trim().min(1).max(255).nullable().optional(),
-    description: z.string().trim().min(1).max(2048).nullable().optional(),
+    ...metadataFields,
     capturedAt: z.iso.datetime().nullable().optional(),
-    location: z
-      .strictObject({
-        latitude: z.number().min(-90).max(90),
-        longitude: z.number().min(-180).max(180),
-        altitude: z.number().nullable(),
-      })
-      .nullable()
-      .optional(),
     archived: z.boolean().optional(),
     favorite: z.boolean().optional(),
     trashed: z.boolean().optional(),
   })
-  .refine((value) => Object.keys(value).length > 0);
+  .refine(
+    (value) =>
+      Object.keys(value).length > 0 &&
+      (value.captureDate === undefined || value.capturedAt === undefined),
+  );
 export type MediaUpdate = z.infer<typeof mediaUpdateSchema>;

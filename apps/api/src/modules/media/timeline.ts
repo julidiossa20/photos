@@ -6,15 +6,11 @@ export const libraryVisibility = `item.trashed_at IS NULL
 
 // Use the original local calendar date when known. Empty sorts after dated
 // months in descending order without treating the import date as capture.
-export const captureMonthSql = `COALESCE(left(COALESCE(
-  item.metadata->'capturedAt'->>'localTime',
-  item.metadata->'capturedAt'->>'instant'
-), 7), '')`;
-
-export const captureTimeSql = `rtrim(COALESCE(
-  item.metadata->'capturedAt'->>'localTime',
-  item.metadata->'capturedAt'->>'instant', ''
-), 'Z')`;
+export const captureTimeSql = '(photos_capture_key(item.metadata) COLLATE "C")';
+export const captureTieSql =
+  "(CASE WHEN item.metadata ? 'partialCapture' THEN '-infinity'::timestamptz ELSE item.sort_at END)";
+export const captureMonthSql =
+  '(left(photos_capture_key(item.metadata), 7) COLLATE "C")';
 
 export async function summarizeMediaTimeline(db: DataSource, ownerId: string) {
   const rows: { period: string; count: number; coverId: string | null }[] =
@@ -28,8 +24,10 @@ export async function summarizeMediaTimeline(db: DataSource, ownerId: string) {
       GROUP BY 1 ORDER BY 1 DESC`,
       [ownerId],
     );
+  const yearOnly = rows.filter(({ period }) => period.length === 4);
   return mediaTimelineSchema.parse({
-    months: rows.filter(({ period }) => period !== ''),
+    months: rows.filter(({ period }) => period.length === 7),
+    ...(yearOnly.length ? { yearOnly } : {}),
     undated: rows.find(({ period }) => period === '')?.count ?? 0,
   });
 }

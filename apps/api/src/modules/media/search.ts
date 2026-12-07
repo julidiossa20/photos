@@ -1,4 +1,5 @@
 import type { MediaSearch } from '@photos/shared';
+import { captureMonthSql, captureTimeSql } from './timeline.js';
 
 const vector = `to_tsvector('simple',
   coalesce(item.metadata->>'originalName', '') || ' ' ||
@@ -17,16 +18,28 @@ export function mediaSearchConditions(
     );
   if (filters.kind)
     conditions.push(`item.metadata->>'kind' = ${bind(filters.kind)}`);
-  if (filters.from || filters.to)
-    conditions.push("item.metadata->'capturedAt'->>'instant' IS NOT NULL");
-  if (filters.from)
-    conditions.push(
-      `item.sort_at >= ${bind(filters.from)}::date::timestamp AT TIME ZONE 'UTC'`,
+  const capture = `left(${captureTimeSql}, 10)`;
+  if (filters.from || filters.to) conditions.push(`${capture} <> ''`);
+  if (filters.from) {
+    // Keep a year-only capture eligible when the lower limit includes January 1.
+    const startPeriod = filters.from.slice(
+      0,
+      filters.from.endsWith('-01-01') ? 4 : 7,
     );
-  if (filters.to)
     conditions.push(
-      `item.sort_at < ((${bind(filters.to)}::date + 1)::timestamp AT TIME ZONE 'UTC')`,
+      `${captureMonthSql} >= ${bind(startPeriod)}`,
+      `CASE length(${capture}) WHEN 4 THEN ${capture} || '-01-01'
+       WHEN 7 THEN ${capture} || '-01' ELSE ${capture} END >= ${bind(filters.from)}`,
     );
+  }
+  if (filters.to) {
+    conditions.push(
+      `${captureMonthSql} <= ${bind(filters.to.slice(0, 7))}`,
+      `CASE length(${capture}) WHEN 4 THEN (${capture} || '-12-31')::date
+       WHEN 7 THEN ((${capture} || '-01')::date + interval '1 month - 1 day')::date
+       ELSE NULLIF(${capture}, '')::date END <= ${bind(filters.to)}::date`,
+    );
+  }
   if (filters.camera)
     conditions.push(`strpos(lower(concat_ws(' ', item.metadata->'camera'->>'make',
     item.metadata->'camera'->>'model')), lower(${bind(filters.camera)})) > 0`);
@@ -36,5 +49,9 @@ export function mediaSearchConditions(
     conditions.push("item.metadata->'location'->>'latitude' IS NOT NULL");
   if (filters.location === 'no')
     conditions.push("item.metadata->'location'->>'latitude' IS NULL");
+  if (filters.tag)
+    conditions.push(`EXISTS (SELECT 1 FROM media_tag_memberships membership
+      WHERE membership.owner_id = item.owner_id AND membership.media_id = item.id
+        AND membership.tag_id = ${bind(filters.tag)})`);
   return conditions;
 }

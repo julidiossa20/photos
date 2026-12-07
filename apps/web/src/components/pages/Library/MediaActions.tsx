@@ -1,15 +1,12 @@
-import {
-  type MediaItem,
-  type MediaUpdate,
-  mediaUpdateSchema,
-} from '@photos/shared';
-import { type FormEvent, useState } from 'react';
+import type { MediaItem, MediaUpdate } from '@photos/shared';
+import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api, errorMessage } from '../../../services/api';
 import { Button } from '../../core/Button';
 import { Feedback } from '../../core/Feedback';
 import { Panel } from '../../core/Panel';
 import styles from './MediaViewer.module.css';
+import { MetadataEditor } from './MetadataEditor';
 
 export function MediaActions({
   item,
@@ -61,36 +58,6 @@ export function MediaActions({
     } finally {
       setBusy(false);
     }
-  }
-
-  function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const form = new FormData(event.currentTarget);
-    const title = String(form.get('title') ?? '').trim();
-    const description = String(form.get('description') ?? '').trim();
-    const date = String(form.get('date') ?? '');
-    const latitude = String(form.get('latitude') ?? '');
-    const longitude = String(form.get('longitude') ?? '');
-    if (Boolean(latitude) !== Boolean(longitude)) {
-      setError('Introduce latitud y longitud juntas.');
-      return;
-    }
-    const data = mediaUpdateSchema.safeParse({
-      title: title || null,
-      description: description || null,
-      ...(date ? { capturedAt: new Date(date).toISOString() } : {}),
-      ...(latitude && longitude
-        ? {
-            location: {
-              latitude: Number(latitude),
-              longitude: Number(longitude),
-              altitude: null,
-            },
-          }
-        : {}),
-    });
-    if (data.success) void change(data.data);
-    else setError('Revisa la fecha y los datos del formulario.');
   }
 
   return (
@@ -180,64 +147,12 @@ export function MediaActions({
         </div>
       )}
       {editing && (
-        <form className={styles.edit} onSubmit={submit}>
-          <label>
-            Título
-            <input
-              name="title"
-              defaultValue={item.title ?? ''}
-              maxLength={255}
-            />
-          </label>
-          <label>
-            Descripción
-            <textarea
-              name="description"
-              rows={3}
-              defaultValue={item.description ?? ''}
-              maxLength={2048}
-            />
-          </label>
-          <label>
-            Nueva fecha de captura
-            <input name="date" type="datetime-local" />
-          </label>
-          <label>
-            Nueva latitud
-            <input
-              name="latitude"
-              type="number"
-              step="any"
-              min={-90}
-              max={90}
-            />
-          </label>
-          <label>
-            Nueva longitud
-            <input
-              name="longitude"
-              type="number"
-              step="any"
-              min={-180}
-              max={180}
-            />
-          </label>
-          <div className={styles.controls}>
-            <Button type="submit" disabled={busy}>
-              Guardar cambios
-            </Button>
-            {item.hasLocation && (
-              <Button
-                type="button"
-                variant="secondary"
-                disabled={busy}
-                onClick={() => void change({ location: null })}
-              >
-                Quitar ubicación
-              </Button>
-            )}
-          </div>
-        </form>
+        <MetadataEditor
+          item={item}
+          busy={busy}
+          onCancel={() => setEditing(false)}
+          onSubmit={({ changes }) => void change(changes)}
+        />
       )}
       {error && <Feedback error>{error}</Feedback>}
     </Panel>

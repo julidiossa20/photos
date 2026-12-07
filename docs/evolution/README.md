@@ -21,30 +21,14 @@ Este directorio recoge los requisitos, decisiones y evidencias de la evolución 
 
 ## Cómo retomar el trabajo
 
-1. Revisa el plan maestro, el progreso y la especificación de la fase activa. Contrasta los requisitos con el código, las pruebas y los ADR.
-2. Actualiza la especificación con alcance, riesgos, diseño y aceptación. Implementa únicamente el trabajo autorizado para esa fase.
-3. Ejecuta las comprobaciones pertinentes y vincula las evidencias. Registra pruebas, limitaciones, decisiones, migraciones y problemas pendientes.
-4. Actualiza el progreso y la sección Unreleased del changelog. Presenta el resultado para aprobación y detente.
-5. Registra una aprobación, un commit de integración o una versión solo cuando existan. La siguiente fase requiere autorización. Consulta la [política de versionado](../versioning.md) para integrar y publicar.
+Consulta el plan maestro, el seguimiento y la ficha de la fase actual. Revisa el código relevante y usa las skills que correspondan. Las versiones objetivo son referencias de planificación. El usuario administra Git, el versionado, las publicaciones y los despliegues.
 
 ## Lista de comprobación por fase
 
-- [ ] Consultar plan, seguimiento y estado real de GitHub. Revisar requisitos y dependencias.
-- [ ] Presentar la propuesta funcional y técnica. Obtener aprobación del diseño cuando corresponda.
-- [ ] Implementar en `develop`. Ejecutar pruebas unitarias y de integración.
-- [ ] Validar funcionamiento real y diseño responsive. Revisar seguridad, rendimiento y accesibilidad.
-- [ ] Actualizar documentación, registrar evidencias y presentar el informe.
-- [ ] Realizar revisión independiente con ChatGPT, resolver observaciones y obtener la aprobación final del usuario.
-- [ ] Con autorización, preparar la versión, actualizar manifiestos, lockfile, changelog y seguimiento, y crear el commit de preparación.
-- [ ] Sincronizar las ramas sin perder cambios, crear el pull request hacia `main` con autorización y superar su CI.
-- [ ] Obtener autorización de merge, integrar y superar CI del SHA integrado.
-- [ ] Confirmar el tag automático en el SHA validado. Informar al usuario que puede crear la Release.
-- [ ] Confirmar la Release manual, actualizar el seguimiento y el checklist maestro, sincronizar `develop` con autorización y cerrar la fase.
+- [ ] Revisar los requisitos, riesgos y decisiones pendientes. Presentar el diseño cuando requiera aprobación.
+- [ ] Implementar el alcance aprobado y ejecutar las comprobaciones pertinentes.
+- [ ] Validar el flujo habitual y revisar seguridad, rendimiento y accesibilidad según el cambio.
+- [ ] Actualizar la ficha de fase, el seguimiento y Unreleased en el changelog. Entregar resultados y limitaciones.
+- [ ] Recibir la revisión independiente de ChatGPT, resolver las observaciones y esperar la aprobación del usuario.
 
-El despliegue de producción se autoriza y registra por separado. La fase siguiente comienza después del cierre, salvo autorización expresa para adelantarla.
-
-## Coordinación
-
-Codex implementa, prueba, documenta, reúne evidencias y prepara las versiones autorizadas. ChatGPT realiza la revisión independiente de arquitectura, seguridad, mantenibilidad, funcionamiento y experiencia, y recomienda aprobar o corregir. Ambos consultan el plan, el seguimiento y GitHub antes de continuar. El usuario aprueba las decisiones, el cierre y la integración, publica las Releases y autoriza los despliegues.
-
-Al cerrar cualquier tarea, el informe indica última Release, fase, objetivo, estado, rama, SHA revisado, tag y siguiente acción. Resume los cambios, las pruebas y evidencias, las decisiones, los pendientes, los riesgos y las autorizaciones necesarias. Incluye el checklist maestro y el avance de la fase actual. La conclusión debe indicar la transición pendiente, desde continuar desarrollo o resolver observaciones hasta aprobar, preparar, integrar, validar CI, publicar la Release o cerrar la fase.
+Continúa con la siguiente fase cuando el usuario lo indique.

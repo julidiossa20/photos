@@ -1215,4 +1215,4 @@ Revisar el recorrido **crear carpeta → crear o mover álbum → añadir una fo
 
 Las portadas de carpetas, arrastrar y soltar, ordenar por cantidad, descargar un álbum completo y exportar la jerarquía siguen aplazados. Las capturas anteriores documentan los flujos principales. Las pruebas de esta revisión aportan la evidencia de concurrencia y navegación rápida.
 
-El cierre sigue pendiente de aprobación final. La preparación de `v0.3.0`, su integración tras el CI y su publicación manual siguen el [procedimiento de versionado](../versioning.md). El [seguimiento](progress.md) registra la transición cuando exista evidencia.
+La fase se cerró con la publicación de [v0.3.0](https://github.com/julidiossa20/photos/releases/tag/v0.3.0). El [seguimiento](progress.md) registra el estado de la fase siguiente.

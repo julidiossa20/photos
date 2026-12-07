@@ -20,6 +20,7 @@ import { mediaSearchConditions } from './search.js';
 import { syncMetadataSnapshot } from './snapshots.js';
 import {
   captureMonthSql,
+  captureTieSql,
   captureTimeSql,
   libraryVisibility,
 } from './timeline.js';
@@ -215,6 +216,7 @@ export async function listMedia(
       AND member.owner_id = item.owner_id AND member.media_id = item.id
   ))`;
   const parameters: (string | number | null)[] = [ownerId, albumId ?? null];
+  const sortKey = timeline ? captureTieSql : 'item.sort_at';
   const bind = (value: string | number) => `$${parameters.push(value)}`;
   const conditions = [filter, ...mediaSearchConditions(search, bind)];
   if (timeline && timeline !== 'all')
@@ -235,14 +237,19 @@ export async function listMedia(
     const periodValue = withPeriod
       ? `${bind(cursor.period === 'unknown' ? '' : (cursor.period ?? ''))}, `
       : '';
+    const partial =
+      timeline && [4, 7, 10].includes(cursor.captureTime?.length ?? 0);
+    const sortValue = partial
+      ? "'-infinity'::timestamptz"
+      : bind(cursor.sortAt);
     conditions.push(
-      `(${periodKey}${timeKey}item.sort_at, item.id) < (${periodValue}${timeValue}${bind(cursor.sortAt)}, ${bind(cursor.id)})`,
+      `(${periodKey}${timeKey}${sortKey}, item.id) < (${periodValue}${timeValue}${sortValue}, ${bind(cursor.id)})`,
     );
   }
   const order = [
     timeline === 'all' ? `${captureMonthSql} DESC` : '',
     timeline ? `${captureTimeSql} DESC` : '',
-    'item.sort_at DESC',
+    `${sortKey} DESC`,
     'item.id DESC',
   ]
     .filter(Boolean)
@@ -300,6 +307,9 @@ export function publicMedia(item: CatalogRow): MediaItem {
     originalName,
     capturedAt: capturedAt?.instant ?? null,
     localTime: capturedAt?.localTime ?? null,
+    ...(item.metadata.partialCapture
+      ? { partialCapture: item.metadata.partialCapture }
+      : {}),
     width,
     height,
     archived,
@@ -309,7 +319,9 @@ export function publicMedia(item: CatalogRow): MediaItem {
     camera: item.metadata.camera
       ? { make: item.metadata.camera.make, model: item.metadata.camera.model }
       : null,
-    captureSource: item.metadata.capturedAt?.source ?? null,
+    captureSource: item.metadata.partialCapture
+      ? 'user'
+      : (item.metadata.capturedAt?.source ?? null),
     hasLocation: item.metadata.location !== null,
     favorite: item.favorite,
     trashedAt: item.trashed_at?.toISOString() ?? null,
