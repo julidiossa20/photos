@@ -7,6 +7,14 @@ import { embeddedCapture, unixSeconds } from './dates.js';
 
 type Fields = Record<string, unknown>;
 type Capture = NonNullable<MediaMetadata['capturedAt']>;
+export function selectCapture(candidates: Capture[]) {
+  return (
+    candidates.find((candidate) => candidate.source === 'user') ??
+    candidates.find((candidate) => candidate.instant !== null) ??
+    candidates.find((candidate) => candidate.source !== 'quicktime') ??
+    null
+  );
+}
 type Location = NonNullable<MediaMetadata['location']>;
 type Description = NonNullable<MediaMetadata['description']>;
 
@@ -169,11 +177,7 @@ export function normalizeMetadata({
     describe(exif['IPTC:Caption-Abstract'], 'iptc'),
     describe(exif['XMP-dc:Description'], 'xmp'),
   ].filter(present);
-  const selectedCapture =
-    capturedAt.find((entry) => entry.source === 'user') ??
-    capturedAt.find((entry) => entry.instant !== null) ??
-    capturedAt.find((entry) => entry.source !== 'quicktime') ??
-    null;
+  const selectedCapture = selectCapture(capturedAt);
   const selectedLocation = locations[0] ?? null;
   const selectedDescription = descriptions[0] ?? null;
   const conflicts: MediaMetadata['conflicts'] = [];

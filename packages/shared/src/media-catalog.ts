@@ -5,10 +5,12 @@ import {
   captureMonthSchema,
   captureYearSchema,
   metadataFields,
+  metadataRevisionSchema,
   type PartialCapture,
 } from './media-organization.js';
 
 export type MediaItem = {
+  revision: number;
   id: string;
   kind: 'photo' | 'video';
   mime: MediaMime;
@@ -114,6 +116,7 @@ export type MediaManagement = {
 export const mediaUpdateSchema = z
   .strictObject({
     ...metadataFields,
+    revision: metadataRevisionSchema.optional(),
     capturedAt: z.iso.datetime().nullable().optional(),
     archived: z.boolean().optional(),
     favorite: z.boolean().optional(),
@@ -121,7 +124,7 @@ export const mediaUpdateSchema = z
   })
   .refine(
     (value) =>
-      Object.keys(value).length > 0 &&
+      Object.keys(value).some((key) => key !== 'revision') &&
       (value.captureDate === undefined || value.capturedAt === undefined),
   );
 export type MediaUpdate = z.infer<typeof mediaUpdateSchema>;

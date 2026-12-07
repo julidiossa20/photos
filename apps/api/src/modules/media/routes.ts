@@ -29,7 +29,10 @@ import {
   publicMedia,
 } from './catalog.js';
 import { editMedia, removeFromCatalog } from './manage.js';
-import { mountMediaOrganization } from './organization-routes.js';
+import {
+  mediaRequestLimit,
+  mountMediaOrganization,
+} from './organization-routes.js';
 import { readByteRange } from './range.js';
 import { similarPhotos } from './similarity.js';
 import { summarizeMediaTimeline } from './timeline.js';
@@ -194,14 +197,39 @@ export function mediaRoutes(
     res.json(details ? rows : rows.map(({ id }) => id).sort());
   });
 
-  router.patch('/:id', async (req, res) => {
-    const { id } = parseInput(params, req.params);
-    parseInput(empty, req.query);
-    const changes = parseInput(mediaUpdateSchema, req.body);
-    res.json(
-      await editMedia(db, storage, currentUser(res.locals).id, id, changes),
-    );
-  });
+  const metadataWrites = mediaRequestLimit(60);
+  router.patch(
+    '/:id',
+    (req, res, next) => {
+      const changes = parseInput(mediaUpdateSchema, req.body);
+      const metadataFields = [
+        changes.title,
+        changes.description,
+        changes.captureDate,
+        changes.capturedAt,
+        changes.location,
+        changes.tags,
+      ];
+      if (metadataFields.some((value) => value !== undefined)) {
+        if (changes.revision === undefined)
+          throw new HttpError(
+            428,
+            'METADATA_REVISION_REQUIRED',
+            'Abre la versión actual del archivo antes de editar sus datos.',
+          );
+        return metadataWrites(req, res, next);
+      }
+      next();
+    },
+    async (req, res) => {
+      const { id } = parseInput(params, req.params);
+      parseInput(empty, req.query);
+      const changes = parseInput(mediaUpdateSchema, req.body);
+      res.json(
+        await editMedia(db, storage, currentUser(res.locals).id, id, changes),
+      );
+    },
+  );
 
   router.post('/:id/retry', async (req, res) => {
     const { id } = parseInput(params, req.params);

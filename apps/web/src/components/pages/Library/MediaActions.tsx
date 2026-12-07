@@ -1,3 +1,4 @@
+import { ApiError } from '@photos/api-client';
 import type { MediaItem, MediaUpdate } from '@photos/shared';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -17,16 +18,38 @@ export function MediaActions({
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [editing, setEditing] = useState(false);
+  const [editing, setEditing] = useState<MediaItem>();
+  const [conflict, setConflict] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const navigate = useNavigate();
 
   async function change(changes: MediaUpdate) {
     setBusy(true);
+    setConflict(false);
     setError('');
     try {
       onChange(await api.editMedia(item.id, changes));
-      setEditing(false);
+      setEditing(undefined);
+    } catch (problem) {
+      setConflict(
+        problem instanceof ApiError &&
+          ['METADATA_CONFLICT', 'TAG_CHANGED', 'TAG_NOT_FOUND'].includes(
+            problem.code,
+          ),
+      );
+      setError(errorMessage(problem));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function reload() {
+    setBusy(true);
+    try {
+      onChange(await api.getMedia(item.id));
+      setEditing(undefined);
+      setConflict(false);
+      setError('');
     } catch (problem) {
       setError(errorMessage(problem));
     } finally {
@@ -108,8 +131,12 @@ export function MediaActions({
             <Button
               variant="secondary"
               disabled={busy}
-              aria-expanded={editing}
-              onClick={() => setEditing(!editing)}
+              aria-expanded={Boolean(editing)}
+              onClick={() => {
+                setConflict(false);
+                setError('');
+                setEditing(editing ? undefined : item);
+              }}
             >
               Editar información
             </Button>
@@ -148,13 +175,30 @@ export function MediaActions({
       )}
       {editing && (
         <MetadataEditor
-          item={item}
+          item={editing}
           busy={busy}
-          onCancel={() => setEditing(false)}
-          onSubmit={({ changes }) => void change(changes)}
+          blocked={conflict}
+          onCancel={() => {
+            setEditing(undefined);
+            setError('');
+            setConflict(false);
+          }}
+          onSubmit={({ changes }) =>
+            void change({ ...changes, revision: editing.revision })
+          }
         />
       )}
       {error && <Feedback error>{error}</Feedback>}
+      {conflict && (
+        <Button
+          type="button"
+          variant="secondary"
+          disabled={busy}
+          onClick={() => void reload()}
+        >
+          Descartar borrador y cargar versión actual
+        </Button>
+      )}
     </Panel>
   );
 }

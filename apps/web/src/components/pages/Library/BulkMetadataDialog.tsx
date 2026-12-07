@@ -1,7 +1,7 @@
+import { ApiError } from '@photos/api-client';
 import {
   type MetadataBatch,
   type MetadataBatchResult,
-  type MetadataReview,
   metadataBatchLimit,
 } from '@photos/shared';
 import { useEffect, useRef, useState } from 'react';
@@ -21,6 +21,7 @@ const resultLabels: Record<Result['status'], string> = {
   no_source: 'Sin fecha original',
   tag_limit: 'Superan el máximo de etiquetas',
   tag_unavailable: 'Alguna etiqueta ya no está disponible',
+  tag_changed: 'Alguna etiqueta cambió de nombre',
 };
 
 function chunks<T>(items: T[]) {
@@ -42,10 +43,15 @@ export function BulkMetadataDialog({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [draft, setDraft] = useState<MetadataDraft>();
-  const [review, setReview] = useState<MetadataReview>();
+  const [review, setReview] = useState<{
+    count: number;
+    unavailable: number;
+  }>();
   const [batches, setBatches] = useState<MetadataBatch[]>([]);
   const [results, setResults] = useState<Result[]>([]);
   const [started, setStarted] = useState(false);
+  const [expired, setExpired] = useState(false);
+  const [editorVersion, setEditorVersion] = useState(0);
   const [selected, setSelected] = useState(ids);
   const heading = useRef<HTMLHeadingElement>(null);
   const reviewing = draft !== undefined;
@@ -57,24 +63,34 @@ export function BulkMetadataDialog({
     setBusy(true);
     setError('');
     try {
-      const reviewed: MetadataReview = { targets: [], unavailable: [] };
+      let count = 0;
+      const unavailable = new Set<string>();
+      const reviewed: MetadataBatch[] = [];
       for (const group of chunks(targets)) {
         const response = await api.reviewMetadata(group);
-        reviewed.targets.push(...response.targets);
-        reviewed.unavailable.push(...response.unavailable);
+        count += response.targets.length;
+        for (const id of response.unavailable) unavailable.add(id);
+        if (response.targets.length)
+          reviewed.push({
+            operationId: response.operationId,
+            targets: response.targets,
+            changes: next.changes,
+          });
       }
-      setReview(reviewed);
+      setReview({ count, unavailable: unavailable.size });
       setDraft(next);
-      setBatches(
-        chunks(reviewed.targets).map((targets) => ({
-          operationId: crypto.randomUUID(),
-          targets,
-          changes: next.changes,
-        })),
-      );
+      setBatches(reviewed);
+      setExpired(false);
       setSelected(targets);
       setStarted(false);
-      setResults([]);
+      if (unavailable.size)
+        setResults((previous) =>
+          previous.map((item) =>
+            unavailable.has(item.id)
+              ? { ...item, status: 'unavailable' }
+              : item,
+          ),
+        );
     } catch (failure) {
       setError(errorMessage(failure));
     } finally {
@@ -90,11 +106,19 @@ export function BulkMetadataDialog({
     try {
       for (const [index, batch] of batches.entries()) {
         const response = await api.applyMetadataBatch(batch);
-        setResults((previous) => [...previous, ...response.items]);
+        setResults((previous) => {
+          const byId = new Map(previous.map((item) => [item.id, item]));
+          for (const item of response.items) byId.set(item.id, item);
+          return Array.from(byId.values());
+        });
         setBatches(batches.slice(index + 1));
         changed ||= response.items.some(({ status }) => status === 'applied');
       }
     } catch (failure) {
+      setExpired(
+        failure instanceof ApiError &&
+          failure.code === 'METADATA_BATCH_EXPIRED',
+      );
       setError(`No se pudo completar el envío. ${errorMessage(failure)}`);
     } finally {
       if (changed) onApplied();
@@ -113,6 +137,9 @@ export function BulkMetadataDialog({
         status !== 'unavailable',
     )
     .map(({ id }) => id);
+  const staleTags = results.some(
+    ({ status }) => status === 'tag_changed' || status === 'tag_unavailable',
+  );
 
   return (
     <Dialog title="Editar información de la selección" onClose={close}>
@@ -124,6 +151,7 @@ export function BulkMetadataDialog({
       </p>
       <div hidden={Boolean(draft)} inert={Boolean(draft)}>
         <MetadataEditor
+          key={editorVersion}
           busy={busy}
           onCancel={close}
           onSubmit={(next) => void prepare(next)}
@@ -140,60 +168,86 @@ export function BulkMetadataDialog({
             ))}
           </ul>
           <p>Los demás campos conservarán sus valores.</p>
-          {review.unavailable.length > 0 && (
+          {review.unavailable > 0 && (
             <p>
-              {review.unavailable.length === 1
+              {review.unavailable === 1
                 ? '1 archivo ya no está disponible y se omitirá.'
-                : `${review.unavailable.length} archivos ya no están disponibles y se omitirán.`}
+                : `${review.unavailable} archivos ya no están disponibles y se omitirán.`}
             </p>
           )}
-          {started && (
-            <ul aria-live="polite">
-              {Object.entries(resultLabels).map(([status, label]) => {
-                const count = results.filter(
-                  (item) => item.status === status,
-                ).length;
-                return count ? (
-                  <li key={status}>
-                    {label} ({count})
-                  </li>
-                ) : null;
-              })}
-            </ul>
-          )}
-          <div className={styles.actions}>
-            {!started && (
-              <Button
-                variant="secondary"
-                disabled={busy}
-                onClick={() => setDraft(undefined)}
-              >
-                Volver a editar
-              </Button>
-            )}
-            <Button variant="secondary" disabled={busy} onClick={close}>
-              {started ? 'Cerrar' : 'Cancelar'}
-            </Button>
-            {started && !batches.length && failed.length > 0 && (
-              <Button
-                variant="secondary"
-                disabled={busy}
-                onClick={() => void prepare(draft, failed)}
-              >
-                Revisar fallidos ({failed.length})
-              </Button>
-            )}
-            {batches.length > 0 && (
-              <Button disabled={busy} onClick={() => void apply()}>
-                {busy
-                  ? 'Aplicando…'
-                  : started
-                    ? 'Reintentar pendientes'
-                    : `Confirmar cambios en ${review.targets.length}`}
-              </Button>
-            )}
-          </div>
         </>
+      )}
+      {results.length > 0 && (
+        <ul aria-live="polite" aria-label="Resultados acumulados">
+          {Object.entries(resultLabels).map(([status, label]) => {
+            const count = results.filter(
+              (item) => item.status === status,
+            ).length;
+            return count ? (
+              <li key={status}>
+                {label} ({count})
+              </li>
+            ) : null;
+          })}
+        </ul>
+      )}
+      {draft && review && (
+        <div className={styles.actions}>
+          {!started && (
+            <Button
+              variant="secondary"
+              disabled={busy}
+              onClick={() => setDraft(undefined)}
+            >
+              Volver a editar
+            </Button>
+          )}
+          <Button variant="secondary" disabled={busy} onClick={close}>
+            {started ? 'Cerrar' : 'Cancelar'}
+          </Button>
+          {started && !batches.length && failed.length > 0 && (
+            <Button
+              variant="secondary"
+              disabled={busy}
+              onClick={() => {
+                if (!staleTags) {
+                  void prepare(draft, failed);
+                  return;
+                }
+                setSelected(failed);
+                setDraft(undefined);
+                setEditorVersion(editorVersion + 1);
+                setError(
+                  'Revisa los campos y elige las etiquetas disponibles para los archivos que faltan.',
+                );
+              }}
+            >
+              Revisar fallidos ({failed.length})
+            </Button>
+          )}
+          {batches.length > 0 && expired && (
+            <Button
+              disabled={busy}
+              onClick={() =>
+                void prepare(
+                  draft,
+                  batches.flatMap((batch) => batch.targets.map(({ id }) => id)),
+                )
+              }
+            >
+              Volver a revisar pendientes
+            </Button>
+          )}
+          {batches.length > 0 && !expired && (
+            <Button disabled={busy} onClick={() => void apply()}>
+              {busy
+                ? 'Aplicando…'
+                : started
+                  ? 'Reintentar pendientes'
+                  : `Confirmar cambios en ${review.count}`}
+            </Button>
+          )}
+        </div>
       )}
       {error && <Feedback error>{error}</Feedback>}
     </Dialog>

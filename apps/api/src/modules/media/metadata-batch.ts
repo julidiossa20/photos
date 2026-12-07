@@ -23,8 +23,15 @@ export async function reviewMetadata(
     WHERE owner_id = $1 AND id = ANY($2::uuid[]) AND trashed_at IS NULL ORDER BY id`,
     [owner, ids],
   );
+  const [{ operationId }]: [{ operationId: string }] = await db.query(
+    'SELECT uuidv7() AS "operationId"',
+  );
   const found = new Set(targets.map(({ id }) => id));
-  return { targets, unavailable: ids.filter((id) => !found.has(id)) };
+  return {
+    operationId,
+    targets,
+    unavailable: ids.filter((id) => !found.has(id)),
+  };
 }
 
 const errorStatus = new Map<
@@ -33,13 +40,14 @@ const errorStatus = new Map<
 >([
   ['MEDIA_NOT_FOUND', 'unavailable'],
   ['TAG_NOT_FOUND', 'tag_unavailable'],
+  ['TAG_CHANGED', 'tag_changed'],
   ['METADATA_CONFLICT', 'conflict'],
   ['NO_CAPTURE_SOURCE', 'no_source'],
   ['TAG_LIMIT', 'tag_limit'],
 ]);
 
 export async function applyMetadataBatch(
-  db: DataSource,
+  db: Pick<DataSource, 'transaction'>,
   storage: StorageSettings,
   owner: string,
   batch: MetadataBatch,
@@ -53,12 +61,16 @@ export async function applyMetadataBatch(
   const result = await db.transaction(
     async (manager): Promise<MetadataBatchResult> => {
       await lockTags(manager, owner);
-      const previous: { fingerprint: string; result: MetadataBatchResult }[] =
-        await manager.query(
-          'SELECT fingerprint, result FROM media_metadata_batches WHERE owner_id = $1 AND id = $2',
-          [owner, batch.operationId],
-        );
+      const previous: {
+        fingerprint: string;
+        result: MetadataBatchResult;
+        expired: boolean;
+      }[] = await manager.query(
+        'SELECT fingerprint, result, expires_at <= statement_timestamp() AS expired FROM media_metadata_batches WHERE owner_id = $1 AND id = $2',
+        [owner, batch.operationId],
+      );
       if (previous[0]) {
+        if (previous[0].expired) throw expiredOperation();
         if (previous[0].fingerprint !== fingerprint)
           throw new HttpError(
             409,
@@ -67,6 +79,34 @@ export async function applyMetadataBatch(
           );
         return previous[0].result;
       }
+      const [window]: { expires: Date | null; valid: boolean | null }[] =
+        await manager.query(
+          `SELECT issued + interval '7 days' AS expires,
+            issued <= statement_timestamp() AND issued + interval '7 days' > statement_timestamp() AS valid
+         FROM (SELECT uuid_extract_timestamp($1::uuid) AS issued WHERE uuid_extract_version($1::uuid) = 7) operation`,
+          [batch.operationId],
+        );
+      if (!window?.valid) throw expiredOperation();
+      await manager.query(
+        `WITH expired AS (
+           SELECT owner_id, id FROM media_metadata_batches WHERE owner_id = $1 AND expires_at <= statement_timestamp()
+           ORDER BY expires_at, id LIMIT 100
+         )
+         DELETE FROM media_metadata_batches batch USING expired
+         WHERE (batch.owner_id, batch.id) = (expired.owner_id, expired.id)`,
+        [owner],
+      );
+      const [usage]: { full: boolean }[] = await manager.query(
+        `SELECT EXISTS (SELECT 1 FROM media_metadata_batches
+        WHERE owner_id = $1 AND expires_at > statement_timestamp() OFFSET 4999 LIMIT 1) AS full`,
+        [owner],
+      );
+      if (usage?.full)
+        throw new HttpError(
+          429,
+          'METADATA_BATCH_LIMIT',
+          'Se alcanzó el límite de operaciones recientes. Intenta de nuevo cuando expiren algunas.',
+        );
       const items: MetadataBatchResult['items'] = [];
       for (const { id, revision } of targets) {
         try {
@@ -75,10 +115,8 @@ export async function applyMetadataBatch(
             owner,
             id,
             batch.changes,
-            {
-              revision,
-              operationId: batch.operationId,
-            },
+            revision,
+            batch.operationId,
           );
           items.push({ id, status: applied ? 'applied' : 'unchanged' });
         } catch (error) {
@@ -92,8 +130,8 @@ export async function applyMetadataBatch(
       }
       const result = { items };
       await manager.query(
-        'INSERT INTO media_metadata_batches(owner_id, id, fingerprint, result) VALUES ($1, $2, $3, $4)',
-        [owner, batch.operationId, fingerprint, result],
+        'INSERT INTO media_metadata_batches(owner_id, id, fingerprint, result, expires_at) VALUES ($1, $2, $3, $4, $5)',
+        [owner, batch.operationId, fingerprint, result, window.expires],
       );
       return result;
     },
@@ -104,6 +142,14 @@ export async function applyMetadataBatch(
       await syncMetadataSnapshot(db, storage, owner, id).catch(() => undefined);
   }
   return result;
+}
+
+function expiredOperation() {
+  return new HttpError(
+    409,
+    'METADATA_BATCH_EXPIRED',
+    'La revisión venció. Revisa de nuevo los archivos antes de aplicar cambios.',
+  );
 }
 
 export async function readMediaOrganization(

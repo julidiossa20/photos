@@ -2,17 +2,17 @@
 
 ## Fase actual
 
-| Punto            | Estado                                                                                                                                               |
-| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Fase             | 03 · Etiquetas y metadatos                                                                                                                           |
-| Versión objetivo | `v0.4.0`                                                                                                                                             |
-| Desarrollo       | Implementado. Pendiente de revisión independiente y aprobación.                                                                                      |
-| Completado       | Etiquetas privadas, fechas de captura de precisión parcial, historial y edición individual y masiva.                                                 |
-| Pendiente        | Revisión independiente y verificación visual en navegador móvil.                                                                                     |
-| Pruebas          | Formato, lint, TypeScript, compilación y 101 pruebas en Docker con PostgreSQL 18. [Evidencias](phase-03-tags-metadata.md#validación-y-recuperación). |
-| Observaciones    | Las etiquetas y el historial se recuperan con la copia coordinada. Su exportación portable se aborda en la fase 09.                                  |
-| Bloqueos         | Ninguno para la revisión local.                                                                                                                      |
-| Siguiente tarea  | Revisar la fase 03 y corregir las observaciones antes de pedir su aprobación.                                                                        |
+| Punto            | Estado                                                                                                                                                                                  |
+| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Fase             | 03 · Etiquetas y metadatos                                                                                                                                                              |
+| Versión objetivo | `v0.4.0`                                                                                                                                                                                |
+| Desarrollo       | Cierre técnico validado.                                                                                                                                                                |
+| Completado       | Etiquetas privadas, fechas de captura de precisión parcial, historial y edición individual y masiva.                                                                                    |
+| Pendiente        | Aprobación del usuario.                                                                                                                                                                 |
+| Pruebas          | 109 pruebas en Docker con PostgreSQL 18, formato, lint, tipos y compilación. [Evidencias](phase-03-tags-metadata.md#cierre-técnico).                                                    |
+| Observaciones    | El borrado de 100.000 asociaciones ocupó la biblioteca para otras escrituras de etiquetas durante unos 8,4 s. La exportación portable de etiquetas e historial se aborda en la fase 09. |
+| Bloqueos         | Ninguno para la revisión local.                                                                                                                                                         |
+| Siguiente tarea  | Aprobar el cierre de la fase 03.                                                                                                                                                        |
 
 ## Fases anteriores
 

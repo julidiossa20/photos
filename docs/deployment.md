@@ -74,6 +74,7 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON album_folders TO photos_app;
 GRANT SELECT, INSERT, UPDATE, DELETE ON media_tags TO photos_app;
 GRANT SELECT, INSERT, DELETE ON media_tag_memberships TO photos_app;
 GRANT SELECT, INSERT ON media_metadata_history, media_metadata_batches TO photos_app;
+GRANT DELETE ON media_metadata_batches TO photos_app;
 \q
 ```
 
