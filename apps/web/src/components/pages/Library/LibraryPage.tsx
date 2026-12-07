@@ -7,6 +7,8 @@ import {
   type MediaView,
   mediaSearchSchema,
   mediaTimelineScopeSchema,
+  type ReviewState,
+  reviewLimit,
 } from '@photos/shared';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useSearchParams } from 'react-router-dom';
@@ -21,6 +23,7 @@ import styles from './LibraryPage.module.css';
 import { groupByMonth, MediaGrid } from './MediaGrid';
 import { MediaSearchForm } from './MediaSearchForm';
 import { OrganizationBreadcrumbs } from './OrganizationNavigation';
+import { needLabels, reviewLabels, reviewTitle } from './ReviewCenter';
 import { SelectionToolbar } from './SelectionToolbar';
 import {
   periodLabel,
@@ -65,6 +68,8 @@ const filterKeys = [
   'device',
   'location',
   'tag',
+  'review',
+  'need',
 ] as const;
 
 export function LibraryPage() {
@@ -86,6 +91,10 @@ export function LibraryPage() {
     ),
   );
   const filters = parsed.success ? parsed.data : {};
+  if (view !== 'library' || albumId) {
+    delete filters.need;
+    delete filters.review;
+  }
   const chronological =
     view === 'library' &&
     !albumId &&
@@ -146,6 +155,8 @@ function LibraryContent({
   const [busy, setBusy] = useState(false);
   const [selectionError, setSelectionError] = useState('');
   const [albumFeedback, setAlbumFeedback] = useState('');
+  const selectionAnchor = useRef<string>(undefined);
+  const selectionRevisions = useRef(new Map<string, number>());
   const filterKey = JSON.stringify(filters);
   // Keep the catalogue request stable when only unrelated state changes.
   const search = useMemo(
@@ -157,14 +168,16 @@ function LibraryContent({
     (view === 'library' && !albumId && Object.keys(search).length
       ? 'all'
       : undefined);
-  const { page, error, loadingMore, refresh, loadMore } = useMediaCatalog(
-    view,
-    albumId,
-    search,
-    undefined,
-    catalogPeriod,
-    mode === 'photos',
-  );
+  const organizing = Boolean(search.review || search.need);
+  const { page, error, loadingMore, refresh, loadMore, revalidate } =
+    useMediaCatalog(
+      view,
+      albumId,
+      search,
+      undefined,
+      catalogPeriod,
+      mode === 'photos',
+    );
   const [density, setDensity] = useGalleryDensity();
   const years = useMemo(
     () =>
@@ -239,11 +252,32 @@ function LibraryContent({
   useEffect(() => {
     if (!page || restored.current || typeof state?.restoreId !== 'string')
       return;
-    const tile = document.getElementById(`media-tile-${state.restoreId}`);
-    if (!tile && page.nextCursor && !loadingMore && !error) {
+    let tile =
+      document.getElementById(`media-tile-${state.restoreId}`) ??
+      (organizing && typeof state.restoreNeighbor === 'string'
+        ? document.getElementById(`media-tile-${state.restoreNeighbor}`)
+        : null);
+    const canLoadTowardEntry =
+      !organizing ||
+      (typeof state.restoreDepth === 'number' &&
+        page.items.length < state.restoreDepth);
+    if (
+      !tile &&
+      page.nextCursor &&
+      !loadingMore &&
+      !error &&
+      canLoadTowardEntry
+    ) {
       void loadMore();
       return;
     }
+    if (
+      !tile &&
+      organizing &&
+      !loadingMore &&
+      (!page.nextCursor || !canLoadTowardEntry)
+    )
+      tile = document.getElementById(`media-tile-${page.items.at(-1)?.id}`);
     if (!tile) return;
     const frame = requestAnimationFrame(() => {
       tile.focus({ preventScroll: true });
@@ -253,25 +287,127 @@ function LibraryContent({
       restored.current = true;
     });
     return () => cancelAnimationFrame(frame);
-  }, [error, loadMore, loadingMore, page, state]);
+  }, [error, loadMore, loadingMore, organizing, page, state]);
 
   const groups = useMemo(() => groupByMonth(page?.items ?? []), [page]);
   const ids = groups.flatMap(([, items]) => items.map((item) => item.id));
-  const title = albumId
-    ? (album?.name ?? 'Álbum')
+  const title =
+    reviewTitle(search) ??
+    (albumId ? (album?.name ?? 'Álbum') : searching ? 'Buscar' : titles[view]);
+  const message = organizing
+    ? ['No hay archivos con estos filtros']
     : searching
-      ? 'Buscar'
-      : titles[view];
-  const message = searching
-    ? [
-        'No encontramos resultados',
-        'Prueba con otros términos o modifica los filtros.',
-      ]
-    : albumId
-      ? ['El álbum está vacío']
-      : period && period !== 'all'
-        ? ['No hay archivos en este periodo']
-        : empty[view];
+      ? [
+          'No encontramos resultados',
+          'Prueba con otros términos o modifica los filtros.',
+        ]
+      : albumId
+        ? ['El álbum está vacío']
+        : period && period !== 'all'
+          ? ['No hay archivos en este periodo']
+          : empty[view];
+
+  function selectTile(id: string, range: boolean) {
+    const from = ids.indexOf(selectionAnchor.current ?? '');
+    const to = ids.indexOf(id);
+    const next =
+      organizing && range && from >= 0 && to >= 0
+        ? Array.from(
+            new Set([
+              ...selected,
+              ...ids.slice(Math.min(from, to), Math.max(from, to) + 1),
+            ]),
+          )
+        : selected.includes(id)
+          ? selected.filter((item) => item !== id)
+          : [...selected, id];
+    if (organizing && next.length > reviewLimit) {
+      setSelectionError(`Selecciona hasta ${reviewLimit} archivos.`);
+      return;
+    }
+    selectionAnchor.current = id;
+    setSelectionError('');
+    setSelected(next);
+  }
+
+  async function selectResults() {
+    setBusy(true);
+    setSelectionError('');
+    try {
+      const result = await api.listMedia(
+        undefined,
+        undefined,
+        view,
+        albumId,
+        search,
+        undefined,
+        catalogPeriod,
+        { limit: reviewLimit },
+      );
+      if (result.nextCursor) {
+        setSelectionError(
+          `Hay más de ${reviewLimit} resultados. Reduce la búsqueda por fecha u otro filtro.`,
+        );
+        return;
+      }
+      selectionRevisions.current = new Map(
+        result.items.map((item) => [item.id, item.review?.revision ?? 0]),
+      );
+      setSelected(result.items.map(({ id }) => id));
+    } catch (failure) {
+      setSelectionError(errorMessage(failure));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function updateReview(state: ReviewState) {
+    setBusy(true);
+    setSelectionError('');
+    setAlbumFeedback('');
+    try {
+      const revisions = new Map(
+        page?.items.map((item) => [item.id, item.review?.revision ?? 0]),
+      );
+      const { items } = await api.updateReview({
+        state,
+        targets: selected.map((id) => ({
+          id,
+          revision:
+            revisions.get(id) ?? selectionRevisions.current.get(id) ?? 0,
+        })),
+      });
+      const failed = items.filter(
+        ({ status }) => status === 'conflict' || status === 'unavailable',
+      );
+      const completed = items.length - failed.length;
+      setSelected(failed.map(({ id }) => id));
+      if (!failed.length) setSelecting(false);
+      setAlbumFeedback(`${completed} archivos procesados.`);
+      if (failed.length)
+        setSelectionError(
+          `${failed.length} archivos cambiaron o ya no están disponibles. Revisa la selección.`,
+        );
+      const visible = await revalidate(selected);
+      for (const item of visible)
+        selectionRevisions.current.set(item.id, item.review?.revision ?? 0);
+    } catch (failure) {
+      setSelectionError(errorMessage(failure));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function refreshAffected(affected: string[]) {
+    if (!organizing) {
+      refresh();
+      timeline.reload();
+      return;
+    }
+    void revalidate(affected).catch((failure) =>
+      setSelectionError(errorMessage(failure)),
+    );
+  }
 
   function showTimeline(
     next: TimelineView,
@@ -300,7 +436,7 @@ function LibraryContent({
       (existing) => {
         const updated = new URLSearchParams(existing);
         for (const key of filterKeys) {
-          if (key === 'tag') continue;
+          if (key === 'tag' || key === 'review' || key === 'need') continue;
           const filter = value[key];
           if (filter) updated.set(key, filter);
           else updated.delete(key);
@@ -325,8 +461,12 @@ function LibraryContent({
     setSelected(failed);
     if (!failed.length) setSelecting(false);
     setBusy(false);
-    refresh();
-    if (period) timeline.reload();
+    if (organizing)
+      refreshAffected(selected.filter((id) => !failed.includes(id)));
+    else {
+      refresh();
+      if (period) timeline.reload();
+    }
   }
   function downloadSelection() {
     for (const item of page?.items ?? []) {
@@ -397,6 +537,11 @@ function LibraryContent({
       className={period && periods.length ? timelineStyles.layout : undefined}
     >
       <div className={timelineStyles.content}>
+        {organizing && (
+          <ButtonLink variant="subtle" to="/library/organize">
+            Volver a Organizar
+          </ButtonLink>
+        )}
         {albumId && (
           <OrganizationBreadcrumbs path={albumPath} album={album?.name} />
         )}
@@ -542,7 +687,52 @@ function LibraryContent({
             }}
           />
         )}
-        {searching && (
+        {organizing && (
+          <div className={styles.actions}>
+            <label>
+              Categoría{' '}
+              <select
+                value={search.need ?? ''}
+                onChange={(event) => {
+                  const next = new URLSearchParams(query);
+                  if (event.target.value) next.set('need', event.target.value);
+                  else next.delete('need');
+                  if (!next.has('need') && !next.has('review'))
+                    next.set('review', 'pending');
+                  setQuery(next);
+                }}
+              >
+                <option value="">Todas</option>
+                {Object.entries(needLabels).map(([key, label]) => (
+                  <option key={key} value={key}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Revisión{' '}
+              <select
+                value={search.review ?? ''}
+                onChange={(event) => {
+                  const next = new URLSearchParams(query);
+                  if (event.target.value)
+                    next.set('review', event.target.value);
+                  else next.delete('review');
+                  setQuery(next);
+                }}
+              >
+                <option value="">Todos los estados</option>
+                {Object.entries(reviewLabels).map(([key, label]) => (
+                  <option key={key} value={key}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+        )}
+        {(searching || organizing) && (
           <MediaSearchForm
             key={locationSearch}
             initial={search}
@@ -571,15 +761,24 @@ function LibraryContent({
               setSelected([]);
             }}
             onChange={(changes) => void changeSelection(changes)}
-            onMetadataChanged={() => {
-              refresh();
-              timeline.reload();
-            }}
-            onDownload={android ? undefined : downloadSelection}
+            onMetadataChanged={refreshAffected}
+            onReview={
+              organizing ? (state) => void updateReview(state) : undefined
+            }
+            onSelectResults={
+              organizing ? () => void selectResults() : undefined
+            }
+            onDownload={
+              android ||
+              (organizing && selected.some((id) => !ids.includes(id)))
+                ? undefined
+                : downloadSelection
+            }
             onAdded={(message) => {
               setSelecting(false);
               setSelected([]);
               setAlbumFeedback(message);
+              if (organizing) refreshAffected(selected);
             }}
             onUnlink={albumId ? () => void changeAlbum() : undefined}
             onCover={
@@ -629,7 +828,8 @@ function LibraryContent({
               <Button variant="secondary" onClick={() => setFilters({})}>
                 Limpiar filtros
               </Button>
-            ) : !albumId &&
+            ) : !organizing &&
+              !albumId &&
               view === 'library' &&
               (!period || period === 'all') ? (
               <ButtonLink to="/library/manage#upload">
@@ -652,13 +852,7 @@ function LibraryContent({
             selected={selected}
             disabled={busy}
             density={period || albumId ? density : undefined}
-            onSelect={(id) =>
-              setSelected((value) =>
-                value.includes(id)
-                  ? value.filter((item) => item !== id)
-                  : [...value, id],
-              )
-            }
+            onSelect={selectTile}
           />
         )}
         {page?.nextCursor && (

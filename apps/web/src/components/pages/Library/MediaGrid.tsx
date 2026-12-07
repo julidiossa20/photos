@@ -44,7 +44,7 @@ export function MediaGrid({
   selecting: boolean;
   selected: string[];
   disabled: boolean;
-  onSelect(id: string): void;
+  onSelect(id: string, range: boolean): void;
   density?: GalleryDensity;
 }) {
   const root = useRef<HTMLDivElement>(null);
@@ -118,7 +118,7 @@ export function MediaGrid({
                                 selecting={selecting}
                                 checked={selected.includes(item.id)}
                                 disabled={disabled}
-                                onSelect={() => onSelect(item.id)}
+                                onSelect={(range) => onSelect(item.id, range)}
                               />
                             </div>
                           ))}

@@ -17,9 +17,12 @@ import {
   metadataBatchSchema,
   metadataReviewSchema,
   organizationMoveSchema,
+  organizationNeeds,
   organizationSorts,
   refreshSchema,
   registerSchema,
+  reviewStates,
+  reviewUpdateSchema,
   tagRemovalSchema,
 } from '@photos/shared';
 import { z } from 'zod';
@@ -714,6 +717,15 @@ export const openApi = {
           },
           { name: 'location', in: 'query', schema: { enum: ['yes', 'no'] } },
           { name: 'tag', in: 'query', schema: collectionId.schema },
+          { name: 'need', in: 'query', schema: { enum: organizationNeeds } },
+          { name: 'review', in: 'query', schema: { enum: reviewStates } },
+          {
+            name: 'only',
+            in: 'query',
+            description:
+              'Hasta 100 IDs separados por coma para revalidar resultados visibles.',
+            schema: { type: 'string', maxLength: 3700 },
+          },
         ],
         responses: {
           '200': response('Página y cursor siguiente'),
@@ -730,6 +742,41 @@ export const openApi = {
         z.toJSONSchema(mediaTimelineSchema),
       ),
     ),
+    '/media/review/summary': protectedEndpoint(
+      'Contar categorías y estados de la biblioteca activa',
+      response('Recuentos por propietario'),
+    ),
+    '/media/review/next': {
+      get: {
+        ...mediaSecurity,
+        summary:
+          'Consultar el siguiente pendiente desde el punto guardado o después de un archivo',
+        parameters: [
+          { name: 'after', in: 'query', schema: collectionId.schema },
+        ],
+        responses: {
+          '200': response('Identificador del pendiente o null'),
+          '401': error,
+          '429': error,
+        },
+      },
+    },
+    '/media/review/resume': {
+      patch: mediaMutation(
+        'Guardar la posición de revisión',
+        z.strictObject({ id: z.uuid() }),
+        204,
+        response('Posición guardada'),
+      ),
+    },
+    '/media/review/status': {
+      post: mediaMutation(
+        'Cambiar el estado de revisión de hasta 100 archivos propios',
+        reviewUpdateSchema,
+        200,
+        response('Resultado por archivo'),
+      ),
+    },
     '/media/tags': {
       get: {
         ...mediaSecurity,

@@ -19,6 +19,7 @@ import { MediaTimeline1760000012000 } from './migrations/1760000012000-media-tim
 import { AlbumFolders1760000013000 } from './migrations/1760000013000-album-folders.js';
 import { MediaOrganization1760000014000 } from './migrations/1760000014000-media-organization.js';
 import { MetadataReview1760000015000 } from './migrations/1760000015000-metadata-review.js';
+import { MediaReviewQueue1760000016000 } from './migrations/1760000016000-media-review-queue.js';
 
 export function makeDataSource(
   config: Pick<Config, 'DATABASE_URL' | 'DB_POOL_MAX'>,
@@ -49,6 +50,7 @@ export function makeDataSource(
       AlbumFolders1760000013000,
       MediaOrganization1760000014000,
       MetadataReview1760000015000,
+      MediaReviewQueue1760000016000,
     ],
   });
 }

@@ -8,6 +8,7 @@ import type {
   MediaSearch,
   MediaTimelineScope,
   MediaView,
+  ReviewState,
 } from '@photos/shared';
 import { mediaPeriodSchema, mediaTimelineTimeSchema } from '@photos/shared';
 import type { DataSource } from 'typeorm';
@@ -27,6 +28,9 @@ import {
 
 type CatalogRow = {
   metadata_revision: number;
+  review_state: ReviewState;
+  review_revision: number;
+  reviewed_at: Date | null;
   id: string;
   cursor_sort_at: string;
   metadata: MediaMetadata;
@@ -177,7 +181,8 @@ export async function registerOriginal(
 }
 
 const select = `
-  SELECT item.id, item.metadata_revision, to_char(item.sort_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS cursor_sort_at,
+  SELECT item.id, item.metadata_revision, item.review_state, item.review_revision, item.reviewed_at,
+    to_char(item.sort_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS cursor_sort_at,
     ${captureMonthSql} AS cursor_period,
     ${captureTimeSql} AS cursor_capture,
     item.metadata, original.sha256, original.mime, original.size_bytes,
@@ -205,6 +210,7 @@ export async function listMedia(
   search: MediaSearch = {},
   excludeAlbumId?: string,
   timeline?: MediaTimelineScope,
+  only?: string[],
 ) {
   const filter = {
     library: albumId ? 'item.trashed_at IS NULL' : libraryVisibility,
@@ -220,6 +226,10 @@ export async function listMedia(
   const sortKey = timeline ? captureTieSql : 'item.sort_at';
   const bind = (value: string | number) => `$${parameters.push(value)}`;
   const conditions = [filter, ...mediaSearchConditions(search, bind)];
+  if (only)
+    conditions.push(
+      `item.id = ANY(string_to_array(${bind(only.join(','))}, ',')::uuid[])`,
+    );
   if (timeline && timeline !== 'all')
     conditions.push(
       `${captureMonthSql} = ${bind(timeline === 'unknown' ? '' : timeline)}`,
@@ -301,6 +311,11 @@ export function publicMedia(item: CatalogRow): MediaItem {
   } = item.metadata;
   return {
     revision: item.metadata_revision,
+    review: {
+      state: item.review_state,
+      revision: item.review_revision,
+      reviewedAt: item.reviewed_at?.toISOString() ?? null,
+    },
     id: item.id,
     kind,
     mime: item.mime,

@@ -2,6 +2,7 @@ import {
   type MediaUpdate,
   type MediaView,
   metadataSelectionLimit,
+  type ReviewState,
 } from '@photos/shared';
 import { useState } from 'react';
 import { Button } from '../../core/Button';
@@ -22,6 +23,8 @@ export function SelectionToolbar({
   onMetadataChanged,
   onUnlink,
   onCover,
+  onReview,
+  onSelectResults,
 }: {
   ids: string[];
   view: MediaView;
@@ -30,7 +33,9 @@ export function SelectionToolbar({
   onDownload?(): void;
   onChange(changes: MediaUpdate): void;
   onAdded(message: string): void;
-  onMetadataChanged(): void;
+  onMetadataChanged(ids: string[]): void;
+  onReview?(state: ReviewState): void;
+  onSelectResults?(): void;
   onUnlink?(): void;
   onCover?(): void;
 }) {
@@ -50,8 +55,34 @@ export function SelectionToolbar({
       <strong aria-live="polite">
         {ids.length} {ids.length === 1 ? 'seleccionado' : 'seleccionados'}
       </strong>
+      {onSelectResults && (
+        <Button variant="subtle" disabled={busy} onClick={onSelectResults}>
+          Seleccionar resultados
+        </Button>
+      )}
       {ids.length > 0 && (
         <>
+          {onReview && (
+            <>
+              <Button disabled={busy} onClick={() => onReview('reviewed')}>
+                Marcar como revisados
+              </Button>
+              <Button
+                variant="secondary"
+                disabled={busy}
+                onClick={() => onReview('deferred')}
+              >
+                Omitir por ahora
+              </Button>
+              <Button
+                variant="subtle"
+                disabled={busy}
+                onClick={() => onReview('pending')}
+              >
+                Volver a pendientes
+              </Button>
+            </>
+          )}
           {view === 'trash' ? (
             <Button
               variant="secondary"

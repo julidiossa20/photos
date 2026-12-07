@@ -1,4 +1,4 @@
-import type { MediaItem } from '@photos/shared';
+import type { MediaItem, ReviewState } from '@photos/shared';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useAndroidBackButton } from '../../../hooks/useAndroidBackButton';
@@ -14,6 +14,7 @@ import { MediaActions } from './MediaActions';
 import { MediaImage } from './MediaImage';
 import { MediaInfo } from './MediaInfo';
 import styles from './MediaViewer.module.css';
+import { reviewLabels } from './ReviewCenter';
 import { SimilarPhotos } from './SimilarPhotos';
 
 const compactQuery = '(max-width: 1023px)';
@@ -23,6 +24,9 @@ function Viewer({ id }: { id: string }) {
   const [error, setError] = useState('');
   const [zoom, setZoom] = useState(false);
   const [favoriteBusy, setFavoriteBusy] = useState(false);
+  const [reviewBusy, setReviewBusy] = useState(false);
+  const [queueEnd, setQueueEnd] = useState(false);
+  const [reviewFeedback, setReviewFeedback] = useState('');
   const [panel, setPanel] = useState<'info' | 'actions'>();
   const [compact, setCompact] = useState(
     () => globalThis.matchMedia?.(compactQuery).matches ?? false,
@@ -31,6 +35,7 @@ function Viewer({ id }: { id: string }) {
   const frame = useRef<HTMLDivElement>(null);
   const location = useLocation();
   const { state } = location;
+  const queue = new URLSearchParams(location.search).get('queue') === '1';
   const navigate = useNavigate();
   const ids: string[] = Array.isArray(state?.ids)
     ? state.ids.filter((value: unknown) => typeof value === 'string')
@@ -43,10 +48,17 @@ function Viewer({ id }: { id: string }) {
       ? state.search
       : '';
   const galleryItem = typeof state?.returnId === 'string' ? state.returnId : id;
+  const organization = new URLSearchParams(originSearch);
+  const reviewing =
+    queue || organization.has('review') || organization.has('need');
 
   useAndroidBackButton(location.pathname);
   const fromGallery = state?.galleryEntry === true;
   const closeViewer = useCallback(() => {
+    if (queue) {
+      navigate('/library/organize', { replace: true });
+      return;
+    }
     if (fromGallery) {
       navigate(-1);
       return;
@@ -55,7 +67,7 @@ function Viewer({ id }: { id: string }) {
       replace: true,
       state: { restoreId: galleryItem, scroll: state?.scroll },
     });
-  }, [fromGallery, navigate, originSearch, galleryItem, state?.scroll]);
+  }, [fromGallery, navigate, originSearch, galleryItem, state?.scroll, queue]);
 
   const load = useCallback(() => {
     activeRequest.current?.abort();
@@ -75,6 +87,52 @@ function Viewer({ id }: { id: string }) {
     load();
     return () => activeRequest.current?.abort();
   }, [load]);
+
+  useEffect(() => {
+    if (!queue) return;
+    let active = true;
+    void api.saveReviewPosition(id).catch((failure) => {
+      if (active) setReviewFeedback(errorMessage(failure));
+    });
+    return () => {
+      active = false;
+    };
+  }, [id, queue]);
+
+  async function advanceReview() {
+    const next = await api.nextReview(id);
+    if (next.id) navigate(`/library/${next.id}?queue=1`, { replace: true });
+    else setQueueEnd(true);
+  }
+
+  async function reviewFile(state?: ReviewState) {
+    if (!media?.review || reviewBusy) return;
+    setReviewBusy(true);
+    setReviewFeedback('');
+    try {
+      if (state) {
+        const { items } = await api.updateReview({
+          state,
+          targets: [{ id, revision: media.review.revision }],
+        });
+        const status = items[0]?.status;
+        if (status === 'conflict' || status === 'unavailable') {
+          setReviewFeedback(
+            'El archivo cambió o ya no está disponible. Se actualizará el visor.',
+          );
+          load();
+          return;
+        }
+        setMedia(await api.getMedia(id));
+        setReviewFeedback('Revisión guardada.');
+      }
+      if (queue) await advanceReview();
+    } catch (failure) {
+      setReviewFeedback(errorMessage(failure));
+    } finally {
+      setReviewBusy(false);
+    }
+  }
 
   useEffect(() => {
     const query = globalThis.matchMedia?.(compactQuery);
@@ -219,6 +277,57 @@ function Viewer({ id }: { id: string }) {
           </div>
         )}
       </header>
+      {reviewing && media?.review && !media.trashedAt && !media.archived && (
+        <section className={styles.reviewBar} aria-label="Revisión del archivo">
+          <span>{reviewLabels[media.review.state]}</span>
+          {queueEnd ? (
+            <>
+              <span role="status">No hay más archivos pendientes.</span>
+              <Link to="/library?review=deferred">Ver omitidos</Link>
+              <Link to="/library/organize">Volver a Organizar</Link>
+            </>
+          ) : (
+            <>
+              {media.review.state !== 'reviewed' && (
+                <Button
+                  disabled={reviewBusy}
+                  onClick={() => void reviewFile('reviewed')}
+                >
+                  {queue ? 'Marcar y seguir' : 'Marcar como revisado'}
+                </Button>
+              )}
+              {media.review.state === 'pending' && (
+                <Button
+                  variant="secondary"
+                  disabled={reviewBusy}
+                  onClick={() => void reviewFile('deferred')}
+                >
+                  Omitir por ahora
+                </Button>
+              )}
+              {!queue && media.review.state !== 'pending' && (
+                <Button
+                  variant="secondary"
+                  disabled={reviewBusy}
+                  onClick={() => void reviewFile('pending')}
+                >
+                  Volver a pendientes
+                </Button>
+              )}
+              {queue && (
+                <Button
+                  variant="subtle"
+                  disabled={reviewBusy}
+                  onClick={() => void reviewFile()}
+                >
+                  Siguiente
+                </Button>
+              )}
+            </>
+          )}
+          {reviewFeedback && <span role="status">{reviewFeedback}</span>}
+        </section>
+      )}
       {error && <Feedback error>{error}</Feedback>}
       <div
         className={styles.viewerBody}

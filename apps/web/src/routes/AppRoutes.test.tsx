@@ -45,6 +45,36 @@ function deferred<T>() {
 }
 
 describe('Rutas iniciales', () => {
+  it('abre una categoría de Organizar en la galería con el filtro correspondiente', async () => {
+    vi.spyOn(api, 'reviewSummary').mockResolvedValue({
+      states: { pending: 3, reviewed: 2, deferred: 1 },
+      needs: { album: 4, tags: 2, capture: 1, location: 0 },
+    });
+    const list = vi
+      .spyOn(api, 'listMedia')
+      .mockResolvedValue({ items: [], nextCursor: null });
+    show('/library/organize', {
+      state: 'authenticated',
+      user: {
+        id: 'test',
+        name: 'Ada',
+        email: 'ada@example.test',
+        role: 'USER',
+        createdAt: '2025-01-01T00:00:00Z',
+      },
+    });
+    fireEvent.click(await screen.findByRole('link', { name: 'Sin álbum (4)' }));
+    expect(
+      await screen.findByRole('heading', { name: 'Sin álbum' }),
+    ).toBeTruthy();
+    await waitFor(() =>
+      expect(list.mock.calls[0]?.[4]).toEqual({ need: 'album' }),
+    );
+    expect(
+      await screen.findByText('No hay archivos con estos filtros'),
+    ).toBeTruthy();
+  });
+
   it('salta sin páginas intermedias y cancela el periodo anterior al volver a cambiar', async () => {
     vi.spyOn(api, 'mediaTimeline').mockResolvedValue({
       months: [

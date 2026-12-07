@@ -38,7 +38,7 @@ export function BulkMetadataDialog({
 }: {
   ids: string[];
   onClose(): void;
-  onApplied(): void;
+  onApplied(ids: string[]): void;
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -102,7 +102,7 @@ export function BulkMetadataDialog({
     setStarted(true);
     setBusy(true);
     setError('');
-    let changed = false;
+    const changed: string[] = [];
     try {
       for (const [index, batch] of batches.entries()) {
         const response = await api.applyMetadataBatch(batch);
@@ -112,7 +112,8 @@ export function BulkMetadataDialog({
           return Array.from(byId.values());
         });
         setBatches(batches.slice(index + 1));
-        changed ||= response.items.some(({ status }) => status === 'applied');
+        for (const { id, status } of response.items)
+          if (status === 'applied') changed.push(id);
       }
     } catch (failure) {
       setExpired(
@@ -121,7 +122,7 @@ export function BulkMetadataDialog({
       );
       setError(`No se pudo completar el envío. ${errorMessage(failure)}`);
     } finally {
-      if (changed) onApplied();
+      if (changed.length) onApplied(changed);
       setBusy(false);
     }
   }

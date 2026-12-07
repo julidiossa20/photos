@@ -7,6 +7,8 @@ import {
   mediaTimelineTimeSchema,
   mediaUpdateSchema,
   mediaViews,
+  reviewLimit,
+  reviewUpdateSchema,
 } from '@photos/shared';
 import { type Response, Router } from 'express';
 import type { DataSource } from 'typeorm';
@@ -34,6 +36,12 @@ import {
   mountMediaOrganization,
 } from './organization-routes.js';
 import { readByteRange } from './range.js';
+import {
+  nextReview,
+  saveReviewPosition,
+  summarizeReview,
+  updateReview,
+} from './review.js';
 import { similarPhotos } from './similarity.js';
 import { summarizeMediaTimeline } from './timeline.js';
 import { uploadOriginal } from './upload.js';
@@ -66,10 +74,20 @@ const listQuery = z
     timeline: mediaTimelineScopeSchema.optional(),
     cursorPeriod: mediaPeriodSchema.optional(),
     cursorCapture: mediaTimelineTimeSchema.optional(),
+    only: z
+      .string()
+      .max(reviewLimit * 37)
+      .transform((value) => value.split(','))
+      .pipe(z.array(z.uuid()).min(1).max(reviewLimit))
+      .optional(),
   })
   .refine((value) => Boolean(value.sortAt) === Boolean(value.cursorId))
   .refine(({ from, to }) => !from || !to || from <= to)
   .refine(({ album, excludeAlbum }) => !(album && excludeAlbum))
+  .refine(
+    ({ review, need, view, album, excludeAlbum }) =>
+      !(review || need) || (view === 'library' && !album && !excludeAlbum),
+  )
   .refine(
     ({ timeline, cursorId, cursorPeriod }) =>
       Boolean(cursorPeriod) === (timeline === 'all' && Boolean(cursorId)),
@@ -115,6 +133,7 @@ export function mediaRoutes(
       album,
       excludeAlbum,
       timeline,
+      only,
       ...search
     } = parseInput(listQuery, req.query);
     const cursor =
@@ -137,6 +156,7 @@ export function mediaRoutes(
         search,
         excludeAlbum,
         timeline,
+        only,
       ),
     );
   });
@@ -173,6 +193,28 @@ export function mediaRoutes(
   });
 
   mountMediaOrganization(router, db, storage);
+  const reviewReads = mediaRequestLimit(60);
+  const reviewWrites = mediaRequestLimit(60);
+  router.get('/review/summary', reviewReads, async (req, res) => {
+    parseInput(empty, req.query);
+    res.json(await summarizeReview(db, currentUser(res.locals).id));
+  });
+  router.get('/review/next', reviewReads, async (req, res) => {
+    const { after } = parseInput(
+      z.strictObject({ after: z.uuid().optional() }),
+      req.query,
+    );
+    res.json(await nextReview(db, currentUser(res.locals).id, after));
+  });
+  router.patch('/review/resume', reviewWrites, async (req, res) => {
+    const { id } = parseInput(params, req.body);
+    await saveReviewPosition(db, currentUser(res.locals).id, id);
+    res.status(204).end();
+  });
+  router.post('/review/status', reviewWrites, async (req, res) => {
+    const update = parseInput(reviewUpdateSchema, req.body);
+    res.json(await updateReview(db, currentUser(res.locals).id, update));
+  });
 
   router.get('/:id', async (req, res) => {
     const { id } = parseInput(params, req.params);

@@ -1,0 +1,23 @@
+.progress {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 1rem;
+  margin-block-start: 0.75rem;
+}
+
+.categories {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.categories li {
+  border-block-start: 1px solid var(--border);
+}
+
+.progress a,
+.categories a {
+  display: flex;
+  align-items: center;
+  min-block-size: 44px;
+}

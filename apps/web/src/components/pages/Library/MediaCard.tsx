@@ -22,7 +22,7 @@ export function MediaCard({
   selecting?: boolean;
   checked?: boolean;
   disabled?: boolean;
-  onSelect?(): void;
+  onSelect?(range: boolean): void;
 }) {
   const { pathname, search, hash, state } = useLocation();
   const navigate = useNavigate();
@@ -61,7 +61,7 @@ export function MediaCard({
       type="button"
       aria-pressed={checked}
       aria-label={`Seleccionar ${title}`}
-      onClick={onSelect}
+      onClick={(event) => onSelect?.(event.shiftKey)}
       disabled={disabled}
     >
       {content}
@@ -91,7 +91,14 @@ export function MediaCard({
           { pathname, search, hash },
           {
             replace: true,
-            state: { ...state, restoreId: item.id, scroll },
+            state: {
+              ...state,
+              restoreId: item.id,
+              scroll,
+              restoreDepth: ids.length,
+              restoreNeighbor:
+                ids[ids.indexOf(item.id) + 1] ?? ids[ids.indexOf(item.id) - 1],
+            },
           },
         );
         navigate(destination, {

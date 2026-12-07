@@ -7,6 +7,7 @@ import { AlbumsPage } from '../components/pages/Library/AlbumsPage';
 import { LibraryManagement } from '../components/pages/Library/LibraryManagement';
 import { LibraryPage } from '../components/pages/Library/LibraryPage';
 import { MediaViewerPage } from '../components/pages/Library/MediaViewer';
+import { ReviewCenter } from '../components/pages/Library/ReviewCenter';
 import { TagsPage } from '../components/pages/Library/TagsPage';
 import { NotFoundPage } from '../components/pages/NotFoundPage';
 import { ProfilePage } from '../components/pages/ProfilePage';
@@ -31,6 +32,7 @@ export function AppRoutes() {
           <Route path="dashboard" element={<DashboardPage />} />
           <Route path="library" element={<LibraryPage />} />
           <Route path="library/manage" element={<LibraryManagement />} />
+          <Route path="library/organize" element={<ReviewCenter />} />
           <Route path="library/albums" element={<AlbumsPage />} />
           <Route path="library/tags" element={<TagsPage />} />
           <Route

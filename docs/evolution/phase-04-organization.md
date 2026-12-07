@@ -1,6 +1,6 @@
 # Fase 04 · Centro de organización
 
-**Estado** · En diseño, para aprobación. **Versión objetivo** · `v0.5.0`. [Plan maestro](master-plan.md#5-plan-maestro-aprobado) · [Seguimiento](progress.md)
+**Estado** · Implementada, pendiente de revisión y aprobación. **Versión objetivo** · `v0.5.0`. [Plan maestro](master-plan.md#5-plan-maestro-aprobado) · [Seguimiento](progress.md)
 
 ## Pantalla y flujo
 
@@ -52,7 +52,7 @@ Se propone seleccionar por rango entre elementos cargados y por fecha o resultad
 
 La galería ya guarda el elemento enfocado y el desplazamiento al abrir el visor. Su recarga actual descarta las páginas cargadas, y añadir desde la barra puede cerrar la selección. Para Organizar, se propone revalidar en el catálogo solo los IDs afectados y conservar las páginas y el cursor que siguen siendo válidos. Si desaparece el elemento enfocado por dejar de cumplir el filtro, se enfoca el siguiente visible. Se conservan los fallidos para reintentar. El resumen se solicita al entrar, al volver a la pantalla tras cambios y al recuperar el foco después de otra sesión. La paginación de la galería puede continuar sin pedir recuentos.
 
-## Modelo y API propuestos
+## Modelo y API
 
 - En `media`, guardar un estado de revisión (`pending`, `reviewed`, `deferred`), una revisión numérica propia y `reviewed_at` para el estado revisado. Los archivos actuales y nuevos empiezan pendientes. Un pendiente se puede revisar u omitir. Un omitido se puede revisar o volver a poner en cola. Un revisado se puede reabrir. Cada transición efectiva incrementa la revisión numérica y deja intacta la fecha de captura. Reabrir limpia `reviewed_at`.
 - Guardar un punto de reanudación por cuenta con la clave de orden del último archivo abierto desde la cola. El orden propuesto usa la fecha de importación ya registrada y el ID como desempate estable. Los registros que carezcan de fecha de importación se ordenan al final por ID. La fecha de captura sigue gobernando la galería. Al continuar se vuelve al archivo guardado si sigue pendiente, se toma el siguiente si salió de la cola o se vuelve al principio si quedan pendientes anteriores. Guardar la clave con el punto permite continuar si se elimina el registro. En dos sesiones prevalece el último punto guardado por navegación explícita.
@@ -69,4 +69,31 @@ La galería ya guarda el elemento enfocado y el desplazamiento al abrir el visor
 5. La interfaz se valida en navegador real, en escritorio y móvil, con ambos temas, teclado, foco y estados vacíos, carga, errores y resultados parciales.
 6. Con 10.000 y 100.000 archivos sintéticos por cuenta, medir resumen inicial, páginas profundas, cola y actualización tras editar álbumes o metadatos. Registrar latencias, filas y búferes del plan, y memoria. Incluir un lote de 100 y comparar la galería habitual con su rendimiento previo. Revisar el coste de los recuentos y los índices candidatos antes de introducir contadores persistidos u otra infraestructura.
 
-La validación de esta intervención es documental. El alcance inicial requiere aprobación del diseño. Capturas de pantalla, archivos grandes y las funciones de fases posteriores no se añaden a la lista inicial.
+## Evidencias de implementación
+
+- El catálogo devuelve los estados y categorías aplicando la visibilidad de Fotografías. El resumen reduce las asociaciones a un registro por archivo y propietario antes de contar. Los filtros paginados conservan sus búsquedas por índice. La cola pendiente usa un índice parcial por propietario, clave de importación e ID.
+- En Docker con PostgreSQL 18 pasaron 111 pruebas en 12 archivos, formato y lint de Biome, tipos de TypeScript y compilación web y API. La integración cubre revisión de imágenes y vídeo, reanudación desde otra sesión, resultados parciales, conflicto, reenvío, aislamiento, fecha parcial, asociaciones múltiples, cambios de ubicación, exclusión por Archivo, reimportación sin perder el estado y SHA-256 del original. La prueba de migración comprueba actualización, reversión y permisos de `photos_app`. La prueba de rutas comprueba que **Sin álbum** abre la galería con el filtro correcto.
+- En Chromium con una cuenta y dos imágenes sintéticas, se recorrió la navegación de escritorio en tema oscuro (1366 × 900) por teclado y se marcó un archivo para continuar al siguiente. En móvil con tema claro (390 × 844) se omitió un archivo, se localizó en **Omitidos**, se seleccionó y se reabrió. Se comprobaron los recuentos, el estado vacío y la ausencia de desplazamiento horizontal en móvil. La sesión de navegador se realizó con fotos sintéticas.
+
+### Rendimiento
+
+PostgreSQL 18 en Docker, con una cuenta sintética por tamaño y asociaciones en aproximadamente la mitad del catálogo. Los tiempos de consulta son los de `EXPLAIN (ANALYZE, BUFFERS)`. El lote se midió desde el servicio y la memoria es el incremento de RSS de Node durante la secuencia. Estas mediciones describen este entorno y distribución de datos.
+
+| Operación                                        |  10.000 archivos |   100.000 archivos |
+| ------------------------------------------------ | ---------------: | -----------------: |
+| Resumen, antes / después del ajuste              | 47,42 / 15,09 ms | 620,61 / 149,37 ms |
+| Búferes compartidos del resumen, antes / después |     50.447 / 540 |    704.845 / 7.931 |
+| Abrir la cola sin posición, antes / después      |  11,80 / 0,13 ms |    41,09 / 0,24 ms |
+| Continuar desde un archivo                       |          0,11 ms |            0,13 ms |
+| Página habitual de Fotografías                   |          0,31 ms |            0,35 ms |
+| Página filtrada de 100 resultados                |          1,20 ms |            1,77 ms |
+| Página filtrada con cursor avanzado              |          0,46 ms |            0,60 ms |
+| Marcar 100 archivos                              |          10,5 ms |            12,6 ms |
+| Resumen tras editar un álbum y una ubicación     |         14,86 ms |          136,70 ms |
+| Incremento de RSS de Node                        |          1,3 MiB |            1,4 MiB |
+
+En ambos tamaños, tras aplicar el lote y editar las asociaciones, el resumen registró 100 revisados adicionales, uno menos sin álbum y uno menos sin ubicación. La página habitual conservó el índice de captura.
+
+### Recuperación
+
+La migración añade el estado y el punto de continuación a PostgreSQL. Se recuperan con el respaldo coordinado de PostgreSQL y el volumen multimedia. El formato portable actual carece de estos datos. Revertir la migración elimina el estado y los puntos de continuación. Antes de revertir, conserva el respaldo si necesitas recuperar el progreso. [ADR de revisión progresiva](../adr/021-revision-progresiva.md) · [Copia coordinada y restauración](../backup.md#copia-coordinada)

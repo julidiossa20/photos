@@ -13,6 +13,7 @@ const groups = [
   {
     title: 'Biblioteca',
     links: [
+      { label: 'Organizar', href: '/library/organize', icon: 'albums' },
       { label: 'Etiquetas', href: '/library/tags', icon: 'search' },
       { label: 'Favoritos', href: '/library?view=favorites', icon: 'favorite' },
       { label: 'Archivo', href: '/library?view=archive', icon: 'archive' },
@@ -42,13 +43,16 @@ export function LibraryNavigation({
   const params = new URLSearchParams(search);
   const album = pathname === '/library/albums' || params.has('album');
   const searching = pathname === '/library' && params.has('search');
-  const current = album
-    ? '/library/albums'
-    : pathname === '/library' && !searching && params.has('view')
-      ? `/library?view=${params.get('view')}`
-      : searching
-        ? ''
-        : pathname;
+  const current =
+    pathname === '/library' && (params.has('review') || params.has('need'))
+      ? '/library/organize'
+      : album
+        ? '/library/albums'
+        : pathname === '/library' && !searching && params.has('view')
+          ? `/library?view=${params.get('view')}`
+          : searching
+            ? ''
+            : pathname;
   function link(label: string, href: string, icon: IconName) {
     return (
       <Link

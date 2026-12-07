@@ -57,6 +57,42 @@ export function useMediaCatalog(
     load();
   }
 
+  async function revalidate(ids: string[]) {
+    if (!ids.length || !request.current) return [];
+    request.current.abort();
+    const active = new AbortController();
+    request.current = active;
+    paginating.current = false;
+    setLoadingMore(false);
+    const updated = await api.listMedia(
+      undefined,
+      active.signal,
+      view,
+      albumId,
+      search,
+      excludeAlbumId,
+      timeline,
+      { only: ids, limit: ids.length },
+    );
+    if (active.signal.aborted) return [];
+    const affected = new Set(ids);
+    const remaining = new Map(updated.items.map((item) => [item.id, item]));
+    setPage(
+      (previous) =>
+        previous && {
+          ...previous,
+          items: previous.items.flatMap((item) =>
+            affected.has(item.id)
+              ? remaining.has(item.id)
+                ? [remaining.get(item.id) ?? item]
+                : []
+              : [item],
+          ),
+        },
+    );
+    return updated.items;
+  }
+
   async function loadMore() {
     const active = request.current;
     if (!active || !page?.nextCursor || paginating.current) return;
@@ -93,5 +129,5 @@ export function useMediaCatalog(
     }
   }
 
-  return { page, error, loadingMore, refresh, loadMore };
+  return { page, error, loadingMore, refresh, loadMore, revalidate };
 }

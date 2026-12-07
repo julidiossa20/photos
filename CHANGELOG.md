@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Documentada para revisión la propuesta de Organizar, con una cola de revisión que se puede retomar entre sesiones.
+- Organizar muestra qué fotos y vídeos necesitan atención, abre los filtros en Fotografías y guarda en PostgreSQL el progreso de revisión entre sesiones. Se pueden marcar, omitir y reabrir archivos desde el visor o la selección.
 
 - La edición masiva conserva su resumen al volver a revisar pendientes. La revisión masiva y el listado de etiquetas tienen cuotas de consulta por cuenta.
 

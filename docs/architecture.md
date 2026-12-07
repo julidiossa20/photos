@@ -50,6 +50,8 @@ El [catálogo multimedia](database.md#catálogo-multimedia) verifica propiedad a
 
 La [cronología de Fotografías](adr/018-cronologia-catalogo.md) agrega meses por propietario y usa un cursor de captura para saltar a periodos sin paginar los meses intermedios.
 
+La [revisión progresiva de Organizar](adr/021-revision-progresiva.md) conserva el estado por archivo y la posición por cuenta en PostgreSQL. Sus filtros reutilizan el catálogo de Fotografías.
+
 La vista de administración permite seleccionar una carpeta de Takeout. El navegador envía archivos y rutas relativas a la API, que prepara los insumos por flujo y usa el mismo inventario y catálogo que la bandeja local. [ADR de importación](adr/016-importacion-takeout.md).
 
 El [worker de procesamiento](processing.md) comparte PostgreSQL y el volumen privado con la API. Genera derivados locales y el catálogo mantiene su estado.
