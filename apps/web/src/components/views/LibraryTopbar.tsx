@@ -1,5 +1,6 @@
 import { type FormEvent, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { Avatar } from '../core/Avatar';
 import { Button, ButtonLink } from '../core/Button';
 import { Icon } from '../core/Icon';
 import { IconButton } from '../core/IconButton';
@@ -59,13 +60,6 @@ export function LibraryTopbar({
   const { pathname, search } = useLocation();
   const navigate = useNavigate();
   const query = new URLSearchParams(search);
-  const initials = name
-    .trim()
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((part) => part.slice(0, 1))
-    .join('')
-    .toLocaleUpperCase();
   function find(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const text = String(
@@ -125,7 +119,7 @@ export function LibraryTopbar({
           }}
         >
           <summary title={name} aria-label="Opciones de cuenta">
-            {initials}
+            <Avatar name={name} />
           </summary>
           <div className={styles.menuPanel}>
             <div className={styles.accountName}>{name}</div>

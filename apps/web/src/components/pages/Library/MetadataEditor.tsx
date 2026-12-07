@@ -49,18 +49,24 @@ const tagActions = {
   replace: 'Reemplazar etiquetas',
   clear: 'Vaciar todas las etiquetas',
 };
-export type MetadataDraft = { changes: MetadataPatch; summary: string[] };
+export type MetadataDraft = {
+  changes: MetadataPatch;
+  summary: string[];
+  usedTags: MediaTag[];
+};
 
 export function MetadataEditor({
   item,
   busy,
   blocked = false,
+  tagsOnly = false,
   onCancel,
   onSubmit,
 }: {
   item?: MediaItem;
   busy: boolean;
   blocked?: boolean;
+  tagsOnly?: boolean;
   onCancel(): void;
   onSubmit(draft: MetadataDraft): void;
 }) {
@@ -139,112 +145,120 @@ export function MetadataEditor({
       return;
     }
     setError('');
-    onSubmit({ changes: result.data, summary });
+    onSubmit({
+      changes: result.data,
+      summary,
+      usedTags: tagAction === 'add' || tagAction === 'replace' ? selected : [],
+    });
   }
 
   return (
-    <form className={styles.edit} onSubmit={submit}>
-      <EditField name="title">
-        <label>
-          Nuevo título
-          <input
-            name="title"
-            required
-            maxLength={255}
-            defaultValue={item?.title ?? ''}
-          />
-        </label>
-      </EditField>
-      <EditField name="description">
-        <label>
-          Nueva descripción
-          <textarea
-            name="description"
-            required
-            maxLength={2048}
-            rows={3}
-            defaultValue={item?.description ?? ''}
-          />
-        </label>
-      </EditField>
-      <EditField name="captureDate">
-        <label>
-          Precisión conocida
-          <select
-            value={restore ? 'original' : precision}
-            onChange={(event) => {
-              const value = event.target.value;
-              setRestore(value === 'original');
-              if (value === 'year' || value === 'month' || value === 'day')
-                setPrecision(value);
-            }}
-          >
-            <option value="year">Año</option>
-            <option value="month">Mes</option>
-            <option value="day">Día</option>
-            <option value="original">Fecha original</option>
-          </select>
-        </label>
-        {!restore && (
-          <label>
-            {precision === 'year'
-              ? 'Año'
-              : precision === 'month'
-                ? 'Mes y año'
-                : 'Fecha'}
-            <input
-              name="date"
-              key={precision}
-              required
-              type={precision === 'day' ? 'date' : 'text'}
-              inputMode={precision === 'year' ? 'numeric' : undefined}
-              placeholder={
-                precision === 'year'
-                  ? '1998'
+    <form className={styles.edit} data-metadata-editor onSubmit={submit}>
+      {!tagsOnly && (
+        <>
+          <EditField name="title">
+            <label>
+              Nuevo título
+              <input
+                name="title"
+                required
+                maxLength={255}
+                defaultValue={item?.title ?? ''}
+              />
+            </label>
+          </EditField>
+          <EditField name="description">
+            <label>
+              Nueva descripción
+              <textarea
+                name="description"
+                required
+                maxLength={2048}
+                rows={3}
+                defaultValue={item?.description ?? ''}
+              />
+            </label>
+          </EditField>
+          <EditField name="captureDate">
+            <label>
+              Precisión conocida
+              <select
+                value={restore ? 'original' : precision}
+                onChange={(event) => {
+                  const value = event.target.value;
+                  setRestore(value === 'original');
+                  if (value === 'year' || value === 'month' || value === 'day')
+                    setPrecision(value);
+                }}
+              >
+                <option value="year">Año</option>
+                <option value="month">Mes</option>
+                <option value="day">Día</option>
+                <option value="original">Fecha original</option>
+              </select>
+            </label>
+            {!restore && (
+              <label>
+                {precision === 'year'
+                  ? 'Año'
                   : precision === 'month'
-                    ? '2005-08'
-                    : undefined
-              }
-              pattern={
-                precision === 'year'
-                  ? '[0-9]{4}'
-                  : precision === 'month'
-                    ? '[0-9]{4}-[0-9]{2}'
-                    : undefined
-              }
-              defaultValue={
-                item?.partialCapture?.precision === precision
-                  ? item.partialCapture.value
-                  : undefined
-              }
-            />
-          </label>
-        )}
-      </EditField>
-      <EditField name="location">
-        <label>
-          Latitud
-          <input
-            name="latitude"
-            type="number"
-            required
-            min={-90}
-            max={90}
-            step="any"
-          />
-        </label>
-        <label>
-          Longitud
-          <input
-            name="longitude"
-            type="number"
-            required
-            min={-180}
-            max={180}
-            step="any"
-          />
-        </label>
-      </EditField>
+                    ? 'Mes y año'
+                    : 'Fecha'}
+                <input
+                  name="date"
+                  key={precision}
+                  required
+                  type={precision === 'day' ? 'date' : 'text'}
+                  inputMode={precision === 'year' ? 'numeric' : undefined}
+                  placeholder={
+                    precision === 'year'
+                      ? '1998'
+                      : precision === 'month'
+                        ? '2005-08'
+                        : undefined
+                  }
+                  pattern={
+                    precision === 'year'
+                      ? '[0-9]{4}'
+                      : precision === 'month'
+                        ? '[0-9]{4}-[0-9]{2}'
+                        : undefined
+                  }
+                  defaultValue={
+                    item?.partialCapture?.precision === precision
+                      ? item.partialCapture.value
+                      : undefined
+                  }
+                />
+              </label>
+            )}
+          </EditField>
+          <EditField name="location">
+            <label>
+              Latitud
+              <input
+                name="latitude"
+                type="number"
+                required
+                min={-90}
+                max={90}
+                step="any"
+              />
+            </label>
+            <label>
+              Longitud
+              <input
+                name="longitude"
+                type="number"
+                required
+                min={-180}
+                max={180}
+                step="any"
+              />
+            </label>
+          </EditField>
+        </>
+      )}
       <label>
         Etiquetas
         <select
@@ -256,9 +270,9 @@ export function MetadataEditor({
         >
           <option value="">Sin cambios</option>
           <option value="add">{tagActions.add}</option>
-          <option value="remove">{tagActions.remove}</option>
-          <option value="replace">{tagActions.replace}</option>
-          <option value="clear">{tagActions.clear}</option>
+          {!tagsOnly && <option value="remove">{tagActions.remove}</option>}
+          {!tagsOnly && <option value="replace">{tagActions.replace}</option>}
+          {!tagsOnly && <option value="clear">{tagActions.clear}</option>}
         </select>
       </label>
       {tagAction && tagAction !== 'clear' && (

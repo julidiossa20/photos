@@ -252,6 +252,14 @@ Incorporar:
 
 No convertir cada herramienta en una sección independiente del menú principal.
 
+Organizar será el punto de entrada para revisar conjuntos que incorporen las siguientes fases. Cada fuente reutilizará sus filtros, el visor y la selección.
+
+- **05 · Importaciones inteligentes**. Revisar una importación o archivos recién incorporados y agrupar por carpeta, dispositivo y procedencia original.
+- **06 · Duplicados y agrupaciones**. Revisar duplicados exactos, similares, ráfagas y versiones editadas. Comparar archivos, elegir un representante y actuar sobre el grupo.
+- **07 · Búsqueda y exploración**. Abrir filtros combinados, álbumes inteligentes y procedencias en Organizar. Incluir capturas de pantalla y otros tipos cuando los datos permitan identificarlos de forma fiable.
+- **09 · Almacenamiento y conservación**. Revisar archivos grandes y problemas de integridad en originales o derivados. Conservar el estado de revisión al exportar en formato portable.
+- **13 · Inteligencia multimedia local**. Incorporar sugerencias sobre calidad, desenfoque, contenido, personas, documentos, eventos y recuerdos a la misma revisión.
+
 ### Fase 05 — Importaciones inteligentes
 
 Objetivo: facilitar la incorporación continua de fotografías y vídeos.

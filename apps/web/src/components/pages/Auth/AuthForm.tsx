@@ -122,7 +122,7 @@ export function AuthForm({
           autoComplete={registering ? 'new-password' : 'current-password'}
           hint={registering ? 'Usa al menos 12 caracteres.' : undefined}
         />
-        <label>
+        <label className={styles.togglePassword}>
           <input
             type="checkbox"
             checked={showPassword}
@@ -131,7 +131,7 @@ export function AuthForm({
           Mostrar contraseña
         </label>
         {error && <p role="alert">{error}</p>}
-        <Button disabled={sending}>
+        <Button disabled={sending} aria-busy={sending}>
           {sending ? 'Procesando…' : registering ? 'Crear cuenta' : 'Entrar'}
         </Button>
       </form>

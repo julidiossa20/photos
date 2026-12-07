@@ -1,4 +1,5 @@
 import type { MediaSearch } from '@photos/shared';
+import { reviewNeedsSql } from './review.js';
 import { captureMonthSql, captureTimeSql } from './timeline.js';
 
 const vector = `to_tsvector('simple',
@@ -12,6 +13,9 @@ export function mediaSearchConditions(
   bind: (value: string) => string,
 ) {
   const conditions: string[] = [];
+  if (filters.review)
+    conditions.push(`item.review_state = ${bind(filters.review)}`);
+  if (filters.need) conditions.push(reviewNeedsSql[filters.need]);
   if (filters.q)
     conditions.push(
       `${vector} @@ plainto_tsquery('simple', ${bind(filters.q)})`,

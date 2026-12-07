@@ -10,9 +10,12 @@ import { api, errorMessage } from '../../../services/api';
 import { Button } from '../../core/Button';
 import { Dialog } from '../../core/Dialog';
 import { Feedback } from '../../core/Feedback';
+import { Icon } from '../../core/Icon';
+import { InputField } from '../../core/InputField';
 import { PageHeading } from '../../core/PageHeading';
 import { Panel } from '../../core/Panel';
 import styles from './LibraryPage.module.css';
+import tagStyles from './TagsPage.module.css';
 
 type Action =
   | { type: 'create' }
@@ -66,25 +69,25 @@ export function TagsPage() {
   }
 
   return (
-    <>
+    <div className={tagStyles.page}>
       <PageHeading
         title="Etiquetas"
         description="Agrupa fotos y vídeos con temas que puedas volver a buscar."
       />
       <Panel>
-        <div className={styles.actions}>
-          <label>
-            Buscar etiquetas
-            <input
-              value={query}
-              maxLength={80}
-              onChange={(event) => {
-                setTags([]);
-                setOffset(0);
-                setQuery(event.target.value);
-              }}
-            />
-          </label>
+        <div className={tagStyles.toolbar}>
+          <InputField
+            label="Buscar etiquetas"
+            name="tagSearch"
+            type="search"
+            value={query}
+            maxLength={80}
+            onChange={(event) => {
+              setTags([]);
+              setOffset(0);
+              setQuery(event.target.value);
+            }}
+          />
           <Button onClick={() => setAction({ type: 'create' })}>
             Crear etiqueta
           </Button>
@@ -103,14 +106,22 @@ export function TagsPage() {
           <p>No se encontraron etiquetas.</p>
         )}
         {tags.length > 0 && (
-          <ul>
+          <ul className={tagStyles.list}>
             {tags.map((tag) => (
-              <li key={tag.id}>
+              <li key={tag.id} className={tagStyles.row}>
+                <Link to={`/library?tag=${tag.id}`} className={tagStyles.tag}>
+                  <Icon name="tag" />
+                  <span>
+                    <strong>{tag.name}</strong>
+                    <small>
+                      {tag.count.toLocaleString('es')}{' '}
+                      {tag.count === 1 ? 'archivo' : 'archivos'}
+                    </small>
+                  </span>
+                </Link>
                 <div className={styles.actions}>
-                  <Link to={`/library?tag=${tag.id}`}>{tag.name}</Link>
-                  <span>{tag.count} archivos</span>
                   <Button
-                    variant="subtle"
+                    variant="secondary"
                     onClick={() => setAction({ type: 'rename', tag })}
                   >
                     Renombrar
@@ -158,7 +169,7 @@ export function TagsPage() {
           }}
         />
       )}
-    </>
+    </div>
   );
 }
 
@@ -200,15 +211,13 @@ function TagDialog({
   return (
     <Dialog title={title} onClose={() => !busy && onClose()}>
       <form onSubmit={(event) => void submit(event)}>
-        <label>
-          Nombre
-          <input
-            name="name"
-            required
-            maxLength={80}
-            defaultValue={action.type === 'rename' ? action.tag.name : ''}
-          />
-        </label>
+        <InputField
+          label="Nombre"
+          name="name"
+          required
+          maxLength={80}
+          defaultValue={action.type === 'rename' ? action.tag.name : ''}
+        />
         {error && <Feedback error>{error}</Feedback>}
         <div className={styles.actions}>
           <Button

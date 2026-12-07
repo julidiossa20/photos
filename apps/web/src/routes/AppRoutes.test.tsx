@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { ApiError } from '@photos/api-client';
-import type { MediaItem } from '@photos/shared';
+import type { MediaItem, MediaPage, ReviewResult } from '@photos/shared';
 import {
   act,
   cleanup,
@@ -45,6 +45,330 @@ function deferred<T>() {
 }
 
 describe('Rutas iniciales', () => {
+  it.each([
+    [{ pending: 3, reviewed: 2, deferred: 5 }, 10, '20%', 'Retoma la revisión'],
+    [
+      { pending: 0, reviewed: 0, deferred: 0 },
+      1,
+      '0%',
+      'Tu biblioteca está vacía',
+    ],
+    [
+      { pending: 0, reviewed: 8, deferred: 0 },
+      8,
+      '100%',
+      'Todos los archivos activos están revisados',
+    ],
+    [
+      { pending: 0, reviewed: 1, deferred: 2 },
+      3,
+      '33,3%',
+      'Puedes recuperar los archivos omitidos',
+    ],
+    [
+      { pending: 1, reviewed: 1999, deferred: 0 },
+      2000,
+      '99,9%',
+      'Retoma la revisión',
+    ],
+  ] as const)(
+    'muestra el progreso de revisión con %j',
+    async (states, max, percent, description) => {
+      vi.spyOn(api, 'reviewSummary').mockResolvedValue({
+        states,
+        needs: { album: 0, tags: 0, capture: 0, location: 0 },
+      });
+      show('/library/organize', {
+        state: 'authenticated',
+        user: {
+          id: 'test',
+          name: 'Ada',
+          email: 'ada@example.test',
+          role: 'USER',
+          createdAt: '2025-01-01T00:00:00Z',
+        },
+      });
+      const progress = await screen.findByRole('progressbar', {
+        name: /revisados/,
+      });
+      expect(progress.getAttribute('max')).toBe(String(max));
+      expect(progress.getAttribute('value')).toBe(String(states.reviewed));
+      expect(progress.getAttribute('aria-valuetext')?.replace(/\s/g, '')).toBe(
+        percent,
+      );
+      expect(
+        screen.getByText(new RegExp(`^${percent.replace('%', '\\s*%')}$`)),
+      ).toBeTruthy();
+      expect(screen.getByText(description, { exact: false })).toBeTruthy();
+      expect(
+        screen.getByRole('link', { name: `Omitidos (${states.deferred})` }),
+      ).toBeTruthy();
+    },
+  );
+
+  it('mantiene la selección masiva al incorporar y modificar archivos durante la paginación y los lotes', async () => {
+    const photo = (id: string, revision = 0): MediaItem => ({
+      id,
+      title: id,
+      kind: 'photo',
+      revision: 0,
+      mime: 'image/png',
+      originalName: `${id}.png`,
+      size: 1,
+      description: null,
+      width: null,
+      height: null,
+      durationSeconds: null,
+      localTime: null,
+      capturedAt: null,
+      camera: null,
+      captureSource: null,
+      hasLocation: false,
+      archived: false,
+      favorite: false,
+      trashedAt: null,
+      modifiedAt: null,
+      processingStatus: 'pending',
+      conflicts: [],
+      review: { state: 'pending', revision, reviewedAt: null },
+    });
+    const first = Array.from({ length: 100 }, (_, index) =>
+      photo(`foto-${index}`),
+    );
+    const moved = photo('foto-0', 1);
+    const oldLast = photo('último');
+    let catalogue = [photo('foto-0'), oldLast];
+    const cursor = { id: 'foto-99', sortAt: '2026-12-01T00:00:00Z' };
+    const secondPage = deferred<MediaPage>();
+    const firstBatch = deferred<ReviewResult>();
+    const list = vi
+      .spyOn(api, 'listMedia')
+      .mockImplementation(
+        async (
+          after,
+          _signal,
+          _view,
+          _album,
+          _search,
+          _exclude,
+          _period,
+          options,
+        ) => {
+          if (options?.only) return { items: [moved], nextCursor: null };
+          if (after) return secondPage.promise;
+          if (options?.limit === 100)
+            return { items: first, nextCursor: cursor };
+          return { items: catalogue, nextCursor: null };
+        },
+      );
+    const update = vi
+      .spyOn(api, 'updateReview')
+      .mockReturnValueOnce(firstBatch.promise)
+      .mockImplementation(async ({ targets }) => ({
+        items: targets.map(({ id }) => ({ id, status: 'applied' })),
+      }));
+    show('/library?need=album', {
+      state: 'authenticated',
+      user: {
+        id: 'test',
+        name: 'Ada',
+        email: 'ada@example.test',
+        role: 'USER',
+        createdAt: '2025-01-01T00:00:00Z',
+      },
+    });
+    fireEvent.click(await screen.findByRole('button', { name: 'Seleccionar' }));
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Seleccionar todos los resultados' }),
+    );
+    await waitFor(() =>
+      expect(list.mock.calls.some(([after]) => after?.id === cursor.id)).toBe(
+        true,
+      ),
+    );
+    expect(
+      (
+        screen.getByRole('button', {
+          name: 'Seleccionar todos los resultados',
+        }) as HTMLButtonElement
+      ).disabled,
+    ).toBe(true);
+    // Another session moves a file across the cursor and imports an eligible file.
+    const importedWhileReading = photo('importado-durante-lectura');
+    await act(() =>
+      secondPage.resolve({
+        items: [moved, oldLast, importedWhileReading],
+        nextCursor: null,
+      }),
+    );
+    await screen.findByText('102 seleccionados');
+    expect(update).not.toHaveBeenCalled();
+    catalogue = [moved, photo('importado-después-del-recuento')];
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Marcar como revisados' }),
+    );
+    await waitFor(() => expect(update).toHaveBeenCalledTimes(1));
+    catalogue = [...catalogue, photo('importado-después-de-confirmar')];
+    await act(() =>
+      firstBatch.resolve({
+        items: first.map(({ id }) => ({
+          id,
+          status: id === moved.id ? 'conflict' : 'applied',
+        })),
+      }),
+    );
+    await screen.findByText(
+      '101 de 102 archivos procesados. 1 queda en la selección.',
+    );
+    expect(update.mock.calls.map(([body]) => body.targets)).toEqual([
+      first.map(({ id }) => ({ id, revision: 0 })),
+      [oldLast, importedWhileReading].map(({ id }) => ({ id, revision: 0 })),
+    ]);
+  });
+
+  it.each(['Archivar', 'Mover a la papelera'])(
+    'conserva Siguiente tras %s y mantiene el panel al avanzar',
+    async (action) => {
+      const item = {
+        id: 'media-a',
+        title: 'Archivo de prueba',
+        kind: 'photo',
+        processingStatus: 'pending',
+        review: { state: 'pending', revision: 0, reviewedAt: null },
+      } as MediaItem;
+      vi.spyOn(api, 'getMedia').mockImplementation(async (id) => ({
+        ...item,
+        id,
+        title: id === item.id ? item.title : 'Siguiente archivo',
+      }));
+      vi.spyOn(api, 'saveReviewPosition').mockResolvedValue(undefined);
+      vi.spyOn(api, 'nextReview').mockResolvedValue({ id: 'media-b' });
+      vi.spyOn(api, 'editMedia').mockResolvedValue({
+        ...item,
+        archived: action === 'Archivar',
+        trashedAt: action === 'Archivar' ? null : '2026-12-01',
+      });
+      show('/library/media-a?queue=1', {
+        state: 'authenticated',
+        user: {
+          id: 'test',
+          name: 'Ada',
+          email: 'ada@example.test',
+          role: 'USER',
+          createdAt: '2025-01-01T00:00:00Z',
+        },
+      });
+      fireEvent.click(
+        await screen.findByRole('button', { name: 'Más acciones' }),
+      );
+      fireEvent.click(screen.getByRole('button', { name: action }));
+      await screen.findByRole('button', {
+        name: action === 'Archivar' ? 'Desarchivar' : 'Restaurar',
+      });
+      fireEvent.click(screen.getByRole('button', { name: 'Siguiente' }));
+      expect(
+        await screen.findByRole('heading', { name: 'Siguiente archivo' }),
+      ).toBeTruthy();
+      expect(screen.getByRole('button', { name: 'Archivar' })).toBeTruthy();
+      expect(screen.queryByRole('button', { name: 'Restaurar' })).toBeNull();
+      fireEvent.keyDown(window, { key: 'ArrowLeft' });
+      expect(
+        await screen.findByRole('heading', { name: 'Archivo de prueba' }),
+      ).toBeTruthy();
+    },
+  );
+
+  it('abre una categoría de Organizar en la galería con el filtro correspondiente', async () => {
+    vi.spyOn(api, 'reviewSummary').mockResolvedValue({
+      states: { pending: 3, reviewed: 2, deferred: 1 },
+      needs: { album: 4, tags: 2, capture: 1, location: 0 },
+    });
+    const list = vi
+      .spyOn(api, 'listMedia')
+      .mockResolvedValue({ items: [], nextCursor: null });
+    show('/library/organize', {
+      state: 'authenticated',
+      user: {
+        id: 'test',
+        name: 'Ada',
+        email: 'ada@example.test',
+        role: 'USER',
+        createdAt: '2025-01-01T00:00:00Z',
+      },
+    });
+    fireEvent.click(await screen.findByRole('link', { name: 'Sin álbum (4)' }));
+    expect(
+      await screen.findByRole('heading', { name: 'Sin álbum' }),
+    ).toBeTruthy();
+    await waitFor(() =>
+      expect(list.mock.calls[0]?.[4]).toEqual({ need: 'album' }),
+    );
+    expect(
+      await screen.findByText('No hay archivos con estos filtros'),
+    ).toBeTruthy();
+  });
+
+  it('avanza por el cursor del filtro y deshace por ID sin volver a la cola general', async () => {
+    const first = {
+      id: 'media-a',
+      title: 'Agosto A',
+      kind: 'photo',
+      processingStatus: 'pending',
+      review: { state: 'pending', revision: 3, reviewedAt: null },
+    } as MediaItem;
+    const second = { ...first, id: 'media-b', title: 'Agosto B' };
+    const cursor = { id: first.id, sortAt: '2015-08-03T00:00:00Z' };
+    const list = vi
+      .spyOn(api, 'listMedia')
+      .mockImplementation(async (after) =>
+        after
+          ? { items: [second], nextCursor: null }
+          : { items: [first], nextCursor: cursor },
+      );
+    vi.spyOn(api, 'getMedia').mockImplementation(async (id) =>
+      id === first.id ? first : second,
+    );
+    const general = vi.spyOn(api, 'nextReview');
+    const change = vi.spyOn(api, 'updateReview').mockResolvedValue({
+      items: [{ id: first.id, status: 'applied' }],
+    });
+    show('/library?need=album&kind=photo&from=2015-08-01&to=2015-08-31', {
+      state: 'authenticated',
+      user: {
+        id: 'test',
+        name: 'Ada',
+        email: 'ada@example.test',
+        role: 'USER',
+        createdAt: '2025-01-01T00:00:00Z',
+      },
+    });
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Revisar estos resultados' }),
+    );
+    await screen.findByRole('heading', { name: first.title || '' });
+    fireEvent.keyDown(window, { key: 'r', repeat: true });
+    expect(change).not.toHaveBeenCalled();
+    fireEvent.keyDown(window, { key: 'r' });
+    await screen.findByRole('heading', { name: second.title || '' });
+    expect(list.mock.calls.at(-1)?.[0]).toEqual(cursor);
+    expect(list.mock.calls.at(-1)?.[4]).toEqual({
+      need: 'album',
+      kind: 'photo',
+      from: '2015-08-01',
+      to: '2015-08-31',
+    });
+    expect(general).not.toHaveBeenCalled();
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Deshacer revisión de Agosto A' }),
+    );
+    await screen.findByText('Revisión restaurada en Agosto A.');
+    expect(change).toHaveBeenLastCalledWith({
+      state: 'pending',
+      undo: true,
+      targets: [{ id: first.id, revision: 4 }],
+    });
+  });
+
   it('salta sin páginas intermedias y cancela el periodo anterior al volver a cambiar', async () => {
     vi.spyOn(api, 'mediaTimeline').mockResolvedValue({
       months: [
@@ -272,6 +596,7 @@ describe('Rutas iniciales', () => {
   });
 
   it('presenta el perfil de la cuenta autenticada', () => {
+    vi.spyOn(api, 'listSessions').mockResolvedValue([]);
     show('/profile', {
       state: 'authenticated',
       user: {
@@ -284,6 +609,74 @@ describe('Rutas iniciales', () => {
     });
     expect(screen.getByRole('heading', { name: 'Perfil' })).toBeTruthy();
     expect(screen.getByText('ada@example.test')).toBeTruthy();
+    expect(screen.getByText('Miembro de la familia')).toBeTruthy();
+    expect(
+      screen.getByRole('button', { name: 'Cambiar contraseña' }),
+    ).toBeTruthy();
+    expect(
+      screen.queryByRole('heading', { name: 'Cuentas familiares' }),
+    ).toBeNull();
+  });
+
+  it('distingue sesiones y conserva la recuperación de cuentas exclusivamente para administración', async () => {
+    const expiresAt = '2027-01-26T00:00:00Z';
+    vi.spyOn(api, 'listSessions').mockResolvedValue([
+      { id: 'local', current: true, expiresAt, channel: 'web' },
+      { id: 'remote', current: false, expiresAt, channel: 'android' },
+    ]);
+    vi.spyOn(api, 'managedAccounts').mockResolvedValue([
+      { id: 'family', name: 'Mariana', email: 'mariana@example.test' },
+    ]);
+    const revoke = vi.spyOn(api, 'revokeSession').mockResolvedValue(undefined);
+    const pending = deferred<void>();
+    const reset = vi
+      .spyOn(api, 'resetAccountPassword')
+      .mockReturnValue(pending.promise);
+    show('/profile', {
+      state: 'authenticated',
+      user: {
+        id: 'admin',
+        name: 'Ada Administradora',
+        email: 'admin@example.test',
+        role: 'ADMIN',
+        createdAt: '2025-01-01T00:00:00Z',
+      },
+    });
+    expect(screen.getByText('Administrador', { exact: true })).toBeTruthy();
+    expect(
+      screen.queryByLabelText('Contraseña actual', { exact: true }),
+    ).toBeNull();
+    expect(await screen.findByText('Esta sesión')).toBeTruthy();
+    expect(screen.getByText('Aplicación Android')).toBeTruthy();
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Cerrar sesión remota' }),
+    );
+    await waitFor(() => expect(revoke).toHaveBeenCalledWith('remote'));
+    const select = await screen.findByLabelText('Cuenta que quieres recuperar');
+    fireEvent.change(select, { target: { value: 'family' } });
+    const current = screen.getByLabelText('Tu contraseña de administrador');
+    const password = screen.getByLabelText('Contraseña temporal de la cuenta');
+    const confirmation = screen.getByLabelText('Confirmar contraseña temporal');
+    const form = current.closest('form');
+    if (!form) throw new Error('Falta el formulario de recuperación');
+    fireEvent.change(current, { target: { value: 'actual-test-only' } });
+    fireEvent.change(password, { target: { value: 'temporal-test-only' } });
+    fireEvent.change(confirmation, { target: { value: 'otro-test-only' } });
+    fireEvent.submit(form);
+    expect(await screen.findByRole('alert')).toBeTruthy();
+    expect(reset).not.toHaveBeenCalled();
+    fireEvent.change(confirmation, { target: { value: 'temporal-test-only' } });
+    fireEvent.submit(form);
+    expect(
+      (screen.getByRole('button', { name: 'Guardando…' }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(true);
+    expect(reset).toHaveBeenCalledWith('family', {
+      currentPassword: 'actual-test-only',
+      newPassword: 'temporal-test-only',
+    });
+    await act(() => pending.resolve());
+    expect(await screen.findByText(/Contraseña guardada/)).toBeTruthy();
   });
 
   it('sube un archivo desde la biblioteca y actualiza el indicador de progreso', async () => {

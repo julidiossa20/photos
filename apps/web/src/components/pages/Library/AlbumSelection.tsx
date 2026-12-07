@@ -1,4 +1,4 @@
-import type { FolderReference } from '@photos/shared';
+import type { Album, FolderReference } from '@photos/shared';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api, errorMessage } from '../../../services/api';
@@ -7,14 +7,22 @@ import { Feedback } from '../../core/Feedback';
 import { CollectionPicker, rootDestination } from './CollectionPicker';
 import styles from './LibraryPage.module.css';
 import { OrganizationDialog } from './OrganizationDialog';
+import {
+  recentDestinations,
+  rememberDestinations,
+  useDestinationAccount,
+} from './recentDestinations';
+import { runReviewBatches } from './reviewSelection';
 
 export function AlbumSelection({
   ids,
   onAdded,
+  onBusy,
   mediaId,
 }: {
   ids: string[];
-  onAdded?(message: string): void;
+  onAdded?(message: string, added: string[], complete: boolean): void;
+  onBusy?(busy: boolean): void;
   mediaId?: string;
 }) {
   const [selected, setSelected] = useState<string[]>([]);
@@ -26,6 +34,25 @@ export function AlbumSelection({
   const [location, setLocation] = useState(rootDestination);
   const [creating, setCreating] = useState(false);
   const [revision, setRevision] = useState(0);
+  const account = useDestinationAccount();
+  const [recents, setRecents] = useState<Album[]>([]);
+  const stop = useRef(false);
+  useEffect(() => {
+    const request = new AbortController();
+    void Promise.allSettled(
+      recentDestinations(account, 'albums').map(({ id }) =>
+        api.getAlbum(id, request.signal),
+      ),
+    ).then((results) => {
+      if (!request.signal.aborted)
+        setRecents(
+          results.flatMap((result) =>
+            result.status === 'fulfilled' ? [result.value] : [],
+          ),
+        );
+    });
+    return () => request.abort();
+  }, [account]);
   const membershipRequest = useRef<AbortController>(null);
   useEffect(() => {
     if (!mediaId) return;
@@ -47,23 +74,29 @@ export function AlbumSelection({
     const targetIds = [...ids];
     const targetAlbums = [...selected];
     setBusy(true);
+    onBusy?.(true);
+    stop.current = false;
     setError('');
     setNote('');
     setProgress(0);
     let completed = 0;
+    let failed = false;
     try {
-      for (let start = 0; start < targetIds.length; start += 100) {
-        const batch = targetIds.slice(start, start + 100);
-        await api.addToAlbums(targetAlbums, batch);
-        completed += batch.length;
-        if (signal?.aborted) return;
-        setProgress(completed);
-      }
-      setSelected([]);
+      await runReviewBatches(
+        targetIds,
+        () => stop.current || Boolean(signal?.aborted),
+        async (batch) => {
+          await api.addToAlbums(targetAlbums, batch);
+          completed += batch.length;
+          if (signal?.aborted) return;
+          setProgress(completed);
+        },
+      );
+      if (completed === targetIds.length) setSelected([]);
       const message = `${completed} ${completed === 1 ? 'archivo añadido' : 'archivos añadidos'} a ${targetAlbums.length} ${targetAlbums.length === 1 ? 'álbum' : 'álbumes'}.`;
       setNote(message);
-      onAdded?.(message);
     } catch (failure) {
+      failed = true;
       if (signal?.aborted) return;
       setError(
         completed
@@ -71,6 +104,18 @@ export function AlbumSelection({
           : errorMessage(failure),
       );
     } finally {
+      if (!signal?.aborted && completed) {
+        rememberDestinations(
+          account,
+          'albums',
+          targetAlbums.map((id) => ({ id })),
+        );
+        onAdded?.(
+          `${completed} de ${targetIds.length} archivos añadidos.`,
+          targetIds.slice(0, completed),
+          !failed && completed === targetIds.length,
+        );
+      }
       if (mediaId && completed && !signal?.aborted) {
         try {
           const result = await api.mediaAlbumDetails(mediaId, signal);
@@ -80,7 +125,17 @@ export function AlbumSelection({
         }
       }
       if (!signal?.aborted) setBusy(false);
+      onBusy?.(false);
     }
+  }
+  function toggle(id: string) {
+    setSelected((current) =>
+      current.includes(id)
+        ? current.filter((value) => value !== id)
+        : current.length < 20
+          ? [...current, id]
+          : current,
+    );
   }
   return (
     <div className={styles.albumForm}>
@@ -96,6 +151,22 @@ export function AlbumSelection({
           </ul>
         </div>
       )}
+      {recents.length > 0 && (
+        <div className={styles.actions}>
+          <strong>Álbumes recientes</strong>
+          {recents.map(({ id, name }) => (
+            <Button
+              key={id}
+              variant="secondary"
+              disabled={busy || memberships.some((member) => member.id === id)}
+              aria-pressed={selected.includes(id)}
+              onClick={() => toggle(id)}
+            >
+              {name}
+            </Button>
+          ))}
+        </div>
+      )}
       <CollectionPicker
         disabled={busy}
         revision={revision}
@@ -104,20 +175,25 @@ export function AlbumSelection({
           selected,
           memberships: memberships.map(({ id }) => id),
           onBrowse: setLocation,
-          onToggle: (id) =>
-            setSelected((current) =>
-              current.includes(id)
-                ? current.filter((value) => value !== id)
-                : [...current, id],
-            ),
+          onToggle: toggle,
         }}
       />
       {error && <Feedback error>{error}</Feedback>}
       {note && <Feedback>{note}</Feedback>}
       {busy && ids.length > 100 && (
-        <Feedback>
-          {progress} de {ids.length} archivos procesados.
-        </Feedback>
+        <>
+          <Feedback>
+            {progress} de {ids.length} archivos procesados.
+          </Feedback>
+          <Button
+            variant="secondary"
+            onClick={() => {
+              stop.current = true;
+            }}
+          >
+            Detener después de este lote
+          </Button>
+        </>
       )}
       <div className={styles.actions}>
         <Button

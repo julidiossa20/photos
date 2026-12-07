@@ -8,9 +8,15 @@ import {
   metadataRevisionSchema,
   type PartialCapture,
 } from './media-organization.js';
+import {
+  type MediaReview,
+  organizationNeeds,
+  reviewStates,
+} from './media-review.js';
 
 export type MediaItem = {
   revision: number;
+  review?: MediaReview;
   id: string;
   kind: 'photo' | 'video';
   mime: MediaMime;
@@ -97,6 +103,8 @@ export const mediaSearchFields = {
   device: z.enum(['ANDROID_PHONE', 'IOS_PHONE']).optional(),
   location: z.enum(['yes', 'no']).optional(),
   tag: z.uuid().optional(),
+  review: z.enum(reviewStates).optional(),
+  need: z.enum(organizationNeeds).optional(),
 };
 export const mediaSearchSchema = z
   .strictObject(mediaSearchFields)

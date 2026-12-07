@@ -1,5 +1,5 @@
 import { changePasswordSchema, type PasswordChange } from '@photos/shared';
-import { type FormEvent, useState } from 'react';
+import { type FormEvent, useId, useState } from 'react';
 import { errorMessage } from '../../services/api';
 import { Button } from '../core/Button';
 import { Feedback } from '../core/Feedback';
@@ -18,6 +18,7 @@ export function PasswordChangeForm({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [saved, setSaved] = useState(false);
+  const errorId = useId();
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = event.currentTarget;
@@ -60,7 +61,9 @@ export function PasswordChangeForm({
         label={managed ? 'Tu contraseña de administrador' : 'Contraseña actual'}
         autoComplete="current-password"
         type="password"
+        aria-describedby={error ? errorId : undefined}
         maxLength={128}
+        disabled={busy}
         required
       />
       <InputField
@@ -70,8 +73,11 @@ export function PasswordChangeForm({
         }
         autoComplete="new-password"
         type="password"
+        aria-describedby={error ? errorId : undefined}
         minLength={12}
         maxLength={128}
+        disabled={busy}
+        hint="Usa al menos 12 caracteres."
         required
       />
       <InputField
@@ -83,19 +89,31 @@ export function PasswordChangeForm({
         }
         autoComplete="new-password"
         type="password"
+        aria-describedby={error ? errorId : undefined}
         minLength={12}
         maxLength={128}
+        disabled={busy}
         required
       />
-      {error && <Feedback error>{error}</Feedback>}
+      {error && (
+        <Feedback id={errorId} error>
+          {error}
+        </Feedback>
+      )}
       {saved && (
         <Feedback>
           Contraseña guardada. Se cerraron las sesiones de la cuenta.
         </Feedback>
       )}
-      <Button disabled={busy}>
-        {managed ? 'Restablecer contraseña' : 'Cambiar contraseña'}
-      </Button>
+      <div className={styles.formActions}>
+        <Button type="submit" disabled={busy} aria-busy={busy}>
+          {busy
+            ? 'Guardando…'
+            : managed
+              ? 'Restablecer contraseña'
+              : 'Cambiar contraseña'}
+        </Button>
+      </div>
     </form>
   );
 }

@@ -1,5 +1,5 @@
 import { ApiError } from '@photos/api-client';
-import type { MediaItem, MediaUpdate } from '@photos/shared';
+import type { MediaItem, MediaTag, MediaUpdate } from '@photos/shared';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api, errorMessage } from '../../../services/api';
@@ -8,6 +8,10 @@ import { Feedback } from '../../core/Feedback';
 import { Panel } from '../../core/Panel';
 import styles from './MediaViewer.module.css';
 import { MetadataEditor } from './MetadataEditor';
+import {
+  rememberDestinations,
+  useDestinationAccount,
+} from './recentDestinations';
 
 export function MediaActions({
   item,
@@ -22,13 +26,15 @@ export function MediaActions({
   const [conflict, setConflict] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const navigate = useNavigate();
+  const account = useDestinationAccount();
 
-  async function change(changes: MediaUpdate) {
+  async function change(changes: MediaUpdate, tags: MediaTag[] = []) {
     setBusy(true);
     setConflict(false);
     setError('');
     try {
       onChange(await api.editMedia(item.id, changes));
+      rememberDestinations(account, 'tags', tags);
       setEditing(undefined);
     } catch (problem) {
       setConflict(
@@ -183,8 +189,8 @@ export function MediaActions({
             setError('');
             setConflict(false);
           }}
-          onSubmit={({ changes }) =>
-            void change({ ...changes, revision: editing.revision })
+          onSubmit={({ changes, usedTags }) =>
+            void change({ ...changes, revision: editing.revision }, usedTags)
           }
         />
       )}

@@ -8,16 +8,6 @@
 .toolbar {
   margin-block: var(--space-6) var(--space-4);
 }
-.toolbar select {
-  min-height: 2.75rem;
-  max-width: 100%;
-  padding-inline: var(--space-3);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-small);
-  background: var(--surface);
-  color: var(--ink);
-  font: inherit;
-}
 .group {
   margin-block: var(--space-6);
   scroll-margin-block: var(--space-4);
@@ -81,20 +71,54 @@
   display: grid;
   gap: var(--space-3);
 }
-.albumForm input,
-.albumForm textarea,
-.search input,
-.search select {
-  max-width: 100%;
-  padding: var(--space-2);
+.search {
+  margin-block: var(--space-4) var(--space-6);
+  padding: clamp(0.75rem, 3vw, 1.25rem);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+.search summary {
+  inline-size: fit-content;
+  min-block-size: var(--control-height);
+  align-content: center;
+  cursor: pointer;
+  font-weight: 600;
+}
+.filterBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--space-3);
+  margin-block: var(--space-3);
+}
+.filterBar > label {
+  display: grid;
+  gap: var(--space-1);
+}
+.selectionPeriod {
+  margin-block: var(--space-3);
+}
+.selectionPeriod summary {
+  inline-size: fit-content;
+  min-block-size: var(--control-height);
+  align-content: center;
+  cursor: pointer;
+  font-weight: 600;
+}
+.selectionPeriod form {
+  display: flex;
+  align-items: end;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  padding: var(--space-3);
   border: 1px solid var(--border);
   border-radius: var(--radius-small);
-  background: var(--background);
-  color: var(--ink);
-  font: inherit;
+  background: var(--surface);
 }
-.search {
-  margin-top: var(--space-6);
+.selectionPeriod label {
+  display: grid;
+  gap: var(--space-1);
 }
 .searchFilters {
   display: grid;
@@ -123,8 +147,8 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px;
-  padding: 6px;
+  gap: var(--space-2);
+  padding: var(--space-2);
   margin-bottom: 14px;
   border: 1px solid var(--border-strong);
   border-radius: 10px;

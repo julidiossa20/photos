@@ -27,6 +27,8 @@
   --frame-ink: #fff;
   --radius: 12px;
   --radius-small: 8px;
+  --control-height: 44px;
+  --control-border: #7a8c82;
   --space-1: 4px;
   --space-2: 8px;
   --space-3: 12px;
@@ -64,6 +66,7 @@
   --text-disabled: #788a80;
   --border: #303e37;
   --border-strong: #45574c;
+  --control-border: #71867a;
   --primary: #8dd5b5;
   --primary-hover: #a5e2c7;
   --primary-active: #74c5a1;
@@ -121,6 +124,79 @@ main:focus {
 }
 [role='alert'] {
   color: var(--danger);
+}
+:where(
+  input:not(
+    [type='checkbox'],
+    [type='radio'],
+    [type='range'],
+    [type='file'],
+    [type='hidden']
+  ),
+  select,
+  textarea
+) {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  min-block-size: var(--control-height);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius-small);
+  background: var(--background);
+  color: var(--text-primary);
+  font: inherit;
+}
+:where(select) {
+  padding-inline-end: var(--space-4);
+}
+:where(textarea) {
+  min-block-size: 5rem;
+  resize: vertical;
+}
+:where(input, textarea)::placeholder {
+  color: var(--text-secondary);
+  opacity: 1;
+}
+:where(input, select, textarea):where(:hover:not(:disabled), :focus-visible) {
+  border-color: var(--focus);
+}
+:where(input, select, textarea)[aria-invalid='true'] {
+  border-color: var(--danger);
+}
+:where(input, select, textarea):disabled {
+  opacity: 0.68;
+  cursor: not-allowed;
+}
+:where(
+  input[type='checkbox'],
+  input[type='radio'],
+  input[type='range'],
+  progress
+) {
+  accent-color: var(--primary);
+}
+:where(input[type='checkbox'], input[type='radio']) {
+  inline-size: 1.125rem;
+  block-size: 1.125rem;
+  vertical-align: middle;
+}
+:where(input[type='file']) {
+  max-inline-size: 100%;
+  font: inherit;
+}
+:where(input[type='file'])::file-selector-button {
+  min-block-size: var(--control-height);
+  margin-inline-end: var(--space-2);
+  padding-inline: var(--space-3);
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius-small);
+  background: var(--surface);
+  color: var(--text-primary);
+  font: inherit;
+  cursor: pointer;
+}
+:where(input[type='file']:not(:disabled))::file-selector-button:hover {
+  background: var(--surface-hover);
 }
 .shell {
   width: min(calc(100% - 2rem), 69rem);

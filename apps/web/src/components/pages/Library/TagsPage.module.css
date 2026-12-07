@@ -1,0 +1,61 @@
+.page {
+  max-inline-size: 64rem;
+  margin-inline: auto;
+}
+
+.toolbar,
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: end;
+  gap: var(--space-3);
+}
+
+.toolbar label {
+  flex: 1 1 14rem;
+  max-inline-size: 26rem;
+}
+
+.list {
+  list-style: none;
+  margin-block: var(--space-4);
+  padding: 0;
+}
+
+.row {
+  align-items: center;
+  padding-block: var(--space-2);
+  border-block-start: 1px solid var(--border);
+}
+
+.tag {
+  display: flex;
+  flex: 1 1 12rem;
+  align-items: center;
+  gap: var(--space-3);
+  min-block-size: var(--control-height);
+  padding-inline: var(--space-2);
+  border-radius: var(--radius-small);
+  color: var(--text-primary);
+  text-decoration: none;
+}
+
+.tag:hover {
+  background: var(--surface-hover);
+}
+
+.tag svg {
+  flex: none;
+  color: var(--on-primary-subtle);
+}
+
+.tag span {
+  min-inline-size: 0;
+  display: grid;
+  overflow-wrap: anywhere;
+}
+
+.tag small {
+  color: var(--text-secondary);
+}

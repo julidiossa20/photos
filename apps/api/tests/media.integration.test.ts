@@ -35,6 +35,7 @@ import { Albums1760000005000 } from '../src/database/migrations/1760000005000-al
 import { AlbumFolders1760000013000 } from '../src/database/migrations/1760000013000-album-folders.js';
 import { MediaOrganization1760000014000 } from '../src/database/migrations/1760000014000-media-organization.js';
 import { MetadataReview1760000015000 } from '../src/database/migrations/1760000015000-metadata-review.js';
+import { MediaReviewQueue1760000016000 } from '../src/database/migrations/1760000016000-media-review-queue.js';
 import {
   exportLibrary,
   verifyLibraryExport,
@@ -135,6 +136,215 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
     afterAll(async () => {
       if (db?.isInitialized) await db.destroy();
       if (storage) await rm(storage.root, { recursive: true, force: true });
+    });
+
+    it('organiza el catálogo activo, retoma entre sesiones y protege los cambios de revisión', async () => {
+      const owner = await account();
+      const other = await account();
+      const first = await register(owner.id, 'review-first');
+      const second = await register(owner.id, 'review-second', alternate);
+      const outsider = await register(other.id, 'private');
+      const path = `${prefix}/media`;
+      const update = (
+        state: 'pending' | 'reviewed' | 'deferred',
+        targets: { id: string; revision: number }[],
+      ) =>
+        owner.agent
+          .post(`${path}/review/status`)
+          .set(csrf)
+          .send({ state, targets })
+          .expect(200);
+      await request(app).get(`${path}/review/summary`).expect(401);
+      expect(
+        (await owner.agent.get(`${path}/review/summary`).expect(200)).body,
+      ).toEqual({
+        states: { pending: 2, reviewed: 0, deferred: 0 },
+        needs: { album: 2, tags: 2, capture: 2, location: 0 },
+      });
+      await owner.agent
+        .patch(`${path}/review/resume`)
+        .set(csrf)
+        .send({ id: outsider.id })
+        .expect(404);
+      await owner.agent
+        .patch(`${path}/review/resume`)
+        .set(csrf)
+        .send({ id: first.id })
+        .expect(204);
+      const secondSession = request.agent(app);
+      await secondSession
+        .post(`${prefix}/auth/web/login`)
+        .set(csrf)
+        .send(owner.credentials)
+        .expect(204);
+      expect(
+        (await secondSession.get(`${path}/review/next`).expect(200)).body,
+      ).toEqual({ id: first.id });
+      const partial = await update('reviewed', [
+        { id: first.id, revision: 0 },
+        { id: outsider.id, revision: 0 },
+      ]);
+      expect(partial.body.items).toEqual([
+        { id: first.id, status: 'applied' },
+        { id: outsider.id, status: 'unavailable' },
+      ]);
+      expect(
+        (await update('reviewed', [{ id: first.id, revision: 0 }])).body
+          .items[0].status,
+      ).toBe('unchanged');
+      expect(
+        (await update('pending', [{ id: first.id, revision: 0 }])).body.items[0]
+          .status,
+      ).toBe('conflict');
+      expect(
+        (await secondSession.get(`${path}/review/next`).expect(200)).body,
+      ).toEqual({ id: second.id });
+      const filtered = await owner.agent
+        .get(path)
+        .query({ review: 'reviewed', need: 'capture', only: first.id })
+        .expect(200);
+      expect(filtered.body.items).toMatchObject([
+        { id: first.id, review: { state: 'reviewed', revision: 1 } },
+      ]);
+      const albums = `${prefix}/albums`;
+      for (const name of ['Recuerdos', 'Vacaciones']) {
+        const { body: album } = await owner.agent
+          .post(albums)
+          .set(csrf)
+          .send({ name })
+          .expect(201);
+        await owner.agent
+          .post(`${albums}/${album.id}/items`)
+          .set(csrf)
+          .send({ action: 'add', ids: [first.id] })
+          .expect(204);
+      }
+      await owner.agent
+        .patch(`${path}/${first.id}`)
+        .set(csrf)
+        .send({
+          revision: 0,
+          captureDate: { precision: 'year', value: '1998' },
+          location: null,
+        })
+        .expect(200);
+      expect(
+        (await owner.agent.get(`${path}/review/summary`).expect(200)).body,
+      ).toEqual({
+        states: { pending: 1, reviewed: 1, deferred: 0 },
+        needs: { album: 1, tags: 2, capture: 1, location: 1 },
+      });
+      expect(
+        (await update('deferred', [{ id: second.id, revision: 0 }])).body
+          .items[0].status,
+      ).toBe('applied');
+      expect(
+        (await owner.agent.get(`${path}/review/next`).expect(200)).body,
+      ).toEqual({ id: null });
+      await register(owner.id, 'review-duplicate');
+      expect(
+        (await owner.agent.get(`${path}/review/summary`).expect(200)).body
+          .states,
+      ).toEqual({ pending: 0, reviewed: 1, deferred: 1 });
+      await owner.agent
+        .patch(`${path}/${second.id}`)
+        .set(csrf)
+        .send({ archived: true })
+        .expect(200);
+      expect(
+        (await owner.agent.get(`${path}/review/summary`).expect(200)).body
+          .states.deferred,
+      ).toBe(0);
+      await owner.agent
+        .patch(`${path}/${second.id}`)
+        .set(csrf)
+        .send({ archived: false })
+        .expect(200);
+      expect(
+        (await update('pending', [{ id: second.id, revision: 1 }])).body
+          .items[0].status,
+      ).toBe('applied');
+      const original = await owner.agent
+        .get(`${path}/${first.id}/original`)
+        .expect(200);
+      expect(createHash('sha256').update(original.body).digest('hex')).toBe(
+        createHash('sha256').update(image).digest('hex'),
+      );
+    });
+
+    it('sostiene 35 decisiones con reanudación y deshace solo una revisión vigente', async () => {
+      const owner = await account();
+      const item = await register(owner.id, 'revision-undo');
+      const path = `${prefix}/media/review`;
+      const update = (revision: number, state: string, undo?: true) =>
+        owner.agent
+          .post(`${path}/status`)
+          .set(csrf)
+          .send({ state, targets: [{ id: item.id, revision }], undo })
+          .expect(200);
+      for (let revision = 0; revision < 35; revision++) {
+        await owner.agent
+          .patch(`${path}/resume`)
+          .set(csrf)
+          .send({ id: item.id })
+          .expect(204);
+        const { body } = await update(
+          revision,
+          revision % 2 ? 'pending' : 'reviewed',
+        );
+        expect(body.items[0].status).toBe('applied');
+      }
+      const stale = await update(33, 'pending', true);
+      expect(stale.body.items[0].status).toBe('conflict');
+      const restored = await update(35, 'pending', true);
+      expect(restored.body.items[0].status).toBe('applied');
+      const replay = await update(35, 'pending', true);
+      expect(replay.body.items[0].status).toBe('conflict');
+    });
+
+    it('aplica selecciones de 500 y 1000 archivos en lotes de hasta 100', async () => {
+      const owner = await account();
+      const ids: { id: string }[] = await db.transaction(async (manager) => {
+        await manager.query(
+          "INSERT INTO media_objects SELECT $1, lpad(to_hex(n), 64, '0'), 1, 'image/png' FROM generate_series(1, 1000) n",
+          [owner.id],
+        );
+        return manager.query(
+          `INSERT INTO media(id, owner_id, sha256, sort_at, metadata, snapshot_pending)
+           SELECT gen_random_uuid(), owner_id, sha256, now(), '{"kind":"photo"}', false
+           FROM media_objects WHERE owner_id = $1 RETURNING id`,
+          [owner.id],
+        );
+      });
+      const path = `${prefix}/media/review`;
+      const update = (targets: { id: string; revision: number }[]) =>
+        owner.agent
+          .post(`${path}/status`)
+          .set(csrf)
+          .send({ state: 'reviewed', targets });
+      const targets = ids.map(({ id }) => ({ id, revision: 0 }));
+      await update(targets.slice(0, 101)).expect(400);
+      for (let start = 0; start < targets.length; start += 100) {
+        const batch = targets.slice(start, start + 100);
+        const { body } = await update(batch).expect(200);
+        expect(
+          body.items.every(
+            ({ status }: { status: string }) => status === 'applied',
+          ),
+        ).toBe(true);
+        if (start === 400 || start === 900) {
+          const { body: summary } = await owner.agent
+            .get(`${path}/summary`)
+            .expect(200);
+          expect(summary.states.reviewed).toBe(start + 100);
+        }
+      }
+      const replay = await update(targets.slice(0, 100)).expect(200);
+      expect(
+        replay.body.items.every(
+          ({ status }: { status: string }) => status === 'unchanged',
+        ),
+      ).toBe(true);
     });
 
     it('rechaza una edición individual obsoleta desde otra sesión', async () => {
@@ -1157,7 +1367,7 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
       ).toHaveLength(1);
     });
 
-    it('sube un vídeo MP4 y entrega su original con Range', async () => {
+    it('sube y revisa un vídeo MP4 y entrega su original con Range', async () => {
       const owner = await account();
       const fixture = join(storage.root, 'web-upload.mp4');
       execFileSync(
@@ -1202,8 +1412,23 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
         .type('application/octet-stream')
         .send(video)
         .expect(201);
+      const path = `${prefix}/media`;
+      const { id } = created.body;
+      const { body: batch } = await uploader.agent
+        .post(`${path}/review/status`)
+        .set(csrf)
+        .send({ state: 'reviewed', targets: [{ id, revision: 0 }] })
+        .expect(200);
+      expect(batch.items).toEqual([{ id, status: 'applied' }]);
+      const { body: reviewed } = await uploader.agent
+        .get(path)
+        .query({ review: 'reviewed', kind: 'video' })
+        .expect(200);
+      expect(reviewed.items).toMatchObject([
+        { id, review: { state: 'reviewed', revision: 1 } },
+      ]);
       const original = await uploader.agent
-        .get(`${prefix}/media/${created.body.id}/original`)
+        .get(`${path}/${id}/original`)
         .set('Range', 'bytes=0-31')
         .expect(206);
       expect(original.headers['content-type']).toMatch(/^video\/mp4/);
@@ -1989,6 +2214,8 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
         await migration.up(runner);
         const reviewMigration = new MetadataReview1760000015000();
         await reviewMigration.up(runner);
+        const queueMigration = new MediaReviewQueue1760000016000();
+        await queueMigration.up(runner);
         expect(
           await runner.query(
             'SELECT photos_capture_key(metadata) AS capture, metadata_revision FROM media WHERE id = $1',
@@ -2067,6 +2294,15 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
           ),
         ).toEqual([]);
         await runner.query('RESET ROLE');
+        expect(
+          await runner.query(`
+          SELECT has_table_privilege('photos_app', 'media_review_resume', 'SELECT') AS read,
+            has_table_privilege('photos_app', 'media_review_resume', 'INSERT') AS insert,
+            has_table_privilege('photos_app', 'media_review_resume', 'UPDATE') AS update,
+            has_table_privilege('photos_app', 'media_review_resume', 'DELETE') AS delete
+        `),
+        ).toEqual([{ read: true, insert: true, update: true, delete: false }]);
+        await queueMigration.down(runner);
         await reviewMigration.down(runner);
         await migration.down(runner);
         expect(

@@ -7,9 +7,11 @@ import {
   type MediaView,
   mediaSearchSchema,
   mediaTimelineScopeSchema,
+  type ReviewState,
+  reviewLimit,
 } from '@photos/shared';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useLocation, useSearchParams } from 'react-router-dom';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { android, api, errorMessage } from '../../../services/api';
 import { Button, ButtonLink } from '../../core/Button';
 import { Feedback } from '../../core/Feedback';
@@ -21,7 +23,15 @@ import styles from './LibraryPage.module.css';
 import { groupByMonth, MediaGrid } from './MediaGrid';
 import { MediaSearchForm } from './MediaSearchForm';
 import { OrganizationBreadcrumbs } from './OrganizationNavigation';
+import { needLabels, reviewLabels, reviewTitle } from './ReviewCenter';
+import { nextFilteredReview, type ReviewNavigation } from './reviewNavigation';
+import {
+  collectReviewSelection,
+  reviewSelectionLimit,
+  runReviewBatches,
+} from './reviewSelection';
 import { SelectionToolbar } from './SelectionToolbar';
+import { SelectionPeriod } from './SelectionPeriod';
 import {
   periodLabel,
   TimelineControls,
@@ -65,6 +75,8 @@ const filterKeys = [
   'device',
   'location',
   'tag',
+  'review',
+  'need',
 ] as const;
 
 export function LibraryPage() {
@@ -86,6 +98,10 @@ export function LibraryPage() {
     ),
   );
   const filters = parsed.success ? parsed.data : {};
+  if (view !== 'library' || albumId) {
+    delete filters.need;
+    delete filters.review;
+  }
   const chronological =
     view === 'library' &&
     !albumId &&
@@ -136,16 +152,24 @@ function LibraryContent({
 }) {
   const [query, setQuery] = useSearchParams();
   const { state, search: locationSearch } = useLocation();
+  const navigate = useNavigate();
   const adding = Boolean(albumId && query.get('add') === '1');
   const searching = query.has('search');
   const [album, setAlbum] = useState<Album>();
   const [albumPath, setAlbumPath] = useState<FolderReference[]>([]);
   const [albumError, setAlbumError] = useState('');
-  const [selecting, setSelecting] = useState(false);
+  const [selecting, setSelecting] = useState(state?.selectPeriod === true);
   const [selected, setSelected] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [selectionError, setSelectionError] = useState('');
   const [albumFeedback, setAlbumFeedback] = useState('');
+  const selectionAnchor = useRef<string>(undefined);
+  const selectionRevisions = useRef(new Map<string, number>());
+  const stopReview = useRef(false);
+  const [batchProgress, setBatchProgress] = useState<{
+    done: number;
+    total: number;
+  }>();
   const filterKey = JSON.stringify(filters);
   // Keep the catalogue request stable when only unrelated state changes.
   const search = useMemo(
@@ -157,7 +181,21 @@ function LibraryContent({
     (view === 'library' && !albumId && Object.keys(search).length
       ? 'all'
       : undefined);
-  const { page, error, loadingMore, refresh, loadMore } = useMediaCatalog(
+  const organizing = Boolean(search.review || search.need);
+  const scopedReview =
+    organizing ||
+    (view === 'library' &&
+      !albumId &&
+      (searching || Boolean(period && period !== 'all')));
+  const {
+    page,
+    error,
+    loadingMore,
+    refresh,
+    loadMore,
+    revalidate,
+    revalidationError,
+  } = useMediaCatalog(
     view,
     albumId,
     search,
@@ -193,6 +231,7 @@ function LibraryContent({
   const more = useRef<HTMLDivElement>(null);
   const restored = useRef(false);
   const focusedPeriod = useRef(false);
+  const resultsHeading = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!page || focusedPeriod.current || !state?.timelineJump) return;
@@ -239,11 +278,34 @@ function LibraryContent({
   useEffect(() => {
     if (!page || restored.current || typeof state?.restoreId !== 'string')
       return;
-    const tile = document.getElementById(`media-tile-${state.restoreId}`);
-    if (!tile && page.nextCursor && !loadingMore && !error) {
+    let tile =
+      document.getElementById(`media-tile-${state.restoreId}`) ??
+      (organizing && typeof state.restoreNeighbor === 'string'
+        ? document.getElementById(`media-tile-${state.restoreNeighbor}`)
+        : null);
+    const canLoadTowardEntry =
+      !scopedReview ||
+      (typeof state.restoreDepth === 'number' &&
+        page.items.length < state.restoreDepth);
+    if (
+      !tile &&
+      page.nextCursor &&
+      !loadingMore &&
+      !error &&
+      canLoadTowardEntry
+    ) {
       void loadMore();
       return;
     }
+    if (
+      !tile &&
+      scopedReview &&
+      !loadingMore &&
+      (!page.nextCursor || !canLoadTowardEntry)
+    )
+      tile =
+        document.getElementById(`media-tile-${page.items.at(-1)?.id}`) ??
+        resultsHeading.current;
     if (!tile) return;
     const frame = requestAnimationFrame(() => {
       tile.focus({ preventScroll: true });
@@ -253,25 +315,205 @@ function LibraryContent({
       restored.current = true;
     });
     return () => cancelAnimationFrame(frame);
-  }, [error, loadMore, loadingMore, page, state]);
+  }, [error, loadMore, loadingMore, organizing, page, scopedReview, state]);
 
   const groups = useMemo(() => groupByMonth(page?.items ?? []), [page]);
   const ids = groups.flatMap(([, items]) => items.map((item) => item.id));
-  const title = albumId
-    ? (album?.name ?? 'Álbum')
+  const title =
+    reviewTitle(search) ??
+    (albumId ? (album?.name ?? 'Álbum') : searching ? 'Buscar' : titles[view]);
+  const message = organizing
+    ? ['No hay archivos con estos filtros']
     : searching
-      ? 'Buscar'
-      : titles[view];
-  const message = searching
-    ? [
-        'No encontramos resultados',
-        'Prueba con otros términos o modifica los filtros.',
-      ]
-    : albumId
-      ? ['El álbum está vacío']
-      : period && period !== 'all'
-        ? ['No hay archivos en este periodo']
-        : empty[view];
+      ? [
+          'No encontramos resultados',
+          'Prueba con otros términos o modifica los filtros.',
+        ]
+      : albumId
+        ? ['El álbum está vacío']
+        : period && period !== 'all'
+          ? ['No hay archivos en este periodo']
+          : empty[view];
+
+  function selectTile(id: string, range: boolean) {
+    const from = ids.indexOf(selectionAnchor.current ?? '');
+    const to = ids.indexOf(id);
+    const next =
+      scopedReview && range && from >= 0 && to >= 0
+        ? Array.from(
+            new Set([
+              ...selected,
+              ...ids.slice(Math.min(from, to), Math.max(from, to) + 1),
+            ]),
+          )
+        : selected.includes(id)
+          ? selected.filter((item) => item !== id)
+          : [...selected, id];
+    if (scopedReview && next.length > reviewSelectionLimit) {
+      setSelectionError(`Selecciona hasta ${reviewSelectionLimit} archivos.`);
+      return;
+    }
+    selectionAnchor.current = id;
+    setSelectionError('');
+    setSelected(next);
+  }
+
+  async function selectResults() {
+    setBusy(true);
+    setSelectionError('');
+    try {
+      const result = await collectReviewSelection((cursor) =>
+        api.listMedia(
+          cursor,
+          undefined,
+          view,
+          albumId,
+          search,
+          undefined,
+          catalogPeriod,
+          { limit: reviewLimit },
+        ),
+      );
+      if (!result) {
+        setSelectionError(
+          `Hay más de ${reviewSelectionLimit} resultados. Reduce la búsqueda por fecha u otro filtro.`,
+        );
+        return;
+      }
+      selectionRevisions.current = result;
+      setSelected([...result.keys()]);
+    } catch (failure) {
+      setSelectionError(errorMessage(failure));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function startFilteredReview() {
+    setBusy(true);
+    setSelectionError('');
+    const filter = { search, period: catalogPeriod ?? 'all' } as const;
+    try {
+      const entry = await nextFilteredReview(filter);
+      if (!entry) {
+        await revalidate();
+        return;
+      }
+      const reviewNavigation: ReviewNavigation = {
+        filter,
+        entries: [entry],
+        index: 0,
+        processed: 0,
+      };
+      navigate(`/library${locationSearch}`, {
+        replace: true,
+        state: {
+          ...state,
+          restoreId: entry.id,
+          restoreNeighbor: ids[1],
+          restoreDepth: ids.length,
+          scroll: window.scrollY,
+        },
+      });
+      navigate(`/library/${entry.id}?queue=1`, {
+        state: { search: locationSearch, galleryEntry: true, reviewNavigation },
+      });
+    } catch (failure) {
+      setSelectionError(errorMessage(failure));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function updateReview(state: ReviewState) {
+    const revisions = new Map(
+      page?.items.map((item) => [item.id, item.review?.revision ?? 0]),
+    );
+    const targets = selected.map((id) => ({
+      id,
+      revision: selectionRevisions.current.get(id) ?? revisions.get(id) ?? 0,
+    }));
+    setBusy(true);
+    setSelectionError('');
+    setAlbumFeedback('');
+    stopReview.current = false;
+    setBatchProgress({ done: 0, total: targets.length });
+    const pending = new Set(targets.map(({ id }) => id));
+    let completed = 0;
+    let conflicts = 0;
+    let unavailable = 0;
+    try {
+      await runReviewBatches(
+        targets,
+        () => stopReview.current,
+        async (batch) => {
+          const { items } = await api.updateReview({
+            state,
+            targets: batch,
+          });
+          for (const { id, status } of items) {
+            if (status === 'conflict') conflicts++;
+            else {
+              pending.delete(id);
+              if (status === 'unavailable') unavailable++;
+              else completed++;
+            }
+          }
+          setBatchProgress({
+            done: completed + conflicts + unavailable,
+            total: targets.length,
+          });
+          const stale = items
+            .filter(({ status }) => status === 'conflict')
+            .map(({ id }) => id);
+          if (stale.length) {
+            const current = await api.listMedia(
+              undefined,
+              undefined,
+              'library',
+              undefined,
+              {},
+              undefined,
+              undefined,
+              {
+                only: stale,
+                limit: stale.length,
+              },
+            );
+            for (const item of current.items)
+              selectionRevisions.current.set(
+                item.id,
+                item.review?.revision ?? 0,
+              );
+          }
+        },
+      );
+      if (conflicts || unavailable)
+        setSelectionError(
+          `${conflicts} archivos cambiaron y ${unavailable} ya no están disponibles. Actualiza la selección antes de reintentar.`,
+        );
+    } catch (failure) {
+      setSelectionError(errorMessage(failure));
+    } finally {
+      setSelected([...pending]);
+      if (!pending.size) setSelecting(false);
+      setAlbumFeedback(
+        `${completed} de ${targets.length} archivos procesados. ${pending.size} ${pending.size === 1 ? 'queda' : 'quedan'} en la selección.`,
+      );
+      setBatchProgress(undefined);
+      setBusy(false);
+      if (completed || conflicts || unavailable) void revalidate();
+    }
+  }
+
+  function refreshAffected(affected: string[]) {
+    if (!organizing) {
+      refresh();
+      timeline.reload();
+      return;
+    }
+    if (affected.length) void revalidate();
+  }
 
   function showTimeline(
     next: TimelineView,
@@ -300,7 +542,7 @@ function LibraryContent({
       (existing) => {
         const updated = new URLSearchParams(existing);
         for (const key of filterKeys) {
-          if (key === 'tag') continue;
+          if (key === 'tag' || key === 'review' || key === 'need') continue;
           const filter = value[key];
           if (filter) updated.set(key, filter);
           else updated.delete(key);
@@ -325,8 +567,12 @@ function LibraryContent({
     setSelected(failed);
     if (!failed.length) setSelecting(false);
     setBusy(false);
-    refresh();
-    if (period) timeline.reload();
+    if (organizing)
+      refreshAffected(selected.filter((id) => !failed.includes(id)));
+    else {
+      refresh();
+      if (period) timeline.reload();
+    }
   }
   function downloadSelection() {
     for (const item of page?.items ?? []) {
@@ -397,53 +643,68 @@ function LibraryContent({
       className={period && periods.length ? timelineStyles.layout : undefined}
     >
       <div className={timelineStyles.content}>
+        {organizing && (
+          <ButtonLink variant="subtle" to="/library/organize">
+            Volver a Organizar
+          </ButtonLink>
+        )}
         {albumId && (
           <OrganizationBreadcrumbs path={albumPath} album={album?.name} />
         )}
-        <PageHeading
-          title={title}
-          actions={
-            selecting ? undefined : (
-              <>
-                {albumId && album && !adding && (
-                  <ButtonLink
-                    to={`/library?album=${encodeURIComponent(albumId)}&add=1`}
-                  >
-                    <Icon name="plus" /> Añadir fotos y vídeos
-                  </ButtonLink>
-                )}
-                {album?.customCoverId && !adding && (
-                  <Button
-                    variant="secondary"
-                    disabled={busy}
-                    onClick={() => void changeAlbum('automatic')}
-                  >
-                    Usar portada automática
-                  </Button>
-                )}
-                {album && !adding && (
-                  <AlbumActions
-                    album={album}
-                    path={albumPath}
-                    onUpdated={(value, message) => {
-                      if (!value.folderId) setAlbumPath([]);
-                      setAlbum(value);
-                      setAlbumFeedback(message);
-                    }}
-                  />
-                )}
-                {mode === 'photos' && !!ids.length && (
-                  <Button
-                    variant="secondary"
-                    onClick={() => setSelecting(true)}
-                  >
-                    Seleccionar
-                  </Button>
-                )}
-              </>
-            )
-          }
-        />
+        <div ref={resultsHeading} tabIndex={-1}>
+          <PageHeading
+            title={title}
+            actions={
+              selecting ? undefined : (
+                <>
+                  {albumId && album && !adding && (
+                    <ButtonLink
+                      to={`/library?album=${encodeURIComponent(albumId)}&add=1`}
+                    >
+                      <Icon name="plus" /> Añadir fotos y vídeos
+                    </ButtonLink>
+                  )}
+                  {album?.customCoverId && !adding && (
+                    <Button
+                      variant="secondary"
+                      disabled={busy}
+                      onClick={() => void changeAlbum('automatic')}
+                    >
+                      Usar portada automática
+                    </Button>
+                  )}
+                  {album && !adding && (
+                    <AlbumActions
+                      album={album}
+                      path={albumPath}
+                      onUpdated={(value, message) => {
+                        if (!value.folderId) setAlbumPath([]);
+                        setAlbum(value);
+                        setAlbumFeedback(message);
+                      }}
+                    />
+                  )}
+                  {mode === 'photos' && !!ids.length && (
+                    <Button
+                      variant="secondary"
+                      onClick={() => setSelecting(true)}
+                    >
+                      Seleccionar
+                    </Button>
+                  )}
+                  {scopedReview && !adding && !!ids.length && (
+                    <Button
+                      disabled={busy}
+                      onClick={() => void startFilteredReview()}
+                    >
+                      Revisar estos resultados
+                    </Button>
+                  )}
+                </>
+              )
+            }
+          />
+        </div>
         {period && (
           <TimelineControls
             view={mode}
@@ -542,7 +803,52 @@ function LibraryContent({
             }}
           />
         )}
-        {searching && (
+        {organizing && (
+          <div className={styles.filterBar}>
+            <label>
+              Categoría{' '}
+              <select
+                value={search.need ?? ''}
+                onChange={(event) => {
+                  const next = new URLSearchParams(query);
+                  if (event.target.value) next.set('need', event.target.value);
+                  else next.delete('need');
+                  if (!next.has('need') && !next.has('review'))
+                    next.set('review', 'pending');
+                  setQuery(next);
+                }}
+              >
+                <option value="">Todas</option>
+                {Object.entries(needLabels).map(([key, label]) => (
+                  <option key={key} value={key}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Revisión{' '}
+              <select
+                value={search.review ?? ''}
+                onChange={(event) => {
+                  const next = new URLSearchParams(query);
+                  if (event.target.value)
+                    next.set('review', event.target.value);
+                  else next.delete('review');
+                  setQuery(next);
+                }}
+              >
+                <option value="">Todos los estados</option>
+                {Object.entries(reviewLabels).map(([key, label]) => (
+                  <option key={key} value={key}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+        )}
+        {(searching || organizing) && (
           <MediaSearchForm
             key={locationSearch}
             initial={search}
@@ -561,6 +867,20 @@ function LibraryContent({
             Quitar filtro de etiqueta
           </Button>
         )}
+        {selecting && scopedReview && (
+          <SelectionPeriod
+            disabled={busy}
+            onApply={(from, to) => {
+              const next = new URLSearchParams(query);
+              next.delete('period');
+              next.delete('timelineView');
+              next.set('search', '1');
+              next.set('from', from);
+              next.set('to', to);
+              setQuery(next, { state: { selectPeriod: true } });
+            }}
+          />
+        )}
         {selecting && (
           <SelectionToolbar
             ids={selected}
@@ -569,17 +889,47 @@ function LibraryContent({
             onClose={() => {
               setSelecting(false);
               setSelected([]);
+              selectionRevisions.current.clear();
             }}
             onChange={(changes) => void changeSelection(changes)}
-            onMetadataChanged={() => {
-              refresh();
-              timeline.reload();
+            onMetadataChanged={refreshAffected}
+            onReview={
+              scopedReview ? (state) => void updateReview(state) : undefined
+            }
+            onSelectResults={
+              scopedReview ? () => void selectResults() : undefined
+            }
+            onSelectLoaded={
+              scopedReview
+                ? () => {
+                    if (ids.length > reviewSelectionLimit) {
+                      setSelectionError(
+                        `Reduce la vista a ${reviewSelectionLimit} archivos o menos.`,
+                      );
+                      return;
+                    }
+                    selectionRevisions.current.clear();
+                    setSelected(ids);
+                  }
+                : undefined
+            }
+            batchProgress={batchProgress}
+            onStopBatch={() => {
+              stopReview.current = true;
             }}
-            onDownload={android ? undefined : downloadSelection}
-            onAdded={(message) => {
-              setSelecting(false);
-              setSelected([]);
+            onDownload={
+              android ||
+              (scopedReview && selected.some((id) => !ids.includes(id)))
+                ? undefined
+                : downloadSelection
+            }
+            onAdded={(message, added) => {
+              const addedIds = new Set(added);
+              const remaining = selected.filter((id) => !addedIds.has(id));
+              if (!remaining.length) setSelecting(false);
+              setSelected(remaining);
               setAlbumFeedback(message);
+              if (scopedReview) refreshAffected(added);
             }}
             onUnlink={albumId ? () => void changeAlbum() : undefined}
             onCover={
@@ -594,6 +944,14 @@ function LibraryContent({
           />
         )}
         {selectionError && <Feedback error>{selectionError}</Feedback>}
+        {revalidationError && (
+          <Feedback error>
+            No se pudo actualizar la galería. {revalidationError}{' '}
+            <Button variant="secondary" onClick={() => void revalidate()}>
+              Actualizar resultados
+            </Button>
+          </Feedback>
+        )}
         {error && !page && (
           <>
             <Feedback error>{error}</Feedback>
@@ -629,7 +987,8 @@ function LibraryContent({
               <Button variant="secondary" onClick={() => setFilters({})}>
                 Limpiar filtros
               </Button>
-            ) : !albumId &&
+            ) : !organizing &&
+              !albumId &&
               view === 'library' &&
               (!period || period === 'all') ? (
               <ButtonLink to="/library/manage#upload">
@@ -652,13 +1011,7 @@ function LibraryContent({
             selected={selected}
             disabled={busy}
             density={period || albumId ? density : undefined}
-            onSelect={(id) =>
-              setSelected((value) =>
-                value.includes(id)
-                  ? value.filter((item) => item !== id)
-                  : [...value, id],
-              )
-            }
+            onSelect={selectTile}
           />
         )}
         {page?.nextCursor && (

@@ -1,6 +1,25 @@
 .panel {
   --panel-padding: clamp(1rem, 3vw, 1.5rem);
 }
+.management {
+  max-inline-size: 66rem;
+  margin-inline: auto;
+}
+.history {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.history li {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(9rem, 100%), 1fr));
+  gap: var(--space-2) var(--space-4);
+  border-block-start: 1px solid var(--border);
+  padding-block: var(--space-3);
+}
+.history :is(span, time) {
+  color: var(--text-secondary);
+}
 .sections {
   display: grid;
   gap: var(--space-4);

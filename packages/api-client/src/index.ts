@@ -34,6 +34,9 @@ import type {
   PasswordChange,
   PhotoMatches,
   Registration,
+  ReviewResult,
+  ReviewSummary,
+  ReviewUpdate,
   TagRemovalPreview,
   TakeoutEntries,
   TakeoutInbox,
@@ -302,8 +305,12 @@ export function createApi({
       search: MediaSearch = {},
       excludeAlbumId?: string,
       timeline?: MediaTimelineScope,
+      options?: { only?: string[]; limit?: number },
     ) {
-      const query = new URLSearchParams({ limit: '24' });
+      const query = new URLSearchParams({
+        limit: String(options?.limit ?? 24),
+      });
+      if (options?.only) query.set('only', options.only.join(','));
       if (view !== 'library') query.set('view', view);
       if (albumId) query.set('album', albumId);
       if (excludeAlbumId) query.set('excludeAlbum', excludeAlbumId);
@@ -322,6 +329,23 @@ export function createApi({
     },
     mediaTimeline: (signal?: AbortSignal) =>
       authenticated<MediaTimeline>('/media/timeline', {}, signal),
+    reviewSummary: (signal?: AbortSignal) =>
+      authenticated<ReviewSummary>('/media/review/summary', {}, signal),
+    nextReview: (after?: string) =>
+      authenticated<{ id: string | null }>(
+        `/media/review/next${after ? `?after=${encodeURIComponent(after)}` : ''}`,
+        {},
+      ),
+    saveReviewPosition: (id: string) =>
+      authenticated<void>('/media/review/resume', {
+        method: 'PATCH',
+        body: JSON.stringify({ id }),
+      }),
+    updateReview: (update: ReviewUpdate) =>
+      authenticated<ReviewResult>('/media/review/status', {
+        method: 'POST',
+        body: JSON.stringify(update),
+      }),
     listTags: (q = '', offset = 0, signal?: AbortSignal) =>
       authenticated<MediaTagPage>(
         `/media/tags?${new URLSearchParams({ q, offset: String(offset) })}`,

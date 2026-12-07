@@ -1,6 +1,8 @@
 import { useNavigate } from 'react-router-dom';
 import { useSession } from '../../hooks/useSession';
 import { api } from '../../services/api';
+import { Avatar } from '../core/Avatar';
+import { PageHeading } from '../core/PageHeading';
 import { Panel } from '../core/Panel';
 import { AccountSessions } from './AccountSessions';
 import { FamilyAccounts } from './FamilyAccounts';
@@ -13,22 +15,33 @@ export function ProfilePage() {
   if (session.state !== 'authenticated') return null;
   const { name, email, role, createdAt } = session.user;
   return (
-    <>
+    <div className={styles.profile}>
+      <PageHeading title="Perfil" />
       <Panel>
-        <h1>Perfil</h1>
+        <div className={styles.identity}>
+          <Avatar name={name} />
+          <div>
+            <h2>{name}</h2>
+            <p>{email}</p>
+          </div>
+        </div>
         <dl className={styles.details}>
-          <dt>Nombre</dt>
-          <dd>{name}</dd>
-          <dt>Correo electrónico</dt>
-          <dd>{email}</dd>
-          <dt>Rol</dt>
-          <dd>{role}</dd>
-          <dt>Fecha de registro</dt>
-          <dd>
-            <time dateTime={createdAt}>
-              {new Intl.DateTimeFormat('es').format(new Date(createdAt))}
-            </time>
-          </dd>
+          <div>
+            <dt>Rol</dt>
+            <dd>
+              {role === 'ADMIN' ? 'Administrador' : 'Miembro de la familia'}
+            </dd>
+          </div>
+          <div>
+            <dt>Fecha de registro</dt>
+            <dd>
+              <time dateTime={createdAt}>
+                {new Intl.DateTimeFormat('es', { dateStyle: 'long' }).format(
+                  new Date(createdAt),
+                )}
+              </time>
+            </dd>
+          </div>
         </dl>
       </Panel>
       <div id="sessions">
@@ -37,7 +50,7 @@ export function ProfilePage() {
       <Panel>
         <h2>Cambiar mi contraseña</h2>
         {role === 'ADMIN' ? (
-          <p>
+          <p className={styles.description}>
             Actualiza la contraseña en el archivo de entorno del servidor,
             reinicia el servicio y confírmala en Crear cuenta con tu mismo
             correo.
@@ -57,6 +70,6 @@ export function ProfilePage() {
           <FamilyAccounts />
         </div>
       )}
-    </>
+    </div>
   );
 }

@@ -47,6 +47,14 @@ En Fotografías, **Años / Meses / Fotos** cambia el nivel de exploración y **D
 
 La skill de frontend sigue siendo el punto de entrada para el trabajo cotidiano. Esta guía concentra los criterios visuales para que puedan evolucionar en un solo lugar.
 
+## Criterios de acabado visual
+
+- Antes de crear un componente, revisa `components/core`, `components/views` y los componentes de la pantalla. Crea una pieza compartida cuando varias pantallas necesiten el mismo comportamiento o presentación. Mantén su configuración limitada a las variantes que se usan.
+- Los campos, selectores, áreas de texto y entradas de archivos nativos comparten tokens en `global.css`. Los formularios pueden usar `InputField` para componer etiqueta, campo y ayuda. Los módulos de pantalla definen su ancho y distribución. Los controles equivalentes conservan borde, radio, foco visible y estados de error y desactivación coherentes.
+- Usa enlaces para navegar y botones para actuar. Usa una acción principal por grupo, variantes secundarias para acciones auxiliares y la variante destructiva en la confirmación correspondiente. Indica el progreso con texto y conserva los bloqueos contra solicitudes duplicadas. Las acciones principales y los campos tienen una altura mínima de 44 px.
+- Define el ancho según la tarea. Galerías y colecciones usan el espacio disponible. Perfil, Organizar, Etiquetas, Importaciones y los diálogos limitan el ancho para facilitar la lectura. Usa separación entre paneles, agrupación por filas y textos con salto de línea en lugar de comprimir o recortar información.
+- El acabado visual forma parte de la aceptación. Comprueba en un navegador real ambos temas, escritorio, tableta y móvil. Recorre teclado y foco, zoom, textos largos, datos vacíos, errores, acción en curso y cierre de diálogos. Mantén las preferencias de movimiento reducido y los patrones de autenticación y confirmación existentes.
+
 ## Evidencia del prototipo
 
 Las capturas son de Microsoft Edge con la aplicación de desarrollo conectada a un entorno aislado que contenía 23 imágenes, un vídeo y seis álbumes sintéticos. No se usaron archivos personales.
@@ -60,3 +68,20 @@ Las capturas son de Microsoft Edge con la aplicación de desarrollo conectada a 
 También se capturaron la [selección de fotos](evidence/prototype/seleccion-escritorio-oscuro.png) y la [reproducción de vídeo en móvil](evidence/prototype/visor-video-movil.png).
 
 La galería se comprobó en ambos temas a 1920 × 1080, 1440 × 900, 1366 × 768, 1024 × 768, 768 × 1024, 430 × 932, 390 × 844 y 360 × 800. No hubo desbordamiento horizontal en estas medidas. La primera miniatura empezó a 176 px en escritorio y tablet y a 166 px en móvil. También se comprobó la selección, el cierre del panel móvil con Escape y la reproducción del MP4. Queda pendiente comprobar otros motores, un dispositivo físico y un lector de pantalla.
+
+## Auditoría visual de la fase 04
+
+Se usaron una cuenta administradora, una familiar, 36 fotos sintéticas, una carpeta, un álbum y una etiqueta. El recorrido incluyó inicio, acceso, registro, panel, perfil y cuentas familiares, Fotografías, Favoritos, Archivo, Papelera, búsqueda, álbumes y carpetas, Etiquetas, Importaciones, Organizar, visor, editores individual y masivo y página no encontrada.
+
+| Vista                             | Antes                                                                                                                   | Después                                                                                                                                                                                            |
+| --------------------------------- | ----------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Perfil y cuentas                  | Paneles de extremo a extremo sin separación, roles técnicos, sesiones con viñetas y un selector sin tratamiento visual. | Columna centrada, avatar compartido, rol comprensible, sesiones en filas con identificación de la actual y acción remota alineada. El selector usa el mismo tratamiento que los demás formularios. |
+| Organizar                         | Enlaces subrayados con contador dentro del texto y poco énfasis en la acción principal.                                 | Continuar en el primer bloque y filas completas con icono, descripción y cantidades alineadas.                                                                                                     |
+| Búsqueda, Etiquetas y formularios | Campos de 21 a 41 px según la pantalla. Etiquetas mostraba acciones alineadas con una lista de viñetas.                 | Campos de 44 px y foco consistente. Filtros agrupados, etiquetas en filas y diálogos con espacio entre título, contenido y acciones.                                                               |
+| Importaciones                     | Acción de selección del sistema sin el tratamiento del resto de controles.                                              | Selector de archivos integrado y filas separadas para el historial.                                                                                                                                |
+
+Las capturas comparativas de Perfil y Organizar y las de Perfil y Etiquetas en móvil se adjuntaron en el recorrido de navegador. En Chromium se comprobaron Perfil, Organizar y Búsqueda a 1920 × 1080, 1440 × 900, 768 × 1024, 390 × 844 y 360 × 800 en claro y oscuro. El ancho de desplazamiento coincidió con el ancho disponible. A 360 px se verificaron los campos de acceso, registro y los dos editores. Se comprobó un rango de fechas inválido con errores asociados y el cierre de un diálogo con Escape. El restablecimiento de cuentas se comprobó con un doble de la API para validar el error, el estado en curso y la protección de la cuenta administradora. Quedan fuera de esta evidencia el lector de pantalla, el zoom del navegador y los dispositivos físicos.
+
+A 360 × 800 se comprobó Organizar con 100.000 registros sintéticos y recuentos de seis cifras sin desbordamiento horizontal. El contraste medido para texto secundario sobre superficie fue 5,00:1 en claro y 7,44:1 en oscuro. El texto sobre el botón principal alcanzó 5,34:1 y 9,46:1. El borde de los campos contra su fondo alcanzó 3,37:1 y 4,67:1.
+
+El formato, el lint, TypeScript, la compilación web y API y las 121 pruebas de la suite completa pasaron en Docker con PostgreSQL 18. Vite generó el paquete web con una advertencia de tamaño del bloque principal de JavaScript, de aproximadamente 504 kB minificados.

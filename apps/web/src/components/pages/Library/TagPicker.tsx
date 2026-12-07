@@ -3,6 +3,10 @@ import { useEffect, useState } from 'react';
 import { api, errorMessage } from '../../../services/api';
 import { Button } from '../../core/Button';
 import { Feedback } from '../../core/Feedback';
+import {
+  recentDestinations,
+  useDestinationAccount,
+} from './recentDestinations';
 
 export function TagPicker({
   selected,
@@ -17,6 +21,25 @@ export function TagPicker({
   const [error, setError] = useState('');
   const [pending, setPending] = useState(false);
   const [limit, setLimit] = useState(1);
+  const account = useDestinationAccount();
+  const [recents, setRecents] = useState<MediaTag[]>([]);
+  useEffect(() => {
+    const request = new AbortController();
+    void Promise.allSettled(
+      recentDestinations(account, 'tags').map(async ({ id, name }) => {
+        const { items } = await api.listTags(name, 0, request.signal);
+        return items.find((item) => item.id === id);
+      }),
+    ).then((results) => {
+      if (!request.signal.aborted)
+        setRecents(
+          results.flatMap((result) =>
+            result.status === 'fulfilled' && result.value ? [result.value] : [],
+          ),
+        );
+    });
+    return () => request.abort();
+  }, [account]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -65,6 +88,32 @@ export function TagPicker({
       </label>
       {pending && <p role="status">Buscando etiquetas…</p>}
       {error && <Feedback error>{error}</Feedback>}
+      {!query && recents.length > 0 && (
+        <div>
+          <strong>Etiquetas recientes</strong>
+          {recents.map((tag) => {
+            const checked = selected.some(({ id }) => id === tag.id);
+            return (
+              <Button
+                key={tag.id}
+                type="button"
+                variant="secondary"
+                aria-pressed={checked}
+                disabled={!checked && selected.length >= 50}
+                onClick={() =>
+                  onChange(
+                    checked
+                      ? selected.filter(({ id }) => id !== tag.id)
+                      : [...selected, tag],
+                  )
+                }
+              >
+                {tag.name}
+              </Button>
+            );
+          })}
+        </div>
+      )}
       {!pending && !shown.length && (
         <p>No hay etiquetas que mostrar. Puedes crearlas en Etiquetas.</p>
       )}
