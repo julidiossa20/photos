@@ -121,6 +121,14 @@ export type TakeoutInbox = {
     total: number;
   };
   jobs?: TakeoutJob[];
+  preparations?: TakeoutPreparation[];
+  folders?: { id: string; preview: TakeoutPreview | null; expiresAt: string }[];
+};
+
+export type TakeoutPreparation = {
+  id: string;
+  expiresAt: string;
+  parts: { name: string; size: number; received: boolean }[];
 };
 
 export type TakeoutJob = {
@@ -131,6 +139,19 @@ export type TakeoutJob = {
   failed: number;
   total: number;
   preparationExpiresAt?: string | null;
+  updatedAt?: string;
+  results?: Partial<
+    Record<
+      | 'conserved'
+      | 'verified'
+      | 'incompatible'
+      | 'auxiliary'
+      | 'damaged'
+      | 'pending'
+      | 'cancelled',
+      number
+    >
+  >;
 };
 
 export type TakeoutEntries = {
@@ -165,6 +186,19 @@ export type TakeoutPreview = {
   videos: number;
   unmatchedMedia: number;
   ambiguous: number;
+  scanned?: number;
+  other?: number;
+  invalidJson?: number;
+  revision?: string;
+  groups?: [path: string, count: number][];
+  groupCount?: number;
+};
+
+export type TakeoutDestinations = {
+  albumIds?: string[];
+  tagIds?: string[];
+  newAlbumName?: string;
+  preserveFolders?: true;
 };
 export * from './media-organization.js';
 export * from './media-review.js';

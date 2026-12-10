@@ -39,7 +39,9 @@ import type {
   ReviewUpdate,
   TagRemovalPreview,
   TakeoutEntries,
+  TakeoutDestinations,
   TakeoutInbox,
+  TakeoutJob,
   TakeoutPreview,
   UserProfile,
 } from '@photos/shared';
@@ -508,18 +510,49 @@ export function createApi({
       authenticated<MediaManagement>('/media/management', {}, signal),
     takeoutInbox: (signal?: AbortSignal) =>
       authenticated<TakeoutInbox>('/takeout', {}, signal),
+    takeoutHistory: (offset: number) =>
+      authenticated<{ items: TakeoutJob[]; nextOffset: number | null }>(
+        `/takeout/history?offset=${offset}`,
+        {},
+      ),
     uploadTakeoutFolder: (body: FormData, signal?: AbortSignal) =>
-      authenticated<{ id: string }>(
+      authenticated<{ id: string; preview: TakeoutPreview }>(
         '/takeout/folder',
         { method: 'POST', body },
         signal,
         310_000,
       ),
-    uploadTakeoutArchives: (body: FormData, signal?: AbortSignal) =>
+    confirmTakeoutFolder: (id: string, options: TakeoutDestinations) =>
       authenticated<{ id: string }>(
-        '/takeout/archive',
+        `/takeout/folder/${encodeURIComponent(id)}/confirm`,
+        { method: 'POST', body: JSON.stringify(options) },
+        undefined,
+        310_000,
+      ),
+    prepareTakeoutArchives: (parts: { name: string; size: number }[]) =>
+      authenticated<{ id: string }>('/takeout/archive/prepare', {
+        method: 'POST',
+        body: JSON.stringify({ parts }),
+      }),
+    uploadTakeoutArchivePart: (id: string, part: number, body: FormData) =>
+      authenticated<void>(
+        `/takeout/archive/${encodeURIComponent(id)}/parts/${part}`,
         { method: 'POST', body },
-        signal,
+        undefined,
+        310_000,
+      ),
+    analyzeTakeoutArchives: (id: string) =>
+      authenticated<TakeoutPreview>(
+        `/takeout/archive/${encodeURIComponent(id)}/analyze`,
+        { method: 'POST' },
+        undefined,
+        310_000,
+      ),
+    confirmTakeoutArchives: (id: string, options: TakeoutDestinations) =>
+      authenticated<{ id: string }>(
+        `/takeout/archive/${encodeURIComponent(id)}/confirm`,
+        { method: 'POST', body: JSON.stringify(options) },
+        undefined,
         310_000,
       ),
     previewTakeout: (sources: string[], signal?: AbortSignal) =>
@@ -531,7 +564,7 @@ export function createApi({
       ),
     startTakeout: (
       sources: string[],
-      options?: { albumIds?: string[]; tagIds?: string[] },
+      options?: TakeoutDestinations & { revision?: string },
       signal?: AbortSignal,
     ) =>
       authenticated<{ id: string }>(

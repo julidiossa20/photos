@@ -2,14 +2,14 @@
 
 ## Fase actual
 
-| Punto            | Estado                                                                                                                                                                         |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Fase             | 05 · Importaciones inteligentes y centro de ayuda                                                                                                                              |
-| Versión objetivo | `v0.6.0`                                                                                                                                                                       |
-| Desarrollo       | Ayuda autenticada y guía consolidada. Importaciones muestran análisis, destinos, estados, informe paginado y salida a Organizar. [Ficha de la fase](phase-05-smart-imports.md) |
-| Pendiente        | Completar confirmación previa de ZIP web, pruebas de seguridad adicionales y mediciones de rendimiento. Ejecutar una integración PostgreSQL limpia.                            |
-| Pruebas          | 89 pruebas rápidas, lint, tipos y compilación web correctos. 36 pruebas de medios PostgreSQL pasaron en una ejecución aislada.                                                 |
-| Siguiente tarea  | Revisar la matriz real y aprobar o solicitar correcciones antes de dar por cerrada la fase 05.                                                                                 |
+| Punto            | Estado                                                                                                                                                                                                   |
+| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Fase             | 05 · Importaciones inteligentes y centro de ayuda                                                                                                                                                        |
+| Versión objetivo | `v0.6.0`                                                                                                                                                                                                 |
+| Desarrollo       | Preparación de archivos y ZIP por partes, destinos confirmados, historial privado y ayuda actualizada. [Ficha de la fase](phase-05-smart-imports.md)                                                     |
+| Pendiente        | Revisión independiente y aprobación. Medición de incorporación de 10.000 y de espacio con un lote grande representativo.                                                                                 |
+| Pruebas          | [Matriz de cierre](phase-05-smart-imports.md#matriz-de-cierre), [mediciones](phase-05-smart-imports.md#mediciones-con-datos-sintéticos) y [capturas](phase-05-smart-imports.md#evidencias-en-navegador). |
+| Siguiente tarea  | Revisar las evidencias y resolver las observaciones de esta fase.                                                                                                                                        |
 
 ## Fases anteriores
 

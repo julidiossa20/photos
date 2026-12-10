@@ -70,7 +70,7 @@ export async function registerOriginal(
   },
 ) {
   const { ownerId, sourceKey, originalName } = sourceInput.parse(origin);
-  const id = await withStagedOriginal(
+  const { id, reused } = await withStagedOriginal(
     storage,
     {
       libraryId: ownerId,
@@ -103,7 +103,7 @@ export async function registerOriginal(
               'La biblioteca alcanzó su cuota de almacenamiento.',
             );
         }
-        await publish();
+        const published = await publish();
         await manager.query(
           `
       INSERT INTO media_objects (owner_id, sha256, size_bytes, mime)
@@ -167,16 +167,16 @@ export async function registerOriginal(
           'INSERT INTO processing_jobs (media_id, owner_id) VALUES ($1, $2) ON CONFLICT DO NOTHING',
           [entry.id, ownerId],
         );
-        return entry.id;
+        return { id: entry.id, reused: published.reused };
       });
     },
   );
 
   try {
     await syncMetadataSnapshot(db, storage, ownerId, id);
-    return { id, snapshotPending: false };
+    return { id, reused, snapshotPending: false };
   } catch {
-    return { id, snapshotPending: true };
+    return { id, reused, snapshotPending: true };
   }
 }
 

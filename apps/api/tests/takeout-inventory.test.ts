@@ -1,52 +1,19 @@
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { crc32 } from 'node:zlib';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { inspectTakeout } from '../src/modules/imports/takeout-inventory.js';
+import { zipFixture } from './zip-fixture.js';
 
 const root = 'Takeout/Google\u00a0Fotos';
 const year = `${root}/Fotos del 2025`;
 const named = (title: string) =>
   JSON.stringify({ title, photoTakenTime: { timestamp: '1736942400' } });
-type Item = { path: string; data?: string; type?: number; wrongCrc?: boolean };
 let directory: string;
 
-async function zip(filename: string, items: Item[]) {
-  const contents: Buffer[] = [];
-  const headers: Buffer[] = [];
-  let offset = 0;
-  for (const item of items) {
-    const name = Buffer.from(item.path);
-    const data = Buffer.from(item.data ?? 'synthetic');
-    const crc = item.wrongCrc ? 0 : crc32(data);
-    const local = Buffer.alloc(30);
-    local.writeUInt32LE(0x04034b50);
-    local.writeUInt16LE(20, 4);
-    local.writeUInt16LE(0x0800, 6);
-    local.writeUInt32LE(crc, 14);
-    local.writeUInt32LE(data.length, 18);
-    local.writeUInt32LE(data.length, 22);
-    local.writeUInt16LE(name.length, 26);
-    const central = Buffer.alloc(46);
-    central.writeUInt32LE(0x02014b50);
-    central.writeUInt16LE(0x0314, 4);
-    local.copy(central, 6, 4, 28);
-    central.writeUInt32LE(((item.type ?? 0x8000) << 16) >>> 0, 38);
-    central.writeUInt32LE(offset, 42);
-    contents.push(local, name, data);
-    headers.push(central, name);
-    offset += local.length + name.length + data.length;
-  }
-  const central = Buffer.concat(headers);
-  const end = Buffer.alloc(22);
-  end.writeUInt32LE(0x06054b50);
-  end.writeUInt16LE(items.length, 8);
-  end.writeUInt16LE(items.length, 10);
-  end.writeUInt32LE(central.length, 12);
-  end.writeUInt32LE(offset, 16);
+async function zip(filename: string, items: Parameters<typeof zipFixture>[0]) {
   const path = join(directory, filename);
-  await writeFile(path, Buffer.concat([...contents, central, end]));
+  await writeFile(path, zipFixture(items));
   return path;
 }
 
@@ -130,6 +97,11 @@ describe('inventario Takeout de solo lectura', () => {
     { path: '../escape.png' },
     { path: `${year}/link.png`, type: 0xa000 },
     { path: `${year}/a.jpg.json`, data: named('a.jpg'), wrongCrc: true },
+    {
+      path: `${year}/descompresion.png`,
+      data: Buffer.alloc(2 * 1024 ** 2),
+      deflate: true,
+    },
   ])('rechaza entradas inseguras o con integridad inválida', async (entry) => {
     const input = await zip('unsafe.zip', [entry]);
     await expect(inspectTakeout([input])).rejects.toThrow();

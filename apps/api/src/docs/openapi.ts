@@ -26,6 +26,8 @@ import {
   tagRemovalSchema,
 } from '@photos/shared';
 import { z } from 'zod';
+import { archiveManifest } from '../modules/imports/archive-preparation.js';
+import { importDestinationFields } from '../modules/imports/import-destinations.js';
 
 function response(description: string, schema?: object) {
   return schema
@@ -170,7 +172,7 @@ const tagSchema = {
 function mediaMutation(
   summary: string,
   input: z.ZodType,
-  code: 200 | 201 | 204,
+  code: 200 | 201 | 202 | 204,
   result: object,
 ) {
   return {
@@ -194,6 +196,14 @@ function mediaMutation(
   };
 }
 
+const importId = {
+  name: 'id',
+  in: 'path',
+  required: true,
+  schema: { type: 'string', format: 'uuid' },
+};
+const importDestinations = z.strictObject(importDestinationFields);
+
 export const openApi = {
   openapi: '3.1.0',
   info: { title: 'Photos API', version: '1.0.0' },
@@ -202,7 +212,7 @@ export const openApi = {
     ...authPaths,
     '/takeout/folder': {
       post: {
-        summary: 'Importar una carpeta de Takeout seleccionada en el navegador',
+        summary: 'Preparar y analizar archivos o carpetas del navegador',
         security: [{ webSession: [] }, { androidBearer: [] }],
         requestBody: {
           required: true,
@@ -218,12 +228,91 @@ export const openApi = {
           },
         },
         responses: {
-          '202': response('Carpeta recibida'),
+          '201': response('Preparación creada con su inventario'),
           '403': error,
           '409': error,
           '413': error,
           '422': error,
         },
+      },
+    },
+    '/takeout/archive/prepare': {
+      post: mediaMutation(
+        'Crear un manifiesto de partes ZIP',
+        z.strictObject({ parts: archiveManifest }),
+        201,
+        response('Preparación creada'),
+      ),
+    },
+    '/takeout/archive/{id}/parts/{part}': {
+      post: {
+        ...mediaSecurity,
+        summary: 'Recibir y verificar una parte ZIP',
+        parameters: [
+          importId,
+          {
+            name: 'part',
+            in: 'path',
+            required: true,
+            schema: { type: 'integer', minimum: 0, maximum: 127 },
+          },
+        ],
+        requestBody: {
+          required: true,
+          content: {
+            'multipart/form-data': {
+              schema: {
+                type: 'object',
+                required: ['part:0'],
+                properties: { 'part:0': { type: 'string', format: 'binary' } },
+              },
+            },
+          },
+        },
+        responses: {
+          '204': response('Parte verificada'),
+          '403': error,
+          '404': error,
+          '409': error,
+          '413': error,
+          '422': error,
+          '507': error,
+        },
+      },
+    },
+    '/takeout/archive/{id}/analyze': {
+      post: {
+        ...mediaSecurity,
+        summary: 'Analizar las partes ZIP verificadas',
+        parameters: [importId],
+        responses: {
+          '200': response('Inventario para revisión'),
+          '404': error,
+          '409': error,
+          '422': error,
+        },
+      },
+    },
+    '/takeout/archive/{id}/confirm': {
+      post: {
+        ...mediaMutation(
+          'Confirmar el inventario ZIP y sus destinos',
+          importDestinations,
+          202,
+          response('Importación iniciada'),
+        ),
+        parameters: [importId],
+      },
+    },
+    '/takeout/folder/{id}/confirm': {
+      post: {
+        ...mediaMutation(
+          'Confirmar los archivos o la carpeta y sus destinos',
+          importDestinations,
+          202,
+          response('Importación iniciada'),
+        ),
+        parameters: [importId],
       },
     },
     '/media/{id}/albums': {
@@ -318,6 +407,25 @@ export const openApi = {
       'Consultar bandeja privada y las últimas 20 importaciones propias',
       response('Fuentes, progreso e historial persistente de Takeout'),
     ),
+    '/takeout/history': {
+      get: {
+        ...mediaSecurity,
+        summary: 'Consultar las importaciones anteriores de la cuenta',
+        parameters: [
+          {
+            name: 'offset',
+            in: 'query',
+            schema: { type: 'integer', minimum: 0, maximum: 100000 },
+          },
+        ],
+        responses: {
+          '200': response(
+            'Página de hasta 20 trabajos e indicador de continuación',
+          ),
+          '401': error,
+        },
+      },
+    },
     '/takeout/{id}/entries': {
       get: {
         summary: 'Consultar resultados por archivo de una importación propia',
@@ -395,7 +503,10 @@ export const openApi = {
                   schema: {
                     type: 'object',
                     additionalProperties: false,
-                    required: ['sources'],
+                    required:
+                      action === 'preview'
+                        ? ['sources']
+                        : ['sources', 'revision'],
                     properties: {
                       sources: {
                         type: 'array',
@@ -404,6 +515,11 @@ export const openApi = {
                         maxItems: 128,
                         items: { type: 'string', pattern: '^[0-9a-f]{64}$' },
                       },
+                      ...(action === 'start' && {
+                        ...z.toJSONSchema(importDestinations, { io: 'input' })
+                          .properties,
+                        revision: { type: 'string', pattern: '^[0-9a-f]{64}$' },
+                      }),
                     },
                   },
                 },

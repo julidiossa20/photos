@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { posix } from 'node:path';
 import {
   readTakeoutJson,
@@ -18,6 +19,7 @@ type Entry = {
   directory: string;
   size: number;
   revision: string | number | null;
+  identity?: string;
 };
 type Sidecar = Entry & { title: string; filename: string | null };
 
@@ -101,8 +103,7 @@ export async function planTakeout(
       bytes += item.size;
       if (scanned > takeoutLimits.entries || bytes > takeoutLimits.totalBytes)
         throw new Error('El inventario supera los límites de Takeout.');
-      const relative = relativePath(item.path);
-      if (!relative) continue;
+      const relative = relativePath(item.path) || item.path;
       const collisionKey = relative.normalize('NFC').toLowerCase();
       if (seen.has(collisionKey))
         throw new Error('Una parte contiene rutas en conflicto.');
@@ -116,6 +117,7 @@ export async function planTakeout(
         directory,
         size: item.size,
         revision: takeoutRevision(item),
+        identity: item.identity,
       };
       if (mediaExtensions.test(name)) {
         media.push(entry);
@@ -162,20 +164,16 @@ export async function planTakeout(
           'photoTakenTime' in data
         ) {
           invalidJson++;
-        } else {
-          inventory.push({
-            part: entry.part,
-            path: entry.path,
-            entryKind: /\.(?:gif|heic|webp|tiff?|bmp)$/i.test(name)
-              ? 'incompatible'
-              : 'auxiliary',
-            result: /\.(?:gif|heic|webp|tiff?|bmp)$/i.test(name)
-              ? 'incompatible'
-              : 'auxiliary',
-          });
-          other++;
-        }
-      } else other++;
+        } else other++;
+      } else {
+        inventory.push({
+          part: entry.part,
+          path: entry.path,
+          entryKind: 'incompatible',
+          result: 'incompatible',
+        });
+        other++;
+      }
     }
   }
 
@@ -241,4 +239,23 @@ export async function planTakeout(
 
 export async function inspectTakeout(parts: string[]) {
   return (await planTakeout(parts)).summary;
+}
+
+export function inventoryRevision(
+  plan: Awaited<ReturnType<typeof planTakeout>>,
+) {
+  const hash = createHash('sha256');
+  for (const encoded of plan.inventory
+    .map((item) => JSON.stringify(item))
+    .sort())
+    hash.update(encoded);
+  for (const encoded of plan.media.map((item) => JSON.stringify(item)).sort())
+    hash.update(encoded);
+  for (const [source, { bytes }] of [...plan.documents].sort(
+    ([first], [second]) => first.localeCompare(second),
+  )) {
+    hash.update(JSON.stringify([source, bytes.length]));
+    hash.update(bytes);
+  }
+  return hash.digest('hex');
 }

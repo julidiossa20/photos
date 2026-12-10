@@ -68,7 +68,11 @@ describe('Rutas iniciales', () => {
       },
     });
     expect(
-      await screen.findByRole('heading', { name: '¿En qué podemos ayudarte?' }),
+      await screen.findByRole(
+        'heading',
+        { name: '¿En qué podemos ayudarte?' },
+        { timeout: 5000 },
+      ),
     ).toBeTruthy();
     expect(
       screen.getByRole('link', {
@@ -94,7 +98,7 @@ describe('Rutas iniciales', () => {
     ).toBeTruthy();
     expect(
       screen
-        .getByRole('link', { name: 'guía técnica de recuperación' })
+        .getByRole('link', { name: 'Guía técnica del administrador' })
         .getAttribute('href'),
     ).toMatch(/^https:\/\/github\.com\//);
   });
@@ -562,9 +566,16 @@ describe('Rutas iniciales', () => {
       bytes: 0,
       jobs: [],
     });
-    const upload = vi
-      .spyOn(api, 'uploadTakeoutFolder')
-      .mockResolvedValue({ id: 'group-1' });
+    const upload = vi.spyOn(api, 'uploadTakeoutFolder').mockResolvedValue({
+      id: 'group-1',
+      preview: {
+        photos: 1,
+        videos: 0,
+        media: 1,
+        unmatchedMedia: 1,
+        ambiguous: 0,
+      },
+    });
     show('/library/manage', {
       state: 'authenticated',
       user: {
@@ -586,7 +597,7 @@ describe('Rutas iniciales', () => {
       value: 'Descarga/Takeout/Google\u00a0Fotos/Viaje/foto.png',
     });
     fireEvent.change(directory, { target: { files: [file] } });
-    fireEvent.click(screen.getByRole('button', { name: 'Importar carpeta' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Preparar carpeta' }));
     expect(upload).toHaveBeenCalledOnce();
     expect(
       upload.mock.calls[0]?.[0].get(
@@ -635,6 +646,12 @@ describe('Rutas iniciales', () => {
       },
     });
     expect(await screen.findByText(/Importación interrumpida/)).toBeTruthy();
+    fireEvent.change(
+      screen.getByRole('combobox', { name: 'Historial de importaciones' }),
+      {
+        target: { value: job.id },
+      },
+    );
     fireEvent.click(
       screen.getByRole('button', { name: 'Reintentar importación' }),
     );
@@ -806,7 +823,7 @@ describe('Rutas iniciales', () => {
     expect(await screen.findByText(/Contraseña guardada/)).toBeTruthy();
   });
 
-  it('sube un archivo desde la biblioteca y actualiza el indicador de progreso', async () => {
+  it('prepara un archivo desde la biblioteca y lo incorpora solo al confirmar', async () => {
     vi.spyOn(api, 'listMedia').mockResolvedValue({
       items: [],
       nextCursor: null,
@@ -822,9 +839,19 @@ describe('Rutas iniciales', () => {
       bytes: 0,
       jobs: [],
     });
-    const upload = vi
-      .spyOn(api, 'uploadFile')
-      .mockResolvedValue({ id: 'media', snapshotPending: false });
+    const upload = vi.spyOn(api, 'uploadTakeoutFolder').mockResolvedValue({
+      id: 'preparation',
+      preview: {
+        photos: 1,
+        videos: 0,
+        media: 1,
+        unmatchedMedia: 1,
+        ambiguous: 0,
+      },
+    });
+    const confirm = vi
+      .spyOn(api, 'confirmTakeoutFolder')
+      .mockResolvedValue({ id: 'preparation' });
     show('/library', {
       state: 'authenticated',
       user: {
@@ -838,19 +865,25 @@ describe('Rutas iniciales', () => {
     expect(screen.getByRole('heading', { name: 'Fotografías' })).toBeTruthy();
     fireEvent.click(screen.getByRole('link', { name: 'Subir contenido' }));
     const file = new File(['bytes'], 'synthetic.png', { type: 'image/png' });
-    fireEvent.change(
-      await screen.findByLabelText('Fotos y vídeos JPEG, PNG o MP4'),
-      {
-        target: { files: [file] },
-      },
+    fireEvent.change(await screen.findByLabelText('Seleccionar archivos'), {
+      target: { files: [file] },
+    });
+    expect(
+      await screen.findByText(/1 fotos y 0 vídeos compatibles/),
+    ).toBeTruthy();
+    expect(upload.mock.calls[0]?.[0].get('file:synthetic.png')).toEqual(file);
+    expect(confirm).not.toHaveBeenCalled();
+    expect(
+      (
+        screen.getByRole('radio', {
+          name: 'Solo en Fotografías',
+        }) as HTMLInputElement
+      ).checked,
+    ).toBe(true);
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Iniciar importación' }),
     );
-    fireEvent.click(screen.getByRole('button', { name: 'Subir archivos' }));
-    expect(await screen.findByText('1 de 1 archivos guardados')).toBeTruthy();
-    expect(upload).toHaveBeenCalledWith(
-      file,
-      expect.any(String),
-      expect.any(AbortSignal),
-    );
+    expect(confirm).toHaveBeenCalledWith('preparation', { tagIds: [] });
   });
   it('pagina la biblioteca y abre el visor con navegación entre elementos', async () => {
     const first: MediaItem = {

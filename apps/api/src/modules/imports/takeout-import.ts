@@ -21,7 +21,7 @@ import {
   takeoutRevision,
   verifiedTakeoutStream,
 } from './takeout-input.js';
-import { planTakeout } from './takeout-inventory.js';
+import { inventoryRevision, planTakeout } from './takeout-inventory.js';
 
 const id = z.uuid();
 const hash = (value: string | Buffer) =>
@@ -90,13 +90,19 @@ export async function importTakeout(
     shouldCancel?: () => Promise<boolean>;
     albumIds?: string[];
     tagIds?: string[];
+    groupAlbums?: Record<string, string>;
+    revision?: string;
   },
 ) {
   const owner = id.parse(input.ownerId);
   const job = id.parse(input.jobId);
   const { parts, signal } = input;
   const plan = await planTakeout(parts, true, signal);
-  if (!plan.media.length)
+  if (input.revision && inventoryRevision(plan) !== input.revision)
+    throw new Error(
+      'Las fuentes cambiaron después de analizar la importación.',
+    );
+  if (!plan.media.length && !input.revision)
     throw new Error('El lote no contiene originales compatibles.');
   const fingerprint = hash(
     JSON.stringify([
@@ -191,7 +197,8 @@ export async function importTakeout(
         }
         const existing: { part: number; source_path: string }[] =
           await sql.query(
-            "SELECT part, source_path FROM import_entries WHERE owner_id = $1 AND job_id = $2 AND status = 'finished' AND entry_kind = 'media'",
+            `SELECT part, source_path FROM import_entries WHERE owner_id = $1 AND job_id = $2
+              AND status = 'finished' AND entry_kind = 'media' AND error_code IS NULL`,
             [owner, job],
           );
         const completed = new Set(
@@ -212,7 +219,8 @@ export async function importTakeout(
             if (await cancelled()) break;
             if (
               item.size !== source.size ||
-              item.revision !== takeoutRevision(source)
+              item.revision !== takeoutRevision(source) ||
+              item.identity !== source.identity
             )
               throw new Error('La fuente cambió después del inventario.');
             needed.delete(sourceId);
@@ -222,39 +230,73 @@ export async function importTakeout(
             try {
               const stream = await verifiedTakeoutStream(source);
               try {
-                const { id: mediaId } = await registerOriginal(sql, storage, {
-                  ownerId: owner,
-                  sourceKey: `takeout:${job}:${hash(sourceId)}`,
-                  originalName: item.name,
-                  input: stream,
-                  expectedBytes: source.size,
-                  signal,
-                  takeout: documentId
-                    ? plan.documents.get(documentId)?.data
-                    : undefined,
-                });
+                const { id: mediaId, reused } = await registerOriginal(
+                  sql,
+                  storage,
+                  {
+                    ownerId: owner,
+                    sourceKey: `takeout:${job}:${hash(sourceId)}`,
+                    originalName: item.name,
+                    input: stream,
+                    expectedBytes: source.size,
+                    signal,
+                    takeout: documentId
+                      ? plan.documents.get(documentId)?.data
+                      : undefined,
+                  },
+                );
+                const album =
+                  input.groupAlbums &&
+                  Object.hasOwn(input.groupAlbums, item.directory)
+                    ? input.groupAlbums[item.directory]
+                    : undefined;
+                const destinations = album ? [album] : input.albumIds;
+                const organizationPending = Boolean(
+                  destinations?.length || input.tagIds?.length,
+                );
                 await sql.query(
                   `UPDATE import_entries SET media_id = $5, status = 'finished',
-                    entry_kind = 'media', result = 'conserved', error_code = NULL
-                WHERE owner_id = $1 AND job_id = $2 AND part = $3 AND source_path = $4`,
-                  [...parameters, mediaId],
+                    entry_kind = 'media', result = $6, error_code = $7
+                  WHERE owner_id = $1 AND job_id = $2 AND part = $3 AND source_path = $4`,
+                  [
+                    ...parameters,
+                    mediaId,
+                    reused ? 'verified' : 'conserved',
+                    organizationPending ? 'IMPORT_DESTINATION_PENDING' : null,
+                  ],
                 );
-                if (input.albumIds?.length) {
-                  await sql.query(
-                    `INSERT INTO album_media (owner_id, album_id, media_id)
+                try {
+                  if (organizationPending) {
+                    await sql.transaction(async (manager) => {
+                      if (destinations?.length)
+                        await manager.query(
+                          `INSERT INTO album_media (owner_id, album_id, media_id)
                       SELECT $1, album_id, $2
                       FROM unnest($3::uuid[]) AS album_id
                       ON CONFLICT DO NOTHING`,
-                    [owner, mediaId, input.albumIds],
-                  );
-                }
-                if (input.tagIds?.length) {
-                  await sql.query(
-                    `INSERT INTO media_tag_memberships (owner_id, media_id, tag_id)
+                          [owner, mediaId, destinations],
+                        );
+                      if (input.tagIds?.length)
+                        await manager.query(
+                          `INSERT INTO media_tag_memberships (owner_id, media_id, tag_id)
                       SELECT $1, $2, tag_id
                       FROM unnest($3::uuid[]) AS tag_id
                       ON CONFLICT DO NOTHING`,
-                    [owner, mediaId, input.tagIds],
+                          [owner, mediaId, input.tagIds],
+                        );
+                      await manager.query(
+                        `UPDATE import_entries SET error_code = NULL
+                          WHERE owner_id = $1 AND job_id = $2 AND part = $3 AND source_path = $4`,
+                        parameters,
+                      );
+                    });
+                  }
+                } catch {
+                  failed++;
+                  await sql.query(
+                    `UPDATE import_entries SET error_code = 'IMPORT_DESTINATION_FAILED'
+                      WHERE owner_id = $1 AND job_id = $2 AND part = $3 AND source_path = $4`,
+                    parameters,
                   );
                 }
                 completed.add(sourceId);

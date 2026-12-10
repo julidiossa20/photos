@@ -2,69 +2,72 @@
 
 [Volver a la guía](README.md)
 
-Guarda fotos y vídeos en Photos desde tu equipo o desde una exportación de Google Fotos.
+Guarda recuerdos desde tu equipo o desde una exportación de Google Fotos.
 
-> **Importante.** Conserva tus archivos de origen hasta comprobar el resultado en Photos. Si un archivo queda pendiente o da error, conserva la copia que ya tienes.
+> **Importante.** Conserva tus archivos de origen hasta comprobar el resultado en Photos. Un archivo pendiente, incompatible o con error aún necesita su copia de origen.
 
 ## Subir archivos sueltos
 
-1. Pulsa **Subir** en la cabecera o abre **Importaciones → Subir archivos**.
-2. Elige uno o varios JPEG, PNG o MP4 y pulsa **Subir archivos**.
-3. Espera al recuento de archivos guardados y revisa los errores. Usa **Reintentar pendientes** mientras conserves la selección. En el navegador, deja la página abierta durante el envío. El límite por archivo y el espacio disponible dependen del servidor.
-4. Abre **Fotografías** y localízalos por fecha de captura o nombre. Una miniatura puede tardar después de que se haya guardado el original.
+1. Pulsa **Subir** o abre **Importaciones → Archivos individuales**.
+2. Elige tus archivos. Photos recibe los JPEG, PNG y MP4 para preparar la revisión.
+3. Revisa el recuento y el destino. Pulsa **Iniciar importación** cuando esté listo.
+4. Comprueba el informe y abre **Fotografías**. Una miniatura puede tardar después de que ya tengas guardado el original.
 
-**Cancelar** detiene el envío en curso. Los archivos ya guardados se conservan. Si cerraste la página antes de completar la carga web, vuelve a seleccionar los archivos pendientes. En Android, si aparece **Conservar las cargas pendientes en este dispositivo**, puedes preparar la cola local para seguir al recuperar la conexión.
+### Detalles de Android
+
+En Android, **Archivos individuales** envía los archivos al pulsar **Subir archivos**. Si aparece **Conservar las cargas pendientes en este dispositivo**, puedes mantener la selección para continuar cuando vuelva la conexión. Los destinos del asistente se usan desde **Carpetas y ZIP**.
 
 ## Incorporar Google Takeout desde una carpeta
 
-1. Conserva las partes de la exportación y sus JSON junto a las fotos y vídeos. Si tienes un ZIP, puedes extraerlo en tu equipo para usar el selector de carpeta, manteniendo las rutas de Takeout.
-2. En **Importaciones → Importar desde Google Fotos**, elige **Seleccionar carpeta de Takeout**. Selecciona la carpeta completa **Takeout** o **Google Fotos**, con sus subcarpetas.
-3. Comprueba el número de fotos, vídeos y JSON seleccionados y pulsa **Importar carpeta**. Mantén la pestaña abierta hasta que comience la importación. La cifra inicial se basa en los archivos seleccionados y todavía puede haber incidencias.
-4. Consulta el estado y los errores en **Importaciones**. Puedes usar **Cancelar importación** o **Reintentar importación** cuando aparezcan. Si la transferencia quedó incompleta, vuelve a seleccionar la carpeta. Si Photos ya recibió la carpeta completa, puede reutilizarla para reintentar el procesamiento.
-5. Si quieres crear un álbum a partir de una carpeta de origen que Photos reconoció, abre **Álbumes → Agrupaciones de Takeout** y usa **Crear álbum de esta agrupación**. Comprueba los resultados en Fotografías y en [Organizar](organize.md).
-
-## Importar una carpeta normal
-
-1. Abre **Importaciones** y elige **Carpetas y ZIP**.
-2. Selecciona **Seleccionar una carpeta normal** y elige una carpeta del equipo que contenga JPEG, PNG o MP4.
-3. Mantén la pestaña abierta hasta que finalice el análisis y la conservación.
-4. Comprueba los resultados. Photos conserva la estructura solo como procedencia y no crea carpetas o álbumes sin autorización.
-
-[Ver el selector de carpeta en una versión anterior de la pantalla móvil](../evidence/stability/actual-importaciones-movil.png)
+1. Abre **Importaciones → Carpetas y ZIP** y elige **Seleccionar carpeta de Takeout**.
+2. Selecciona la carpeta completa **Takeout** o **Google Fotos**, con sus fotos, vídeos y fichas JSON.
+3. Pulsa **Preparar carpeta**. Espera al recuento, elige el destino y confirma con **Iniciar importación**.
 
 ### Detalles de las carpetas de Takeout
 
-La selección de carpeta depende del navegador. El formulario admite hasta 50.000 archivos y 16 GiB por carpeta. También influyen la conexión, el tiempo de envío, el espacio temporal y el límite de cada archivo.
+El selector depende del navegador. La preparación admite hasta 50.000 archivos y 16 GiB por carpeta, con el límite individual del servidor. Las fichas JSON pueden incluir fechas y otros datos. Cuando Photos no encuentra una ficha o no puede identificar a qué foto corresponde, conserva los datos que puede leer del archivo.
 
-Los archivos JSON de Takeout son fichas que pueden incluir fechas y otros datos. Si falta una ficha, Photos puede usar los datos de la propia foto. Si no está claro a qué foto corresponde, evita aplicarla.
+## Importar una carpeta normal
+
+1. Abre **Importaciones → Carpetas y ZIP** y usa **Seleccionar una carpeta normal**.
+2. Mantén abierta la pestaña mientras se recibe y analiza. Abre **Carpetas preparadas** si vuelves en otra sesión después de completarse la recepción.
+3. Revisa el recuento y elige si quieres conservar la estructura como carpetas virtuales y álbumes. Pulsa **Iniciar importación**.
 
 ## Importar ZIP desde el navegador
 
-1. Abre **Importaciones → Carpetas y ZIP**.
-2. Selecciona uno o varios archivos `.zip` de la misma exportación.
-3. Mantén la pestaña abierta mientras Photos recibe las partes. El límite actual es de 128 partes y 128 GiB.
-4. Si la transferencia se interrumpe, conserva los archivos originales y vuelve a seleccionar las partes pendientes. Photos conserva las partes ya recibidas durante el periodo recuperable inicial de 48 horas.
-5. Antes de cerrar el periodo, reenvía solamente las partes que falten o estén incompletas. Photos no elimina automáticamente una preparación que podría ser la única copia disponible.
+1. En **Carpetas y ZIP**, elige los ZIP de la misma exportación. Photos muestra el estado de cada parte.
+2. Si se interrumpe el envío, abre **Preparaciones ZIP**, elige tu trabajo y vuelve a seleccionar las partes pendientes. Las partes recibidas se conservan y se comprueban antes del análisis.
+3. Cuando estén todas, pulsa **Revisar contenido de los ZIP**. Elige el destino y pulsa **Iniciar importación**.
+
+### Detalles del periodo de preparación
+
+El periodo inicial mostrado es de 48 horas. Las partes pueden permanecer reservadas después del vencimiento si Photos no puede asegurar que prescindir de ellas sea seguro. Conserva tus ZIP. La cuota y el espacio disponible pueden detener nuevas preparaciones. El límite es de 128 partes, 2 GiB por parte y 128 GiB en total.
 
 ## Importar ZIP o varias partes desde el servidor
 
-Si la persona que administra Photos ha habilitado la bandeja para tu cuenta, en **Importaciones** aparecerá **Importar ZIP o carpetas de la bandeja del servidor**.
+Si tu cuenta tiene acceso a la bandeja del servidor, aparece **Importar ZIP o carpetas de la bandeja del servidor**.
 
-1. Pide que coloque en la bandeja las partes de la misma exportación. Conserva los ZIP originales.
-2. Marca las partes que pertenecen al mismo Takeout y pulsa **Revisar contenido**.
-3. Comprueba el número de archivos compatibles, los que no tienen JSON y las coincidencias dudosas. Pulsa **Iniciar importación**.
-4. Comprueba el estado al finalizar. Photos muestra cinco estados: seleccionar, analizar, revisar, importar y organizar.
-5. Revisa el destino predeterminado **Solo en Fotografías** antes de iniciar. El resultado separa los archivos conservados, los pendientes y los que tuvieron errores.
-6. Usa **Mostrar más entradas** para recorrer el informe y **Descargar informe JSON** para conservar una copia privada en tu equipo.
-7. Si quieres asignar los resultados a álbumes o etiquetas existentes, selecciónalos antes de iniciar. Photos no crea colecciones nuevas sin autorización.
-8. Pulsa **Organizar esta importación** para revisar solamente los recuerdos de ese trabajo.
-9. Si falta una parte, reúne la exportación completa con quien administra Photos para decidir cómo incorporarla.
+1. Pide a la persona administradora que copie la carpeta o todos los ZIP de la misma exportación a la bandeja.
+2. Marca las partes y pulsa **Revisar contenido**.
+3. Comprueba las fotos, los vídeos y las incidencias. Elige el destino.
+4. Pulsa **Iniciar importación**.
 
-Si la bandeja no aparece, usa el selector de carpeta para una exportación extraída o consulta con la persona administradora. Puede usar la [guía técnica para importar varias partes o carpetas del servidor](../imports.md#uso-de-la-cli).
+![Photos muestra el inventario y los destinos antes de iniciar la importación](../evidence/phase-05/importaciones-revision.jpg)
+
+Si no ves la bandeja, usa el selector de carpeta o ZIP del navegador. [Guía técnica para administrar la bandeja](../imports.md#uso-de-la-cli)
+
+## Elegir destinos y revisar resultados
+
+- **Solo en Fotografías** es el destino inicial. Puedes elegir álbumes existentes, crear un álbum o conservar los grupos de origen cuando Photos ofrezca la estructura. Los años de Takeout se usan como referencia y las fotos sin grupo quedan en Fotografías.
+- Antes de crear destinos, revisa el nombre o la estructura propuesta. Si un nombre ya existe, elige un álbum existente, cambia el nombre del nuevo álbum o conserva el destino **Solo en Fotografías**. Las etiquetas existentes son opcionales.
+- Abre **Historial de importaciones** y elige un trabajo. Distingue los originales conservados, los existentes verificados y las entradas que necesitan atención. Usa **Mostrar más entradas** para avanzar y **Descargar informe JSON** para guardar una copia privada.
+- Pulsa **Organizar esta importación** para abrir las fotos y vídeos de ese trabajo. [Cómo continuar en Organizar](organize.md)
+
+![Informe de un lote de prueba con descarga y acceso a Organizar](../evidence/phase-05/importaciones-resultados.jpg)
 
 ## Si falta un archivo o falla el envío
 
-- Comprueba el formato, la carpeta elegida y el estado del último trabajo. Busca el archivo por nombre y revisa **Archivo** si Takeout lo marcó como archivado.
-- Una importación cancelada conserva los archivos ya incorporados. Si faltan archivos, conserva tus fuentes y revisa lo pendiente antes de volver a enviar.
-- Si dos archivos tienen el mismo nombre pero contenido distinto, ambos se conservan. Cuando Photos verifica que el contenido es idéntico dentro de una cuenta, reutiliza los bytes y conserva las procedencias disponibles.
-- La pantalla actual informa el avance y el historial de trabajos de Takeout. Conserva tus fuentes ante errores. Un archivo que no se incorporó correctamente aún no está protegido por Photos.
+- Si un lote quedó interrumpido y Photos conserva sus insumos, usa **Reintentar importación** desde el historial. Si faltaba parte del envío de una carpeta, vuelve a seleccionarla. Para ZIP, usa **Preparaciones ZIP**.
+- **Cancelar importación** detiene lo pendiente. Las fotos y los vídeos guardados se conservan.
+- Un archivo existente con el mismo contenido se verifica antes de reutilizarlo. Dos archivos de contenido distinto pueden compartir nombre.
+- Si falla una miniatura, comprueba el informe y abre el original cuando esté disponible. Si hubo un error al conservarlo, guarda tu copia y revisa lo pendiente antes de volver a enviar.

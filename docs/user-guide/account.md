@@ -24,7 +24,7 @@ Desde tus iniciales elige **Perfil** o abre **Configuración**. Verás tu nombre
 
 Si puedes iniciar sesión como miembro de la familia, abre **Cambiar mi contraseña**, escribe la actual y confirma la nueva. Después tendrás que iniciar sesión de nuevo. Si olvidaste la contraseña, la persona administradora puede asignarte una temporal en **Perfil → Cuentas familiares**. La recuperación cierra las sesiones anteriores de la cuenta afectada. Cambia la contraseña temporal después de entrar.
 
-La cuenta administradora se recupera mediante el procedimiento de mantenimiento del servidor. Si administras Photos, sigue la [guía técnica de recuperación](../security.md#registro-sesiones-y-recuperación). Las cuentas familiares no necesitan acceder a archivos de configuración.
+Si administras Photos y perdiste el acceso, cambia la contraseña en el entorno del servidor, aplica el cambio y confírmala con el mismo correo en **Crear cuenta**. Las cuentas familiares eligen su propia contraseña al registrarse. [Guía técnica del administrador](../security.md#administrador-inicial)
 
 ## Cuida el acceso y los recuerdos
 

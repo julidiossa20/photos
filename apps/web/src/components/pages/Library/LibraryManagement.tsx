@@ -1,7 +1,7 @@
 import type { MediaManagement } from '@photos/shared';
 import { useCallback, useEffect, useState } from 'react';
 import { useLocation } from 'react-router-dom';
-import { api, errorMessage } from '../../../services/api';
+import { android, api, errorMessage } from '../../../services/api';
 import { Button, ButtonLink } from '../../core/Button';
 import { Feedback } from '../../core/Feedback';
 import { PageHeading } from '../../core/PageHeading';
@@ -92,7 +92,11 @@ export function LibraryManagement() {
         </Panel>
         {source === 'files' ? (
           <div id="upload">
-            <LibraryUpload onImported={refresh} />
+            {android ? (
+              <LibraryUpload onImported={refresh} />
+            ) : (
+              <TakeoutImport onImported={refresh} filesOnly />
+            )}
           </div>
         ) : (
           <TakeoutImport onImported={refresh} />

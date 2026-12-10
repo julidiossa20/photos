@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { open, rename, rm, statfs } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import type { Request } from 'express';
@@ -20,7 +21,8 @@ import {
 } from './takeout-input.js';
 
 const maxFolderBytes = 16 * 1024 ** 3;
-const maxRequestBytes = maxFolderBytes + takeoutLimits.entries * 4096;
+export const maxFolderRequestBytes =
+  maxFolderBytes + takeoutLimits.entries * 4096;
 const maxArchiveBytes = takeoutLimits.totalBytes;
 const freeSpaceReserve = 128n * 1024n ** 2n;
 const entrySchema = z.strictObject({
@@ -46,6 +48,7 @@ export async function receiveTakeoutArchives(
   req: Request,
   storage: StorageSettings,
   job: string,
+  expected?: { index: number; size: number },
 ) {
   if (
     !req.is('multipart/form-data') ||
@@ -76,16 +79,18 @@ export async function receiveTakeoutArchives(
     BigInt(length) * 2n + freeSpaceReserve
   )
     throw spaceRequired();
-  const directory = archivePath(storage, job);
+  const root = archivePath(storage, job);
+  const directory = expected ? join(root, String(expected.index)) : root;
   await ensureDirectory(join(storage.root, 'imports'), device);
-  await ensureDirectory(join(directory, '..'), device);
+  await ensureDirectory(join(root, '..'), device);
+  await ensureDirectory(root, device);
   await ensureDirectory(directory, device);
   try {
     const form = formidable({
       uploadDir: directory,
-      maxFiles: takeoutLimits.parts,
-      maxTotalFileSize: maxArchiveBytes,
-      maxFileSize: takeoutLimits.entryBytes,
+      maxFiles: expected ? 1 : takeoutLimits.parts,
+      maxTotalFileSize: expected?.size ?? maxArchiveBytes,
+      maxFileSize: expected?.size ?? takeoutLimits.entryBytes,
       maxFields: 0,
       allowEmptyFiles: false,
       minFileSize: 1,
@@ -137,10 +142,12 @@ export async function receiveTakeoutArchives(
       if (!hasCode(error, 'ENOENT')) throw error;
     }
     for (const [field, values] of Object.entries(files)) {
-      if (!field.startsWith('part:') || values?.length !== 1) continue;
+      if ((!expected && !field.startsWith('part:')) || values?.length !== 1)
+        continue;
       const file = values[0];
       if (
         !file ||
+        (expected && (field !== 'part:0' || file.size !== expected.size)) ||
         typeof file.hash !== 'string' ||
         !/\.zip$/i.test(file.originalFilename ?? '')
       )
@@ -150,8 +157,22 @@ export async function receiveTakeoutArchives(
           'Solo se admiten archivos ZIP de Google Takeout.',
         );
       const hash = file.hash;
+      if (expected && received.size && !received.has(hash)) {
+        await rm(file.filepath, { force: true });
+        throw new HttpError(
+          409,
+          'IMPORT_PART_CHANGED',
+          'La parte no coincide con la que ya se recibió. Conserva los ZIP originales y revisa la preparación.',
+        );
+      }
       if (!received.has(hash)) {
         const name = `${hash}.zip`;
+        const staged = await openRegularFile(file.filepath, device, true);
+        try {
+          await staged.handle.sync();
+        } finally {
+          await staged.handle.close();
+        }
         await rename(file.filepath, join(directory, name));
         received.set(hash, { hash, name, size: file.size });
       } else {
@@ -212,7 +233,7 @@ export async function receiveTakeoutFolder(
       'LENGTH_REQUIRED',
       'El navegador debe declarar el tamaño de la carpeta.',
     );
-  if (Number(length) > maxRequestBytes)
+  if (Number(length) > maxFolderRequestBytes)
     throw new HttpError(
       413,
       'TAKEOUT_TOO_LARGE',
@@ -305,7 +326,6 @@ export async function receiveTakeoutFolder(
     await rename(manifestPath, join(directory, 'files.ndjson'));
     await syncDirectory(directory);
   } catch (error) {
-    await discardTakeoutFolder(storage, job).catch(() => undefined);
     if (hasCode(error, 'ENOSPC') || hasCode(error, 'EDQUOT'))
       throw spaceRequired();
     throw error;
@@ -349,9 +369,12 @@ export async function stagedTakeoutFolder(
 export async function stagedTakeoutArchives(
   storage: StorageSettings,
   job: string,
+  expected?: { index: number; hash: string; size: number },
 ) {
   const device = await checkVolume(storage);
-  const directory = archivePath(storage, job);
+  const root = archivePath(storage, job);
+  const directory = expected ? join(root, String(expected.index)) : root;
+  await inspectDirectory(root, device);
   await inspectDirectory(directory, device);
   const manifest = await openRegularFile(
     join(directory, 'parts.ndjson'),
@@ -379,7 +402,24 @@ export async function stagedTakeoutArchives(
         join(directory, entry.name),
         device,
       );
-      await archive.handle.close();
+      try {
+        if (archive.size !== entry.size) throw invalidFolder();
+        if (expected) {
+          const hash = createHash('sha256');
+          for await (const chunk of archive.handle.createReadStream({
+            autoClose: false,
+          }))
+            hash.update(chunk);
+          if (
+            entry.hash !== expected.hash ||
+            entry.size !== expected.size ||
+            hash.digest('hex') !== expected.hash
+          )
+            throw invalidFolder();
+        }
+      } finally {
+        await archive.handle.close();
+      }
       parts.push(join(directory, entry.name));
     }
   } finally {

@@ -11,3 +11,5 @@ La compilación desactiva el HTML crudo, permite un conjunto explícito de eleme
 ## Consecuencias
 
 La guía Markdown es la fuente de contenido. Los contenedores de compilación web y Android reciben la guía y sus evidencias. Los recursos compilados incluyen material general de ayuda y capturas sintéticas. La sesión protege el acceso a la ruta de la aplicación.
+
+Los ejemplos guiados se generan a partir de las listas numeradas y el resultado del mismo artículo. El componente cambia de paso con estado local y usa las capturas permitidas por el compilador. Un encabezado de tercer nivel que empieza por **Detalles** se muestra como un desplegable en la aplicación. Mantén visibles las advertencias imprescindibles en el cuerpo principal.
