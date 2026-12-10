@@ -305,7 +305,7 @@ export function createApi({
       search: MediaSearch = {},
       excludeAlbumId?: string,
       timeline?: MediaTimelineScope,
-      options?: { only?: string[]; limit?: number },
+      options?: { only?: string[]; limit?: number; importId?: string },
     ) {
       const query = new URLSearchParams({
         limit: String(options?.limit ?? 24),
@@ -315,6 +315,7 @@ export function createApi({
       if (albumId) query.set('album', albumId);
       if (excludeAlbumId) query.set('excludeAlbum', excludeAlbumId);
       if (timeline) query.set('timeline', timeline);
+      if (options?.importId) query.set('import', options.importId);
       for (const [field, value] of Object.entries(search)) {
         if (value) query.set(field, value);
       }
@@ -521,10 +522,17 @@ export function createApi({
         signal,
         60_000,
       ),
-    startTakeout: (sources: string[], signal?: AbortSignal) =>
+    startTakeout: (
+      sources: string[],
+      options?: { albumIds?: string[]; tagIds?: string[] },
+      signal?: AbortSignal,
+    ) =>
       authenticated<{ id: string }>(
         '/takeout/start',
-        { method: 'POST', body: JSON.stringify({ sources }) },
+        {
+          method: 'POST',
+          body: JSON.stringify({ sources, ...options }),
+        },
         signal,
       ),
     takeoutEntries: (id: string, offset = 0, signal?: AbortSignal) =>

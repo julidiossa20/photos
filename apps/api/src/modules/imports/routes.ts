@@ -27,7 +27,11 @@ import {
   webSourceParts,
 } from './web-jobs.js';
 
-const selection = z.strictObject({ sources: takeoutSelection });
+const selection = z.strictObject({
+  sources: takeoutSelection,
+  albumIds: z.array(z.uuid()).max(20).optional(),
+  tagIds: z.array(z.uuid()).max(50).optional(),
+});
 const jobParams = z.strictObject({ id: z.uuid() });
 
 export function takeoutRoutes(
@@ -62,6 +66,8 @@ export function takeoutRoutes(
       id: string;
       parts: TakeoutPart[];
       kind: 'folder' | 'inbox';
+      albumIds?: string[];
+      tagIds?: string[];
     }>,
   ) {
     if (!storage)
@@ -73,7 +79,17 @@ export function takeoutRoutes(
     const runner = await acquireWebImport(db);
     try {
       const job = await prepare(runner, storage);
-      runWebImport(db, runner, storage, owner, job.id, job.parts, job.kind);
+      runWebImport(
+        db,
+        runner,
+        storage,
+        owner,
+        job.id,
+        job.parts,
+        job.kind,
+        job.albumIds,
+        job.tagIds,
+      );
       return job.id;
     } catch (error) {
       await releaseWebImport(runner);
@@ -162,12 +178,36 @@ export function takeoutRoutes(
   });
   router.post('/start', async (req, res) => {
     validateRoute(req);
-    const { sources } = parseInput(selection, req.body);
+    const { sources, albumIds, tagIds } = parseInput(selection, req.body);
     const user = currentUser(res.locals);
     const root = inboxFor(user.email);
     if (!root) throw disabledInbox();
+    if (albumIds?.length) {
+      const albums: { count: number }[] = await db.query(
+        'SELECT count(*)::integer AS count FROM albums WHERE owner_id = $1 AND id = ANY($2::uuid[])',
+        [user.id, albumIds],
+      );
+      if (albums[0]?.count !== new Set(albumIds).size)
+        throw new HttpError(
+          404,
+          'ALBUM_NOT_FOUND',
+          'Uno de los álbumes no existe.',
+        );
+    }
+    if (tagIds?.length) {
+      const tags: { count: number }[] = await db.query(
+        'SELECT count(*)::integer AS count FROM media_tags WHERE owner_id = $1 AND id = ANY($2::uuid[])',
+        [user.id, tagIds],
+      );
+      if (tags[0]?.count !== new Set(tagIds).size)
+        throw new HttpError(
+          404,
+          'TAG_NOT_FOUND',
+          'Una de las etiquetas no existe.',
+        );
+    }
     const id = await launch(user.id, async (runner) => {
-      const source = { kind: 'inbox', sources } as const;
+      const source = { kind: 'inbox', sources, albumIds, tagIds } as const;
       const parts = await resolveTakeoutSources(root, sources);
       const [previous] = await runner.query(
         `SELECT id FROM import_jobs WHERE owner_id = $1 AND web_source = $2 AND status <> 'finished'
@@ -178,6 +218,8 @@ export function takeoutRoutes(
         id: await openWebImport(runner, user.id, source, previous?.id),
         parts,
         kind: source.kind,
+        albumIds,
+        tagIds,
       };
     });
     res.status(202).json({ id });
@@ -214,7 +256,13 @@ export function takeoutRoutes(
         inboxFor(user.email),
       );
       await openWebImport(runner, user.id, source, id);
-      return { id, parts, kind: source.kind };
+      return {
+        id,
+        parts,
+        kind: source.kind,
+        albumIds: 'albumIds' in source ? source.albumIds : undefined,
+        tagIds: 'tagIds' in source ? source.tagIds : undefined,
+      };
     });
     res.status(202).json({ id });
   });

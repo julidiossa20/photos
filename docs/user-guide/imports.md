@@ -41,7 +41,9 @@ Si la persona que administra Photos ha habilitado la bandeja para tu cuenta, en 
 4. Comprueba el estado al finalizar. Photos muestra cinco estados: seleccionar, analizar, revisar, importar y organizar.
 5. Revisa el destino predeterminado **Solo en Fotografías** antes de iniciar. El resultado separa los archivos conservados, los pendientes y los que tuvieron errores.
 6. Usa **Mostrar más entradas** para recorrer el informe y **Descargar informe JSON** para conservar una copia privada en tu equipo.
-7. Si falta una parte, reúne la exportación completa con quien administra Photos para decidir cómo incorporarla.
+7. Si quieres asignar los resultados a álbumes o etiquetas existentes, selecciónalos antes de iniciar. Photos no crea colecciones nuevas sin autorización.
+8. Pulsa **Organizar esta importación** para revisar solamente los recuerdos de ese trabajo.
+9. Si falta una parte, reúne la exportación completa con quien administra Photos para decidir cómo incorporarla.
 
 Si la bandeja no aparece, usa el selector de carpeta para una exportación extraída o consulta con la persona administradora. Puede usar la [guía técnica para importar varias partes o carpetas del servidor](../imports.md#uso-de-la-cli).
 

@@ -72,6 +72,7 @@ const listQuery = z
     album: z.uuid().optional(),
     excludeAlbum: z.uuid().optional(),
     timeline: mediaTimelineScopeSchema.optional(),
+    import: z.uuid().optional(),
     cursorPeriod: mediaPeriodSchema.optional(),
     cursorCapture: mediaTimelineTimeSchema.optional(),
     only: z
@@ -134,6 +135,7 @@ export function mediaRoutes(
       excludeAlbum,
       timeline,
       only,
+      import: importId,
       ...search
     } = parseInput(listQuery, req.query);
     const cursor =
@@ -157,6 +159,7 @@ export function mediaRoutes(
         excludeAlbum,
         timeline,
         only,
+        importId,
       ),
     );
   });

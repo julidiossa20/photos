@@ -1,6 +1,6 @@
 # Fase 05 · Importaciones inteligentes
 
-**Estado** · Diseño aprobado. Centro de ayuda implementado y importaciones en validación. **Versión objetivo** · `v0.6.0`.
+**Estado** · Implementación completada, pendiente de revisión independiente. **Versión objetivo** · `v0.6.0`.
 
 La fase 04 está cerrada técnicamente. La versión local es `0.5.0` y la [guía de usuario](../user-guide/README.md) cubre el producto disponible hasta esa versión. Esta fase entrega importaciones inteligentes y un centro de ayuda dentro de Photos. La primera entrega incorpora Ayuda y consolida la guía hasta la fase 04. La segunda desarrollará las importaciones y su documentación en paralelo. [Seguimiento](progress.md)
 
@@ -22,6 +22,9 @@ La fase 04 está cerrada técnicamente. La versión local es `0.5.0` y la [guía
 - La pantalla de importación Takeout muestra cinco estados: seleccionar, analizar, revisar, importar y organizar.
 - La revisión presenta el destino predeterminado **Solo en Fotografías** y las incidencias disponibles del inventario.
 - Los trabajos terminados muestran conservados, errores y el total inventariado. El informe se consulta por páginas y puede descargarse como JSON privado desde el navegador.
+- La revisión permite elegir álbumes existentes y etiquetas existentes sin crear colecciones automáticamente.
+- Los trabajos terminados ofrecen **Organizar esta importación**, que abre Fotografías con el identificador del lote conservado en la consulta.
+- El catálogo admite el filtro por importación y muestra cada recuerdo por su identificador una sola vez.
 - La conservación ya existente usa SHA-256, publicación sin sobrescritura, reintentos y estados persistentes. Los destinos opcionales, ZIP web completos y el informe integral todavía requieren validación antes de considerarse cerrados.
 
 El diagnóstico se basa en [importación](../imports.md), [almacenamiento](../storage.md), [metadatos](../metadata.md), [procesamiento](../processing.md) y el código de [importadores](../../apps/api/src/modules/imports/), [catálogo](../../apps/api/src/modules/media/catalog.ts) y [pantalla actual](../../apps/web/src/components/pages/Library/LibraryManagement.tsx). Las pruebas existentes cubren carga autenticada, idempotencia, cuota, reinicio de Takeout, SHA-256 y aislamiento. La matriz de esta fase especifica lo que todavía hay que demostrar.
@@ -105,7 +108,8 @@ Los pasos 2 a 4 forman la segunda entrega. A partir de la fase 06, desarrollo y 
 
 - Chromium con una cuenta sintética de PostgreSQL, en escritorio de 1440 × 900 y vista móvil de 390 × 844, con los temas claro y oscuro. Se comprobó la entrada por **Gestionar** y **Más**, la redirección al inicio de sesión, el foco por teclado al abrir un resultado con ancla, la recuperación de una búsqueda vacía, la carga de una captura con texto alternativo y el desplazamiento al comienzo de un artículo nuevo. El índice y los artículos comprobados ajustaron al ancho de pantalla.
 - Biome, TypeScript, 47 pruebas web y del cliente API, y compilación web correctos. Las regresiones cubren la autenticación, el acceso contextual de Organizar, la búsqueda por contenido y el tratamiento del HTML y los enlaces inseguros.
-- La suite completa pasó 132 pruebas en Docker con PostgreSQL aislado. Las etapas Docker de compilación web y sincronización Android incluyeron los artículos y sus imágenes. Vite señaló que el paquete principal supera su umbral de 500 kB. Ayuda se carga en un paquete separado.
+- La suite completa pasó 136 pruebas en Docker con PostgreSQL aislado, incluidas importación HTTP, recuperación, aislamiento y organización de catálogo. Las etapas Docker de compilación web incluyeron los artículos y sus imágenes. Vite señaló que el paquete principal supera su umbral de 500 kB. Ayuda se carga en un paquete separado.
+- La implementación web añadió destinos existentes confirmados, informe paginado, descarga JSON y filtro de Organizar por identificador de importación. La suite web pasó 51 pruebas y el control rápido pasó 89 pruebas.
 
 ## Validación de la implementación posterior
 

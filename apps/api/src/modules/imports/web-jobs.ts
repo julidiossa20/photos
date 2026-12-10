@@ -16,8 +16,15 @@ export const takeoutSelection = z
   .max(128)
   .refine((ids) => ids.length === new Set(ids).size);
 const sources = z.discriminatedUnion('kind', [
-  z.strictObject({ kind: z.literal('folder') }),
-  z.strictObject({ kind: z.literal('inbox'), sources: takeoutSelection }),
+  z.strictObject({
+    kind: z.literal('folder'),
+  }),
+  z.strictObject({
+    kind: z.literal('inbox'),
+    sources: takeoutSelection,
+    albumIds: z.array(z.uuid()).max(20).optional(),
+    tagIds: z.array(z.uuid()).max(50).optional(),
+  }),
 ]);
 type Source = z.infer<typeof sources>;
 
@@ -199,12 +206,16 @@ export function runWebImport(
   jobId: string,
   parts: TakeoutPart[],
   kind: Source['kind'],
+  albumIds?: string[],
+  tagIds?: string[],
 ) {
   void importTakeout(db, storage, {
     ownerId,
     jobId,
     parts,
     runner,
+    albumIds,
+    tagIds,
     async shouldCancel() {
       const [job] = await runner.query(
         'SELECT cancel_requested FROM import_jobs WHERE owner_id = $1 AND id = $2',

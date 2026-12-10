@@ -15,6 +15,7 @@ export function useMediaCatalog(
   excludeAlbumId?: string,
   timeline?: MediaTimelineScope,
   enabled = true,
+  importId?: string,
 ) {
   const [page, setPage] = useState<MediaPage>();
   const [error, setError] = useState('');
@@ -35,23 +36,34 @@ export function useMediaCatalog(
     setError('');
     setRevalidationError('');
     setLoadingMore(false);
-    void api
-      .listMedia(
-        undefined,
-        active.signal,
-        view,
-        albumId,
-        search,
-        excludeAlbumId,
-        timeline,
-      )
+    const pendingRequest = importId
+      ? api.listMedia(
+          undefined,
+          active.signal,
+          view,
+          albumId,
+          search,
+          excludeAlbumId,
+          timeline,
+          { importId },
+        )
+      : api.listMedia(
+          undefined,
+          active.signal,
+          view,
+          albumId,
+          search,
+          excludeAlbumId,
+          timeline,
+        );
+    void pendingRequest
       .then((result) => {
         if (!active.signal.aborted) setPage(result);
       })
       .catch((failure) => {
         if (!active.signal.aborted) setError(errorMessage(failure));
       });
-  }, [view, albumId, search, excludeAlbumId, timeline, enabled]);
+  }, [view, albumId, search, excludeAlbumId, timeline, enabled, importId]);
 
   useEffect(() => {
     load();
@@ -83,12 +95,20 @@ export function useMediaCatalog(
           search,
           excludeAlbumId,
           timeline,
-          {
-            limit: Math.min(
-              reviewLimit,
-              Math.max(24, page.items.length - items.size),
-            ),
-          },
+          importId
+            ? {
+                limit: Math.min(
+                  reviewLimit,
+                  Math.max(24, page.items.length - items.size),
+                ),
+                importId,
+              }
+            : {
+                limit: Math.min(
+                  reviewLimit,
+                  Math.max(24, page.items.length - items.size),
+                ),
+              },
         );
         if (active.signal.aborted) return;
         for (const item of updated.items)
@@ -111,15 +131,26 @@ export function useMediaCatalog(
     setLoadingMore(true);
     setError('');
     try {
-      const next = await api.listMedia(
-        page.nextCursor,
-        active.signal,
-        view,
-        albumId,
-        search,
-        excludeAlbumId,
-        timeline,
-      );
+      const next = importId
+        ? await api.listMedia(
+            page.nextCursor,
+            active.signal,
+            view,
+            albumId,
+            search,
+            excludeAlbumId,
+            timeline,
+            { importId },
+          )
+        : await api.listMedia(
+            page.nextCursor,
+            active.signal,
+            view,
+            albumId,
+            search,
+            excludeAlbumId,
+            timeline,
+          );
       if (!active.signal.aborted) {
         setPage({
           items: [

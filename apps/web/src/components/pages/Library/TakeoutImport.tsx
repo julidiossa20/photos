@@ -1,11 +1,18 @@
-import type { TakeoutInbox, TakeoutJob, TakeoutPreview } from '@photos/shared';
+import type {
+  MediaTag,
+  TakeoutInbox,
+  TakeoutJob,
+  TakeoutPreview,
+} from '@photos/shared';
 import { useCallback, useEffect, useState } from 'react';
 import { api, errorMessage } from '../../../services/api';
-import { Button } from '../../core/Button';
+import { Button, ButtonLink } from '../../core/Button';
 import { Feedback } from '../../core/Feedback';
 import { Panel } from '../../core/Panel';
 import styles from './LibraryUpload.module.css';
 import { TakeoutFolderPicker } from './TakeoutFolderPicker';
+import { CollectionPicker } from './CollectionPicker';
+import { TagPicker } from './TagPicker';
 
 const jobStatus = {
   running: 'Importando',
@@ -42,6 +49,9 @@ export function TakeoutImport({ onImported }: { onImported: () => void }) {
   );
   const [reportError, setReportError] = useState('');
   const [downloading, setDownloading] = useState(false);
+  const [destination, setDestination] = useState<'photos' | 'album'>('photos');
+  const [albumIds, setAlbumIds] = useState<string[]>([]);
+  const [tags, setTags] = useState<MediaTag[]>([]);
   const job = inbox?.jobs?.[0];
   const current = job ?? inbox?.active;
   const running = current?.status === 'running';
@@ -91,7 +101,10 @@ export function TakeoutImport({ onImported }: { onImported: () => void }) {
     try {
       if (action === 'preview') setPreview(await api.previewTakeout(selected));
       else {
-        await api.startTakeout(selected);
+        await api.startTakeout(selected, {
+          albumIds: destination === 'album' ? albumIds : undefined,
+          tagIds: tags.map(({ id }) => id),
+        });
         setPreview(undefined);
         await readInbox();
       }
@@ -353,6 +366,12 @@ export function TakeoutImport({ onImported }: { onImported: () => void }) {
             >
               {downloading ? 'Preparando informe…' : 'Descargar informe JSON'}
             </Button>
+            <ButtonLink
+              variant="secondary"
+              to={`/library?import=${encodeURIComponent(job.id)}`}
+            >
+              Organizar esta importación
+            </ButtonLink>
           </div>
         </div>
       )}
@@ -404,6 +423,49 @@ export function TakeoutImport({ onImported }: { onImported: () => void }) {
               {preview.media > 0 &&
                 ' Destino predeterminado: Solo en Fotografías.'}
             </Feedback>
+          )}
+          {(preview?.media ?? 0) > 0 && (
+            <fieldset disabled={busy || uploading || running}>
+              <legend>Destino de la importación</legend>
+              <label>
+                <input
+                  type="radio"
+                  name="import-destination"
+                  checked={destination === 'photos'}
+                  onChange={() => {
+                    setDestination('photos');
+                    setAlbumIds([]);
+                  }}
+                />{' '}
+                Solo en Fotografías
+              </label>
+              <label>
+                <input
+                  type="radio"
+                  name="import-destination"
+                  checked={destination === 'album'}
+                  onChange={() => setDestination('album')}
+                />{' '}
+                Añadir a álbumes existentes
+              </label>
+              {destination === 'album' && (
+                <CollectionPicker
+                  disabled={busy}
+                  choice={{
+                    kind: 'album',
+                    selected: albumIds,
+                    memberships: [],
+                    onToggle: (id) =>
+                      setAlbumIds((ids) =>
+                        ids.includes(id)
+                          ? ids.filter((value) => value !== id)
+                          : [...ids, id],
+                      ),
+                  }}
+                />
+              )}
+              <TagPicker selected={tags} onChange={setTags} />
+            </fieldset>
           )}
           <div className={styles.actions}>
             <Button

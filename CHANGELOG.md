@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Importaciones de Takeout muestran el recorrido completo en cinco estados, el destino predeterminado, el resultado por entrada paginado y la descarga privada del informe JSON.
+- Importaciones de Takeout muestran el recorrido completo en cinco estados, destinos confirmados, el resultado por entrada paginado, la descarga privada del informe JSON y el filtro para organizar su lote.
 
 - Ayuda de Photos está disponible después de iniciar sesión. Reúne en la aplicación la guía de Fotografías, álbumes, etiquetas, Organizar, importaciones y cuenta, con búsqueda local, ejemplos, atajos, preguntas frecuentes y enlaces desde cada función.
 

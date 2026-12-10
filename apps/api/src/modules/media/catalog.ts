@@ -211,6 +211,7 @@ export async function listMedia(
   excludeAlbumId?: string,
   timeline?: MediaTimelineScope,
   only?: string[],
+  importId?: string,
 ) {
   const filter = {
     library: albumId ? 'item.trashed_at IS NULL' : libraryVisibility,
@@ -230,6 +231,14 @@ export async function listMedia(
     conditions.push(
       `item.id = ANY(string_to_array(${bind(only.join(','))}, ',')::uuid[])`,
     );
+  if (importId)
+    conditions.push(`EXISTS (
+      SELECT 1 FROM import_entries entry
+      WHERE entry.owner_id = item.owner_id
+        AND entry.job_id = ${bind(importId)}
+        AND entry.media_id = item.id
+        AND entry.status = 'finished'
+    )`);
   if (timeline && timeline !== 'all')
     conditions.push(
       `${captureMonthSql} = ${bind(timeline === 'unknown' ? '' : timeline)}`,

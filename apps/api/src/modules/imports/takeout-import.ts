@@ -88,6 +88,8 @@ export async function importTakeout(
     signal?: AbortSignal;
     runner?: QueryRunner;
     shouldCancel?: () => Promise<boolean>;
+    albumIds?: string[];
+    tagIds?: string[];
   },
 ) {
   const owner = id.parse(input.ownerId);
@@ -215,6 +217,24 @@ export async function importTakeout(
                 WHERE owner_id = $1 AND job_id = $2 AND part = $3 AND source_path = $4`,
                   [...parameters, mediaId],
                 );
+                if (input.albumIds?.length) {
+                  await sql.query(
+                    `INSERT INTO album_media (owner_id, album_id, media_id)
+                      SELECT $1, album_id, $2
+                      FROM unnest($3::uuid[]) AS album_id
+                      ON CONFLICT DO NOTHING`,
+                    [owner, mediaId, input.albumIds],
+                  );
+                }
+                if (input.tagIds?.length) {
+                  await sql.query(
+                    `INSERT INTO media_tag_memberships (owner_id, media_id, tag_id)
+                      SELECT $1, $2, tag_id
+                      FROM unnest($3::uuid[]) AS tag_id
+                      ON CONFLICT DO NOTHING`,
+                    [owner, mediaId, input.tagIds],
+                  );
+                }
                 completed.add(sourceId);
               } finally {
                 stream.destroy();
