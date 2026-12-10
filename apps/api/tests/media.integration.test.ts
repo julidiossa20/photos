@@ -1711,6 +1711,96 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
       expect(originals).toHaveLength(1);
     });
 
+    it('fase 08 agrupa coordenadas propias y actualiza el mapa al corregirlas', async () => {
+      const owner = await account();
+      const outsider = await account();
+      const first = await register(owner.id, 'places-first');
+      const second = await register(owner.id, 'places-second', alternate);
+      const privatePhoto = await register(outsider.id, 'places-private');
+      const media = `${prefix}/media`;
+      const world = '-180,-90,180,90';
+      const groups = (area = world) =>
+        owner.agent.get(`${media}/places`).query({ area }).expect(200);
+      const firstGroups = await groups('-3,-2,3,2');
+      expect(firstGroups.headers['cache-control']).toBe('private, no-store');
+      expect(firstGroups.body).toEqual([
+        expect.objectContaining({ latitude: 0, longitude: 2, count: 2 }),
+      ]);
+      const { body: neighboring } = await owner.agent
+        .get(media)
+        .query({ area: firstGroups.body[0].area, kind: 'photo' })
+        .expect(200);
+      expect(
+        new Set(neighboring.items.map(({ id }: { id: string }) => id)),
+      ).toEqual(new Set([first.id, second.id]));
+      const { body: privateGroups } = await outsider.agent
+        .get(`${media}/places`)
+        .query({ area: world })
+        .expect(200);
+      expect(privateGroups).toEqual([
+        expect.objectContaining({ count: 1, sampleId: privatePhoto.id }),
+      ]);
+      await request(app)
+        .get(`${media}/places`)
+        .query({ area: world })
+        .expect(401);
+      await owner.agent
+        .get(`${media}/places`)
+        .query({ area: '0,0,181,90' })
+        .expect(400);
+      await owner.agent.get(media).query({ area: '2,0,1,5' }).expect(400);
+
+      const photo = `${media}/${second.id}`;
+      const location = { latitude: 90, longitude: 180, altitude: null };
+      await outsider.agent.get(`${photo}/location`).expect(404);
+      await outsider.agent
+        .patch(photo)
+        .set(csrf)
+        .send({ revision: 0, location })
+        .expect(404);
+      await owner.agent
+        .patch(photo)
+        .set(csrf)
+        .send({
+          revision: 0,
+          location: { ...location, latitude: 91 },
+        })
+        .expect(400);
+      const { body: changed } = await owner.agent
+        .patch(photo)
+        .set(csrf)
+        .send({ revision: 0, location })
+        .expect(200);
+      expect(
+        (await owner.agent.get(`${photo}/location`).expect(200)).body,
+      ).toEqual(location);
+      expect((await groups()).body).toHaveLength(2);
+      const { body: edge } = await groups('179,89,180,90');
+      expect(edge).toEqual([
+        expect.objectContaining({ count: 1, sampleId: second.id }),
+      ]);
+      expect(
+        (await owner.agent.get(media).query({ area: edge[0].area }).expect(200))
+          .body.items,
+      ).toEqual([expect.objectContaining({ id: second.id })]);
+      await owner.agent
+        .patch(photo)
+        .set(csrf)
+        .send({ revision: changed.revision, location: null })
+        .expect(200);
+      expect((await groups()).body).toEqual([
+        expect.objectContaining({ count: 1, sampleId: first.id }),
+      ]);
+      const original = await owner.agent.get(`${photo}/original`).expect(200);
+      expect(original.body).toEqual(alternate);
+      await owner.agent
+        .patch(`${media}/${first.id}`)
+        .set(csrf)
+        .send({ archived: true })
+        .expect(200);
+      expect((await groups()).body).toEqual([]);
+    });
+
     it('fase 07 combina búsqueda por texto y filtros, pagina y aísla los resultados', async () => {
       const owner = await account();
       const stranger = await account();

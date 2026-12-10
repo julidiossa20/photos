@@ -15,6 +15,7 @@ const groups = [
     links: [
       { label: 'Organizar', href: '/library/organize', icon: 'check' },
       { label: 'Etiquetas', href: '/library/tags', icon: 'tag' },
+      { label: 'Lugares', href: '/library/places', icon: 'pin' },
       { label: 'Favoritos', href: '/library?view=favorites', icon: 'favorite' },
       { label: 'Archivo', href: '/library?view=archive', icon: 'archive' },
       { label: 'Papelera', href: '/library?view=trash', icon: 'trash' },
@@ -43,18 +44,23 @@ export function LibraryNavigation({
   const { pathname, search } = useLocation();
   const params = new URLSearchParams(search);
   const album = pathname === '/library/albums' || params.has('album');
-  const searching = pathname === '/library' && params.has('search');
+  const place =
+    pathname === '/library/places' ||
+    (pathname === '/library' && params.has('area'));
+  const searching = pathname === '/library' && params.has('search') && !place;
   const current = pathname.startsWith('/help/')
     ? '/help'
-    : pathname === '/library' && (params.has('review') || params.has('need'))
-      ? '/library/organize'
-      : album
-        ? '/library/albums'
-        : pathname === '/library' && !searching && params.has('view')
-          ? `/library?view=${params.get('view')}`
-          : searching
-            ? ''
-            : pathname;
+    : place
+      ? '/library/places'
+      : pathname === '/library' && (params.has('review') || params.has('need'))
+        ? '/library/organize'
+        : album
+          ? '/library/albums'
+          : pathname === '/library' && !searching && params.has('view')
+            ? `/library?view=${params.get('view')}`
+            : searching
+              ? ''
+              : pathname;
   function link(label: string, href: string, icon: IconName) {
     return (
       <Link

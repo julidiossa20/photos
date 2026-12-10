@@ -67,6 +67,12 @@ export {
   photoGroupKinds,
   photoRepresentativeSchema,
 } from './photo-groups.js';
+export {
+  type MediaBounds,
+  mediaAreaSchema,
+  type PhotoPlace,
+  parseMediaArea,
+} from './places.js';
 
 export const API_PREFIX = '/api/v1';
 export const roles = ['USER', 'ADMIN'] as const;

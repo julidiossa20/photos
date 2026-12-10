@@ -28,7 +28,7 @@ En **Más acciones → Editar información** puedes cambiar el título, la descr
 
 ### Detalles de los datos originales
 
-**Establecer** pone un valor y **Quitar** lo vacía. Para una ubicación, el formulario solicita latitud y longitud. Usa solo coordenadas que conozcas.
+**Establecer** pone un valor y **Quitar** lo vacía. Consulta [cómo corregir y ver una ubicación en Lugares](places.md#corregir-una-ubicación).
 
 Photos conserva el original. En **Información** puedes consultar la procedencia y el **Historial de cambios** de los campos editados. Un cambio de fecha puede reubicar el recuerdo en la cronología. Un cambio de título no cambia el nombre físico del original.
 

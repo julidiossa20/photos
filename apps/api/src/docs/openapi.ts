@@ -7,6 +7,7 @@ import {
   folderInputSchema,
   folderUpdateSchema,
   loginSchema,
+  mediaAreaSchema,
   mediaFormats,
   mediaOrigins,
   mediaPeriodSchema,
@@ -932,6 +933,13 @@ export const openApi = {
             schema: { enum: ['ANDROID_PHONE', 'IOS_PHONE'] },
           },
           { name: 'location', in: 'query', schema: { enum: ['yes', 'no'] } },
+          {
+            name: 'area',
+            in: 'query',
+            description:
+              'Límites en grados decimales en orden oeste, sur, este, norte.',
+            schema: z.toJSONSchema(mediaAreaSchema),
+          },
           { name: 'tag', in: 'query', schema: collectionId.schema },
           { name: 'inAlbum', in: 'query', schema: collectionId.schema },
           { name: 'format', in: 'query', schema: { enum: mediaFormats } },
@@ -961,6 +969,48 @@ export const openApi = {
           '400': error,
           '401': error,
           default: error,
+        },
+      },
+    },
+    '/media/places': {
+      get: {
+        ...mediaSecurity,
+        summary: 'Agrupar fotografías propias en una zona del mapa',
+        parameters: [
+          {
+            name: 'area',
+            in: 'query',
+            required: true,
+            description:
+              'Límites en grados decimales en orden oeste, sur, este, norte.',
+            schema: z.toJSONSchema(mediaAreaSchema),
+          },
+        ],
+        responses: {
+          '200': response('Grupos de fotografías con coordenadas', {
+            type: 'array',
+            items: {
+              type: 'object',
+              required: [
+                'area',
+                'latitude',
+                'longitude',
+                'count',
+                'sampleId',
+                'coverId',
+              ],
+              properties: {
+                area: z.toJSONSchema(mediaAreaSchema),
+                latitude: { type: 'number', minimum: -90, maximum: 90 },
+                longitude: { type: 'number', minimum: -180, maximum: 180 },
+                count: { type: 'integer', minimum: 1 },
+                sampleId: collectionId.schema,
+                coverId: { ...collectionId.schema, type: ['string', 'null'] },
+              },
+            },
+          }),
+          '400': error,
+          '401': error,
         },
       },
     },

@@ -93,6 +93,17 @@ export function MediaSearchForm({
           defaultValue={initial.q}
         />
       </label>
+      {editingRules && initial.area && (
+        <label>
+          <input
+            type="checkbox"
+            name="area"
+            value={initial.area}
+            defaultChecked
+          />
+          Limitar a la zona del mapa guardada
+        </label>
+      )}
       <details
         open={advanced}
         onToggle={(event) => {

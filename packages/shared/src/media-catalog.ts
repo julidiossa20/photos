@@ -13,6 +13,7 @@ import {
   organizationNeeds,
   reviewStates,
 } from './media-review.js';
+import { mediaAreaSchema } from './places.js';
 
 export type MediaItem = {
   revision: number;
@@ -113,6 +114,7 @@ export const mediaSearchFields = {
   camera: z.string().trim().min(1).max(80).optional(),
   device: z.enum(['ANDROID_PHONE', 'IOS_PHONE']).optional(),
   location: z.enum(['yes', 'no']).optional(),
+  area: mediaAreaSchema.optional(),
   tag: z.uuid().optional(),
   inAlbum: z.uuid().optional(),
   origin: z.enum(mediaOrigins).optional(),

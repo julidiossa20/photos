@@ -1,4 +1,5 @@
-import type { MediaSearch } from '@photos/shared';
+import { type MediaSearch, parseMediaArea } from '@photos/shared';
+import { inMediaArea } from './places.js';
 import { reviewNeedsSql } from './review.js';
 import { captureMonthSql, captureTimeSql } from './timeline.js';
 
@@ -57,6 +58,8 @@ export function mediaSearchConditions(
     conditions.push("item.metadata->'location'->>'latitude' IS NOT NULL");
   if (filters.location === 'no')
     conditions.push("item.metadata->'location'->>'latitude' IS NULL");
+  const bounds = filters.area ? parseMediaArea(filters.area) : undefined;
+  if (bounds) conditions.push(inMediaArea(bounds, bind));
   if (filters.tag)
     conditions.push(`EXISTS (SELECT 1 FROM media_tag_memberships membership
       WHERE membership.owner_id = item.owner_id AND membership.media_id = item.id

@@ -30,6 +30,8 @@ El intervalo de captura incluye una fecha parcial cuando todo el periodo conocid
 
 ## Ver, reproducir y descargar
 
+Para explorar fotografías por su ubicación o volver al mapa desde el visor, abre [Lugares](places.md).
+
 - Usa los controles del vídeo para reproducir, pausar o mover la posición. En web puedes descargar el archivo mediante **Descargar original**. Para varios archivos, usa **Seleccionar → Descargar** cuando esté disponible. El navegador puede pedir permiso para varias descargas.
 - Abre **Información** para ver captura, procedencia, archivo, dimensiones, etiquetas y álbumes cuando estén disponibles. **Mostrar ubicación** abre las coordenadas si existen. En fotos procesadas, **Buscar fotos similares** puede sugerir coincidencias para mirar.
 - Usa las flechas del visor para cambiar de archivo y **Escape** para cerrar el panel, salir del zoom o volver a la galería. En [revisión rápida](organize.md#revisión-rápida) hay más atajos. Si una vista previa sigue en preparación, usa **Actualizar vista previa** cuando esté disponible.

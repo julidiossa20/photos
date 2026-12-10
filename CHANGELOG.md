@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Lugares muestra un mapa privado con búsqueda local de ciudades y países, grupos de fotografías y enlaces a la galería. Desde el visor se puede abrir el mapa y corregir las coordenadas del catálogo conservando el original.
+
 - Buscar combina texto, etiquetas, álbumes, fechas, procedencia, datos técnicos y estado de organización. Las búsquedas se pueden guardar como álbumes inteligentes que se actualizan con la biblioteca.
 
 - El visor permite comparar fotos similares lado a lado con su resolución, tamaño y metadatos. Desde Organizar puedes volver a grupos de ráfagas, versiones o similares, elegir la representante y deshacer agrupaciones conservando los originales.

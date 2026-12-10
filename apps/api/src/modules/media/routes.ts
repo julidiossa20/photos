@@ -1,6 +1,7 @@
 import type { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import {
+  mediaAreaSchema,
   mediaPeriodSchema,
   mediaSearchFields,
   mediaTimelineScopeSchema,
@@ -44,6 +45,7 @@ import {
   listPhotoGroups,
   removePhotoGroup,
 } from './photo-groups.js';
+import { listPhotoPlaces } from './places.js';
 import { readByteRange } from './range.js';
 import {
   nextReview,
@@ -178,6 +180,14 @@ export function mediaRoutes(
   router.get('/timeline', async (req, res) => {
     parseInput(empty, req.query);
     res.json(await summarizeMediaTimeline(db, currentUser(res.locals).id));
+  });
+
+  router.get('/places', async (req, res) => {
+    const { area } = parseInput(
+      z.strictObject({ area: mediaAreaSchema }),
+      req.query,
+    );
+    res.json(await listPhotoPlaces(db, currentUser(res.locals).id, area));
   });
 
   router.get('/photo-groups', async (req, res) => {

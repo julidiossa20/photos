@@ -26,6 +26,12 @@ export const helpGoals = [
     anchor: 'guardar-un-álbum-inteligente',
   },
   {
+    title: 'Encontrar fotos en el mapa',
+    icon: 'pin',
+    article: 'places',
+    anchor: 'explorar-fotos-en-el-mapa',
+  },
+  {
     title: 'Organizar mis fotos',
     icon: 'check',
     article: 'organize',

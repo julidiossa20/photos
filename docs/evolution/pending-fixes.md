@@ -17,3 +17,6 @@ Registro único de mejoras y validaciones pendientes para después de la fase 11
 | F07-001       | 07   | Medir las búsquedas combinadas y los álbumes inteligentes con bibliotecas grandes.                 | Media     | Diferido |
 | F07-002       | 07   | Ampliar la validación de los filtros con teclado, lectores de pantalla y WebView.                  | Baja      | Diferido |
 | F07-003       | 07   | Incluir las reglas de álbumes inteligentes en la exportación portátil.                             | Media     | Diferido |
+| F08-001       | 08   | Medir la agrupación geográfica con bibliotecas grandes y valorar un índice de coordenadas.         | Media     | Diferido |
+| F08-002       | 08   | Ampliar el detalle cartográfico y la cobertura del buscador local de lugares.                      | Baja      | Diferido |
+| F08-003       | 08   | Ampliar la validación del mapa con teclado, lectores de pantalla y WebView.                        | Baja      | Diferido |

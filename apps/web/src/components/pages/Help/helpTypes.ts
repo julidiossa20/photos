@@ -1,6 +1,7 @@
 export const helpArticleIds = [
   'account',
   'library',
+  'places',
   'albums',
   'metadata',
   'organize',

@@ -6,7 +6,7 @@ import type {
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api, errorMessage } from '../../../services/api';
-import { Button } from '../../core/Button';
+import { Button, ButtonLink } from '../../core/Button';
 import { Feedback } from '../../core/Feedback';
 import { Panel } from '../../core/Panel';
 import { HelpLink } from '../Help/HelpLink';
@@ -140,6 +140,15 @@ export function MediaInfo({ item }: { item: MediaItem }) {
             <dt>Coordenadas</dt>
             <dd>
               {location.latitude.toFixed(6)}, {location.longitude.toFixed(6)}
+              {item.kind === 'photo' && !item.archived && !item.trashedAt && (
+                <ButtonLink
+                  to="/library/places"
+                  state={{ mediaLocation: location }}
+                  variant="subtle"
+                >
+                  Ver en Lugares
+                </ButtonLink>
+              )}
             </dd>
           </>
         )}

@@ -19,6 +19,7 @@ import { SiteLayout } from '../components/views/SiteLayout';
 import { RequireSession } from './RequireSession';
 
 const HelpPage = lazy(() => import('../components/pages/Help/HelpPage'));
+const PlacesPage = lazy(() => import('../components/pages/Library/PlacesPage'));
 
 export function AppRoutes() {
   return (
@@ -39,6 +40,14 @@ export function AppRoutes() {
           <Route path="library/organize" element={<ReviewCenter />} />
           <Route path="library/albums" element={<AlbumsPage />} />
           <Route path="library/tags" element={<TagsPage />} />
+          <Route
+            path="library/places"
+            element={
+              <Suspense fallback={<Feedback>Cargando mapa…</Feedback>}>
+                <PlacesPage />
+              </Suspense>
+            }
+          />
           <Route
             path="library/albums/folders/:folderId"
             element={<AlbumsPage />}

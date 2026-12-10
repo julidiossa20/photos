@@ -325,7 +325,13 @@ function LibraryContent({
   const ids = groups.flatMap(([, items]) => items.map((item) => item.id));
   const title =
     reviewTitle(search) ??
-    (albumId ? (album?.name ?? 'Álbum') : searching ? 'Buscar' : titles[view]);
+    (albumId
+      ? (album?.name ?? 'Álbum')
+      : search.area
+        ? 'Fotos de esta zona'
+        : searching
+          ? 'Buscar'
+          : titles[view]);
   const message = organizing
     ? ['No hay archivos con estos filtros']
     : searching
@@ -546,6 +552,7 @@ function LibraryContent({
       (existing) => {
         const updated = new URLSearchParams(existing);
         for (const key of filterKeys) {
+          if (key === 'area') continue;
           if (!searching && (key === 'review' || key === 'need')) continue;
           const filter = value[key];
           if (filter !== undefined) updated.set(key, String(filter));
@@ -652,6 +659,32 @@ function LibraryContent({
             Volver a Organizar
           </ButtonLink>
         )}
+        {search.area && (
+          <div className={styles.actions}>
+            <ButtonLink
+              variant="subtle"
+              to={`/library/places?${new URLSearchParams({
+                area:
+                  typeof state?.placesArea === 'string'
+                    ? state.placesArea
+                    : search.area,
+              })}`}
+            >
+              Volver al mapa
+            </ButtonLink>
+            <Button
+              type="button"
+              variant="subtle"
+              onClick={() => {
+                const next = new URLSearchParams(query);
+                next.delete('area');
+                setQuery(next);
+              }}
+            >
+              Quitar zona
+            </Button>
+          </div>
+        )}
         {importId && (
           <Feedback>
             Filtrando recuerdos de la importación {importId.slice(0, 8)}…{' '}
@@ -670,15 +703,23 @@ function LibraryContent({
               selecting ? undefined : (
                 <>
                   <HelpLink
-                    article={albumId ? 'albums' : 'library'}
+                    article={
+                      albumId ? 'albums' : search.area ? 'places' : 'library'
+                    }
                     section={
                       album?.rules
                         ? 'guardar-un-álbum-inteligente'
-                        : searching && !albumId
+                        : searching && !albumId && !search.area
                           ? 'combinar-filtros'
                           : undefined
                     }
-                    topic={albumId ? 'álbumes' : 'Fotografías'}
+                    topic={
+                      albumId
+                        ? 'álbumes'
+                        : search.area
+                          ? 'Lugares'
+                          : 'Fotografías'
+                    }
                   />
                   {albumId && album && !album.rules && !adding && (
                     <ButtonLink

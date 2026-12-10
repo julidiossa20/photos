@@ -35,6 +35,7 @@ import type {
   PhotoGroupInput,
   PhotoGroupPage,
   PhotoMatches,
+  PhotoPlace,
   Registration,
   ReviewResult,
   ReviewSummary,
@@ -636,6 +637,12 @@ export function createApi({
           method: 'POST',
           body: JSON.stringify({ confirm: id }),
         },
+        signal,
+      ),
+    listPhotoPlaces: (area: string, signal?: AbortSignal) =>
+      authenticated<PhotoPlace[]>(
+        `/media/places?${new URLSearchParams({ area })}`,
+        {},
         signal,
       ),
     getMediaLocation: (id: string, signal?: AbortSignal) =>

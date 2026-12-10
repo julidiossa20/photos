@@ -1,6 +1,6 @@
+import { images } from 'virtual:photos-help';
 import { createElement, type ReactNode, useEffect } from 'react';
 import { Link } from 'react-router-dom';
-import { images } from 'virtual:photos-help';
 import { ButtonLink } from '../../core/Button';
 import { Icon } from '../../core/Icon';
 import { PageHeading } from '../../core/PageHeading';
@@ -15,6 +15,7 @@ import type {
 
 const destinations: Partial<Record<HelpArticleId, [string, string]>> = {
   library: ['/library', 'Ir a Fotografías'],
+  places: ['/library/places', 'Abrir Lugares'],
   albums: ['/library/albums', 'Abrir Álbumes'],
   metadata: ['/library/tags', 'Ir a Etiquetas'],
   organize: ['/library/organize', 'Ir a Organizar'],

@@ -2,14 +2,14 @@
 
 ## Fase actual
 
-| Punto            | Estado                                                                                                                               |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| Fase             | 07 · Búsqueda y exploración                                                                                                          |
-| Versión objetivo | `v0.8.0`                                                                                                                             |
-| Desarrollo       | Filtros combinables, categorías rápidas y álbumes inteligentes de contenido dinámico. [Ficha de la fase](phase-07-search-explore.md) |
-| Pruebas          | Cuatro pruebas focalizadas, formato, tipos y compilación. [Validación focalizada](phase-07-search-explore.md#validación-focalizada)  |
-| Pendiente        | Revisión y aprobación de la fase 07. [Correcciones diferidas](pending-fixes.md)                                                      |
-| Siguiente tarea  | Revisar la entrega y esperar autorización antes de iniciar la fase 08.                                                               |
+| Punto            | Estado                                                                                                                          |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| Fase             | 08 · Lugares y mapas                                                                                                            |
+| Versión objetivo | `v0.9.0`                                                                                                                        |
+| Desarrollo       | Mapa local, buscador de lugares, grupos de fotos y corrección de coordenadas. [Ficha de la fase](phase-08-places.md)            |
+| Pruebas          | PostgreSQL, interfaz, Chromium, formato, tipos y compilación. [Validación focalizada](phase-08-places.md#validación-focalizada) |
+| Pendiente        | Revisión y aprobación de la fase 08. [Correcciones diferidas](pending-fixes.md)                                                 |
+| Siguiente tarea  | Revisar la entrega y esperar autorización antes de iniciar la fase 09.                                                          |
 
 ## Fases anteriores
 
@@ -22,5 +22,7 @@ La **fase 04** (Centro de organización) está **aprobada técnicamente** y la v
 La **fase 05** (Importaciones inteligentes y centro de ayuda, objetivo `v0.6.0`) está **aprobada para continuar**. Las validaciones y mejoras diferidas constan en el [registro único](pending-fixes.md). [Evidencias de la fase 05](phase-05-smart-imports.md#matriz-de-cierre)
 
 La **fase 06** (Duplicados y agrupaciones, objetivo `v0.7.0`) está **aprobada para continuar**. [Validación focalizada](phase-06-duplicates.md#validación-focalizada)
+
+La **fase 07** (Búsqueda y exploración, objetivo `v0.8.0`) está **aprobada para continuar**. [Validación focalizada](phase-07-search-explore.md#validación-focalizada)
 
 El [plan maestro](master-plan.md#5-plan-maestro-aprobado) conserva el orden y las versiones objetivo. El [índice de fichas](README.md#índice) enlaza el alcance y las evidencias de cada fase.
