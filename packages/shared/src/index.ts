@@ -126,10 +126,11 @@ export type TakeoutInbox = {
 export type TakeoutJob = {
   id: string;
   status: 'running' | 'finished' | 'failed' | 'cancelled' | 'interrupted';
-  kind: 'folder' | 'inbox';
+  kind: 'folder' | 'archive' | 'inbox';
   completed: number;
   failed: number;
   total: number;
+  preparationExpiresAt?: string | null;
 };
 
 export type TakeoutEntries = {
@@ -138,6 +139,22 @@ export type TakeoutEntries = {
     path: string;
     status: 'pending' | 'finished' | 'failed';
     errorCode: string | null;
+    entryKind?:
+      | 'media'
+      | 'auxiliary'
+      | 'incompatible'
+      | 'damaged'
+      | 'cancelled';
+    result?:
+      | 'pending'
+      | 'conserved'
+      | 'verified'
+      | 'auxiliary'
+      | 'incompatible'
+      | 'damaged'
+      | 'cancelled'
+      | 'failed'
+      | 'metadata_conflict';
   }[];
   nextOffset: number | null;
 };

@@ -515,6 +515,13 @@ export function createApi({
         signal,
         310_000,
       ),
+    uploadTakeoutArchives: (body: FormData, signal?: AbortSignal) =>
+      authenticated<{ id: string }>(
+        '/takeout/archive',
+        { method: 'POST', body },
+        signal,
+        310_000,
+      ),
     previewTakeout: (sources: string[], signal?: AbortSignal) =>
       authenticated<TakeoutPreview>(
         '/takeout/preview',

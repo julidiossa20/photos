@@ -3,7 +3,12 @@ import type { DataSource, QueryRunner } from 'typeorm';
 import { z } from 'zod';
 import { HttpError } from '../../common/errors.js';
 import type { StorageSettings } from '../storage/volume.js';
-import { discardTakeoutFolder, stagedTakeoutFolder } from './folder-upload.js';
+import {
+  discardTakeoutArchives,
+  discardTakeoutFolder,
+  stagedTakeoutArchives,
+  stagedTakeoutFolder,
+} from './folder-upload.js';
 import { resolveTakeoutSources } from './inbox.js';
 import { importTakeout } from './takeout-import.js';
 import type { TakeoutPart } from './takeout-input.js';
@@ -18,6 +23,9 @@ export const takeoutSelection = z
 const sources = z.discriminatedUnion('kind', [
   z.strictObject({
     kind: z.literal('folder'),
+  }),
+  z.strictObject({
+    kind: z.literal('archive'),
   }),
   z.strictObject({
     kind: z.literal('inbox'),
@@ -83,10 +91,12 @@ export async function listWebImports(db: DataSource, owner: string) {
       failed: number;
       total: number;
       kind: Source['kind'];
+      preparationExpiresAt: string | null;
     }[]
   >(
     `SELECT job.id, ${importJobStatusSql} AS status,
         job.web_source->>'kind' AS kind,
+        job.preparation_expires_at AS "preparationExpiresAt",
         COALESCE((job.summary->>'media')::integer, 0) AS total,
         counts.completed, counts.failed
       FROM (SELECT * FROM import_jobs WHERE owner_id = $1 AND web_source IS NOT NULL
@@ -95,6 +105,7 @@ export async function listWebImports(db: DataSource, owner: string) {
         SELECT count(*) FILTER (WHERE status = 'finished')::integer AS completed,
           count(*) FILTER (WHERE status = 'failed')::integer AS failed
         FROM import_entries WHERE job_id = job.id AND owner_id = $1
+          AND entry_kind = 'media'
       ) counts
       ORDER BY job.updated_at DESC, job.id DESC`,
     [owner],
@@ -110,15 +121,18 @@ export async function openWebImport(
   if (retry) {
     await runner.query(
       `UPDATE import_jobs SET status = 'running', web_worker_pid = pg_backend_pid(),
-        cancel_requested = false, updated_at = now() WHERE owner_id = $1 AND id = $2`,
+      cancel_requested = false,
+      preparation_expires_at = CASE WHEN preparation_expires_at IS NULL THEN now() + interval '48 hours' ELSE preparation_expires_at END,
+      updated_at = now() WHERE owner_id = $1 AND id = $2`,
       [owner, retry],
     );
     return retry;
   }
   const id = randomUUID();
   await runner.query(
-    `INSERT INTO import_jobs (id, owner_id, status, summary, web_source, web_worker_pid)
-      VALUES ($1, $2, 'running', '{}', $3, pg_backend_pid())`,
+    `INSERT INTO import_jobs (id, owner_id, status, summary, web_source, web_worker_pid,
+      preparation_received_at, preparation_expires_at)
+    VALUES ($1, $2, 'running', '{}', $3, pg_backend_pid(), now(), now() + interval '48 hours')`,
     [id, owner, source],
   );
   return id;
@@ -179,6 +193,12 @@ export async function webSourceParts(
     );
     if (folder) return [folder];
   }
+  if (source.kind === 'archive') {
+    const archives = await stagedTakeoutArchives(storage, id).catch(
+      () => undefined,
+    );
+    if (archives) return archives;
+  }
   throw new HttpError(
     409,
     'IMPORT_SOURCE_UNAVAILABLE',
@@ -227,6 +247,8 @@ export function runWebImport(
     .then(async ({ status }) => {
       if (kind === 'folder' && status === 'finished')
         await discardTakeoutFolder(storage, jobId);
+      if (kind === 'archive' && status === 'finished')
+        await discardTakeoutArchives(storage, jobId);
     })
     .catch(() => failWebImport(runner, ownerId, jobId))
     .finally(() => releaseWebImport(runner))

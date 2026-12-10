@@ -168,9 +168,30 @@ export async function importTakeout(
             [owner, job, JSON.stringify(entries)],
           );
         }
+        for (let offset = 0; offset < plan.inventory.length; offset += 500) {
+          const entries = plan.inventory
+            .slice(offset, offset + 500)
+            .map((item) => ({
+              part: item.part,
+              path: item.path,
+              entry_kind: item.entryKind,
+              result: item.result,
+              status: item.entryKind === 'media' ? 'pending' : 'finished',
+            }));
+          await sql.query(
+            `INSERT INTO import_entries
+                (owner_id, job_id, part, source_path, status, entry_kind, result)
+              SELECT $1, $2, entry.part, entry.path, entry.status,
+                     entry.entry_kind, entry.result
+              FROM jsonb_to_recordset($3::jsonb) AS entry(
+                part integer, path text, entry_kind text, result text, status text)
+              ON CONFLICT DO NOTHING`,
+            [owner, job, JSON.stringify(entries)],
+          );
+        }
         const existing: { part: number; source_path: string }[] =
           await sql.query(
-            "SELECT part, source_path FROM import_entries WHERE owner_id = $1 AND job_id = $2 AND status = 'finished'",
+            "SELECT part, source_path FROM import_entries WHERE owner_id = $1 AND job_id = $2 AND status = 'finished' AND entry_kind = 'media'",
             [owner, job],
           );
         const completed = new Set(
@@ -213,7 +234,8 @@ export async function importTakeout(
                     : undefined,
                 });
                 await sql.query(
-                  `UPDATE import_entries SET media_id = $5, status = 'finished', error_code = NULL
+                  `UPDATE import_entries SET media_id = $5, status = 'finished',
+                    entry_kind = 'media', result = 'conserved', error_code = NULL
                 WHERE owner_id = $1 AND job_id = $2 AND part = $3 AND source_path = $4`,
                   [...parameters, mediaId],
                 );
@@ -249,15 +271,30 @@ export async function importTakeout(
                     ? error.code
                     : 'IMPORT_FILE_FAILED';
                 await sql.query(
-                  `UPDATE import_entries SET status = 'failed', error_code = $5
+                  `UPDATE import_entries SET status = 'failed',
+                    entry_kind = CASE WHEN $6 THEN 'damaged' ELSE entry_kind END,
+                    result = CASE WHEN $6 THEN 'damaged' ELSE 'failed' END,
+                    error_code = $5
                   WHERE owner_id = $1 AND job_id = $2 AND part = $3 AND source_path = $4`,
-                  [...parameters, code],
+                  [
+                    ...parameters,
+                    code,
+                    error instanceof MetadataError ||
+                      code === 'MEDIA_FORMAT_UNSUPPORTED',
+                  ],
                 );
               }
             }
           }
         }
         const stopped = await cancelled();
+        if (stopped)
+          await sql.query(
+            `UPDATE import_entries
+              SET status = 'failed', entry_kind = 'cancelled', result = 'cancelled'
+              WHERE owner_id = $1 AND job_id = $2 AND status = 'pending'`,
+            [owner, job],
+          );
         if (needed.size && !stopped)
           throw new Error('Faltan entradas del inventario.');
         status = stopped ? 'cancelled' : failed ? 'failed' : 'finished';

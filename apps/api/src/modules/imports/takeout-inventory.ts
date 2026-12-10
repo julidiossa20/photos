@@ -27,7 +27,7 @@ function relativePath(path: string) {
   const group = names[takeoutPrefix]?.normalize('NFKC').toLowerCase();
   if (group === 'google fotos' || group === 'google photos')
     return names.slice(takeoutPrefix + 1).join('/');
-  return null;
+  return path;
 }
 
 function sidecarFilename(name: string) {
@@ -85,6 +85,12 @@ export async function planTakeout(
   let invalidJson = 0;
   let other = 0;
   let bytes = 0;
+  const inventory: {
+    part: number;
+    path: string;
+    entryKind: 'media' | 'auxiliary' | 'incompatible';
+    result: 'pending' | 'auxiliary' | 'incompatible';
+  }[] = [];
   const annualFolders = new Set<string>();
   const sourceGroups = new Set<string>();
   for (const [part, path] of parts.entries()) {
@@ -113,11 +119,23 @@ export async function planTakeout(
       };
       if (mediaExtensions.test(name)) {
         media.push(entry);
+        inventory.push({
+          part: entry.part,
+          path: entry.path,
+          entryKind: 'media',
+          result: 'pending',
+        });
         const group = directory.split('/')[0] ?? '.';
         if (/^(?:Fotos del|Photos from) \d{4}$/i.test(group))
           annualFolders.add(group);
         else if (group !== '.') sourceGroups.add(group);
       } else if (/\.json$/i.test(name)) {
+        inventory.push({
+          part: entry.part,
+          path: entry.path,
+          entryKind: 'auxiliary',
+          result: 'auxiliary',
+        });
         const document = await readTakeoutJson(item);
         const data = document?.data;
         if (retainJson && document) {
@@ -144,7 +162,19 @@ export async function planTakeout(
           'photoTakenTime' in data
         ) {
           invalidJson++;
-        } else other++;
+        } else {
+          inventory.push({
+            part: entry.part,
+            path: entry.path,
+            entryKind: /\.(?:gif|heic|webp|tiff?|bmp)$/i.test(name)
+              ? 'incompatible'
+              : 'auxiliary',
+            result: /\.(?:gif|heic|webp|tiff?|bmp)$/i.test(name)
+              ? 'incompatible'
+              : 'auxiliary',
+          });
+          other++;
+        }
       } else other++;
     }
   }
@@ -206,7 +236,7 @@ export async function planTakeout(
     annualFolders: annualFolders.size,
     sourceGroups: sourceGroups.size,
   };
-  return { summary, media, documents, associations };
+  return { summary, media, documents, associations, inventory };
 }
 
 export async function inspectTakeout(parts: string[]) {

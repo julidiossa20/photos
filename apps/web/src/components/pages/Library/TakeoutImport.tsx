@@ -28,6 +28,20 @@ const entryStatus = {
   failed: 'Con errores',
 } as const;
 
+function describeEntry(entry: {
+  status: 'pending' | 'finished' | 'failed';
+  entryKind?: 'media' | 'auxiliary' | 'incompatible' | 'damaged' | 'cancelled';
+  result?: string;
+}) {
+  if (entry.entryKind === 'auxiliary') return 'Archivo auxiliar';
+  if (entry.entryKind === 'incompatible') return 'Formato incompatible';
+  if (entry.entryKind === 'damaged') return 'Archivo dañado';
+  if (entry.entryKind === 'cancelled') return 'Cancelado';
+  if (entry.result === 'verified') return 'Original existente verificado';
+  if (entry.result === 'conserved') return 'Original conservado';
+  return entryStatus[entry.status];
+}
+
 export function TakeoutImport({ onImported }: { onImported: () => void }) {
   const [inbox, setInbox] = useState<TakeoutInbox>();
   const [selected, setSelected] = useState<string[]>([]);
@@ -42,6 +56,13 @@ export function TakeoutImport({ onImported }: { onImported: () => void }) {
       path: string;
       status: 'pending' | 'finished' | 'failed';
       errorCode: string | null;
+      entryKind?:
+        | 'media'
+        | 'auxiliary'
+        | 'incompatible'
+        | 'damaged'
+        | 'cancelled';
+      result?: string;
     }[]
   >([]);
   const [entryOffset, setEntryOffset] = useState<number | null | undefined>(
@@ -120,6 +141,34 @@ export function TakeoutImport({ onImported }: { onImported: () => void }) {
     setError('');
     try {
       await api.uploadTakeoutFolder(body);
+      await readInbox();
+      return true;
+    } catch (failure) {
+      setError(errorMessage(failure));
+      return false;
+    } finally {
+      setUploading(false);
+    }
+  }
+
+  async function uploadArchives(files: FileList | null) {
+    const selected = Array.from(files ?? []);
+    if (!selected.length) return false;
+    if (
+      selected.length > 128 ||
+      selected.some((file) => !/\.zip$/i.test(file.name)) ||
+      selected.reduce((total, file) => total + file.size, 0) > 128 * 1024 ** 3
+    ) {
+      setError('Elige hasta 128 ZIP con un total máximo de 128 GiB.');
+      return false;
+    }
+    setUploading(true);
+    setError('');
+    try {
+      const body = new FormData();
+      for (const [index, file] of selected.entries())
+        body.append(`part:${index}`, file, file.name);
+      await api.uploadTakeoutArchives(body);
       await readInbox();
       return true;
     } catch (failure) {
@@ -276,10 +325,54 @@ export function TakeoutImport({ onImported }: { onImported: () => void }) {
         </Feedback>
       )}
       {inbox?.storageReady && (
-        <TakeoutFolderPicker
-          disabled={busy || uploading || running}
-          onUpload={uploadFolder}
-        />
+        <>
+          <TakeoutFolderPicker
+            disabled={busy || uploading || running}
+            onUpload={uploadFolder}
+          />
+          <label htmlFor="normal-folder">Seleccionar una carpeta normal</label>
+          <input
+            id="normal-folder"
+            type="file"
+            webkitdirectory=""
+            multiple
+            accept="image/jpeg,image/png,video/mp4"
+            disabled={busy || uploading || running}
+            onChange={(event) => {
+              const body = new FormData();
+              const files = Array.from(event.currentTarget.files ?? []);
+              for (const file of files) {
+                if (!/\.(?:jpe?g|png|mp4)$/i.test(file.name)) continue;
+                const path = file.webkitRelativePath || file.name;
+                body.append(
+                  `file:${encodeURIComponent(path)}`,
+                  file,
+                  file.name,
+                );
+              }
+              if (body.entries().next().done) {
+                setError('La carpeta no contiene JPEG, PNG o MP4.');
+              } else {
+                void uploadFolder(body);
+              }
+              event.currentTarget.value = '';
+            }}
+          />
+          <label htmlFor="takeout-archives">
+            Seleccionar uno o varios ZIP de Google Takeout
+          </label>
+          <input
+            id="takeout-archives"
+            type="file"
+            accept=".zip,application/zip"
+            multiple
+            disabled={busy || uploading || running}
+            onChange={(event) => {
+              void uploadArchives(event.currentTarget.files);
+              event.currentTarget.value = '';
+            }}
+          />
+        </>
       )}
       {uploading && (
         <Feedback>
@@ -328,6 +421,19 @@ export function TakeoutImport({ onImported }: { onImported: () => void }) {
             {job.completed} conservados · {job.failed} con errores · {job.total}{' '}
             entradas inventariadas
           </p>
+          {job.preparationExpiresAt &&
+            job.status !== 'finished' &&
+            job.status !== 'cancelled' && (
+              <p>
+                Preparación recuperable hasta{' '}
+                {new Intl.DateTimeFormat('es', {
+                  dateStyle: 'medium',
+                  timeStyle: 'short',
+                }).format(new Date(job.preparationExpiresAt))}
+                . No se eliminarán automáticamente insumos que puedan ser la
+                única copia disponible.
+              </p>
+            )}
           {reportError && <Feedback error>{reportError}</Feedback>}
           {entries.length > 0 && (
             <ul className={styles.entries}>
@@ -337,7 +443,7 @@ export function TakeoutImport({ onImported }: { onImported: () => void }) {
                   className={styles.entryRow}
                 >
                   <span>
-                    <strong>{entryStatus[entry.status]}</strong>
+                    <strong>{describeEntry(entry)}</strong>
                     {entry.errorCode && ` · ${entry.errorCode}`}
                   </span>
                   <span className={styles.entryPath} title={entry.path}>

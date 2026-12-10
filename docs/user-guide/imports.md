@@ -23,6 +23,13 @@ Guarda fotos y vídeos en Photos desde tu equipo o desde una exportación de Goo
 4. Consulta el estado y los errores en **Importaciones**. Puedes usar **Cancelar importación** o **Reintentar importación** cuando aparezcan. Si la transferencia quedó incompleta, vuelve a seleccionar la carpeta. Si Photos ya recibió la carpeta completa, puede reutilizarla para reintentar el procesamiento.
 5. Si quieres crear un álbum a partir de una carpeta de origen que Photos reconoció, abre **Álbumes → Agrupaciones de Takeout** y usa **Crear álbum de esta agrupación**. Comprueba los resultados en Fotografías y en [Organizar](organize.md).
 
+## Importar una carpeta normal
+
+1. Abre **Importaciones** y elige **Carpetas y ZIP**.
+2. Selecciona **Seleccionar una carpeta normal** y elige una carpeta del equipo que contenga JPEG, PNG o MP4.
+3. Mantén la pestaña abierta hasta que finalice el análisis y la conservación.
+4. Comprueba los resultados. Photos conserva la estructura solo como procedencia y no crea carpetas o álbumes sin autorización.
+
 [Ver el selector de carpeta en una versión anterior de la pantalla móvil](../evidence/stability/actual-importaciones-movil.png)
 
 ### Detalles de las carpetas de Takeout
@@ -30,6 +37,14 @@ Guarda fotos y vídeos en Photos desde tu equipo o desde una exportación de Goo
 La selección de carpeta depende del navegador. El formulario admite hasta 50.000 archivos y 16 GiB por carpeta. También influyen la conexión, el tiempo de envío, el espacio temporal y el límite de cada archivo.
 
 Los archivos JSON de Takeout son fichas que pueden incluir fechas y otros datos. Si falta una ficha, Photos puede usar los datos de la propia foto. Si no está claro a qué foto corresponde, evita aplicarla.
+
+## Importar ZIP desde el navegador
+
+1. Abre **Importaciones → Carpetas y ZIP**.
+2. Selecciona uno o varios archivos `.zip` de la misma exportación.
+3. Mantén la pestaña abierta mientras Photos recibe las partes. El límite actual es de 128 partes y 128 GiB.
+4. Si la transferencia se interrumpe, conserva los archivos originales y vuelve a seleccionar las partes pendientes. Photos conserva las partes ya recibidas durante el periodo recuperable inicial de 48 horas.
+5. Antes de cerrar el periodo, reenvía solamente las partes que falten o estén incompletas. Photos no elimina automáticamente una preparación que podría ser la única copia disponible.
 
 ## Importar ZIP o varias partes desde el servidor
 

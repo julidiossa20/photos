@@ -27,6 +27,31 @@ La fase 04 está cerrada técnicamente. La versión local es `0.5.0` y la [guía
 - El catálogo admite el filtro por importación y muestra cada recuerdo por su identificador una sola vez.
 - La conservación ya existente usa SHA-256, publicación sin sobrescritura, reintentos y estados persistentes. Los destinos opcionales, ZIP web completos y el informe integral todavía requieren validación antes de considerarse cerrados.
 
+## Matriz de cierre
+
+| Área                              | Estado verificable        | Evidencia                                                                                                     |
+| --------------------------------- | ------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| Ayuda autenticada y guía          | Implementado y verificado | 51 pruebas web y evidencia visual previa                                                                      |
+| Archivos individuales             | Implementado y verificado | Subida por archivo, reintento y pruebas de integración                                                        |
+| Carpetas normales desde navegador | Implementado parcialmente | Selector web incorporado; falta validación visual y ZIP con organización opcional                             |
+| Takeout por carpeta               | Implementado y verificado | Pruebas HTTP, SHA-256, JSON y aislamiento PostgreSQL                                                          |
+| ZIP por navegador                 | Implementado parcialmente | Recepción de varias partes y reutilización interna; falta confirmación previa y prueba HTTP dedicada          |
+| ZIP por bandeja                   | Implementado parcialmente | Revisión e importación existentes; faltan pruebas completas de todas las partes                               |
+| Recuperación y cancelación        | Implementado parcialmente | Reintento persistente y cancelación existentes; vencimiento y limpieza conservadora requieren ensayos finales |
+| Destinos previos                  | Implementado parcialmente | Solo en Fotografías, álbumes y etiquetas; falta crear álbum confirmado desde el asistente                     |
+| Informe integral                  | Implementado parcialmente | Entradas auxiliares, incompatibles y dañadas en PostgreSQL; faltan derivados y organización por entrada       |
+| Filtro Organizar esta importación | Implementado y verificado | Consulta y catálogo filtrado por identificador                                                                |
+| Seguridad y aislamiento           | Verificado parcialmente   | Pruebas PostgreSQL de propiedad, cuotas y rutas; faltan ensayos de ZIP bombs y sustitución                    |
+| Rendimiento 100/1.000/10.000      | No verificado             | Sin mediciones reales registradas                                                                             |
+
+### Evidencia y límites actuales
+
+- El ensayo aislado de [medios con PostgreSQL](../../apps/api/tests/media.integration.test.ts) pasó 36/36 pruebas.
+- Se verificaron tipos, lint, 89 pruebas rápidas y la compilación web.
+- La validación visual autenticada no pudo completarse sin restaurar el entorno local y una cuenta activa.
+- No se registran mediciones reales con 100, 1.000 y 10.000 archivos.
+- Los ZIP web reciben varias partes y las conservan por recuperación, pero todavía requieren una prueba HTTP dedicada y confirmación previa de destinos antes de aprobar el flujo completo.
+
 El diagnóstico se basa en [importación](../imports.md), [almacenamiento](../storage.md), [metadatos](../metadata.md), [procesamiento](../processing.md) y el código de [importadores](../../apps/api/src/modules/imports/), [catálogo](../../apps/api/src/modules/media/catalog.ts) y [pantalla actual](../../apps/web/src/components/pages/Library/LibraryManagement.tsx). Las pruebas existentes cubren carga autenticada, idempotencia, cuota, reinicio de Takeout, SHA-256 y aislamiento. La matriz de esta fase especifica lo que todavía hay que demostrar.
 
 ## Propuesta funcional y visual

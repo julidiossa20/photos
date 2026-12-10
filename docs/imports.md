@@ -20,6 +20,8 @@ Las carpetas anuales sirven para el contexto cronológico. Las demás se conserv
 
 ## Reanudación y seguridad
 
+El navegador puede enviar carpetas normales, carpetas Takeout y varias partes ZIP. Las partes ZIP se conservan en `imports/<job>/archives` con un manifiesto y su SHA-256. Al reenviar una parte ya recibida, Photos detecta el hash y evita duplicarla.
+
 - PostgreSQL conserva el identificador, la selección de fuentes, el inventario, el resultado y los errores por entrada. Un trabajo sin su bloqueo activo se identifica como interrumpido. Las revisiones e importaciones iniciadas por web usan un bloqueo consultivo común.
 - `GET /api/v1/takeout` devuelve los últimos 20 trabajos propios. `GET /api/v1/takeout/{id}/entries` pagina el resultado por archivo. Los POST `/{id}/retry` y `/{id}/cancel`, bajo el mismo prefijo, reintentan con las fuentes conservadas o solicitan detenerse entre archivos. Una carga multipart interrumpida antes de completar su manifiesto debe enviarse de nuevo. El reintento de un trabajo conserva lo confirmado y no reanuda bytes de HTTP.
 - En **Importaciones**, la última carga muestra su estado, el total procesado y los fallos. **Reintentar importación** reaprovecha las fuentes completas que se conservaron. Si la carga quedó incompleta, vuelve a seleccionar la carpeta. **Cancelar importación** solicita detenerse entre archivos y conserva lo que ya se importó. El historial detallado queda para [Importaciones inteligentes](evolution/phase-05-smart-imports.md). Para identificar cargas incompletas sin retirarlas, usa la inspección de almacenamiento con los escritores detenidos.

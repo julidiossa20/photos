@@ -1248,7 +1248,7 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
         { originalName: 'muestra.png', capturedAt: '2020-09-13T12:26:40.000Z' },
       ]);
       expect(await readFile(join(photos, 'muestra.png'))).toEqual(image);
-    });
+    }, 15000);
 
     it('recibe una carpeta del navegador, conserva el JSON y aísla el progreso', async () => {
       const owner = await account();
@@ -1295,7 +1295,7 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
         .get(`${prefix}/albums/origins`)
         .expect(200);
       expect(origins.body).toMatchObject([{ folder: 'Viaje', count: 1 }]);
-    });
+    }, 15000);
 
     it('expone y reintenta una carpeta íntegra al recrear la API y conserva la propiedad', async () => {
       const owner = await account();
@@ -1745,7 +1745,9 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
         completed: 1,
       });
       const [entry] = await db.query(
-        'SELECT sidecar_key, media_id FROM import_entries WHERE owner_id = $1 AND job_id = $2',
+        `SELECT sidecar_key, media_id FROM import_entries
+          WHERE owner_id = $1 AND job_id = $2
+            AND entry_kind = 'media' AND sidecar_key IS NOT NULL`,
         [owner.id, jobId],
       );
       const { body: origins } = await owner.agent

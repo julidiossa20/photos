@@ -2,6 +2,15 @@
 
 [Volver a la guía](README.md)
 
+## Organizar una importación recién terminada
+
+Después de completar una importación, abre **Organizar esta importación** desde el resultado.
+
+1. Fotografías mostrará solamente los recuerdos del lote seleccionado.
+2. Puedes combinar el filtro de importación con búsquedas y categorías existentes.
+3. Los recuerdos nuevos comienzan pendientes de revisión. Los recuerdos ya conocidos conservan su estado anterior.
+4. Si una asociación o revisión falla, puedes reintentarla sin volver a publicar el original.
+
 Revisa tus fotos a tu ritmo. En **Organizar**, puedes continuar donde quedaste o buscar las que aún necesitan un álbum, una fecha o una etiqueta. En móvil, abre **Más → Organizar**.
 
 ## Revisión rápida

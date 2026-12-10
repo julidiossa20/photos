@@ -183,7 +183,8 @@ export function mediaRoutes(
         `SELECT job.id, ${importJobStatusSql} AS status, job.updated_at AS "updatedAt",
           COALESCE((job.summary->>'media')::integer, 0) AS total,
           (SELECT count(*)::integer FROM import_entries entry
-            WHERE entry.owner_id = $1 AND entry.job_id = job.id AND entry.status = 'finished') AS completed
+            WHERE entry.owner_id = $1 AND entry.job_id = job.id
+              AND entry.status = 'finished' AND entry.entry_kind = 'media') AS completed
         FROM import_jobs job WHERE job.owner_id = $1 ORDER BY job.updated_at DESC, job.id DESC LIMIT 20`,
         [owner],
       ),

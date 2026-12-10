@@ -1,7 +1,8 @@
 import type { MediaManagement } from '@photos/shared';
 import { useCallback, useEffect, useState } from 'react';
+import { useLocation } from 'react-router-dom';
 import { api, errorMessage } from '../../../services/api';
-import { ButtonLink } from '../../core/Button';
+import { Button, ButtonLink } from '../../core/Button';
 import { Feedback } from '../../core/Feedback';
 import { PageHeading } from '../../core/PageHeading';
 import { Panel } from '../../core/Panel';
@@ -24,8 +25,12 @@ const date = new Intl.DateTimeFormat('es', {
 });
 
 export function LibraryManagement() {
+  const location = useLocation();
   const [data, setData] = useState<MediaManagement>();
   const [error, setError] = useState('');
+  const [source, setSource] = useState<'files' | 'takeout'>(
+    location.hash === '#upload' ? 'files' : 'takeout',
+  );
   const load = useCallback((signal?: AbortSignal) => {
     setError('');
     void api
@@ -43,6 +48,9 @@ export function LibraryManagement() {
     load(request.signal);
     return () => request.abort();
   }, [load]);
+  useEffect(() => {
+    if (location.hash === '#upload') setSource('files');
+  }, [location.hash]);
 
   return (
     <div className={styles.management}>
@@ -58,10 +66,37 @@ export function LibraryManagement() {
         }
       />
       <div className={styles.sections}>
-        <div id="upload">
-          <LibraryUpload onImported={refresh} />
-        </div>
-        <TakeoutImport onImported={refresh} />
+        <Panel>
+          <h2>Nueva importación</h2>
+          <fieldset className={styles.importSource}>
+            <legend>Tipo de importación</legend>
+            <div className={styles.actions}>
+              <Button
+                type="button"
+                variant={source === 'files' ? undefined : 'secondary'}
+                aria-pressed={source === 'files'}
+                onClick={() => setSource('files')}
+              >
+                Archivos individuales
+              </Button>
+              <Button
+                type="button"
+                variant={source === 'takeout' ? undefined : 'secondary'}
+                aria-pressed={source === 'takeout'}
+                onClick={() => setSource('takeout')}
+              >
+                Carpetas y ZIP
+              </Button>
+            </div>
+          </fieldset>
+        </Panel>
+        {source === 'files' ? (
+          <div id="upload">
+            <LibraryUpload onImported={refresh} />
+          </div>
+        ) : (
+          <TakeoutImport onImported={refresh} />
+        )}
         {error && <Feedback error>{error}</Feedback>}
         {!data && !error && <Feedback>Cargando información…</Feedback>}
         {data && (

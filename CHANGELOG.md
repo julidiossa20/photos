@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Importaciones de Takeout muestran el recorrido completo en cinco estados, destinos confirmados, el resultado por entrada paginado, la descarga privada del informe JSON y el filtro para organizar su lote.
+- La importación web acepta carpetas normales y varias partes ZIP, conserva el estado recuperable y registra entradas auxiliares, incompatibles y fallidas en el informe.
 
 - Ayuda de Photos está disponible después de iniciar sesión. Reúne en la aplicación la guía de Fotografías, álbumes, etiquetas, Organizar, importaciones y cuenta, con búsqueda local, ejemplos, atajos, preguntas frecuentes y enlaces desde cada función.
 

@@ -21,6 +21,7 @@ import {
 
 const maxFolderBytes = 16 * 1024 ** 3;
 const maxRequestBytes = maxFolderBytes + takeoutLimits.entries * 4096;
+const maxArchiveBytes = takeoutLimits.totalBytes;
 const freeSpaceReserve = 128n * 1024n ** 2n;
 const entrySchema = z.strictObject({
   path: z.string().max(1024),
@@ -41,8 +42,154 @@ const invalidFolder = () =>
     'Elige una carpeta Takeout o Google Fotos con sus fotos, vídeos y JSON originales.',
   );
 
+export async function receiveTakeoutArchives(
+  req: Request,
+  storage: StorageSettings,
+  job: string,
+) {
+  if (
+    !req.is('multipart/form-data') ||
+    (req.get('content-encoding') && req.get('content-encoding') !== 'identity')
+  )
+    throw new HttpError(
+      415,
+      'INVALID_CONTENT_TYPE',
+      'Selecciona uno o varios ZIP de Takeout.',
+    );
+  const length = req.get('content-length');
+  if (!length || !/^\d+$/.test(length))
+    throw new HttpError(
+      411,
+      'LENGTH_REQUIRED',
+      'El navegador debe declarar el tamaño de las partes.',
+    );
+  if (Number(length) > maxArchiveBytes)
+    throw new HttpError(
+      413,
+      'TAKEOUT_TOO_LARGE',
+      'Las partes superan el límite de 128 GiB.',
+    );
+  const device = await checkVolume(storage);
+  const filesystem = await statfs(storage.root, { bigint: true });
+  if (
+    filesystem.bavail * filesystem.bsize <
+    BigInt(length) * 2n + freeSpaceReserve
+  )
+    throw spaceRequired();
+  const directory = archivePath(storage, job);
+  await ensureDirectory(join(storage.root, 'imports'), device);
+  await ensureDirectory(join(directory, '..'), device);
+  await ensureDirectory(directory, device);
+  try {
+    const form = formidable({
+      uploadDir: directory,
+      maxFiles: takeoutLimits.parts,
+      maxTotalFileSize: maxArchiveBytes,
+      maxFileSize: takeoutLimits.entryBytes,
+      maxFields: 0,
+      allowEmptyFiles: false,
+      minFileSize: 1,
+      hashAlgorithm: 'sha256',
+    });
+    const [, files] = await form.parse(req).catch((error: unknown) => {
+      req.resume();
+      if (hasCode(error, 'ENOSPC') || hasCode(error, 'EDQUOT'))
+        throw spaceRequired();
+      if (
+        error &&
+        typeof error === 'object' &&
+        'httpCode' in error &&
+        error.httpCode === 413
+      )
+        throw new HttpError(
+          413,
+          'TAKEOUT_TOO_LARGE',
+          'Una parte supera el límite de 2 GiB.',
+        );
+      throw new HttpError(
+        422,
+        'TAKEOUT_INVALID',
+        'No se pudo recibir alguna parte ZIP.',
+      );
+    });
+    const manifest = join(directory, 'parts.ndjson');
+    const received = new Map<
+      string,
+      { hash: string; name: string; size: number }
+    >();
+    try {
+      const existing = await openRegularFile(manifest, device);
+      try {
+        for await (const line of existing.handle.readLines()) {
+          const entry = z
+            .strictObject({
+              hash: z.string().regex(/^[0-9a-f]{64}$/),
+              name: z.string().regex(/^[0-9a-f]{64}\.zip$/),
+              size: z.number().int().nonnegative(),
+            })
+            .parse(JSON.parse(line));
+          received.set(entry.hash, entry);
+        }
+      } finally {
+        await existing.handle.close();
+      }
+    } catch (error) {
+      if (!hasCode(error, 'ENOENT')) throw error;
+    }
+    for (const [field, values] of Object.entries(files)) {
+      if (!field.startsWith('part:') || values?.length !== 1) continue;
+      const file = values[0];
+      if (
+        !file ||
+        typeof file.hash !== 'string' ||
+        !/\.zip$/i.test(file.originalFilename ?? '')
+      )
+        throw new HttpError(
+          422,
+          'TAKEOUT_INVALID',
+          'Solo se admiten archivos ZIP de Google Takeout.',
+        );
+      const hash = file.hash;
+      if (!received.has(hash)) {
+        const name = `${hash}.zip`;
+        await rename(file.filepath, join(directory, name));
+        received.set(hash, { hash, name, size: file.size });
+      } else {
+        await rm(file.filepath, { force: true });
+      }
+    }
+    if (!received.size)
+      throw new HttpError(
+        422,
+        'TAKEOUT_INVALID',
+        'No se recibió ninguna parte ZIP.',
+      );
+    const partial = await open(join(directory, 'parts.partial'), 'wx', 0o600);
+    try {
+      for (const entry of received.values())
+        await partial.writeFile(`${JSON.stringify(entry)}\n`);
+      await partial.sync();
+    } finally {
+      await partial.close();
+    }
+    await rename(join(directory, 'parts.partial'), manifest);
+    await syncDirectory(directory);
+    return [...received.keys()];
+  } catch (error) {
+    await rm(join(directory, 'parts.partial'), { force: true }).catch(
+      () => undefined,
+    );
+    if (hasCode(error, 'ENOSPC') || hasCode(error, 'EDQUOT'))
+      throw spaceRequired();
+    throw error;
+  }
+}
+
 const folderPath = (storage: StorageSettings, job: string) =>
   join(storage.root, 'imports', z.uuid().parse(job));
+
+const archivePath = (storage: StorageSettings, job: string) =>
+  join(storage.root, 'imports', z.uuid().parse(job), 'archives');
 
 export async function receiveTakeoutFolder(
   req: Request,
@@ -197,6 +344,65 @@ export async function stagedTakeoutFolder(
       await handle.close();
     }
   };
+}
+
+export async function stagedTakeoutArchives(
+  storage: StorageSettings,
+  job: string,
+) {
+  const device = await checkVolume(storage);
+  const directory = archivePath(storage, job);
+  await inspectDirectory(directory, device);
+  const manifest = await openRegularFile(
+    join(directory, 'parts.ndjson'),
+    device,
+  );
+  await manifest.handle.close();
+  const parts: string[] = [];
+  const probe = await openRegularFile(join(directory, 'parts.ndjson'), device);
+  try {
+    for await (const line of probe.handle.readLines()) {
+      const entry = z
+        .strictObject({
+          hash: z.string().regex(/^[0-9a-f]{64}$/),
+          name: z.string().regex(/^[0-9a-f]{64}\.zip$/),
+          size: z.number().int().nonnegative(),
+        })
+        .parse(JSON.parse(line));
+      if (parts.length >= takeoutLimits.parts)
+        throw new HttpError(
+          422,
+          'TAKEOUT_INVALID',
+          'La importación supera el número máximo de partes.',
+        );
+      const archive = await openRegularFile(
+        join(directory, entry.name),
+        device,
+      );
+      await archive.handle.close();
+      parts.push(join(directory, entry.name));
+    }
+  } finally {
+    await probe.handle.close();
+  }
+  if (!parts.length)
+    throw new HttpError(
+      409,
+      'IMPORT_SOURCE_UNAVAILABLE',
+      'No se conservó ninguna parte ZIP. Vuelve a seleccionarlas.',
+    );
+  return parts;
+}
+
+export async function discardTakeoutArchives(
+  storage: StorageSettings,
+  job: string,
+) {
+  const device = await checkVolume(storage);
+  await inspectDirectory(join(storage.root, 'imports'), device);
+  const directory = archivePath(storage, job);
+  await rm(directory, { recursive: true, force: true });
+  await inspectDirectory(join(storage.root, 'imports'), device);
 }
 
 export async function discardTakeoutFolder(

@@ -7,9 +7,9 @@
 | Fase             | 05 · Importaciones inteligentes y centro de ayuda                                                                                                                              |
 | Versión objetivo | `v0.6.0`                                                                                                                                                                       |
 | Desarrollo       | Ayuda autenticada y guía consolidada. Importaciones muestran análisis, destinos, estados, informe paginado y salida a Organizar. [Ficha de la fase](phase-05-smart-imports.md) |
-| Pendiente        | Revisión independiente final y ejecución de integración con PostgreSQL disponible.                                                                                             |
-| Pruebas          | 51 pruebas web, 89 pruebas rápidas y 136 pruebas Docker con PostgreSQL correctas. Tipos, lint y compilación web correctos.                                                     |
-| Siguiente tarea  | Presentar el cierre de la fase 05 para revisión independiente y aprobación del usuario.                                                                                        |
+| Pendiente        | Completar confirmación previa de ZIP web, pruebas de seguridad adicionales y mediciones de rendimiento. Ejecutar una integración PostgreSQL limpia.                            |
+| Pruebas          | 89 pruebas rápidas, lint, tipos y compilación web correctos. 36 pruebas de medios PostgreSQL pasaron en una ejecución aislada.                                                 |
+| Siguiente tarea  | Revisar la matriz real y aprobar o solicitar correcciones antes de dar por cerrada la fase 05.                                                                                 |
 
 ## Fases anteriores
 

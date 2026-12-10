@@ -9,7 +9,11 @@ import type { AuthService } from '../auth/service.js';
 import { authenticate, currentUser } from '../auth/session-middleware.js';
 import { StorageError } from '../storage/errors.js';
 import type { StorageSettings } from '../storage/volume.js';
-import { receiveTakeoutFolder } from './folder-upload.js';
+import {
+  receiveTakeoutArchives,
+  receiveTakeoutFolder,
+  stagedTakeoutArchives,
+} from './folder-upload.js';
 import { listTakeoutInbox, resolveTakeoutSources } from './inbox.js';
 import type { TakeoutPart } from './takeout-input.js';
 import { inspectTakeout } from './takeout-inventory.js';
@@ -65,7 +69,7 @@ export function takeoutRoutes(
     ) => Promise<{
       id: string;
       parts: TakeoutPart[];
-      kind: 'folder' | 'inbox';
+      kind: 'folder' | 'archive' | 'inbox';
       albumIds?: string[];
       tagIds?: string[];
     }>,
@@ -140,7 +144,8 @@ export function takeoutRoutes(
     );
     if (!job) throw importNotFound();
     const rows = await db.query(
-      `SELECT part, source_path AS path, status, error_code AS "errorCode"
+      `SELECT part, source_path AS path, status, entry_kind AS "entryKind",
+         result, error_code AS "errorCode"
         FROM import_entries WHERE owner_id = $1 AND job_id = $2
         ORDER BY part, source_path OFFSET $3 LIMIT 101`,
       [owner, id, offset],
@@ -235,6 +240,26 @@ export function takeoutRoutes(
           id,
           parts: await webSourceParts(volume, id, { kind: 'folder' }),
           kind: 'folder',
+        };
+      } catch (error) {
+        await failWebImport(runner, owner, id);
+        throw error;
+      }
+    });
+    res.status(202).json({ id });
+  });
+  router.post('/archive', async (req, res) => {
+    validateRoute(req);
+    const owner = currentUser(res.locals).id;
+    const id = await launch(owner, async (runner, volume) => {
+      const source = { kind: 'archive' } as const;
+      const id = await openWebImport(runner, owner, source);
+      try {
+        await receiveTakeoutArchives(req, volume, id);
+        return {
+          id,
+          parts: await stagedTakeoutArchives(volume, id),
+          kind: source.kind,
         };
       } catch (error) {
         await failWebImport(runner, owner, id);
