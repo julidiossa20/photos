@@ -20,7 +20,13 @@ Pulsa una miniatura para abrirla. Si la lista sigue cargando al desplazarte, usa
 
 Una fecha parcial conserva su precisión. Si solo sabes «agosto de 2005», el archivo aparece en ese mes. Si solo sabes «1998», se agrupa en ese año. Al volver del visor, Photos intenta recuperar la posición y enfocar el archivo. Si salió del filtro, busca un elemento próximo cuando está disponible.
 
-Para acotar la biblioteca, usa **Buscar**. Puedes buscar por nombre, título o descripción y abrir **Más filtros** para elegir tipo, fechas de captura, cámara, dispositivo y presencia de ubicación. Usa **Captura desde** y **Captura hasta** para un intervalo. Una fecha parcial cuenta cuando todo el periodo conocido cabe en el intervalo. Un mes conocido completo queda fuera si buscas un único día. Los álbumes se buscan desde **Álbumes** y las etiquetas desde **Etiquetas**.
+### Combinar filtros
+
+1. En **Buscar**, escribe palabras del nombre, título o descripción. Usa **Todos**, **Fotos** o **Vídeos** para cambiar de categoría.
+2. Abre **Más filtros** para combinar etiqueta, álbum, captura, cámara, dispositivo, procedencia de la importación, formato, resolución, duración, ubicación y estado de organización.
+3. Pulsa **Buscar**. Cada resultado cumple todos los filtros elegidos. Por ejemplo, selecciona **Vídeos** y escribe `30` en **Duración máxima (s)** para ver clips de hasta 30 segundos.
+
+El intervalo de captura incluye una fecha parcial cuando todo el periodo conocido cabe entre sus límites. Para volver a usar una búsqueda, puedes [guardarla como álbum inteligente](albums.md#guardar-un-álbum-inteligente).
 
 ## Ver, reproducir y descargar
 

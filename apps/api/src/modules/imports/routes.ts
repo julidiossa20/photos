@@ -340,7 +340,7 @@ export function takeoutRoutes(
   ) {
     if (albumIds?.length) {
       const albums: { count: number }[] = await db.query(
-        'SELECT count(*)::integer AS count FROM albums WHERE owner_id = $1 AND id = ANY($2::uuid[])',
+        'SELECT count(*)::integer AS count FROM albums WHERE owner_id = $1 AND id = ANY($2::uuid[]) AND rules IS NULL',
         [owner, albumIds],
       );
       if (albums[0]?.count !== new Set(albumIds).size)

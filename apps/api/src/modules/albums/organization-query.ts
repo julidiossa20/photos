@@ -65,16 +65,16 @@ export async function listOrganization(
       `WITH page AS MATERIALIZED (
         SELECT * FROM (
           SELECT 'folder' AS kind, id, owner_id, name, description, parent_id,
-            created_at, updated_at, NULL::uuid AS cover_id
+            created_at, updated_at, NULL::uuid AS cover_id, false AS smart
           FROM album_folders WHERE owner_id = $1 AND ($4::text IS NULL OR $4 = 'folder')
           UNION ALL
           SELECT 'album', id, owner_id, name, description, folder_id,
-            created_at, updated_at, cover_id
+            created_at, updated_at, cover_id, rules IS NOT NULL
           FROM albums WHERE owner_id = $1 AND ($4::text IS NULL OR $4 = 'album')
         ) item WHERE ${scope} ${search}
         ORDER BY ${order} OFFSET $5 LIMIT $6
       )
-      SELECT item.id, item.kind, item.name, item.description, item.parent_id AS "folderId",
+      SELECT item.id, item.kind, item.name, item.description, item.smart, item.parent_id AS "folderId",
         item.created_at AS "createdAt", item.updated_at AS "updatedAt",
         album_cover.id AS "coverId", item.cover_id AS "customCoverId",
         COALESCE(album_count.count, 0) AS count,

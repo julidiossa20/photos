@@ -109,12 +109,12 @@ function PickerEntries({
   const allowed =
     choice.kind === 'folder' &&
     !currentPath.some(({ id }) => choice.excluded.includes(id));
-  const items = page?.items.filter(
-    (entry) =>
-      choice.kind !== 'folder' ||
-      ![entry.id, ...entry.path.map(({ id }) => id)].some((id) =>
-        choice.excluded.includes(id),
-      ),
+  const items = page?.items.filter((entry) =>
+    choice.kind === 'album'
+      ? !entry.smart
+      : ![entry.id, ...entry.path.map(({ id }) => id)].some((id) =>
+          choice.excluded.includes(id),
+        ),
   );
   return (
     <>

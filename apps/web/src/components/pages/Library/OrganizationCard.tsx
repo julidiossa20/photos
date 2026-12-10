@@ -58,7 +58,9 @@ export function OrganizationCard({
           <span>
             {folder
               ? `${item.folderCount} ${item.folderCount === 1 ? 'carpeta' : 'carpetas'} · ${item.albumCount} ${item.albumCount === 1 ? 'álbum' : 'álbumes'}`
-              : `${item.count} ${item.count === 1 ? 'elemento' : 'elementos'}`}
+              : item.smart
+                ? 'Álbum inteligente'
+                : `${item.count} ${item.count === 1 ? 'elemento' : 'elementos'}`}
           </span>
           {showPath && (
             <span>

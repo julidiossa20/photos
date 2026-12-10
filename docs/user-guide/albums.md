@@ -18,6 +18,14 @@ Reúne las fotos y vídeos de un viaje, cumpleaños u otro recuerdo en un solo l
 
 [Practica con un álbum familiar](examples.md#clasificar-recuerdos-familiares)
 
+## Guardar un álbum inteligente
+
+1. En **Buscar**, aplica al menos un filtro. Por ejemplo, selecciona **Fotos** y una etiqueta.
+2. Pulsa **Guardar como álbum inteligente**, escribe un nombre y elige **Guardar álbum**.
+3. Abre el álbum desde **Álbumes** para ver las fotos y vídeos que cumplen las reglas en tu biblioteca. Usa **Editar reglas** para cambiar la búsqueda.
+
+Las coincidencias se actualizan cuando cambian los archivos o sus datos. La búsqueda **Incluido en el álbum** usa álbumes con integrantes añadidos manualmente. Eliminar un álbum inteligente conserva los archivos de la biblioteca.
+
 ## Crear y explorar
 
 1. Abre **Álbumes** y pulsa **Crear carpeta** o **Crear álbum**.

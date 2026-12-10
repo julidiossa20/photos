@@ -23,6 +23,8 @@ export type {
   MediaView,
 } from './media-catalog.js';
 export {
+  mediaFormats,
+  mediaOrigins,
   mediaPeriodSchema,
   mediaSearchFields,
   mediaSearchSchema,
@@ -31,6 +33,7 @@ export {
   mediaTimelineTimeSchema,
   mediaUpdateSchema,
   mediaViews,
+  validMediaSearchBounds,
 } from './media-catalog.js';
 export {
   type MediaMetadata,

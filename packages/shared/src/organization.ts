@@ -78,6 +78,7 @@ export type OrganizationEntry = {
   count: number;
   folderCount: number;
   albumCount: number;
+  smart?: boolean;
   path: FolderReference[];
 };
 export type OrganizationPage = {

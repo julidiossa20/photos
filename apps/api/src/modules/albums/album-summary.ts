@@ -1,9 +1,17 @@
-import type { Album } from '@photos/shared';
+import type { Album, MediaSearch } from '@photos/shared';
 import type { DataSource, EntityManager } from 'typeorm';
 import { HttpError } from '../../common/errors.js';
+import { mediaSearchConditions } from '../media/search.js';
+import { libraryVisibility } from '../media/timeline.js';
 
 export const noAlbum = () =>
   new HttpError(404, 'ALBUM_NOT_FOUND', 'No se encontró el álbum.');
+export const smartAlbumMembership = () =>
+  new HttpError(
+    409,
+    'SMART_ALBUM_MEMBERSHIP',
+    'El contenido del álbum inteligente se elige con sus reglas.',
+  );
 
 export const albumStatistics = `
   LEFT JOIN LATERAL (
@@ -24,7 +32,7 @@ export const albumStatistics = `
   ) album_cover ON true`;
 
 export const albumQuery = `
-  SELECT item.id, item.name, item.description, item.cover_id AS "customCoverId",
+  SELECT item.id, item.name, item.description, item.rules, item.cover_id AS "customCoverId",
     item.folder_id AS "folderId", album_cover.id AS "coverId", album_count.count
   FROM albums item ${albumStatistics}
   WHERE item.owner_id = $1`;
@@ -39,5 +47,27 @@ export async function readAlbum(
     id,
   ]);
   if (!album) throw noAlbum();
-  return album;
+  return album.rules
+    ? { ...album, ...(await smartAlbumStats(db, owner, album.rules)) }
+    : album;
+}
+
+export async function smartAlbumStats(
+  db: DataSource | EntityManager,
+  owner: string,
+  rules: MediaSearch,
+) {
+  const parameters = [owner];
+  const conditions = [
+    libraryVisibility,
+    ...mediaSearchConditions(rules, (value) => `$${parameters.push(value)}`),
+  ];
+  const [stats]: { count: number; coverId: string | null }[] = await db.query(
+    `SELECT count(*)::integer AS count,
+      min(item.id::text) FILTER (WHERE job.status = 'ready') AS "coverId"
+     FROM media item JOIN processing_jobs job ON job.owner_id = item.owner_id AND job.media_id = item.id
+     WHERE item.owner_id = $1 AND ${conditions.join(' AND ')}`,
+    parameters,
+  );
+  return stats ?? { count: 0, coverId: null };
 }

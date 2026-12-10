@@ -20,6 +20,12 @@ export const helpGoals = [
     anchor: 'crear-un-álbum',
   },
   {
+    title: 'Guardar una búsqueda',
+    icon: 'search',
+    article: 'albums',
+    anchor: 'guardar-un-álbum-inteligente',
+  },
+  {
     title: 'Organizar mis fotos',
     icon: 'check',
     article: 'organize',

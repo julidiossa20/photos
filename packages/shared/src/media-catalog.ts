@@ -94,6 +94,17 @@ export type MediaPage = { items: MediaItem[]; nextCursor: MediaCursor | null };
 export type MediaDerivative = 'thumbnail' | 'preview';
 export const mediaViews = ['library', 'favorites', 'archive', 'trash'] as const;
 export type MediaView = (typeof mediaViews)[number];
+export const mediaOrigins = ['upload', 'takeout', 'loose'] as const;
+export const mediaFormats = ['image/jpeg', 'image/png', 'video/mp4'] as const;
+const searchNumber = z.union([
+  z.number(),
+  z
+    .string()
+    .regex(/^\d+(?:\.\d+)?$/)
+    .transform(Number),
+]);
+const pixels = searchNumber.pipe(z.number().int().min(1).max(100_000));
+const seconds = searchNumber.pipe(z.number().min(0).max(2_678_400));
 export const mediaSearchFields = {
   q: z.string().trim().min(1).max(120).optional(),
   kind: z.enum(['photo', 'video']).optional(),
@@ -103,13 +114,38 @@ export const mediaSearchFields = {
   device: z.enum(['ANDROID_PHONE', 'IOS_PHONE']).optional(),
   location: z.enum(['yes', 'no']).optional(),
   tag: z.uuid().optional(),
+  inAlbum: z.uuid().optional(),
+  origin: z.enum(mediaOrigins).optional(),
+  format: z.enum(mediaFormats).optional(),
+  minWidth: pixels.optional(),
+  minHeight: pixels.optional(),
+  minDuration: seconds.optional(),
+  maxDuration: seconds.optional(),
   review: z.enum(reviewStates).optional(),
   need: z.enum(organizationNeeds).optional(),
 };
 export const mediaSearchSchema = z
   .strictObject(mediaSearchFields)
-  .refine(({ from, to }) => !from || !to || from <= to);
+  .refine(validMediaSearchBounds);
 export type MediaSearch = z.infer<typeof mediaSearchSchema>;
+export function validMediaSearchBounds({
+  from,
+  to,
+  minDuration,
+  maxDuration,
+}: {
+  from?: string;
+  to?: string;
+  minDuration?: number;
+  maxDuration?: number;
+}) {
+  return (
+    (!from || !to || from <= to) &&
+    (minDuration === undefined ||
+      maxDuration === undefined ||
+      minDuration <= maxDuration)
+  );
+}
 export type MediaManagement = {
   originals: number;
   bytes: number;

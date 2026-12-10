@@ -1711,6 +1711,257 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
       expect(originals).toHaveLength(1);
     });
 
+    it('fase 07 combina búsqueda por texto y filtros, pagina y aísla los resultados', async () => {
+      const owner = await account();
+      const stranger = await account();
+      const first = await register(owner.id, 'upload:mountain');
+      const second = await register(owner.id, 'upload:alternate', alternate);
+      const privatePhoto = await register(stranger.id, 'upload:private');
+      const media = `${prefix}/media`;
+      const albums = `${prefix}/albums`;
+      const { body: collection } = await owner.agent
+        .post(albums)
+        .set(csrf)
+        .send({ name: 'Caminatas' })
+        .expect(201);
+      const { body: tag } = await owner.agent
+        .post(`${media}/tags`)
+        .set(csrf)
+        .send({ name: 'Montaña' })
+        .expect(201);
+      await owner.agent
+        .post(`${albums}/${collection.id}/items`)
+        .set(csrf)
+        .send({ action: 'add', ids: [first.id, second.id] })
+        .expect(204);
+      for (const id of [first.id, second.id]) {
+        await db.query(
+          'INSERT INTO media_tag_memberships (owner_id, media_id, tag_id) VALUES ($1, $2, $3)',
+          [owner.id, id, tag.id],
+        );
+      }
+      await db.query(
+        'UPDATE media SET metadata = metadata || $2::jsonb WHERE id = ANY($1::uuid[])',
+        [
+          [first.id, second.id, privatePhoto.id],
+          {
+            description: { text: 'Cordillera al amanecer', source: 'user' },
+            capturedAt: {
+              instant: null,
+              localTime: '2021-08-03T08:30:00',
+              offsetMinutes: null,
+              source: 'exif',
+            },
+            camera: {
+              make: 'Sintética',
+              model: 'Cordillera',
+              lens: null,
+              iso: null,
+              aperture: null,
+              exposureSeconds: null,
+              focalLengthMm: null,
+            },
+            deviceType: 'ANDROID_PHONE',
+            width: 800,
+            height: 600,
+          },
+        ],
+      );
+      const filters = {
+        q: 'amanecer',
+        tag: tag.id,
+        inAlbum: collection.id,
+        kind: 'photo',
+        origin: 'upload',
+        format: 'image/png',
+        camera: 'cordillera',
+        device: 'ANDROID_PHONE',
+        from: '2021-08-01',
+        to: '2021-08-31',
+        minWidth: 800,
+        minHeight: 600,
+        review: 'pending',
+      };
+      const { body: page } = await owner.agent
+        .get(media)
+        .query({ ...filters, limit: 1 })
+        .expect(200);
+      const { body: next } = await owner.agent
+        .get(media)
+        .query({
+          ...filters,
+          limit: 1,
+          cursorId: page.nextCursor.id,
+          sortAt: page.nextCursor.sortAt,
+        })
+        .expect(200);
+      expect(
+        new Set(
+          [...page.items, ...next.items].map(({ id }: { id: string }) => id),
+        ),
+      ).toEqual(new Set([first.id, second.id]));
+      expect(next.nextCursor).toBeNull();
+      expect(
+        (await owner.agent.get(media).query({ q: 'nombre.pn' }).expect(200))
+          .body.items,
+      ).toHaveLength(2);
+      expect(
+        (
+          await owner.agent
+            .get(media)
+            .query({ ...filters, minWidth: 801 })
+            .expect(200)
+        ).body.items,
+      ).toEqual([]);
+      expect(
+        (await stranger.agent.get(media).query(filters).expect(200)).body.items,
+      ).toEqual([]);
+      await owner.agent
+        .get(media)
+        .query({ minDuration: 2, maxDuration: 1 })
+        .expect(400);
+
+      const clip = join(storage.root, 'search-duration.mp4');
+      execFileSync(
+        'ffmpeg',
+        [
+          '-v',
+          'error',
+          '-f',
+          'lavfi',
+          '-i',
+          'color=s=32x32:r=1',
+          '-t',
+          '1',
+          '-c:v',
+          'libx264',
+          '-threads',
+          '1',
+          clip,
+        ],
+        { timeout: 10_000 },
+      );
+      const bytes = await readFile(clip);
+      const video = await registerOriginal(
+        db,
+        { ...storage, maxBytes: 16_384 },
+        {
+          ownerId: owner.id,
+          sourceKey: 'loose:test-clip',
+          originalName: 'clip.mp4',
+          input: Readable.from([bytes]),
+        },
+      );
+      const { body: videos } = await owner.agent
+        .get(media)
+        .query({
+          kind: 'video',
+          format: 'video/mp4',
+          origin: 'loose',
+          minDuration: 0,
+          maxDuration: 1,
+        })
+        .expect(200);
+      expect(videos.items.map(({ id }: { id: string }) => id)).toEqual([
+        video.id,
+      ]);
+      expect(
+        (await owner.agent.get(media).query({ minDuration: 2 }).expect(200))
+          .body.items,
+      ).toEqual([]);
+    });
+
+    it('fase 07 guarda, actualiza y protege las reglas de los álbumes inteligentes', async () => {
+      const owner = await account();
+      const stranger = await account();
+      const first = await register(owner.id, 'rules-first');
+      const second = await register(owner.id, 'rules-second', alternate);
+      const outsidersAlbum = await stranger.agent
+        .post(`${prefix}/albums`)
+        .set(csrf)
+        .send({ name: 'Privado' })
+        .expect(201);
+      const albums = `${prefix}/albums`;
+      const media = `${prefix}/media`;
+      await owner.agent
+        .patch(`${media}/${first.id}`)
+        .set(csrf)
+        .send({ revision: 0, title: 'Panorama' })
+        .expect(200);
+      const data = { name: 'Vistas', rules: { q: 'panorama', kind: 'photo' } };
+      await owner.agent.post(albums).send(data).expect(403);
+      await owner.agent
+        .post(albums)
+        .set(csrf)
+        .send({ ...data, rules: {} })
+        .expect(400);
+      await owner.agent
+        .post(albums)
+        .set(csrf)
+        .send({
+          ...data,
+          rules: { inAlbum: outsidersAlbum.body.id },
+        })
+        .expect(404);
+      const { body: album } = await owner.agent
+        .post(albums)
+        .set(csrf)
+        .send(data)
+        .expect(201);
+      expect(album).toMatchObject({ rules: data.rules, count: 1 });
+      const url = `${albums}/${album.id}`;
+      const contents = () =>
+        owner.agent.get(media).query({ album: album.id }).expect(200);
+      expect(
+        (await contents()).body.items.map(({ id }: { id: string }) => id),
+      ).toEqual([first.id]);
+      await stranger.agent.get(url).expect(404);
+      await stranger.agent
+        .patch(url)
+        .set(csrf)
+        .send({ rules: { q: 'panorama' } })
+        .expect(404);
+      expect(
+        (await stranger.agent.get(media).query({ album: album.id }).expect(200))
+          .body.items,
+      ).toEqual([]);
+      await owner.agent
+        .post(`${url}/items`)
+        .set(csrf)
+        .send({ action: 'add', ids: [second.id] })
+        .expect(409);
+      await owner.agent
+        .patch(`${media}/${second.id}`)
+        .set(csrf)
+        .send({ revision: 0, description: 'Otro panorama' })
+        .expect(200);
+      expect((await owner.agent.get(url).expect(200)).body.count).toBe(2);
+      expect((await contents()).body.items).toHaveLength(2);
+      await owner.agent
+        .patch(url)
+        .set(csrf)
+        .send({ rules: { q: 'otro' } })
+        .expect(200);
+      expect(
+        (await contents()).body.items.map(({ id }: { id: string }) => id),
+      ).toEqual([second.id]);
+      await owner.agent
+        .patch(`${media}/${second.id}`)
+        .set(csrf)
+        .send({ revision: 1, archived: true })
+        .expect(200);
+      expect((await contents()).body.items).toEqual([]);
+      const { body: page } = await owner.agent
+        .get(`${albums}/organization`)
+        .expect(200);
+      expect(page.items).toContainEqual(
+        expect.objectContaining({ id: album.id, smart: true }),
+      );
+      expect(
+        (await owner.agent.get(albums).query({ manual: '1' }).expect(200)).body,
+      ).toEqual([]);
+    });
+
     it('compara similitudes, guarda grupos manuales y conserva originales aislados', async () => {
       const owner = await account();
       const outsider = await account();

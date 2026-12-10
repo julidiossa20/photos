@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Buscar combina texto, etiquetas, álbumes, fechas, procedencia, datos técnicos y estado de organización. Las búsquedas se pueden guardar como álbumes inteligentes que se actualizan con la biblioteca.
+
 - El visor permite comparar fotos similares lado a lado con su resolución, tamaño y metadatos. Desde Organizar puedes volver a grupos de ráfagas, versiones o similares, elegir la representante y deshacer agrupaciones conservando los originales.
 
 - La recuperación del administrador se confirma en Crear cuenta con el correo y la contraseña del entorno. El restablecimiento de cuentas familiares sigue disponible desde Perfil.

@@ -3,16 +3,58 @@ import { type FormEvent, useId, useState } from 'react';
 import { Button } from '../../core/Button';
 import { Feedback } from '../../core/Feedback';
 import styles from './LibraryPage.module.css';
+import { needLabels, reviewLabels } from './ReviewCenter';
+import { SearchReferenceSelect } from './SearchReferenceSelect';
+
+const numericFilters = [
+  {
+    field: 'minWidth',
+    label: 'Ancho mínimo (px)',
+    min: 1,
+    max: 100_000,
+    step: 1,
+  },
+  {
+    field: 'minHeight',
+    label: 'Alto mínimo (px)',
+    min: 1,
+    max: 100_000,
+    step: 1,
+  },
+  {
+    field: 'minDuration',
+    label: 'Duración mínima (s)',
+    min: 0,
+    max: 2_678_400,
+    step: 'any',
+  },
+  {
+    field: 'maxDuration',
+    label: 'Duración máxima (s)',
+    min: 0,
+    max: 2_678_400,
+    step: 'any',
+  },
+] as const;
 
 export function MediaSearchForm({
   initial = {},
   onSearch,
+  editingRules = false,
+  organizationFilters = true,
+  busy = false,
 }: {
   initial?: MediaSearch;
   onSearch(search: MediaSearch): void;
+  editingRules?: boolean;
+  organizationFilters?: boolean;
+  busy?: boolean;
 }) {
   const [error, setError] = useState('');
+  const [reset, setReset] = useState(0);
   const errorId = useId();
+  const advanced = Object.keys(initial).some((key) => key !== 'q');
+  const [referencesActive, setReferencesActive] = useState(advanced);
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const data = Object.fromEntries(
@@ -22,7 +64,11 @@ export function MediaSearchForm({
     );
     const result = mediaSearchSchema.safeParse(data);
     if (!result.success) {
-      setError('Revisa los filtros y el orden de las fechas.');
+      setError('Revisa los filtros, el orden de las fechas y las duraciones.');
+      return;
+    }
+    if (editingRules && !Object.keys(result.data).length) {
+      setError('Añade al menos un filtro para guardar las reglas.');
       return;
     }
     setError('');
@@ -34,6 +80,7 @@ export function MediaSearchForm({
       onSubmit={submit}
       onReset={() => {
         setError('');
+        setReset((value) => value + 1);
         onSearch({});
       }}
     >
@@ -47,14 +94,10 @@ export function MediaSearchForm({
         />
       </label>
       <details
-        open={Boolean(
-          initial.kind ||
-            initial.from ||
-            initial.to ||
-            initial.camera ||
-            initial.device ||
-            initial.location,
-        )}
+        open={advanced}
+        onToggle={(event) => {
+          if (event.currentTarget.open) setReferencesActive(true);
+        }}
       >
         <summary>Más filtros</summary>
         <div className={styles.searchFilters}>
@@ -111,6 +154,75 @@ export function MediaSearchForm({
               <option value="no">Sin ubicación</option>
             </select>
           </label>
+          <SearchReferenceSelect
+            key={`tag-${reset}`}
+            field="tag"
+            initial={initial.tag}
+            active={referencesActive}
+          />
+          <SearchReferenceSelect
+            key={`album-${reset}`}
+            field="inAlbum"
+            initial={initial.inAlbum}
+            active={referencesActive}
+          />
+          <label>
+            Procedencia
+            <select name="origin" defaultValue={initial.origin ?? ''}>
+              <option value="">Todas</option>
+              <option value="upload">Carga directa</option>
+              <option value="takeout">Lote de carpeta o ZIP</option>
+              <option value="loose">Importación local de archivos</option>
+            </select>
+          </label>
+          <label>
+            Formato
+            <select name="format" defaultValue={initial.format ?? ''}>
+              <option value="">Todos</option>
+              <option value="image/jpeg">JPEG</option>
+              <option value="image/png">PNG</option>
+              <option value="video/mp4">MP4</option>
+            </select>
+          </label>
+          {numericFilters.map(({ field, label, min, max, step }) => (
+            <label key={field}>
+              {label}
+              <input
+                name={field}
+                type="number"
+                min={min}
+                max={max}
+                step={step}
+                defaultValue={initial[field]}
+              />
+            </label>
+          ))}
+          {organizationFilters && (
+            <>
+              <label>
+                Estado de revisión
+                <select name="review" defaultValue={initial.review ?? ''}>
+                  <option value="">Todos</option>
+                  {Object.entries(reviewLabels).map(([key, label]) => (
+                    <option key={key} value={key}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Organización
+                <select name="need" defaultValue={initial.need ?? ''}>
+                  <option value="">Cualquier estado</option>
+                  {Object.entries(needLabels).map(([key, label]) => (
+                    <option key={key} value={key}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </>
+          )}
         </div>
       </details>
       {error && (
@@ -119,10 +231,14 @@ export function MediaSearchForm({
         </Feedback>
       )}
       <div className={styles.actions}>
-        <Button type="submit">Buscar</Button>
-        <Button type="reset" variant="subtle">
-          Limpiar filtros
+        <Button type="submit" disabled={busy}>
+          {editingRules ? 'Guardar reglas' : 'Buscar'}
         </Button>
+        {!editingRules && (
+          <Button type="reset" variant="subtle">
+            Limpiar filtros
+          </Button>
+        )}
       </div>
     </form>
   );

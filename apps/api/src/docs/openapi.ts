@@ -7,6 +7,8 @@ import {
   folderInputSchema,
   folderUpdateSchema,
   loginSchema,
+  mediaFormats,
+  mediaOrigins,
   mediaPeriodSchema,
   mediaTagInputSchema,
   mediaTimelineSchema,
@@ -694,10 +696,18 @@ export const openApi = {
       get: {
         summary: 'Listar álbumes propios',
         security: [{ webSession: [] }, { androidBearer: [] }],
+        parameters: [
+          { name: 'manual', in: 'query', schema: { const: '1' } },
+          {
+            name: 'offset',
+            in: 'query',
+            schema: { type: 'integer', minimum: 0, maximum: 100000 },
+          },
+        ],
         responses: { '200': response('Álbumes'), '401': error },
       },
       post: {
-        summary: 'Crear un álbum',
+        summary: 'Crear un álbum manual o inteligente con reglas',
         security: [{ webSession: [] }, { androidBearer: [] }],
         requestBody: {
           required: true,
@@ -707,7 +717,12 @@ export const openApi = {
             },
           },
         },
-        responses: { '201': response('Álbum'), '400': error, '403': error },
+        responses: {
+          '201': response('Álbum'),
+          '400': error,
+          '403': error,
+          '404': error,
+        },
       },
     },
     '/albums/{id}': {
@@ -725,7 +740,7 @@ export const openApi = {
         responses: { '200': response('Álbum'), '404': error },
       },
       patch: {
-        summary: 'Editar la información o portada del álbum',
+        summary: 'Editar la información, portada manual o reglas del álbum',
         security: [{ webSession: [] }, { androidBearer: [] }],
         requestBody: {
           required: true,
@@ -735,7 +750,12 @@ export const openApi = {
             },
           },
         },
-        responses: { '200': response('Álbum'), '400': error, '404': error },
+        responses: {
+          '200': response('Álbum'),
+          '400': error,
+          '404': error,
+          '409': error,
+        },
       },
     },
     '/albums/organization': {
@@ -913,6 +933,19 @@ export const openApi = {
           },
           { name: 'location', in: 'query', schema: { enum: ['yes', 'no'] } },
           { name: 'tag', in: 'query', schema: collectionId.schema },
+          { name: 'inAlbum', in: 'query', schema: collectionId.schema },
+          { name: 'format', in: 'query', schema: { enum: mediaFormats } },
+          { name: 'origin', in: 'query', schema: { enum: mediaOrigins } },
+          ...['minWidth', 'minHeight'].map((name) => ({
+            name,
+            in: 'query',
+            schema: { type: 'integer', minimum: 1, maximum: 100000 },
+          })),
+          ...['minDuration', 'maxDuration'].map((name) => ({
+            name,
+            in: 'query',
+            schema: { type: 'number', minimum: 0, maximum: 2678400 },
+          })),
           { name: 'need', in: 'query', schema: { enum: organizationNeeds } },
           { name: 'review', in: 'query', schema: { enum: reviewStates } },
           {

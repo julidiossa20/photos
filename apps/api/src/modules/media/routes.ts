@@ -11,6 +11,7 @@ import {
   photoRepresentativeSchema,
   reviewLimit,
   reviewUpdateSchema,
+  validMediaSearchBounds,
 } from '@photos/shared';
 import { type Response, Router } from 'express';
 import type { DataSource } from 'typeorm';
@@ -91,7 +92,7 @@ const listQuery = z
       .optional(),
   })
   .refine((value) => Boolean(value.sortAt) === Boolean(value.cursorId))
-  .refine(({ from, to }) => !from || !to || from <= to)
+  .refine(validMediaSearchBounds)
   .refine(({ album, excludeAlbum }) => !(album && excludeAlbum))
   .refine(
     ({ review, need, view, album, excludeAlbum }) =>

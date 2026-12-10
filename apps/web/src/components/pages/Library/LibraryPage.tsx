@@ -5,6 +5,7 @@ import {
   type MediaTimelineScope,
   type MediaUpdate,
   type MediaView,
+  mediaSearchFields,
   mediaSearchSchema,
   mediaTimelineScopeSchema,
   type ReviewState,
@@ -31,8 +32,9 @@ import {
   reviewSelectionLimit,
   runReviewBatches,
 } from './reviewSelection';
-import { SelectionToolbar } from './SelectionToolbar';
 import { SelectionPeriod } from './SelectionPeriod';
+import { SelectionToolbar } from './SelectionToolbar';
+import { SmartAlbumDialog } from './SmartAlbumDialog';
 import {
   periodLabel,
   TimelineControls,
@@ -67,17 +69,11 @@ const empty: Record<MediaView, [string, string?]> = {
   archive: ['El archivo está vacío'],
   trash: ['La papelera está vacía'],
 };
-const filterKeys = [
-  'q',
-  'kind',
-  'from',
-  'to',
-  'camera',
-  'device',
-  'location',
-  'tag',
-  'review',
-  'need',
+const filterKeys = Object.keys(mediaSearchFields) as (keyof MediaSearch)[];
+const categories = [
+  { kind: undefined, label: 'Todos' },
+  { kind: 'photo', label: 'Fotos' },
+  { kind: 'video', label: 'Vídeos' },
 ] as const;
 
 export function LibraryPage() {
@@ -169,6 +165,7 @@ function LibraryContent({
   const [busy, setBusy] = useState(false);
   const [selectionError, setSelectionError] = useState('');
   const [albumFeedback, setAlbumFeedback] = useState('');
+  const [showRules, setShowRules] = useState(false);
   const selectionAnchor = useRef<string>(undefined);
   const selectionRevisions = useRef(new Map<string, number>());
   const stopReview = useRef(false);
@@ -549,9 +546,9 @@ function LibraryContent({
       (existing) => {
         const updated = new URLSearchParams(existing);
         for (const key of filterKeys) {
-          if (key === 'tag' || key === 'review' || key === 'need') continue;
+          if (!searching && (key === 'review' || key === 'need')) continue;
           const filter = value[key];
-          if (filter) updated.set(key, filter);
+          if (filter !== undefined) updated.set(key, String(filter));
           else updated.delete(key);
         }
         return updated;
@@ -674,14 +671,29 @@ function LibraryContent({
                 <>
                   <HelpLink
                     article={albumId ? 'albums' : 'library'}
+                    section={
+                      album?.rules
+                        ? 'guardar-un-álbum-inteligente'
+                        : searching && !albumId
+                          ? 'combinar-filtros'
+                          : undefined
+                    }
                     topic={albumId ? 'álbumes' : 'Fotografías'}
                   />
-                  {albumId && album && !adding && (
+                  {albumId && album && !album.rules && !adding && (
                     <ButtonLink
                       to={`/library?album=${encodeURIComponent(albumId)}&add=1`}
                     >
                       <Icon name="plus" /> Añadir fotos y vídeos
                     </ButtonLink>
+                  )}
+                  {album?.rules && (
+                    <Button
+                      variant="secondary"
+                      onClick={() => setShowRules(true)}
+                    >
+                      Editar reglas
+                    </Button>
                   )}
                   {album?.customCoverId && !adding && (
                     <Button
@@ -790,6 +802,7 @@ function LibraryContent({
         )}
         {album && (
           <p className={styles.albumDetails}>
+            {album.rules && 'Álbum inteligente · '}
             {album.description && `${album.description} · `}
             {album.count} {album.count === 1 ? 'elemento' : 'elementos'}
           </p>
@@ -801,7 +814,7 @@ function LibraryContent({
         )}
         {albumError && <Feedback error>{albumError}</Feedback>}
         {albumFeedback && <Feedback>{albumFeedback}</Feedback>}
-        {adding && albumId && album && (
+        {adding && albumId && album && !album.rules && (
           <AlbumMediaPicker
             key={albumId}
             albumId={albumId}
@@ -872,7 +885,35 @@ function LibraryContent({
             key={locationSearch}
             initial={search}
             onSearch={setFilters}
+            organizationFilters={searching && view === 'library' && !albumId}
           />
+        )}
+        {searching && (
+          <div className={styles.actions}>
+            {categories.map(({ kind, label }) => (
+              <Button
+                key={label}
+                type="button"
+                variant={search.kind === kind ? 'secondary' : 'subtle'}
+                aria-pressed={search.kind === kind}
+                onClick={() => setFilters({ ...search, kind })}
+              >
+                {label}
+              </Button>
+            ))}
+            {view === 'library' &&
+              !albumId &&
+              !importId &&
+              Object.keys(search).length > 0 && (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  onClick={() => setShowRules(true)}
+                >
+                  Guardar como álbum inteligente
+                </Button>
+              )}
+          </div>
         )}
         {search.tag && (
           <Button
@@ -950,9 +991,15 @@ function LibraryContent({
               setAlbumFeedback(message);
               if (scopedReview) refreshAffected(added);
             }}
-            onUnlink={albumId ? () => void changeAlbum() : undefined}
+            onUnlink={
+              albumId && album && !album.rules
+                ? () => void changeAlbum()
+                : undefined
+            }
             onCover={
               albumId &&
+              album &&
+              !album.rules &&
               selected.length === 1 &&
               page?.items.some(
                 (item) => item.id === selected[0] && item.kind === 'photo',
@@ -1061,6 +1108,23 @@ function LibraryContent({
           periods={periods}
           active={active}
           onPeriod={showPeriod}
+        />
+      )}
+      {showRules && (
+        <SmartAlbumDialog
+          album={album?.rules ? album : undefined}
+          rules={album?.rules ?? search}
+          onClose={() => setShowRules(false)}
+          onSaved={(value) => {
+            setShowRules(false);
+            if (value.id === albumId) {
+              setAlbum(value);
+              setAlbumFeedback('Reglas guardadas.');
+              refresh();
+            } else {
+              navigate(`/library?album=${value.id}`);
+            }
+          }}
         />
       )}
     </div>

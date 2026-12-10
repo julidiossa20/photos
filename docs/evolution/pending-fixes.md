@@ -14,3 +14,6 @@ Registro único de mejoras y validaciones pendientes para después de la fase 11
 | F06-001       | 06   | Medir latencia y calidad de sugerencias con bibliotecas grandes y muestras de ráfagas y ediciones. | Media     | Diferido |
 | F06-002       | 06   | Ampliar la validación visual y de accesibilidad de la comparación en móvil y WebView.              | Baja      | Diferido |
 | F06-003       | 06   | Incluir agrupaciones en la exportación portátil de la biblioteca.                                  | Media     | Diferido |
+| F07-001       | 07   | Medir las búsquedas combinadas y los álbumes inteligentes con bibliotecas grandes.                 | Media     | Diferido |
+| F07-002       | 07   | Ampliar la validación de los filtros con teclado, lectores de pantalla y WebView.                  | Baja      | Diferido |
+| F07-003       | 07   | Incluir las reglas de álbumes inteligentes en la exportación portátil.                             | Media     | Diferido |

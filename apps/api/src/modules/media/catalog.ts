@@ -219,14 +219,27 @@ export async function listMedia(
     archive: "item.trashed_at IS NULL AND item.metadata->>'archived' = 'true'",
     trash: 'item.trashed_at IS NOT NULL',
   }[view];
-  const album = `AND ($2::uuid IS NULL OR EXISTS (
-    SELECT 1 FROM album_media member WHERE member.album_id = $2
-      AND member.owner_id = item.owner_id AND member.media_id = item.id
-  ))`;
-  const parameters: (string | number | null)[] = [ownerId, albumId ?? null];
+  const [album]: { rules: MediaSearch | null }[] = albumId
+    ? await db.query(
+        'SELECT rules FROM albums WHERE owner_id = $1 AND id = $2',
+        [ownerId, albumId],
+      )
+    : [];
+  const parameters: (string | number)[] = [ownerId];
   const sortKey = timeline ? captureTieSql : 'item.sort_at';
   const bind = (value: string | number) => `$${parameters.push(value)}`;
   const conditions = [filter, ...mediaSearchConditions(search, bind)];
+  if (album?.rules) {
+    conditions.push(
+      libraryVisibility,
+      ...mediaSearchConditions(album.rules, bind),
+    );
+  } else if (albumId) {
+    conditions.push(`EXISTS (
+      SELECT 1 FROM album_media member WHERE member.album_id = ${bind(albumId)}
+        AND member.owner_id = item.owner_id AND member.media_id = item.id
+    )`);
+  }
   if (only)
     conditions.push(
       `item.id = ANY(string_to_array(${bind(only.join(','))}, ',')::uuid[])`,
@@ -275,7 +288,7 @@ export async function listMedia(
     .filter(Boolean)
     .join(', ');
   const rows: CatalogRow[] = await db.query(
-    `${select} AND ${conditions.join(' AND ')} ${album}
+    `${select} AND ${conditions.join(' AND ')}
       ORDER BY ${order} LIMIT ${bind(limit + 1)}`,
     parameters,
   );

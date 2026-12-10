@@ -1,6 +1,6 @@
 import type { EntityManager } from 'typeorm';
 import { HttpError } from '../../common/errors.js';
-import { noAlbum } from './album-summary.js';
+import { noAlbum, smartAlbumMembership } from './album-summary.js';
 
 export async function addAlbumItems(
   manager: EntityManager,
@@ -8,11 +8,12 @@ export async function addAlbumItems(
   albumIds: string[],
   mediaIds: string[],
 ) {
-  const albums: unknown[] = await manager.query(
-    'SELECT id FROM albums WHERE owner_id = $1 AND id = ANY($2::uuid[]) ORDER BY id FOR UPDATE',
+  const albums: { smart: boolean }[] = await manager.query(
+    'SELECT rules IS NOT NULL AS smart FROM albums WHERE owner_id = $1 AND id = ANY($2::uuid[]) ORDER BY id FOR UPDATE',
     [owner, albumIds],
   );
   if (albums.length !== albumIds.length) throw noAlbum();
+  if (albums.some(({ smart }) => smart)) throw smartAlbumMembership();
   const items: unknown[] = await manager.query(
     'SELECT id FROM media WHERE owner_id = $1 AND id = ANY($2::uuid[]) AND trashed_at IS NULL ORDER BY id FOR SHARE',
     [owner, mediaIds],

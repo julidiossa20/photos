@@ -1,10 +1,15 @@
 import { z } from 'zod';
+import { type MediaSearch, mediaSearchSchema } from './media-catalog.js';
 import { collectionName } from './organization.js';
 
+const smartAlbumRules = mediaSearchSchema.refine((rules) =>
+  Object.values(rules).some((value) => value !== undefined),
+);
 export const albumInputSchema = z.strictObject({
   name: collectionName,
   description: z.string().trim().max(2048).nullable().optional(),
   folderId: z.uuid().nullable().optional(),
+  rules: smartAlbumRules.optional(),
 });
 export const albumUpdateSchema = albumInputSchema
   .partial()
@@ -20,5 +25,6 @@ export type Album = {
   count: number;
   folderId?: string | null;
   customCoverId?: string | null;
+  rules?: MediaSearch | null;
 };
 export type AlbumOrigin = { jobId: string; folder: string; count: number };

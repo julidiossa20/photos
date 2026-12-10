@@ -321,7 +321,7 @@ export function createApi({
       if (timeline) query.set('timeline', timeline);
       if (options?.importId) query.set('import', options.importId);
       for (const [field, value] of Object.entries(search)) {
-        if (value) query.set(field, value);
+        if (value !== undefined) query.set(field, String(value));
       }
       if (cursor) {
         query.set('sortAt', cursor.sortAt);
@@ -401,6 +401,8 @@ export function createApi({
       ),
     listAlbums: (signal?: AbortSignal) =>
       authenticated<Album[]>('/albums', {}, signal),
+    listSearchAlbums: (offset: number, signal?: AbortSignal) =>
+      authenticated<Album[]>(`/albums?manual=1&offset=${offset}`, {}, signal),
     listOrganization: (
       filters: OrganizationQuery = {},
       signal?: AbortSignal,

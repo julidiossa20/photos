@@ -16,10 +16,14 @@ export function mediaSearchConditions(
   if (filters.review)
     conditions.push(`item.review_state = ${bind(filters.review)}`);
   if (filters.need) conditions.push(reviewNeedsSql[filters.need]);
-  if (filters.q)
+  if (filters.q) {
+    const term = bind(filters.q);
     conditions.push(
-      `${vector} @@ plainto_tsquery('simple', ${bind(filters.q)})`,
+      `(${vector} @@ plainto_tsquery('simple', ${term})
+        OR strpos(lower(item.metadata->>'originalName'), lower(${term})) > 0
+        OR strpos(lower(item.metadata->>'title'), lower(${term})) > 0)`,
     );
+  }
   if (filters.kind)
     conditions.push(`item.metadata->>'kind' = ${bind(filters.kind)}`);
   const capture = `left(${captureTimeSql}, 10)`;
@@ -57,5 +61,31 @@ export function mediaSearchConditions(
     conditions.push(`EXISTS (SELECT 1 FROM media_tag_memberships membership
       WHERE membership.owner_id = item.owner_id AND membership.media_id = item.id
         AND membership.tag_id = ${bind(filters.tag)})`);
+  if (filters.inAlbum)
+    conditions.push(`EXISTS (SELECT 1 FROM album_media member
+      WHERE member.owner_id = item.owner_id AND member.media_id = item.id
+        AND member.album_id = ${bind(filters.inAlbum)})`);
+  if (filters.origin)
+    conditions.push(`EXISTS (SELECT 1 FROM media_sources source
+      WHERE source.owner_id = item.owner_id AND source.media_id = item.id
+        AND split_part(source.source_key, ':', 1) = ${bind(filters.origin)})`);
+  if (filters.format)
+    conditions.push(`item.metadata->>'mime' = ${bind(filters.format)}`);
+  if (filters.minWidth !== undefined)
+    conditions.push(
+      `(item.metadata->>'width')::integer >= ${bind(String(filters.minWidth))}::integer`,
+    );
+  if (filters.minHeight !== undefined)
+    conditions.push(
+      `(item.metadata->>'height')::integer >= ${bind(String(filters.minHeight))}::integer`,
+    );
+  if (filters.minDuration !== undefined)
+    conditions.push(
+      `(item.metadata->'video'->>'durationSeconds')::numeric >= ${bind(String(filters.minDuration))}::numeric`,
+    );
+  if (filters.maxDuration !== undefined)
+    conditions.push(
+      `(item.metadata->'video'->>'durationSeconds')::numeric <= ${bind(String(filters.maxDuration))}::numeric`,
+    );
   return conditions;
 }
