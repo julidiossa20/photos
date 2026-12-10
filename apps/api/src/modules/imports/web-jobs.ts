@@ -1,23 +1,56 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import type { DataSource, QueryRunner } from 'typeorm';
 import { z } from 'zod';
 import { HttpError } from '../../common/errors.js';
+import { openOriginal } from '../storage/originals.js';
 import type { StorageSettings } from '../storage/volume.js';
-import { discardTakeoutFolder, stagedTakeoutFolder } from './folder-upload.js';
+import {
+  archivePreparation,
+  preparedArchivePaths,
+} from './archive-preparation.js';
+import {
+  discardTakeoutArchives,
+  discardTakeoutFolder,
+  stagedTakeoutArchives,
+  stagedTakeoutFolder,
+} from './folder-upload.js';
 import { resolveTakeoutSources } from './inbox.js';
 import { importTakeout } from './takeout-import.js';
 import type { TakeoutPart } from './takeout-input.js';
 
 const lockClass = 1917834504;
 const lockSql = `${lockClass}, 1`;
+const associations = {
+  albumIds: z.array(z.uuid()).max(20).optional(),
+  tagIds: z.array(z.uuid()).max(50).optional(),
+  groupAlbums: z.record(z.string().max(1024), z.uuid()).optional(),
+  revision: z
+    .string()
+    .regex(/^[0-9a-f]{64}$/)
+    .optional(),
+};
 export const takeoutSelection = z
   .array(z.string().regex(/^[0-9a-f]{64}$/))
   .min(1)
   .max(128)
   .refine((ids) => ids.length === new Set(ids).size);
 const sources = z.discriminatedUnion('kind', [
-  z.strictObject({ kind: z.literal('folder') }),
-  z.strictObject({ kind: z.literal('inbox'), sources: takeoutSelection }),
+  z.strictObject({
+    kind: z.literal('folder'),
+    staging: z.literal(false).optional(),
+    reserved: z.number().int().nonnegative().optional(),
+    ...associations,
+  }),
+  z.strictObject({
+    kind: z.literal('archive'),
+    preparation: archivePreparation.optional(),
+    ...associations,
+  }),
+  z.strictObject({
+    kind: z.literal('inbox'),
+    sources: takeoutSelection,
+    ...associations,
+  }),
 ]);
 type Source = z.infer<typeof sources>;
 
@@ -67,7 +100,12 @@ export async function releaseWebImport(runner: QueryRunner) {
   }
 }
 
-export async function listWebImports(db: DataSource, owner: string) {
+export async function listWebImports(
+  db: DataSource,
+  owner: string,
+  offset = 0,
+  limit = 20,
+) {
   return db.query<
     {
       id: string;
@@ -75,22 +113,41 @@ export async function listWebImports(db: DataSource, owner: string) {
       completed: number;
       failed: number;
       total: number;
+      mediaTotal: number;
+      updatedAt: string;
       kind: Source['kind'];
+      preparationExpiresAt: string | null;
+      results: Record<string, number>;
     }[]
   >(
     `SELECT job.id, ${importJobStatusSql} AS status,
         job.web_source->>'kind' AS kind,
-        COALESCE((job.summary->>'media')::integer, 0) AS total,
-        counts.completed, counts.failed
+        job.preparation_expires_at AS "preparationExpiresAt",
+        job.updated_at AS "updatedAt",
+        COALESCE((job.summary->>'media')::integer, 0) AS "mediaTotal",
+        counts.total, counts.completed, counts.failed,
+        jsonb_build_object('conserved', counts.conserved, 'verified', counts.verified,
+          'incompatible', counts.incompatible, 'auxiliary', counts.auxiliary, 'damaged', counts.damaged,
+          'pending', counts.pending, 'cancelled', counts.cancelled) AS results
       FROM (SELECT * FROM import_jobs WHERE owner_id = $1 AND web_source IS NOT NULL
-        ORDER BY updated_at DESC, id DESC LIMIT 20) job
+        AND web_source->'preparation'->>'phase' IS DISTINCT FROM 'preparing'
+        AND web_source->>'staging' IS DISTINCT FROM 'true'
+        ORDER BY updated_at DESC, id DESC OFFSET $2 LIMIT $3) job
       CROSS JOIN LATERAL (
-        SELECT count(*) FILTER (WHERE status = 'finished')::integer AS completed,
-          count(*) FILTER (WHERE status = 'failed')::integer AS failed
+        SELECT count(*)::integer AS total,
+          count(*) FILTER (WHERE result IN ('conserved', 'verified'))::integer AS completed,
+          count(*) FILTER (WHERE result IN ('failed', 'damaged', 'metadata_conflict') OR error_code IS NOT NULL)::integer AS failed,
+          count(*) FILTER (WHERE result = 'conserved')::integer AS conserved,
+          count(*) FILTER (WHERE result = 'verified')::integer AS verified,
+          count(*) FILTER (WHERE result = 'incompatible')::integer AS incompatible,
+          count(*) FILTER (WHERE result = 'auxiliary')::integer AS auxiliary,
+          count(*) FILTER (WHERE result = 'damaged')::integer AS damaged,
+          count(*) FILTER (WHERE result = 'pending')::integer AS pending,
+          count(*) FILTER (WHERE result = 'cancelled')::integer AS cancelled
         FROM import_entries WHERE job_id = job.id AND owner_id = $1
       ) counts
       ORDER BY job.updated_at DESC, job.id DESC`,
-    [owner],
+    [owner, offset, limit],
   );
 }
 
@@ -103,15 +160,18 @@ export async function openWebImport(
   if (retry) {
     await runner.query(
       `UPDATE import_jobs SET status = 'running', web_worker_pid = pg_backend_pid(),
-        cancel_requested = false, updated_at = now() WHERE owner_id = $1 AND id = $2`,
+      cancel_requested = false,
+      preparation_expires_at = CASE WHEN preparation_expires_at IS NULL THEN now() + interval '48 hours' ELSE preparation_expires_at END,
+      updated_at = now() WHERE owner_id = $1 AND id = $2`,
       [owner, retry],
     );
     return retry;
   }
   const id = randomUUID();
   await runner.query(
-    `INSERT INTO import_jobs (id, owner_id, status, summary, web_source, web_worker_pid)
-      VALUES ($1, $2, 'running', '{}', $3, pg_backend_pid())`,
+    `INSERT INTO import_jobs (id, owner_id, status, summary, web_source, web_worker_pid,
+      preparation_received_at, preparation_expires_at)
+    VALUES ($1, $2, 'running', '{}', $3, pg_backend_pid(), now(), now() + interval '48 hours')`,
     [id, owner, source],
   );
   return id;
@@ -149,7 +209,9 @@ export async function retryWebSource(
   id: string,
 ) {
   const [job] = await runner.query(
-    'SELECT status, web_source FROM import_jobs WHERE owner_id = $1 AND id = $2 AND web_source IS NOT NULL',
+    `SELECT status, web_source FROM import_jobs WHERE owner_id = $1 AND id = $2 AND web_source IS NOT NULL
+      AND web_source->'preparation'->>'phase' IS DISTINCT FROM 'preparing'
+      AND web_source->>'staging' IS DISTINCT FROM 'true'`,
     [owner, id],
   );
   if (!job) throw importNotFound();
@@ -171,6 +233,14 @@ export async function webSourceParts(
       () => undefined,
     );
     if (folder) return [folder];
+  }
+  if (source.kind === 'archive') {
+    if (source.preparation)
+      return preparedArchivePaths(storage, id, source.preparation);
+    const archives = await stagedTakeoutArchives(storage, id).catch(
+      () => undefined,
+    );
+    if (archives) return archives;
   }
   throw new HttpError(
     409,
@@ -199,12 +269,14 @@ export function runWebImport(
   jobId: string,
   parts: TakeoutPart[],
   kind: Source['kind'],
+  options: Pick<Source, 'albumIds' | 'tagIds' | 'groupAlbums' | 'revision'>,
 ) {
   void importTakeout(db, storage, {
     ownerId,
     jobId,
     parts,
     runner,
+    ...options,
     async shouldCancel() {
       const [job] = await runner.query(
         'SELECT cancel_requested FROM import_jobs WHERE owner_id = $1 AND id = $2',
@@ -214,8 +286,53 @@ export function runWebImport(
     },
   })
     .then(async ({ status }) => {
-      if (kind === 'folder' && status === 'finished')
+      if (kind === 'inbox' || status !== 'finished') return;
+      const [report]: { safe: boolean }[] = await runner.query(
+        `SELECT count(*) > 0 AND
+          bool_and(result IN ('conserved', 'verified') AND media_id IS NOT NULL) AS safe
+        FROM import_entries WHERE owner_id = $1 AND job_id = $2`,
+        [ownerId, jobId],
+      );
+      if (!report?.safe) return;
+      const originals: { sha256: string; size: string }[] = await runner.query(
+        `SELECT DISTINCT item.sha256, object.size_bytes AS size
+         FROM import_entries entry
+         JOIN media item ON item.owner_id = entry.owner_id AND item.id = entry.media_id
+         JOIN media_objects object ON object.owner_id = item.owner_id AND object.sha256 = item.sha256
+         WHERE entry.owner_id = $1 AND entry.job_id = $2`,
+        [ownerId, jobId],
+      );
+      if (!originals.length) return;
+      for (const { sha256, size } of originals) {
+        const { stream, size: actual } = await openOriginal(
+          storage,
+          ownerId,
+          sha256,
+        );
+        try {
+          if (actual !== Number(size)) return;
+          const hash = createHash('sha256');
+          for await (const chunk of stream) hash.update(chunk);
+          if (hash.digest('hex') !== sha256) return;
+        } finally {
+          stream.destroy();
+        }
+      }
+      if (kind === 'folder') {
         await discardTakeoutFolder(storage, jobId);
+        await runner.query(
+          `UPDATE import_jobs SET web_source = jsonb_set(web_source, '{reserved}', '0')
+           WHERE owner_id = $1 AND id = $2 AND web_source ? 'reserved'`,
+          [ownerId, jobId],
+        );
+      } else {
+        await discardTakeoutArchives(storage, jobId);
+        await runner.query(
+          `UPDATE import_jobs SET web_source = jsonb_set(web_source, '{preparation,reserved}', '0')
+           WHERE owner_id = $1 AND id = $2 AND web_source->'preparation' IS NOT NULL`,
+          [ownerId, jobId],
+        );
+      }
     })
     .catch(() => failWebImport(runner, ownerId, jobId))
     .finally(() => releaseWebImport(runner))

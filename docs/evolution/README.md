@@ -26,9 +26,10 @@ Consulta el plan maestro, el seguimiento y la ficha de la fase actual. Revisa el
 ## Lista de comprobación por fase
 
 - [ ] Revisar los requisitos, riesgos y decisiones pendientes. Presentar el diseño cuando requiera aprobación.
-- [ ] Implementar el alcance aprobado y ejecutar las comprobaciones pertinentes.
+- [ ] Implementar el alcance aprobado junto con sus artículos de ayuda y documentación técnica.
 - [ ] Validar el flujo habitual y revisar seguridad, rendimiento y accesibilidad según el cambio.
 - [ ] Actualizar la ficha de fase, el seguimiento y Unreleased en el changelog. Entregar resultados y limitaciones.
+- [ ] Verificar el [criterio de guía de usuario de AGENTS.md](../../AGENTS.md), incluidos los pasos y ejemplos contra la aplicación.
 - [ ] Recibir la revisión independiente de ChatGPT, resolver las observaciones y esperar la aprobación del usuario.
 
 Continúa con la siguiente fase cuando el usuario lo indique.

@@ -20,6 +20,8 @@ import { AlbumFolders1760000013000 } from './migrations/1760000013000-album-fold
 import { MediaOrganization1760000014000 } from './migrations/1760000014000-media-organization.js';
 import { MetadataReview1760000015000 } from './migrations/1760000015000-metadata-review.js';
 import { MediaReviewQueue1760000016000 } from './migrations/1760000016000-media-review-queue.js';
+import { Phase05ImportRecovery1760000017000 } from './migrations/1760000017000-phase05-import-recovery.js';
+import { Phase05ImportReport1760000018000 } from './migrations/1760000018000-phase05-import-report.js';
 
 export function makeDataSource(
   config: Pick<Config, 'DATABASE_URL' | 'DB_POOL_MAX'>,
@@ -51,6 +53,8 @@ export function makeDataSource(
       MediaOrganization1760000014000,
       MetadataReview1760000015000,
       MediaReviewQueue1760000016000,
+      Phase05ImportRecovery1760000017000,
+      Phase05ImportReport1760000018000,
     ],
   });
 }

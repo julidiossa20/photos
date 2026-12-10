@@ -1,11 +1,21 @@
-import type { TakeoutInbox, TakeoutJob, TakeoutPreview } from '@photos/shared';
+import type {
+  MediaTag,
+  TakeoutEntries,
+  TakeoutDestinations,
+  TakeoutInbox,
+  TakeoutJob,
+  TakeoutPreview,
+} from '@photos/shared';
 import { useCallback, useEffect, useState } from 'react';
 import { api, errorMessage } from '../../../services/api';
-import { Button } from '../../core/Button';
+import { Button, ButtonLink } from '../../core/Button';
 import { Feedback } from '../../core/Feedback';
 import { Panel } from '../../core/Panel';
 import styles from './LibraryUpload.module.css';
 import { TakeoutFolderPicker } from './TakeoutFolderPicker';
+import { appendFolderFile } from './takeoutFolderForm';
+import { CollectionPicker } from './CollectionPicker';
+import { TagPicker } from './TagPicker';
 
 const jobStatus = {
   running: 'Importando',
@@ -15,18 +25,82 @@ const jobStatus = {
   interrupted: 'Importación interrumpida',
 } satisfies Record<TakeoutJob['status'], string>;
 
-export function TakeoutImport({ onImported }: { onImported: () => void }) {
+const entryStatus = {
+  pending: 'Pendiente',
+  finished: 'Conservado',
+  failed: 'Con errores',
+} as const;
+
+const sourceNames = { folder: 'Carpeta', archive: 'ZIP', inbox: 'Bandeja' };
+const resultLabels = {
+  conserved: 'Originales incorporados',
+  verified: 'Originales existentes verificados',
+  incompatible: 'Formatos incompatibles',
+  auxiliary: 'Archivos auxiliares',
+  damaged: 'Archivos dañados',
+  pending: 'Pendientes',
+  cancelled: 'Cancelados',
+} as const;
+
+function describeEntry(entry: {
+  status: 'pending' | 'finished' | 'failed';
+  entryKind?: 'media' | 'auxiliary' | 'incompatible' | 'damaged' | 'cancelled';
+  result?: string;
+}) {
+  if (entry.entryKind === 'auxiliary') return 'Archivo auxiliar';
+  if (entry.entryKind === 'incompatible') return 'Formato incompatible';
+  if (entry.entryKind === 'damaged') return 'Archivo dañado';
+  if (entry.entryKind === 'cancelled') return 'Cancelado';
+  if (entry.result === 'verified') return 'Original existente verificado';
+  if (entry.result === 'conserved') return 'Original conservado';
+  return entryStatus[entry.status];
+}
+
+export function TakeoutImport({
+  onImported,
+  filesOnly = false,
+}: {
+  onImported: () => void;
+  filesOnly?: boolean;
+}) {
   const [inbox, setInbox] = useState<TakeoutInbox>();
   const [selected, setSelected] = useState<string[]>([]);
   const [preview, setPreview] = useState<TakeoutPreview>();
   const [busy, setBusy] = useState(false);
-  const [uploading, setUploading] = useState(false);
+  const [transfer, setUploading] = useState<'folder' | 'archive'>();
+  const uploading = Boolean(transfer);
+  const [analyzing, setAnalyzing] = useState(false);
+  const [historyId, setHistoryId] = useState('');
+  const [olderJobs, setOlderJobs] = useState<TakeoutJob[]>([]);
+  const [historyOffset, setHistoryOffset] = useState<number | null>(20);
+  const [archiveId, setArchiveId] = useState('');
+  const [folderId, setFolderId] = useState('');
+  const [archivePart, setArchivePart] = useState('');
   const [error, setError] = useState('');
   const [cancelRequestedFor, setCancelRequestedFor] = useState<string>();
-  const job = inbox?.jobs?.[0];
-  const current = job ?? inbox?.active;
-  const running = current?.status === 'running';
-  const cancelling = running && job?.id === cancelRequestedFor && Boolean(job);
+  const [report, setReport] = useState<TakeoutEntries & { jobId: string }>();
+  const [reportError, setReportError] = useState('');
+  const [downloading, setDownloading] = useState(false);
+  const [destination, setDestination] = useState<
+    'photos' | 'album' | 'new' | 'folders'
+  >('photos');
+  const [newAlbumName, setNewAlbumName] = useState('');
+  const [albumIds, setAlbumIds] = useState<string[]>([]);
+  const [tags, setTags] = useState<MediaTag[]>([]);
+  const jobs = [
+    ...(inbox?.jobs ?? []),
+    ...olderJobs.filter((old) => !inbox?.jobs?.some(({ id }) => id === old.id)),
+  ];
+  const job = jobs.find(({ id }) => id === historyId);
+  const archive = inbox?.preparations?.find(({ id }) => id === archiveId);
+  const activeJob = inbox?.jobs?.find(({ status }) => status === 'running');
+  const current = job ?? activeJob;
+  const running = Boolean(activeJob) || inbox?.active?.status === 'running';
+  const selectedRunning = current?.status === 'running';
+  const cancelling = selectedRunning && current?.id === cancelRequestedFor;
+  const entries = report?.jobId === job?.id ? (report?.items ?? []) : [];
+  const entryOffset =
+    report?.jobId === job?.id ? report?.nextOffset : undefined;
   const readInbox = useCallback(async (signal?: AbortSignal) => {
     try {
       const current = await api.takeoutInbox(signal);
@@ -68,11 +142,36 @@ export function TakeoutImport({ onImported }: { onImported: () => void }) {
 
   async function submit(action: 'preview' | 'start') {
     setBusy(true);
+    setAnalyzing(action === 'preview');
     setError('');
     try {
-      if (action === 'preview') setPreview(await api.previewTakeout(selected));
-      else {
-        await api.startTakeout(selected);
+      if (action === 'preview') {
+        setDestination('photos');
+        setAlbumIds([]);
+        setTags([]);
+        setPreview(
+          archiveId
+            ? await api.analyzeTakeoutArchives(archiveId)
+            : await api.previewTakeout(selected),
+        );
+      } else {
+        const options: TakeoutDestinations = {
+          albumIds: destination === 'album' ? albumIds : undefined,
+          tagIds: tags.map(({ id }) => id),
+          newAlbumName: destination === 'new' ? newAlbumName.trim() : undefined,
+          preserveFolders: destination === 'folders' ? true : undefined,
+        };
+        const { id } = archiveId
+          ? await api.confirmTakeoutArchives(archiveId, options)
+          : folderId
+            ? await api.confirmTakeoutFolder(folderId, options)
+            : await api.startTakeout(selected, {
+                ...options,
+                revision: preview?.revision,
+              });
+        setArchiveId('');
+        setFolderId('');
+        setHistoryId(id);
         setPreview(undefined);
         await readInbox();
       }
@@ -80,21 +179,89 @@ export function TakeoutImport({ onImported }: { onImported: () => void }) {
       setError(errorMessage(failure));
     } finally {
       setBusy(false);
+      setAnalyzing(false);
     }
   }
 
   async function uploadFolder(body: FormData) {
-    setUploading(true);
+    setUploading('folder');
+    setHistoryId('');
+    setArchiveId('');
+    setFolderId('');
+    setPreview(undefined);
+    setDestination('photos');
+    setAlbumIds([]);
+    setTags([]);
     setError('');
     try {
-      await api.uploadTakeoutFolder(body);
+      const { id, preview } = await api.uploadTakeoutFolder(body);
+      setFolderId(id);
+      setPreview(preview);
       await readInbox();
       return true;
     } catch (failure) {
       setError(errorMessage(failure));
       return false;
     } finally {
-      setUploading(false);
+      setUploading(undefined);
+    }
+  }
+
+  async function uploadArchives(files: FileList | null) {
+    const chosen = Array.from(files ?? []);
+    if (!chosen.length) return;
+    if (
+      chosen.length > 128 ||
+      chosen.some((file) => !/\.zip$/i.test(file.name)) ||
+      chosen.reduce((total, file) => total + file.size, 0) > 128 * 1024 ** 3
+    ) {
+      setError('Elige hasta 128 ZIP con un total máximo de 128 GiB.');
+      return;
+    }
+    setUploading('archive');
+    setHistoryId('');
+    setFolderId('');
+    setPreview(undefined);
+    setSelected([]);
+    setError('');
+    try {
+      const parts =
+        archive?.parts ??
+        chosen.map(({ name, size }) => ({ name, size, received: false }));
+      if (
+        chosen.some(
+          ({ name, size }) =>
+            !parts.some((part) => part.name === name && part.size === size),
+        )
+      )
+        throw new Error(
+          'Elige los archivos que coinciden con el nombre y el tamaño de las partes de esta preparación.',
+        );
+      const id =
+        archive?.id ??
+        (
+          await api.prepareTakeoutArchives(
+            parts.map(({ name, size }) => ({ name, size })),
+          )
+        ).id;
+      setArchiveId(id);
+      for (const [index, part] of parts.entries()) {
+        const file = chosen.find(
+          ({ name, size }) => part.name === name && part.size === size,
+        );
+        if (part.received || !file) continue;
+        setArchivePart(part.name);
+        const body = new FormData();
+        body.append('part:0', file, file.name);
+        await api.uploadTakeoutArchivePart(id, index, body);
+        await readInbox();
+      }
+    } catch (failure) {
+      setError(errorMessage(failure));
+      await readInbox();
+    } finally {
+      setArchivePart('');
+      setUploading(undefined);
     }
   }
 
@@ -117,13 +284,148 @@ export function TakeoutImport({ onImported }: { onImported: () => void }) {
     }
   }
 
+  useEffect(() => {
+    if (!job || job.status === 'running') return;
+    const request = new AbortController();
+    setReportError('');
+    void api
+      .takeoutEntries(job.id, 0, request.signal)
+      .then((report) => {
+        if (request.signal.aborted) return;
+        setReport({ ...report, jobId: job.id });
+      })
+      .catch((failure) => {
+        if (!request.signal.aborted) setReportError(errorMessage(failure));
+      });
+    return () => request.abort();
+  }, [job]);
+
+  async function moreEntries() {
+    if (!job || entryOffset === undefined || entryOffset === null) return;
+    setBusy(true);
+    setReportError('');
+    try {
+      const next = await api.takeoutEntries(job.id, entryOffset);
+      setReport({
+        jobId: job.id,
+        items: [...entries, ...next.items],
+        nextOffset: next.nextOffset,
+      });
+    } catch (failure) {
+      setReportError(errorMessage(failure));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function moreJobs() {
+    if (historyOffset === null) return;
+    setBusy(true);
+    try {
+      const { items, nextOffset } = await api.takeoutHistory(historyOffset);
+      setOlderJobs((loaded) => [
+        ...loaded,
+        ...items.filter((item) => !loaded.some(({ id }) => id === item.id)),
+      ]);
+      setHistoryOffset(nextOffset);
+    } catch (failure) {
+      setError(errorMessage(failure));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function downloadReport() {
+    if (!job) return;
+    setDownloading(true);
+    setReportError('');
+    try {
+      const items: (typeof entries)[number][] = [];
+      let offset = 0;
+      for (;;) {
+        const report = await api.takeoutEntries(job.id, offset);
+        items.push(...report.items);
+        if (report.nextOffset === null) break;
+        offset = report.nextOffset;
+      }
+      const blob = new Blob(
+        [
+          JSON.stringify(
+            {
+              jobId: job.id,
+              status: job.status,
+              total: job.total,
+              completed: job.completed,
+              failed: job.failed,
+              results: job.results,
+              entries: items,
+            },
+            null,
+            2,
+          ),
+        ],
+        { type: 'application/json' },
+      );
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `photos-importacion-${job.id}.json`;
+      link.click();
+      URL.revokeObjectURL(url);
+    } catch (failure) {
+      setReportError(errorMessage(failure));
+    } finally {
+      setDownloading(false);
+    }
+  }
+
+  const activeStep =
+    uploading || analyzing
+      ? 2
+      : preview
+        ? 3
+        : selectedRunning
+          ? 4
+          : job
+            ? 5
+            : 1;
+
   return (
-    <Panel className={styles.panel}>
-      <h2>Importar desde Google Fotos</h2>
+    <Panel className={`${styles.panel} ${styles.importWizard}`}>
+      <h2>
+        {filesOnly
+          ? 'Importar archivos individuales'
+          : 'Importar desde Google Fotos'}
+      </h2>
       <p>
-        Elige la carpeta completa para conservar las fechas, los JSON y las
-        agrupaciones de Google Fotos.
+        {filesOnly
+          ? 'Elige los archivos que quieres revisar antes de guardarlos.'
+          : 'Elige una carpeta o ZIP. Si vienen de Google Fotos, conserva los JSON junto a las fotos.'}
       </p>
+      <ol className={styles.importSteps} aria-label="Pasos de la importación">
+        {['Seleccionar', 'Analizar', 'Revisar', 'Importar', 'Organizar'].map(
+          (label, index) => (
+            <li
+              key={label}
+              className={
+                index + 1 === activeStep ? styles.importStepActive : undefined
+              }
+              aria-current={index + 1 === activeStep ? 'step' : undefined}
+            >
+              <span
+                className={
+                  index + 1 === activeStep
+                    ? `${styles.importStepNumber} ${styles.importStepNumberActive}`
+                    : styles.importStepNumber
+                }
+              >
+                {index + 1}
+              </span>
+              {label}
+            </li>
+          ),
+        )}
+      </ol>
       {error && <Feedback error>{error}</Feedback>}
       {!inbox && !error && <Feedback>Comprobando almacenamiento…</Feedback>}
       {!!inbox && !inbox.storageReady && (
@@ -133,34 +435,229 @@ export function TakeoutImport({ onImported }: { onImported: () => void }) {
         </Feedback>
       )}
       {inbox?.storageReady && (
-        <TakeoutFolderPicker
-          disabled={busy || uploading || running}
-          onUpload={uploadFolder}
-        />
+        <>
+          {!!inbox.folders?.length && (
+            <label>
+              Carpetas preparadas
+              <select
+                value={folderId}
+                disabled={busy || uploading || running}
+                onChange={(event) => {
+                  const folder = inbox.folders?.find(
+                    ({ id }) => id === event.currentTarget.value,
+                  );
+                  setFolderId(folder?.id ?? '');
+                  setPreview(folder?.preview ?? undefined);
+                  setDestination('photos');
+                  setAlbumIds([]);
+                  setTags([]);
+                  setArchiveId('');
+                  setHistoryId('');
+                  setSelected([]);
+                }}
+              >
+                <option value="">Elige una carpeta preparada</option>
+                {inbox.folders.map(({ id, preview, expiresAt }) => (
+                  <option key={id} value={id}>
+                    {preview
+                      ? `${preview.photos} fotos y ${preview.videos} vídeos`
+                      : 'Carpeta incompleta o con incidencias'}{' '}
+                    · Periodo inicial hasta{' '}
+                    {new Date(expiresAt).toLocaleString('es')}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          {folderId &&
+            inbox.folders?.some(
+              (folder) => folder.id === folderId && !folder.preview,
+            ) && (
+              <Feedback>
+                Esta carpeta sigue pendiente. Conserva tus archivos de origen y
+                vuelve a seleccionar la carpeta.
+              </Feedback>
+            )}
+          {!filesOnly && (
+            <TakeoutFolderPicker
+              disabled={busy || uploading || running}
+              onUpload={uploadFolder}
+            />
+          )}
+          <label htmlFor="normal-folder">
+            {filesOnly
+              ? 'Seleccionar archivos'
+              : 'Seleccionar una carpeta normal'}
+          </label>
+          <input
+            id="normal-folder"
+            type="file"
+            webkitdirectory={filesOnly ? undefined : ''}
+            multiple
+            disabled={busy || uploading || running}
+            onChange={(event) => {
+              const body = new FormData();
+              const files = Array.from(event.currentTarget.files ?? []);
+              for (const file of files) {
+                const path = file.webkitRelativePath || file.name;
+                appendFolderFile(body, file, path);
+              }
+              if (body.entries().next().done) {
+                setError('La carpeta está vacía.');
+              } else {
+                void uploadFolder(body);
+              }
+              event.currentTarget.value = '';
+            }}
+          />
+          {!filesOnly && (
+            <>
+              {!!inbox.preparations?.length && (
+                <label>
+                  Preparaciones ZIP
+                  <select
+                    value={archiveId}
+                    disabled={busy || uploading || running}
+                    onChange={(event) => {
+                      setArchiveId(event.currentTarget.value);
+                      setFolderId('');
+                      setPreview(undefined);
+                      setHistoryId('');
+                      setSelected([]);
+                      setError('');
+                    }}
+                  >
+                    <option value="">Nueva preparación</option>
+                    {inbox.preparations.map(({ id, parts }) => (
+                      <option key={id} value={id}>
+                        {parts[0]?.name} ·{' '}
+                        {parts.filter(({ received }) => received).length}/
+                        {parts.length}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+              {archive && (
+                <div>
+                  <progress
+                    aria-label="Partes ZIP recibidas"
+                    max={archive.parts.length}
+                    value={
+                      archive.parts.filter(({ received }) => received).length
+                    }
+                  />
+                  <ul>
+                    {archive.parts.map(({ name, received }) => (
+                      <li key={name}>
+                        {name} · {received ? 'Recibida' : 'Pendiente'}
+                      </li>
+                    ))}
+                  </ul>
+                  <p>
+                    Periodo inicial hasta{' '}
+                    {new Date(archive.expiresAt).toLocaleString('es')}. Conserva
+                    tus ZIP de origen.
+                  </p>
+                  {archive.parts.every(({ received }) => received) && (
+                    <Button
+                      disabled={busy || uploading || running}
+                      onClick={() => void submit('preview')}
+                    >
+                      Revisar contenido de los ZIP
+                    </Button>
+                  )}
+                </div>
+              )}
+              <label htmlFor="takeout-archives">
+                {archive
+                  ? 'Seleccionar partes ZIP pendientes'
+                  : 'Seleccionar uno o varios ZIP de Google Takeout'}
+              </label>
+              <input
+                id="takeout-archives"
+                type="file"
+                accept=".zip,application/zip"
+                multiple
+                disabled={busy || uploading || running}
+                onChange={(event) => {
+                  void uploadArchives(event.currentTarget.files);
+                  event.currentTarget.value = '';
+                }}
+              />
+            </>
+          )}
+        </>
       )}
       {uploading && (
         <Feedback>
-          Enviando la carpeta. Mantén esta pestaña abierta hasta que comience la
-          importación.
+          {transfer === 'archive'
+            ? archivePart
+              ? `Enviando ${archivePart}.`
+              : 'Preparando el envío de ZIP.'
+            : 'Enviando la carpeta.'}{' '}
+          Mantén esta pestaña abierta hasta que termine el envío.
         </Feedback>
+      )}
+      {analyzing && (
+        <Feedback>
+          Analizando{' '}
+          {archiveId ? 'las partes ZIP' : 'el contenido de la bandeja'}…
+        </Feedback>
+      )}
+      {!!jobs.length && (
+        <label>
+          Historial de importaciones
+          <select
+            value={historyId}
+            disabled={busy || uploading || downloading}
+            onChange={(event) => {
+              setHistoryId(event.currentTarget.value);
+              setReport(undefined);
+              setReportError('');
+              setPreview(undefined);
+            }}
+          >
+            <option value="">Elige una importación</option>
+            {jobs.map((item) => (
+              <option key={item.id} value={item.id}>
+                {sourceNames[item.kind]} · {jobStatus[item.status]} ·{' '}
+                {item.updatedAt
+                  ? new Date(item.updatedAt).toLocaleString('es')
+                  : item.id.slice(0, 8)}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      {inbox?.jobs?.length === 20 && historyOffset !== null && (
+        <div>
+          <Button
+            variant="secondary"
+            disabled={busy || uploading}
+            onClick={() => void moreJobs()}
+          >
+            Mostrar trabajos anteriores
+          </Button>
+        </div>
       )}
       {current && (
         <div className={styles.job}>
           <Feedback>
             {cancelling ? 'Cancelación solicitada' : jobStatus[current.status]}
             {current.total > 0 &&
-              ` · ${current.completed} de ${current.total} procesados`}
+              ` · ${current.completed} conservados de ${current.total} entradas`}
             {!!job?.failed && ` · ${job.failed} con errores`}
             {cancelling && '. Se conservan los archivos ya importados.'}
           </Feedback>
-          {job && job.status !== 'finished' && inbox?.storageReady && (
+          {current.status !== 'finished' && inbox?.storageReady && (
             <div className={styles.actions}>
-              {running ? (
+              {selectedRunning ? (
                 <Button
                   type="button"
                   variant="secondary"
                   disabled={busy || uploading || cancelling}
-                  onClick={() => void recover(job.id, 'cancel')}
+                  onClick={() => void recover(current.id, 'cancel')}
                 >
                   Cancelar importación
                 </Button>
@@ -168,8 +665,8 @@ export function TakeoutImport({ onImported }: { onImported: () => void }) {
                 <Button
                   type="button"
                   variant="secondary"
-                  disabled={busy || uploading}
-                  onClick={() => void recover(job.id, 'retry')}
+                  disabled={busy || uploading || running}
+                  onClick={() => void recover(current.id, 'retry')}
                 >
                   Reintentar importación
                 </Button>
@@ -178,7 +675,88 @@ export function TakeoutImport({ onImported }: { onImported: () => void }) {
           )}
         </div>
       )}
-      {inbox?.available && (
+      {job && job.status !== 'running' && (
+        <div className={styles.report}>
+          <h3>Resultado de la importación</h3>
+          <p>
+            {job.completed} conservados · {job.failed} con errores · {job.total}{' '}
+            entradas inventariadas
+          </p>
+          {job.results && (
+            <ul>
+              {Object.entries(job.results)
+                .filter(([, count]) => count > 0)
+                .map(([result, count]) => (
+                  <li key={result}>
+                    {resultLabels[result as keyof typeof resultLabels]} ·{' '}
+                    {count}
+                  </li>
+                ))}
+            </ul>
+          )}
+          {job.preparationExpiresAt &&
+            job.status !== 'finished' &&
+            job.status !== 'cancelled' && (
+              <p>
+                Preparación recuperable hasta{' '}
+                {new Intl.DateTimeFormat('es', {
+                  dateStyle: 'medium',
+                  timeStyle: 'short',
+                }).format(new Date(job.preparationExpiresAt))}
+                . No se eliminarán automáticamente insumos que puedan ser la
+                única copia disponible.
+              </p>
+            )}
+          {reportError && <Feedback error>{reportError}</Feedback>}
+          {entries.length > 0 && (
+            <ul className={styles.entries}>
+              {entries.map((entry) => (
+                <li
+                  key={`${entry.part}:${entry.path}`}
+                  className={styles.entryRow}
+                >
+                  <span>
+                    <strong>{describeEntry(entry)}</strong>
+                    {entry.errorCode?.startsWith('IMPORT_DESTINATION_')
+                      ? ' · Pendiente de organizar'
+                      : entry.errorCode && ` · ${entry.errorCode}`}
+                  </span>
+                  <span className={styles.entryPath} title={entry.path}>
+                    {entry.path}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+          <div className={styles.actions}>
+            {entryOffset !== undefined && entryOffset !== null && (
+              <Button
+                type="button"
+                variant="secondary"
+                disabled={busy}
+                onClick={() => void moreEntries()}
+              >
+                Mostrar más entradas
+              </Button>
+            )}
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={downloading}
+              onClick={() => void downloadReport()}
+            >
+              {downloading ? 'Preparando informe…' : 'Descargar informe JSON'}
+            </Button>
+            <ButtonLink
+              variant="secondary"
+              to={`/library?import=${encodeURIComponent(job.id)}`}
+            >
+              Organizar esta importación
+            </ButtonLink>
+          </div>
+        </div>
+      )}
+      {inbox?.available && !filesOnly && (
         <details>
           <summary>Importar ZIP o carpetas de la bandeja del servidor</summary>
           <p>
@@ -197,6 +775,9 @@ export function TakeoutImport({ onImported }: { onImported: () => void }) {
                       onChange={(event) => {
                         const checked = event.currentTarget.checked;
                         setPreview(undefined);
+                        setHistoryId('');
+                        setArchiveId('');
+                        setFolderId('');
                         setSelected((ids) =>
                           checked
                             ? [...ids, id]
@@ -214,47 +795,147 @@ export function TakeoutImport({ onImported }: { onImported: () => void }) {
               La bandeja está vacía. Copia el Takeout y actualiza la lista.
             </Feedback>
           )}
-          {preview && (
-            <Feedback>
-              {preview.photos} fotos y {preview.videos} vídeos compatibles.
-              {preview.unmatchedMedia > 0 &&
-                ` Sin JSON asociado: ${preview.unmatchedMedia}.`}
-              {preview.ambiguous > 0 &&
-                ` JSON con coincidencias dudosas: ${preview.ambiguous}.`}
-              {preview.media === 0 &&
-                ' Selecciona la carpeta Takeout o Google Fotos completa.'}
-            </Feedback>
-          )}
           <div className={styles.actions}>
             <Button
               variant="secondary"
               disabled={busy || uploading || running}
-              onClick={() => {
-                setPreview(undefined);
-                setError('');
-                void readInbox();
-              }}
+              onClick={() => void readInbox()}
             >
               Actualizar lista
             </Button>
             <Button
-              type="button"
               disabled={busy || uploading || running || !selected.length}
               onClick={() => void submit('preview')}
             >
-              {busy && !preview ? 'Revisando…' : 'Revisar contenido'}
+              Revisar contenido
             </Button>
-            {!!preview?.media && (
-              <Button
-                disabled={busy || uploading || running}
-                onClick={() => void submit('start')}
-              >
-                Iniciar importación
-              </Button>
-            )}
           </div>
         </details>
       )}
+      {preview && (
+        <Feedback>
+          {preview.photos} fotos y {preview.videos} vídeos compatibles.
+          {preview.unmatchedMedia > 0 &&
+            ` Sin JSON asociado: ${preview.unmatchedMedia}.`}
+          {preview.ambiguous > 0 &&
+            ` JSON con coincidencias dudosas: ${preview.ambiguous}.`}
+          {!!preview.scanned && ` Entradas inventariadas: ${preview.scanned}.`}
+          {preview.media === 0 &&
+            ' Puedes guardar el informe de los archivos encontrados.'}
+          {preview.media > 0 && ' Destino predeterminado: Solo en Fotografías.'}
+        </Feedback>
+      )}
+      {(preview?.media ?? 0) > 0 && (
+        <fieldset
+          className={styles.destination}
+          disabled={busy || uploading || running}
+        >
+          <legend>Destino de la importación</legend>
+          <label>
+            <input
+              type="radio"
+              name="import-destination"
+              checked={destination === 'photos'}
+              onChange={() => {
+                setDestination('photos');
+                setAlbumIds([]);
+              }}
+            />{' '}
+            Solo en Fotografías
+          </label>
+          <label>
+            <input
+              type="radio"
+              name="import-destination"
+              checked={destination === 'album'}
+              onChange={() => setDestination('album')}
+            />{' '}
+            Añadir a álbumes existentes
+          </label>
+          {destination === 'album' && (
+            <CollectionPicker
+              disabled={busy}
+              choice={{
+                kind: 'album',
+                selected: albumIds,
+                memberships: [],
+                onToggle: (id) =>
+                  setAlbumIds((ids) =>
+                    ids.includes(id)
+                      ? ids.filter((value) => value !== id)
+                      : [...ids, id],
+                  ),
+              }}
+            />
+          )}
+          <label>
+            <input
+              type="radio"
+              name="import-destination"
+              checked={destination === 'new'}
+              onChange={() => {
+                setDestination('new');
+                setNewAlbumName('');
+              }}
+            />{' '}
+            Crear un álbum
+          </label>
+          {destination === 'new' && (
+            <label>
+              Nombre del nuevo álbum
+              <input
+                value={newAlbumName}
+                maxLength={120}
+                onChange={(event) => setNewAlbumName(event.currentTarget.value)}
+              />
+            </label>
+          )}
+          {!!preview?.groups?.length && (
+            <label>
+              <input
+                type="radio"
+                name="import-destination"
+                checked={destination === 'folders'}
+                onChange={() => setDestination('folders')}
+              />
+              Conservar la estructura como carpetas virtuales y álbumes
+            </label>
+          )}
+          {destination === 'folders' && (
+            <details open>
+              <summary>{preview?.groupCount} álbumes propuestos</summary>
+              <ul>
+                {preview?.groups?.map(([path, count]) => (
+                  <li key={path}>
+                    {path} · {count} archivos
+                  </li>
+                ))}
+              </ul>
+              <p>
+                Photos creará la estructura al confirmar. Si un nombre ya
+                existe, elige otro destino.
+              </p>
+            </details>
+          )}
+          <TagPicker selected={tags} onChange={setTags} />
+        </fieldset>
+      )}
+      <div className={styles.actions}>
+        {preview && (
+          <Button
+            disabled={
+              busy ||
+              uploading ||
+              running ||
+              (destination === 'album' && !albumIds.length) ||
+              (destination === 'new' && !newAlbumName.trim())
+            }
+            onClick={() => void submit('start')}
+          >
+            {preview.media ? 'Iniciar importación' : 'Guardar informe'}
+          </Button>
+        )}
+      </div>
     </Panel>
   );
 }

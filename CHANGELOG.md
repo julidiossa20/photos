@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- La recuperación del administrador se confirma en Crear cuenta con el correo y la contraseña del entorno. El restablecimiento de cuentas familiares sigue disponible desde Perfil.
+- En el navegador, los archivos, carpetas y ZIP pasan por revisión antes de incorporarse. Los ZIP se reciben por partes y se pueden retomar desde otra sesión. Los destinos opcionales y el historial de informes están disponibles en Importaciones.
+
+- Importaciones de Takeout muestran el recorrido completo en cinco estados, destinos confirmados, el resultado por entrada paginado, la descarga privada del informe JSON y el filtro para organizar su lote.
+- La importación web acepta carpetas normales y varias partes ZIP, conserva el estado recuperable y registra entradas auxiliares, incompatibles y fallidas en el informe.
+
+- Ayuda de Photos está disponible después de iniciar sesión. Reúne en la aplicación la guía de Fotografías, álbumes, etiquetas, Organizar, importaciones y cuenta, con búsqueda local, ejemplos, atajos, preguntas frecuentes y enlaces desde cada función.
+
 - Organizar muestra qué fotos y vídeos necesitan atención, abre los filtros en Fotografías y guarda en PostgreSQL el progreso de revisión entre sesiones. Se pueden marcar, omitir y reabrir archivos desde el visor o la selección.
 - Organizar muestra los archivos revisados, el total activo y el porcentaje de avance. Las operaciones de revisión conservan los archivos confirmados y sus revisiones durante todos los lotes.
 - Organizar permite revisar un periodo o filtro, avanzar después de archivar o enviar a Papelera, volver al archivo anterior y deshacer la última decisión. Las acciones de revisión, álbumes y etiquetas abarcan hasta 1.000 resultados en lotes que se pueden detener. Los selectores ofrecen destinos recientes.

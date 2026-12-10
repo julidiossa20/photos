@@ -8,13 +8,17 @@ import { hashPassword } from './password.js';
 async function findAccount(manager: EntityManager, account: string) {
   const identity = account.trim().toLowerCase();
   const uuid = z.uuid().safeParse(identity);
-  const [user]: { id: string }[] = uuid.success
-    ? await manager.query('SELECT id FROM users WHERE id = $1', [uuid.data])
-    : await manager.query('SELECT id FROM users WHERE email = $1', [
-        z.email().max(254).parse(identity),
-      ]);
+  const [user]: { id: string; role: string }[] = uuid.success
+    ? await manager.query(
+        'SELECT id, role FROM users WHERE id = $1 FOR UPDATE',
+        [uuid.data],
+      )
+    : await manager.query(
+        'SELECT id, role FROM users WHERE email = $1 FOR UPDATE',
+        [z.email().max(254).parse(identity)],
+      );
   if (!user) throw new Error('La cuenta no existe.');
-  return user.id;
+  return user;
 }
 
 async function revokeAccountSessions(manager: EntityManager, user: string) {
@@ -32,15 +36,21 @@ export async function resetPassword(
   const hash = await hashPassword(accountPasswordSchema.parse(password));
   await db.transaction(async (manager) => {
     const user = await findAccount(manager, account);
+    if (user.role === 'ADMIN')
+      throw new HttpError(
+        403,
+        'ADMIN_PASSWORD_MANAGED',
+        'Cambia la contraseña del administrador en el entorno y confírmala en Crear cuenta.',
+      );
     const updated: unknown[] = await manager.query(
       'WITH changed AS (UPDATE users SET password_hash = $2 WHERE id = $1 RETURNING id) SELECT id FROM changed',
-      [user, hash],
+      [user.id, hash],
     );
     if (!updated.length) throw new Error('La cuenta no existe.');
-    await revokeAccountSessions(manager, user);
+    await revokeAccountSessions(manager, user.id);
     await manager.query(
       "INSERT INTO account_audit (user_id, action) VALUES ($1, 'password_reset')",
-      [user],
+      [user.id],
     );
   });
 }

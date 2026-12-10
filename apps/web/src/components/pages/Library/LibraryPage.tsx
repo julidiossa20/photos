@@ -17,6 +17,7 @@ import { Button, ButtonLink } from '../../core/Button';
 import { Feedback } from '../../core/Feedback';
 import { Icon } from '../../core/Icon';
 import { PageHeading } from '../../core/PageHeading';
+import { HelpLink } from '../Help/HelpLink';
 import { AlbumActions } from './AlbumActions';
 import { AlbumMediaPicker } from './AlbumMediaPicker';
 import styles from './LibraryPage.module.css';
@@ -82,6 +83,7 @@ const filterKeys = [
 export function LibraryPage() {
   const [query] = useSearchParams();
   const albumId = query.get('album') || undefined;
+  const importId = query.get('import') || undefined;
   const requested = query.get('view');
   const view =
     requested === 'favorites' ||
@@ -105,6 +107,7 @@ export function LibraryPage() {
   const chronological =
     view === 'library' &&
     !albumId &&
+    !importId &&
     !query.has('search') &&
     !Object.keys(filters).length;
   const timeline = useMediaTimeline(chronological);
@@ -131,6 +134,7 @@ export function LibraryPage() {
       period={period}
       mode={mode}
       timeline={timeline}
+      importId={importId}
     />
   );
 }
@@ -142,6 +146,7 @@ function LibraryContent({
   period,
   mode,
   timeline,
+  importId,
 }: {
   view: MediaView;
   albumId?: string;
@@ -149,6 +154,7 @@ function LibraryContent({
   period?: MediaTimelineScope;
   mode: TimelineView;
   timeline: ReturnType<typeof useMediaTimeline>;
+  importId?: string;
 }) {
   const [query, setQuery] = useSearchParams();
   const { state, search: locationSearch } = useLocation();
@@ -202,6 +208,7 @@ function LibraryContent({
     undefined,
     catalogPeriod,
     mode === 'photos',
+    importId,
   );
   const [density, setDensity] = useGalleryDensity();
   const years = useMemo(
@@ -648,6 +655,14 @@ function LibraryContent({
             Volver a Organizar
           </ButtonLink>
         )}
+        {importId && (
+          <Feedback>
+            Filtrando recuerdos de la importación {importId.slice(0, 8)}…{' '}
+            <ButtonLink variant="subtle" to="/library">
+              Ver toda la biblioteca
+            </ButtonLink>
+          </Feedback>
+        )}
         {albumId && (
           <OrganizationBreadcrumbs path={albumPath} album={album?.name} />
         )}
@@ -657,6 +672,10 @@ function LibraryContent({
             actions={
               selecting ? undefined : (
                 <>
+                  <HelpLink
+                    article={albumId ? 'albums' : 'library'}
+                    topic={albumId ? 'álbumes' : 'Fotografías'}
+                  />
                   {albumId && album && !adding && (
                     <ButtonLink
                       to={`/library?album=${encodeURIComponent(albumId)}&add=1`}

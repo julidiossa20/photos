@@ -39,7 +39,9 @@ import type {
   ReviewUpdate,
   TagRemovalPreview,
   TakeoutEntries,
+  TakeoutDestinations,
   TakeoutInbox,
+  TakeoutJob,
   TakeoutPreview,
   UserProfile,
 } from '@photos/shared';
@@ -305,7 +307,7 @@ export function createApi({
       search: MediaSearch = {},
       excludeAlbumId?: string,
       timeline?: MediaTimelineScope,
-      options?: { only?: string[]; limit?: number },
+      options?: { only?: string[]; limit?: number; importId?: string },
     ) {
       const query = new URLSearchParams({
         limit: String(options?.limit ?? 24),
@@ -315,6 +317,7 @@ export function createApi({
       if (albumId) query.set('album', albumId);
       if (excludeAlbumId) query.set('excludeAlbum', excludeAlbumId);
       if (timeline) query.set('timeline', timeline);
+      if (options?.importId) query.set('import', options.importId);
       for (const [field, value] of Object.entries(search)) {
         if (value) query.set(field, value);
       }
@@ -507,11 +510,49 @@ export function createApi({
       authenticated<MediaManagement>('/media/management', {}, signal),
     takeoutInbox: (signal?: AbortSignal) =>
       authenticated<TakeoutInbox>('/takeout', {}, signal),
+    takeoutHistory: (offset: number) =>
+      authenticated<{ items: TakeoutJob[]; nextOffset: number | null }>(
+        `/takeout/history?offset=${offset}`,
+        {},
+      ),
     uploadTakeoutFolder: (body: FormData, signal?: AbortSignal) =>
-      authenticated<{ id: string }>(
+      authenticated<{ id: string; preview: TakeoutPreview }>(
         '/takeout/folder',
         { method: 'POST', body },
         signal,
+        310_000,
+      ),
+    confirmTakeoutFolder: (id: string, options: TakeoutDestinations) =>
+      authenticated<{ id: string }>(
+        `/takeout/folder/${encodeURIComponent(id)}/confirm`,
+        { method: 'POST', body: JSON.stringify(options) },
+        undefined,
+        310_000,
+      ),
+    prepareTakeoutArchives: (parts: { name: string; size: number }[]) =>
+      authenticated<{ id: string }>('/takeout/archive/prepare', {
+        method: 'POST',
+        body: JSON.stringify({ parts }),
+      }),
+    uploadTakeoutArchivePart: (id: string, part: number, body: FormData) =>
+      authenticated<void>(
+        `/takeout/archive/${encodeURIComponent(id)}/parts/${part}`,
+        { method: 'POST', body },
+        undefined,
+        310_000,
+      ),
+    analyzeTakeoutArchives: (id: string) =>
+      authenticated<TakeoutPreview>(
+        `/takeout/archive/${encodeURIComponent(id)}/analyze`,
+        { method: 'POST' },
+        undefined,
+        310_000,
+      ),
+    confirmTakeoutArchives: (id: string, options: TakeoutDestinations) =>
+      authenticated<{ id: string }>(
+        `/takeout/archive/${encodeURIComponent(id)}/confirm`,
+        { method: 'POST', body: JSON.stringify(options) },
+        undefined,
         310_000,
       ),
     previewTakeout: (sources: string[], signal?: AbortSignal) =>
@@ -521,10 +562,17 @@ export function createApi({
         signal,
         60_000,
       ),
-    startTakeout: (sources: string[], signal?: AbortSignal) =>
+    startTakeout: (
+      sources: string[],
+      options?: TakeoutDestinations & { revision?: string },
+      signal?: AbortSignal,
+    ) =>
       authenticated<{ id: string }>(
         '/takeout/start',
-        { method: 'POST', body: JSON.stringify({ sources }) },
+        {
+          method: 'POST',
+          body: JSON.stringify({ sources, ...options }),
+        },
         signal,
       ),
     takeoutEntries: (id: string, offset = 0, signal?: AbortSignal) =>

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Button } from '../../core/Button';
 import { Feedback } from '../../core/Feedback';
 import styles from './LibraryUpload.module.css';
+import { appendFolderFile, isFolderOriginal } from './takeoutFolderForm';
 
 function selectedTakeoutFiles(files: FileList | null) {
   return Array.from(files ?? []).flatMap((file) => {
@@ -9,7 +10,7 @@ function selectedTakeoutFiles(files: FileList | null) {
     const group = segments.findIndex((part) =>
       /^google (fotos|photos)$/i.test(part.normalize('NFKC')),
     );
-    if (group < 0 || !/\.(?:jpe?g|png|mp4|json)$/i.test(file.name)) return [];
+    if (group < 0) return [];
     const start = segments[group - 1] === 'Takeout' ? group - 1 : group;
     return [{ file, path: segments.slice(start).join('/') }];
   });
@@ -26,18 +27,24 @@ export function TakeoutFolderPicker({
     [],
   );
   const [selected, setSelected] = useState(false);
-  const originals = files.filter(({ file }) => !/\.json$/i.test(file.name));
-  const total = files.reduce((bytes, { file }) => bytes + file.size, 0);
+  const originals = files.filter(({ file }) => isFolderOriginal(file.name));
+  const total = files.reduce(
+    (bytes, { file }) =>
+      bytes +
+      (isFolderOriginal(file.name) || /\.json$/i.test(file.name)
+        ? file.size
+        : 0),
+    0,
+  );
   const tooLarge = files.length > 50_000 || total > 16 * 1024 ** 3;
   return (
     <form
       className={styles.form}
       onSubmit={(event) => {
         event.preventDefault();
-        if (disabled || tooLarge || !originals.length) return;
+        if (disabled || tooLarge || !files.length) return;
         const body = new FormData();
-        for (const { file, path } of files)
-          body.append(`file:${encodeURIComponent(path)}`, file, file.name);
+        for (const { file, path } of files) appendFolderFile(body, file, path);
         void onUpload(body).then((accepted) => {
           if (accepted) {
             setFiles([]);
@@ -59,16 +66,16 @@ export function TakeoutFolderPicker({
           event.currentTarget.value = '';
         }}
       />
-      {selected && !originals.length && (
+      {selected && !files.length && (
         <Feedback error>
           Elige la carpeta Takeout o Google Fotos completa con sus fotos o
           vídeos.
         </Feedback>
       )}
-      {!!originals.length && (
+      {!!files.length && (
         <Feedback>
           {originals.length} fotos y vídeos · {files.length - originals.length}{' '}
-          JSON ·{' '}
+          archivos auxiliares u otros formatos ·{' '}
           {new Intl.NumberFormat('es', { maximumFractionDigits: 1 }).format(
             total / 1024 ** 2,
           )}{' '}
@@ -82,11 +89,8 @@ export function TakeoutFolderPicker({
         </Feedback>
       )}
       <div className={styles.actions}>
-        <Button
-          type="submit"
-          disabled={disabled || tooLarge || !originals.length}
-        >
-          Importar carpeta
+        <Button type="submit" disabled={disabled || tooLarge || !files.length}>
+          Preparar carpeta
         </Button>
       </div>
     </form>

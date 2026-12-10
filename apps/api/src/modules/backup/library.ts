@@ -59,7 +59,7 @@ const rows = [
   ],
   [
     'entry',
-    'SELECT job_id, part, source_path, sidecar_key, media_id, status FROM import_entries WHERE owner_id = $1 ORDER BY job_id, part, source_path',
+    'SELECT job_id, part, source_path, sidecar_key, media_id, status, entry_kind, result, error_code FROM import_entries WHERE owner_id = $1 ORDER BY job_id, part, source_path',
   ],
 ] as const;
 

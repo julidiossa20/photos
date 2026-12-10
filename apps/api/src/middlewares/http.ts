@@ -58,14 +58,16 @@ export function configureHttp(app: Express, config: Config) {
   });
   const json = express.json({ limit: '16kb' });
   const metadataBatchJson = express.json({ limit: '32kb' });
-  app.use((req, res, next) =>
-    (req.method === 'POST' &&
-      [
-        `${API_PREFIX}/media/metadata/batch`,
-        `${API_PREFIX}/media/metadata/batch/`,
-      ].includes(req.path)
-      ? metadataBatchJson
-      : json)(req, res, next),
-  );
+  const archiveManifestJson = express.json({ limit: '208kb' });
+  app.use((req, res, next) => {
+    if (req.method === 'POST') {
+      const path = req.path.replace(/\/$/, '');
+      if (path === `${API_PREFIX}/takeout/archive/prepare`)
+        return archiveManifestJson(req, res, next);
+      if (path === `${API_PREFIX}/media/metadata/batch`)
+        return metadataBatchJson(req, res, next);
+    }
+    return json(req, res, next);
+  });
   app.use(cookieParser());
 }

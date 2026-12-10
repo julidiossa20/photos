@@ -1,4 +1,6 @@
+import { lazy, Suspense } from 'react';
 import { Route, Routes } from 'react-router-dom';
+import { Feedback } from '../components/core/Feedback';
 import { LoginPage } from '../components/pages/Auth/LoginPage';
 import { RegisterPage } from '../components/pages/Auth/RegisterPage';
 import { DashboardPage } from '../components/pages/DashboardPage';
@@ -15,6 +17,8 @@ import { AuthLayout } from '../components/views/AuthLayout';
 import { LibraryLayout } from '../components/views/LibraryLayout';
 import { SiteLayout } from '../components/views/SiteLayout';
 import { RequireSession } from './RequireSession';
+
+const HelpPage = lazy(() => import('../components/pages/Help/HelpPage'));
 
 export function AppRoutes() {
   return (
@@ -40,6 +44,14 @@ export function AppRoutes() {
             element={<AlbumsPage />}
           />
           <Route path="profile" element={<ProfilePage />} />
+          <Route
+            path="help/:article?"
+            element={
+              <Suspense fallback={<Feedback>Cargando Ayuda…</Feedback>}>
+                <HelpPage />
+              </Suspense>
+            }
+          />
         </Route>
         <Route path="library/:id" element={<MediaViewerPage />} />
       </Route>

@@ -25,8 +25,8 @@ Consulta la [retención de sesiones](database.md#retención-de-sesiones) y las t
 ### Administrador inicial
 
 1. Define `PHOTOS_ADMIN_EMAIL` y `PHOTOS_ADMIN_PASSWORD` en el archivo de entorno de la API. Elige una contraseña nueva de 12 a 128 caracteres y ponla entre comillas simples si contiene caracteres como `$`. Para el servidor privado, consulta [qué archivo usa cada instancia](deployment.md#servidor-privado-en-windows).
-2. Reinicia el entorno para cargar la configuración. Con la sesión cerrada, abre **Crear cuenta** y usa el correo y la contraseña de ese archivo.
-3. Entra por **Iniciar sesión** con esa contraseña.
+2. Aplica la configuración al mismo entorno donde vas a entrar. En desarrollo del portátil, vuelve a ejecutar `npm run dev` para aplicar el `.env` de la raíz. En producción, recrea el servicio API con el archivo de entorno de esa instancia. Con la sesión cerrada, abre **Crear cuenta** y usa el correo y la contraseña de ese archivo.
+3. **Crear cuenta** inicia sesión al validar los datos. En el siguiente acceso, usa **Iniciar sesión** con esa contraseña.
 
 Si el correo ya existía como USER y aún no hay administrador, el alta lo promueve conservando la cuenta y su biblioteca. Para cambiar la contraseña de un administrador existente, conserva su correo, actualiza la contraseña en el archivo de entorno y repite los tres pasos. El cambio conserva la cuenta, registra el evento y cierra sus sesiones anteriores. Si envías la contraseña que ya está activa, la cuenta conserva sus sesiones. Cambiar el correo configurado con un administrador ya existente no transfiere el rol. PostgreSQL permite un solo ADMIN por base.
 
@@ -34,13 +34,13 @@ Si el contenedor tiene montado el directorio de secretos, puedes usar `PHOTOS_AD
 
 Los endpoints de historial y control de importaciones consultan siempre el propietario de la sesión. Las transiciones de reintento y cancelación aplican CSRF en web y autenticación por canal. Las rutas físicas y los detalles de extractores quedan fuera de las respuestas de error por archivo.
 
-En **Perfil → Cuentas familiares**, el administrador puede elegir una cuenta y confirmar su propia contraseña para asignarle una temporal. Se audita quién la cambió y se cierran las sesiones de la cuenta afectada. La persona puede cambiar su contraseña en **Perfil** después de ingresar. Las cuentas administradoras se recuperan desde mantenimiento.
+En **Perfil → Cuentas familiares**, el administrador puede elegir una cuenta y confirmar su propia contraseña para asignarle una temporal. Se audita quién la cambió y se cierran las sesiones de la cuenta afectada. La persona puede cambiar su contraseña en **Perfil** después de ingresar.
 
 ### Recuperar una cuenta existente
 
-En producción `REGISTRATION_ENABLED` vale `0` por defecto. El alta inicial del administrador funciona con ese valor. Para dar de alta a familiares, habilítalo con `1` durante una ventana controlada y vuelve a cerrarlo al terminar. Desde **Perfil** se pueden ver hasta 100 sesiones activas y revocar una sesión remota. La API verifica propiedad y aplica CSRF al canal web.
+En producción `REGISTRATION_ENABLED` vale `0` por defecto. El alta y la recuperación del administrador funcionan con ese valor. Para dar de alta a familiares, habilítalo con `1` en el entorno de la API, recrea el servicio y deja que cada persona use **Crear cuenta** con su propio correo y contraseña. Desde **Perfil** se pueden ver hasta 100 sesiones activas y revocar una sesión remota. La API verifica propiedad y aplica CSRF al canal web.
 
-Para recuperar una cuenta, un operador debe verificar la identidad del solicitante. Ejecuta el comando contra el entorno donde está esa cuenta. Este ejemplo usa los contenedores de `npm run dev` y recibe un correo o un UUID.
+Como alternativa operativa para una cuenta familiar, el operador puede verificar la identidad del solicitante y ejecutar el comando contra el entorno donde está esa cuenta. Este ejemplo usa los contenedores de `npm run dev` y recibe un correo o un UUID. La cuenta administradora se recupera mediante **Crear cuenta** tras actualizar el entorno.
 
 ```sh
 docker compose -f docker-compose.yml -f docker-compose.local.yml exec api node apps/api/dist/modules/auth/account-cli.js reset-password cuenta@example.test

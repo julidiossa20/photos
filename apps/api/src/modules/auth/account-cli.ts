@@ -1,10 +1,9 @@
 import { createInterface } from 'node:readline/promises';
 import { Writable } from 'node:stream';
-import { z } from 'zod';
+import { HttpError } from '../../common/errors.js';
 import { readConfig } from '../../config/env.js';
 import { makeDataSource } from '../../database/data-source.js';
 import { resetPassword } from './account-management.js';
-import { bootstrapAdmin } from './bootstrap-admin.js';
 
 async function passwordFromTerminal() {
   const output = new Writable({
@@ -54,40 +53,25 @@ async function passwordFromStdin() {
 try {
   const [command, account, ...extra] = process.argv.slice(2);
   const config = readConfig();
-  const user =
-    account ??
-    (command === 'bootstrap-admin' ? config.PHOTOS_ADMIN_EMAIL : undefined);
-  if (
-    (command !== 'reset-password' && command !== 'bootstrap-admin') ||
-    !user ||
-    extra.length
-  )
+  if (command !== 'reset-password' || !account || extra.length)
     throw new Error(
-      'Usa bootstrap-admin [correo] o reset-password <correo o UUID>.',
+      'Usa reset-password <correo o UUID> para una cuenta familiar. Activa o recupera el administrador desde Crear cuenta.',
     );
   const password = await (process.stdin.isTTY
     ? passwordFromTerminal()
     : passwordFromStdin());
   const db = await makeDataSource(config).initialize();
   try {
-    if (command === 'bootstrap-admin') {
-      const email = z.email().max(254).parse(user.trim().toLowerCase());
-      const created = await bootstrapAdmin(db, email, async () => password);
-      console.log(
-        created
-          ? 'Administrador inicial configurado. Ya puedes iniciar sesión.'
-          : 'La instalación ya tiene un administrador inicial. Usa reset-password para recuperar el acceso.',
-      );
-    } else {
-      await resetPassword(db, user, password);
-      console.log('Contraseña actualizada y sesiones revocadas.');
-    }
+    await resetPassword(db, account, password);
+    console.log('Contraseña actualizada y sesiones revocadas.');
   } finally {
     await db.destroy();
   }
-} catch {
+} catch (error) {
   process.exitCode = 1;
   console.error(
-    'No se aplicó la operación. Comprueba el correo o UUID, la conexión y, si vas a restablecerla, confirma una contraseña de 12 a 128 caracteres.',
+    error instanceof HttpError && error.code === 'ADMIN_PASSWORD_MANAGED'
+      ? error.message
+      : 'Usa reset-password <correo o UUID> para una cuenta familiar. Comprueba la conexión y confirma una contraseña de 12 a 128 caracteres. Para el administrador, usa Crear cuenta.',
   );
 }

@@ -10,6 +10,8 @@ RUN npm ci
 COPY tsconfig.base.json ./
 COPY packages/ packages/
 COPY apps/web/ apps/web/
+COPY docs/user-guide/ docs/user-guide/
+COPY docs/evidence/ docs/evidence/
 ARG VITE_ANDROID_API_ORIGIN
 ARG ANDROID_APP_ID=dev.photos.starter
 RUN npm run android:sync

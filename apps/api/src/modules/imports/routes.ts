@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { Router } from 'express';
 import type { DataSource, QueryRunner } from 'typeorm';
 import { z } from 'zod';
@@ -9,14 +10,30 @@ import type { AuthService } from '../auth/service.js';
 import { authenticate, currentUser } from '../auth/session-middleware.js';
 import { StorageError } from '../storage/errors.js';
 import type { StorageSettings } from '../storage/volume.js';
-import { receiveTakeoutFolder } from './folder-upload.js';
+import {
+  archiveManifest,
+  beginArchivePreparation,
+  checkPreparationBudget,
+  pendingArchive,
+  preparedArchivePaths,
+  receivePreparedPart,
+  saveArchivePreparation,
+} from './archive-preparation.js';
+import {
+  maxFolderRequestBytes,
+  receiveTakeoutFolder,
+} from './folder-upload.js';
+import {
+  importDestinationFields,
+  importGroups,
+  resolveImportDestinations,
+} from './import-destinations.js';
 import { listTakeoutInbox, resolveTakeoutSources } from './inbox.js';
 import type { TakeoutPart } from './takeout-input.js';
-import { inspectTakeout } from './takeout-inventory.js';
+import { inventoryRevision, planTakeout } from './takeout-inventory.js';
 import {
   acquireWebImport,
   cancelWebImport,
-  failWebImport,
   importNotFound,
   listWebImports,
   openWebImport,
@@ -27,7 +44,16 @@ import {
   webSourceParts,
 } from './web-jobs.js';
 
-const selection = z.strictObject({ sources: takeoutSelection });
+const selection = z.strictObject({
+  sources: takeoutSelection,
+});
+const confirmInbox = selection.extend({
+  revision: z
+    .string()
+    .regex(/^[0-9a-f]{64}$/)
+    .optional(),
+  ...importDestinationFields,
+});
 const jobParams = z.strictObject({ id: z.uuid() });
 
 export function takeoutRoutes(
@@ -53,6 +79,51 @@ export function takeoutRoutes(
       'La bandeja de Takeout no está habilitada para esta cuenta.',
     );
 
+  async function withVolume<T>(
+    operation: (runner: QueryRunner, volume: StorageSettings) => Promise<T>,
+  ) {
+    if (!storage)
+      throw new HttpError(
+        503,
+        'MEDIA_NOT_CONFIGURED',
+        'Activa el almacenamiento multimedia para importar.',
+      );
+    const runner = await acquireWebImport(db);
+    try {
+      return await operation(runner, storage);
+    } catch (error) {
+      if (error instanceof StorageError)
+        throw new HttpError(
+          error.code === 'STORAGE_FULL' ? 507 : 503,
+          error.code,
+          error.message,
+        );
+      throw error;
+    } finally {
+      await releaseWebImport(runner);
+    }
+  }
+
+  async function inspect(parts: TakeoutPart[]) {
+    return planTakeout(parts, true)
+      .then((plan) => {
+        const groups = importGroups(plan.media);
+        return {
+          ...plan.summary,
+          revision: inventoryRevision(plan),
+          groups: groups.length <= 100 ? groups : [],
+          groupCount: groups.length,
+        };
+      })
+      .catch(() => {
+        throw new HttpError(
+          422,
+          'TAKEOUT_INVALID',
+          'Revisa que la carpeta o el ZIP conserve su contenido original.',
+        );
+      });
+  }
+
   async function launch(
     owner: string,
     prepare: (
@@ -61,7 +132,11 @@ export function takeoutRoutes(
     ) => Promise<{
       id: string;
       parts: TakeoutPart[];
-      kind: 'folder' | 'inbox';
+      kind: 'folder' | 'archive' | 'inbox';
+      albumIds?: string[];
+      tagIds?: string[];
+      groupAlbums?: Record<string, string>;
+      revision?: string;
     }>,
   ) {
     if (!storage)
@@ -73,7 +148,12 @@ export function takeoutRoutes(
     const runner = await acquireWebImport(db);
     try {
       const job = await prepare(runner, storage);
-      runWebImport(db, runner, storage, owner, job.id, job.parts, job.kind);
+      runWebImport(db, runner, storage, owner, job.id, job.parts, job.kind, {
+        albumIds: job.albumIds,
+        tagIds: job.tagIds,
+        groupAlbums: job.groupAlbums,
+        revision: job.revision,
+      });
       return job.id;
     } catch (error) {
       await releaseWebImport(runner);
@@ -92,12 +172,31 @@ export function takeoutRoutes(
     const user = currentUser(res.locals);
     const root = inboxFor(user.email);
     const jobs = await listWebImports(db, user.id);
+    const preparations: {
+      id: string;
+      expiresAt: string;
+      parts: { name: string; size: number; hash: string | null }[];
+    }[] = await db.query(
+      `SELECT id, preparation_expires_at AS "expiresAt",
+         jsonb_path_query_array(web_source, '$.preparation.parts[*]') AS parts
+       FROM import_jobs
+       WHERE owner_id = $1 AND web_source->'preparation'->>'phase' = 'preparing'
+       ORDER BY updated_at DESC LIMIT 20`,
+      [user.id],
+    );
+    const folders = await db.query(
+      `SELECT id, CASE WHEN summary ? 'scanned' THEN summary ELSE NULL END AS preview,
+         preparation_expires_at AS "expiresAt"
+       FROM import_jobs WHERE owner_id = $1 AND web_source->>'staging' = 'true'
+         ORDER BY updated_at DESC LIMIT 20`,
+      [user.id],
+    );
     const latest = jobs[0];
     const active = latest
       ? {
           status: latest.status === 'interrupted' ? 'failed' : latest.status,
           completed: latest.completed,
-          total: latest.total,
+          total: latest.mediaTotal,
         }
       : null;
     res.json({
@@ -106,6 +205,34 @@ export function takeoutRoutes(
       sources: root ? await listTakeoutInbox(root) : [],
       active,
       jobs,
+      folders,
+      preparations: preparations.map(({ parts, ...preparation }) => ({
+        ...preparation,
+        parts: parts.map(({ name, size, hash }) => ({
+          name,
+          size,
+          received: Boolean(hash),
+        })),
+      })),
+    });
+  });
+
+  router.get('/history', async (req, res) => {
+    const { offset } = parseInput(
+      z.strictObject({
+        offset: z.coerce.number().int().min(0).max(100_000).default(0),
+      }),
+      req.query,
+    );
+    const rows = await listWebImports(
+      db,
+      currentUser(res.locals).id,
+      offset,
+      21,
+    );
+    res.json({
+      items: rows.slice(0, 20),
+      nextOffset: rows.length > 20 ? offset + 20 : null,
     });
   });
 
@@ -119,12 +246,15 @@ export function takeoutRoutes(
     );
     const owner = currentUser(res.locals).id;
     const [job] = await db.query(
-      'SELECT id FROM import_jobs WHERE owner_id = $1 AND id = $2 AND web_source IS NOT NULL',
+      `SELECT id FROM import_jobs WHERE owner_id = $1 AND id = $2 AND web_source IS NOT NULL
+        AND web_source->'preparation'->>'phase' IS DISTINCT FROM 'preparing'
+        AND web_source->>'staging' IS DISTINCT FROM 'true'`,
       [owner, id],
     );
     if (!job) throw importNotFound();
     const rows = await db.query(
-      `SELECT part, source_path AS path, status, error_code AS "errorCode"
+      `SELECT part, source_path AS path, status, entry_kind AS "entryKind",
+         result, error_code AS "errorCode"
         FROM import_entries WHERE owner_id = $1 AND job_id = $2
         ORDER BY part, source_path OFFSET $3 LIMIT 101`,
       [owner, id, offset],
@@ -148,13 +278,7 @@ export function takeoutRoutes(
     const runner = await acquireWebImport(db);
     try {
       const parts = await resolveTakeoutSources(root, sources);
-      const report = await inspectTakeout(parts).catch(() => {
-        throw new HttpError(
-          422,
-          'TAKEOUT_INVALID',
-          'Revisa que la carpeta o el ZIP conserve la estructura original de Takeout.',
-        );
-      });
+      const report = await inspect(parts);
       res.json(report);
     } finally {
       await releaseWebImport(runner);
@@ -162,42 +286,244 @@ export function takeoutRoutes(
   });
   router.post('/start', async (req, res) => {
     validateRoute(req);
-    const { sources } = parseInput(selection, req.body);
+    const { sources, revision, ...options } = parseInput(
+      confirmInbox,
+      req.body,
+    );
     const user = currentUser(res.locals);
     const root = inboxFor(user.email);
     if (!root) throw disabledInbox();
-    const id = await launch(user.id, async (runner) => {
-      const source = { kind: 'inbox', sources } as const;
-      const parts = await resolveTakeoutSources(root, sources);
-      const [previous] = await runner.query(
-        `SELECT id FROM import_jobs WHERE owner_id = $1 AND web_source = $2 AND status <> 'finished'
-          ORDER BY updated_at DESC, id DESC LIMIT 1`,
-        [user.id, source],
+    await validateDestinations(user.id, options);
+    if (!revision)
+      throw new HttpError(
+        409,
+        'IMPORT_PREPARATION_REQUIRED',
+        'Revisa el contenido antes de iniciar la importación.',
       );
-      return {
-        id: await openWebImport(runner, user.id, source, previous?.id),
-        parts,
-        kind: source.kind,
-      };
+    const id = await launch(user.id, async (runner) => {
+      const parts = await resolveTakeoutSources(root, sources);
+      const report = await inspectedRevision(parts, revision);
+      return runner.manager.transaction(async (manager) => {
+        const selected = await resolveImportDestinations(
+          manager,
+          user.id,
+          options,
+          report.groups.map(([path]) => path),
+        );
+        const source = {
+          kind: 'inbox',
+          sources,
+          revision,
+          ...selected,
+        } as const;
+        const id = await openWebImport(runner, user.id, source);
+        return { id, parts, ...source };
+      });
+    });
+    res.status(202).json({ id });
+  });
+
+  async function inspectedRevision(parts: TakeoutPart[], expected: string) {
+    const report = await inspect(parts);
+    if (expected !== report.revision)
+      throw new HttpError(
+        409,
+        'IMPORT_SOURCE_CHANGED',
+        'La fuente cambió después de la revisión. Analiza el contenido otra vez.',
+      );
+    return report;
+  }
+
+  async function validateDestinations(
+    owner: string,
+    { albumIds, tagIds }: { albumIds?: string[]; tagIds?: string[] },
+  ) {
+    if (albumIds?.length) {
+      const albums: { count: number }[] = await db.query(
+        'SELECT count(*)::integer AS count FROM albums WHERE owner_id = $1 AND id = ANY($2::uuid[])',
+        [owner, albumIds],
+      );
+      if (albums[0]?.count !== new Set(albumIds).size)
+        throw new HttpError(
+          404,
+          'ALBUM_NOT_FOUND',
+          'Uno de los álbumes no existe.',
+        );
+    }
+    if (tagIds?.length) {
+      const tags: { count: number }[] = await db.query(
+        'SELECT count(*)::integer AS count FROM media_tags WHERE owner_id = $1 AND id = ANY($2::uuid[])',
+        [owner, tagIds],
+      );
+      if (tags[0]?.count !== new Set(tagIds).size)
+        throw new HttpError(
+          404,
+          'TAG_NOT_FOUND',
+          'Una de las etiquetas no existe.',
+        );
+    }
+  }
+
+  router.post('/archive/prepare', async (req, res) => {
+    validateRoute(req);
+    const { parts } = parseInput(
+      z.strictObject({ parts: archiveManifest }),
+      req.body,
+    );
+    const owner = currentUser(res.locals).id;
+    const id = await withVolume((runner) =>
+      beginArchivePreparation(runner, owner, parts),
+    );
+    res.status(201).json({ id });
+  });
+  router.post('/archive/:id/parts/:part', async (req, res) => {
+    parseInput(z.strictObject({}), req.query);
+    const { id, part } = parseInput(
+      jobParams.extend({ part: z.coerce.number().int().min(0).max(127) }),
+      req.params,
+    );
+    const owner = currentUser(res.locals).id;
+    await withVolume((runner, volume) =>
+      receivePreparedPart(req, volume, runner, owner, id, part),
+    );
+    res.sendStatus(204);
+  });
+  router.post('/archive/:id/analyze', async (req, res) => {
+    const { id } = parseInput(jobParams, req.params);
+    parseInput(z.strictObject({}), req.query);
+    const owner = currentUser(res.locals).id;
+    const report = await withVolume(async (runner, volume) => {
+      const preparation = await pendingArchive(runner, owner, id);
+      const result = await inspect(
+        await preparedArchivePaths(volume, id, preparation),
+      );
+      preparation.revision = result.revision;
+      await saveArchivePreparation(runner, owner, id, preparation);
+      return result;
+    });
+    res.json(report);
+  });
+  router.post('/archive/:id/confirm', async (req, res) => {
+    const { id } = parseInput(jobParams, req.params);
+    parseInput(z.strictObject({}), req.query);
+    const options = parseInput(
+      z.strictObject(importDestinationFields),
+      req.body,
+    );
+    const owner = currentUser(res.locals).id;
+    await validateDestinations(owner, options);
+    await launch(owner, async (runner, volume) => {
+      const preparation = await pendingArchive(runner, owner, id);
+      if (!preparation.revision)
+        throw new HttpError(
+          409,
+          'IMPORT_PREPARATION_REQUIRED',
+          'Analiza las partes antes de confirmar la importación.',
+        );
+      const parts = await preparedArchivePaths(volume, id, preparation);
+      const revision = preparation.revision;
+      const report = await inspectedRevision(parts, revision);
+      preparation.phase = 'confirmed';
+      return runner.manager.transaction(async (manager) => {
+        const selected = await resolveImportDestinations(
+          manager,
+          owner,
+          options,
+          report.groups.map(([path]) => path),
+        );
+        const source = {
+          kind: 'archive',
+          preparation,
+          revision,
+          ...selected,
+        } as const;
+        await runner.query(
+          'UPDATE import_jobs SET web_source = $3 WHERE owner_id = $1 AND id = $2',
+          [owner, id, source],
+        );
+        await openWebImport(runner, owner, source, id);
+        return { id, parts, ...source };
+      });
     });
     res.status(202).json({ id });
   });
   router.post('/folder', async (req, res) => {
     validateRoute(req);
     const owner = currentUser(res.locals).id;
-    const id = await launch(owner, async (runner, volume) => {
-      const id = await openWebImport(runner, owner, { kind: 'folder' });
-      try {
-        await receiveTakeoutFolder(req, volume, id);
-        return {
-          id,
-          parts: await webSourceParts(volume, id, { kind: 'folder' }),
+    const length = req.get('content-length') ?? '';
+    if (!/^\d+$/.test(length))
+      throw new HttpError(
+        411,
+        'LENGTH_REQUIRED',
+        'El navegador debe declarar el tamaño de la carpeta.',
+      );
+    const reserved = Number(length);
+    if (reserved > maxFolderRequestBytes)
+      throw new HttpError(
+        413,
+        'TAKEOUT_TOO_LARGE',
+        'La carpeta supera el límite de importación.',
+      );
+    const prepared = await withVolume(async (runner, volume) => {
+      await checkPreparationBudget(runner, owner, reserved);
+      const id = randomUUID();
+      await runner.query(
+        `INSERT INTO import_jobs (id, owner_id, status, summary, web_source, preparation_expires_at)
+         VALUES ($1, $2, 'failed', '{}', $3, now() + interval '48 hours')`,
+        [id, owner, { kind: 'folder', staging: true, reserved }],
+      );
+      await receiveTakeoutFolder(req, volume, id);
+      const preview = await inspect(
+        await webSourceParts(volume, id, { kind: 'folder' }),
+      );
+      await runner.query(
+        'UPDATE import_jobs SET summary = $3 WHERE owner_id = $1 AND id = $2',
+        [owner, id, preview],
+      );
+      return { id, preview };
+    });
+    res.status(201).json(prepared);
+  });
+  router.post('/folder/:id/confirm', async (req, res) => {
+    const { id } = parseInput(jobParams, req.params);
+    parseInput(z.strictObject({}), req.query);
+    const options = parseInput(
+      z.strictObject(importDestinationFields),
+      req.body,
+    );
+    const owner = currentUser(res.locals).id;
+    await validateDestinations(owner, options);
+    await launch(owner, async (runner, volume) => {
+      const [folder] = await runner.query(
+        `SELECT web_source->'reserved' AS reserved, summary->>'revision' AS revision FROM import_jobs WHERE owner_id = $1 AND id = $2
+          AND web_source->>'kind' = 'folder' AND web_source->>'staging' = 'true' AND summary ? 'scanned'`,
+        [owner, id],
+      );
+      if (!folder) throw importNotFound();
+      const parts = await webSourceParts(volume, id, { kind: 'folder' });
+      const revision: string = folder.revision;
+      const report = await inspectedRevision(parts, revision);
+      return runner.manager.transaction(async (manager) => {
+        const selected = await resolveImportDestinations(
+          manager,
+          owner,
+          options,
+          report.groups.map(([path]) => path),
+        );
+        const source = {
           kind: 'folder',
-        };
-      } catch (error) {
-        await failWebImport(runner, owner, id);
-        throw error;
-      }
+          staging: false,
+          reserved: folder.reserved,
+          revision,
+          ...selected,
+        } as const;
+        await runner.query(
+          'UPDATE import_jobs SET web_source = $3 WHERE owner_id = $1 AND id = $2',
+          [owner, id, source],
+        );
+        await openWebImport(runner, owner, source, id);
+        return { id, parts, ...source };
+      });
     });
     res.status(202).json({ id });
   });
@@ -214,7 +540,11 @@ export function takeoutRoutes(
         inboxFor(user.email),
       );
       await openWebImport(runner, user.id, source, id);
-      return { id, parts, kind: source.kind };
+      return {
+        id,
+        parts,
+        ...source,
+      };
     });
     res.status(202).json({ id });
   });

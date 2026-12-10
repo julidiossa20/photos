@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { posix } from 'node:path';
 import {
   readTakeoutJson,
@@ -18,6 +19,7 @@ type Entry = {
   directory: string;
   size: number;
   revision: string | number | null;
+  identity?: string;
 };
 type Sidecar = Entry & { title: string; filename: string | null };
 
@@ -27,7 +29,7 @@ function relativePath(path: string) {
   const group = names[takeoutPrefix]?.normalize('NFKC').toLowerCase();
   if (group === 'google fotos' || group === 'google photos')
     return names.slice(takeoutPrefix + 1).join('/');
-  return null;
+  return path;
 }
 
 function sidecarFilename(name: string) {
@@ -85,6 +87,12 @@ export async function planTakeout(
   let invalidJson = 0;
   let other = 0;
   let bytes = 0;
+  const inventory: {
+    part: number;
+    path: string;
+    entryKind: 'media' | 'auxiliary' | 'incompatible';
+    result: 'pending' | 'auxiliary' | 'incompatible';
+  }[] = [];
   const annualFolders = new Set<string>();
   const sourceGroups = new Set<string>();
   for (const [part, path] of parts.entries()) {
@@ -95,8 +103,7 @@ export async function planTakeout(
       bytes += item.size;
       if (scanned > takeoutLimits.entries || bytes > takeoutLimits.totalBytes)
         throw new Error('El inventario supera los límites de Takeout.');
-      const relative = relativePath(item.path);
-      if (!relative) continue;
+      const relative = relativePath(item.path) || item.path;
       const collisionKey = relative.normalize('NFC').toLowerCase();
       if (seen.has(collisionKey))
         throw new Error('Una parte contiene rutas en conflicto.');
@@ -110,14 +117,27 @@ export async function planTakeout(
         directory,
         size: item.size,
         revision: takeoutRevision(item),
+        identity: item.identity,
       };
       if (mediaExtensions.test(name)) {
         media.push(entry);
+        inventory.push({
+          part: entry.part,
+          path: entry.path,
+          entryKind: 'media',
+          result: 'pending',
+        });
         const group = directory.split('/')[0] ?? '.';
         if (/^(?:Fotos del|Photos from) \d{4}$/i.test(group))
           annualFolders.add(group);
         else if (group !== '.') sourceGroups.add(group);
       } else if (/\.json$/i.test(name)) {
+        inventory.push({
+          part: entry.part,
+          path: entry.path,
+          entryKind: 'auxiliary',
+          result: 'auxiliary',
+        });
         const document = await readTakeoutJson(item);
         const data = document?.data;
         if (retainJson && document) {
@@ -145,7 +165,15 @@ export async function planTakeout(
         ) {
           invalidJson++;
         } else other++;
-      } else other++;
+      } else {
+        inventory.push({
+          part: entry.part,
+          path: entry.path,
+          entryKind: 'incompatible',
+          result: 'incompatible',
+        });
+        other++;
+      }
     }
   }
 
@@ -206,9 +234,28 @@ export async function planTakeout(
     annualFolders: annualFolders.size,
     sourceGroups: sourceGroups.size,
   };
-  return { summary, media, documents, associations };
+  return { summary, media, documents, associations, inventory };
 }
 
 export async function inspectTakeout(parts: string[]) {
   return (await planTakeout(parts)).summary;
+}
+
+export function inventoryRevision(
+  plan: Awaited<ReturnType<typeof planTakeout>>,
+) {
+  const hash = createHash('sha256');
+  for (const encoded of plan.inventory
+    .map((item) => JSON.stringify(item))
+    .sort())
+    hash.update(encoded);
+  for (const encoded of plan.media.map((item) => JSON.stringify(item)).sort())
+    hash.update(encoded);
+  for (const [source, { bytes }] of [...plan.documents].sort(
+    ([first], [second]) => first.localeCompare(second),
+  )) {
+    hash.update(JSON.stringify([source, bytes.length]));
+    hash.update(bytes);
+  }
+  return hash.digest('hex');
 }

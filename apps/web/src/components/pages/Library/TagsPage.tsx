@@ -14,6 +14,7 @@ import { Icon } from '../../core/Icon';
 import { InputField } from '../../core/InputField';
 import { PageHeading } from '../../core/PageHeading';
 import { Panel } from '../../core/Panel';
+import { HelpLink } from '../Help/HelpLink';
 import styles from './LibraryPage.module.css';
 import tagStyles from './TagsPage.module.css';
 
@@ -72,6 +73,7 @@ export function TagsPage() {
     <div className={tagStyles.page}>
       <PageHeading
         title="Etiquetas"
+        actions={<HelpLink article="metadata" topic="etiquetas y metadatos" />}
         description="Agrupa fotos y vídeos con temas que puedas volver a buscar."
       />
       <Panel>

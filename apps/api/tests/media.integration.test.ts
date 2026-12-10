@@ -57,6 +57,7 @@ import {
   type StorageSettings,
 } from '../src/modules/storage/volume.js';
 import { migrateTestDatabase } from './migrate-test-db.js';
+import { zipFixture } from './zip-fixture.js';
 
 const image = Buffer.from(
   'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAAXNSR0IArs4c6QAAAARnQU1BAACxjwv8YQUAAAAJcEhZcwAADsMAAA7DAcdvqGQAAAANSURBVBhXY2Bg+P8fAAMCAf/Jsq3uAAAAAElFTkSuQmCC',
@@ -1229,10 +1230,27 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
         .send(selection)
         .expect(200);
       expect(preview.body).toMatchObject({ photos: 1, videos: 0, matched: 1 });
+      await writeFile(join(photos, 'muestra.png'), alternate);
+      const stale = await owner.agent
+        .post(`${path}/start`)
+        .set(csrf)
+        .send({ ...selection, revision: preview.body.revision })
+        .expect(409);
+      expect(stale.body.error.code).toBe('IMPORT_SOURCE_CHANGED');
+      await writeFile(join(photos, 'muestra.png'), image);
+      const refreshed = await owner.agent
+        .post(`${path}/preview`)
+        .set(csrf)
+        .send(selection)
+        .expect(200);
       await owner.agent
         .post(`${path}/start`)
         .set(csrf)
-        .send(selection)
+        .send({
+          ...selection,
+          revision: refreshed.body.revision,
+          newAlbumName: 'Recuerdos revisados',
+        })
         .expect(202);
       await expect
         .poll(
@@ -1248,6 +1266,167 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
         { originalName: 'muestra.png', capturedAt: '2020-09-13T12:26:40.000Z' },
       ]);
       expect(await readFile(join(photos, 'muestra.png'))).toEqual(image);
+      const albums = await owner.agent.get(`${prefix}/albums`).expect(200);
+      expect(albums.body).toEqual([
+        expect.objectContaining({ name: 'Recuerdos revisados', count: 1 }),
+      ]);
+    }, 15000);
+
+    it('acepta los 128 nombres del manifiesto sin ampliar el límite general de JSON', async () => {
+      const { agent } = await account();
+      const parts = Array.from({ length: 128 }, (_, index) => ({
+        name: `parte-${index}-${'a'.repeat(220)}.zip`,
+        size: 1024,
+      }));
+      await agent
+        .post(`${prefix}/takeout/archive/prepare`)
+        .set(csrf)
+        .send({ parts })
+        .expect(201);
+      const list = await agent.get(`${prefix}/takeout`).expect(200);
+      expect(list.body.preparations[0].parts).toHaveLength(128);
+      await agent
+        .post(`${prefix}/auth/web/register`)
+        .set(csrf)
+        .send({ parts })
+        .expect(413);
+    });
+
+    it('retoma únicamente la parte ZIP pendiente en otra sesión y conserva los originales tras confirmar', async () => {
+      const owner = await account();
+      const other = await account();
+      const path = `${prefix}/takeout`;
+      const first = zipFixture([
+        { path: 'Takeout/Google Fotos/Viaje/uno.png', data: image },
+      ]);
+      const last = zipFixture([
+        { path: 'Takeout/Google Fotos/Viaje/dos.png', data: alternate },
+        {
+          path: 'Takeout/Google Fotos/Viaje/leer.txt',
+          data: 'Conservar el ZIP original',
+        },
+      ]);
+      const {
+        body: { id },
+      } = await owner.agent
+        .post(`${path}/archive/prepare`)
+        .set(csrf)
+        .send({
+          parts: [
+            { name: 'uno.zip', size: first.length },
+            { name: 'dos.zip', size: last.length },
+          ],
+        })
+        .expect(201);
+      const upload = (agent: typeof owner.agent, index: number, data: Buffer) =>
+        agent
+          .post(`${path}/archive/${id}/parts/${index}`)
+          .set(csrf)
+          .attach('part:0', data, 'parte.zip');
+      await upload(owner.agent, 0, first).expect(204);
+      await upload(other.agent, 1, last).expect(404);
+      await owner.agent
+        .post(`${path}/archive/${id}/confirm`)
+        .set(csrf)
+        .send({})
+        .expect(409);
+      const fresh = request.agent(createApp(config, db).app);
+      await fresh
+        .post(`${prefix}/auth/web/login`)
+        .set(csrf)
+        .send(owner.credentials)
+        .expect(204);
+      const before = await fresh.get(path).expect(200);
+      expect(before.body.preparations[0]).toMatchObject({
+        id,
+        parts: [{ received: true }, { received: false }],
+      });
+      expect(
+        (await other.agent.get(path).expect(200)).body.preparations,
+      ).toEqual([]);
+      expect(
+        (await fresh.get(`${prefix}/media`).expect(200)).body.items,
+      ).toEqual([]);
+      await upload(fresh, 1, last).expect(204);
+      const analysis = await fresh
+        .post(`${path}/archive/${id}/analyze`)
+        .set(csrf)
+        .expect(200);
+      expect(analysis.body).toMatchObject({ photos: 2, scanned: 3 });
+      await fresh
+        .post(`${path}/archive/${id}/confirm`)
+        .set(csrf)
+        .send({})
+        .expect(202);
+      await expect
+        .poll(
+          async () => (await fresh.get(path).expect(200)).body.jobs[0]?.status,
+          { timeout: 5000 },
+        )
+        .toBe('finished');
+      const report = await fresh.get(`${path}/${id}/entries`).expect(200);
+      expect(report.body.items).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ result: 'conserved', part: 0 }),
+          expect.objectContaining({ result: 'conserved', part: 1 }),
+          expect.objectContaining({ result: 'incompatible', part: 1 }),
+        ]),
+      );
+      await other.agent.get(`${path}/${id}/entries`).expect(404);
+      expect(
+        (await fresh.get(`${path}/history`).expect(200)).body,
+      ).toMatchObject({
+        items: [
+          {
+            id,
+            total: 3,
+            completed: 2,
+            results: { conserved: 2, incompatible: 1 },
+          },
+        ],
+        nextOffset: null,
+      });
+      expect(
+        (await other.agent.get(`${path}/history`).expect(200)).body.items,
+      ).toEqual([]);
+      const retained = join(
+        storage.root,
+        'imports',
+        id,
+        'archives',
+        '1',
+        `${createHash('sha256').update(last).digest('hex')}.zip`,
+      );
+      expect(await readFile(retained)).toEqual(last);
+    }, 15000);
+
+    it('permite guardar el inventario de una carpeta formada solo por formatos incompatibles', async () => {
+      const { agent } = await account();
+      const path = `${prefix}/takeout`;
+      const prepared = await agent
+        .post(`${path}/folder`)
+        .set(csrf)
+        .attach('file:prueba.heic', Buffer.alloc(0), 'prueba.heic')
+        .expect(201);
+      expect(prepared.body.preview).toMatchObject({ scanned: 1, media: 0 });
+      const { id } = prepared.body;
+      await agent
+        .post(`${path}/folder/${id}/confirm`)
+        .set(csrf)
+        .send({})
+        .expect(202);
+      await expect
+        .poll(
+          async () => (await agent.get(path).expect(200)).body.jobs[0]?.status,
+          { timeout: 5000 },
+        )
+        .toBe('finished');
+      expect(
+        (await agent.get(`${path}/${id}/entries`).expect(200)).body.items,
+      ).toMatchObject([{ path: 'prueba.heic', result: 'incompatible' }]);
+      expect(
+        (await agent.get(`${prefix}/media`).expect(200)).body.items,
+      ).toEqual([]);
     });
 
     it('recibe una carpeta del navegador, conserva el JSON y aísla el progreso', async () => {
@@ -1265,7 +1444,7 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
         .post(`${path}/folder`)
         .attach(field(photo), image, 'foto.png')
         .expect(403);
-      await owner.agent
+      const prepared = await owner.agent
         .post(`${path}/folder`)
         .set(csrf)
         .attach(field(photo), image, 'foto.png')
@@ -1279,6 +1458,19 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
           ),
           'foto.json',
         )
+        .expect(201);
+      expect(prepared.body.preview).toMatchObject({
+        photos: 1,
+        matched: 1,
+        scanned: 2,
+      });
+      expect(
+        (await owner.agent.get(`${prefix}/media`).expect(200)).body.items,
+      ).toEqual([]);
+      await owner.agent
+        .post(`${path}/folder/${prepared.body.id}/confirm`)
+        .set(csrf)
+        .send({})
         .expect(202);
       await expect
         .poll(
@@ -1295,7 +1487,7 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
         .get(`${prefix}/albums/origins`)
         .expect(200);
       expect(origins.body).toMatchObject([{ folder: 'Viaje', count: 1 }]);
-    });
+    }, 15000);
 
     it('expone y reintenta una carpeta íntegra al recrear la API y conserva la propiedad', async () => {
       const owner = await account();
@@ -1745,7 +1937,9 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
         completed: 1,
       });
       const [entry] = await db.query(
-        'SELECT sidecar_key, media_id FROM import_entries WHERE owner_id = $1 AND job_id = $2',
+        `SELECT sidecar_key, media_id FROM import_entries
+          WHERE owner_id = $1 AND job_id = $2
+            AND entry_kind = 'media' AND sidecar_key IS NOT NULL`,
         [owner.id, jobId],
       );
       const { body: origins } = await owner.agent

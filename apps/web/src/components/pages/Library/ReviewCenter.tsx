@@ -11,6 +11,7 @@ import { Feedback } from '../../core/Feedback';
 import { Icon, type IconName } from '../../core/Icon';
 import { PageHeading } from '../../core/PageHeading';
 import { Panel } from '../../core/Panel';
+import { HelpLink } from '../Help/HelpLink';
 import styles from './ReviewCenter.module.css';
 
 export const needLabels = {
@@ -154,7 +155,10 @@ export function ReviewCenter() {
 
   return (
     <div className={styles.center}>
-      <PageHeading title="Organizar" />
+      <PageHeading
+        title="Organizar"
+        actions={<HelpLink article="organize" topic="Organizar" />}
+      />
       {error && (
         <Feedback error>
           {error}{' '}

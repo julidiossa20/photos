@@ -121,15 +121,37 @@ export type TakeoutInbox = {
     total: number;
   };
   jobs?: TakeoutJob[];
+  preparations?: TakeoutPreparation[];
+  folders?: { id: string; preview: TakeoutPreview | null; expiresAt: string }[];
+};
+
+export type TakeoutPreparation = {
+  id: string;
+  expiresAt: string;
+  parts: { name: string; size: number; received: boolean }[];
 };
 
 export type TakeoutJob = {
   id: string;
   status: 'running' | 'finished' | 'failed' | 'cancelled' | 'interrupted';
-  kind: 'folder' | 'inbox';
+  kind: 'folder' | 'archive' | 'inbox';
   completed: number;
   failed: number;
   total: number;
+  preparationExpiresAt?: string | null;
+  updatedAt?: string;
+  results?: Partial<
+    Record<
+      | 'conserved'
+      | 'verified'
+      | 'incompatible'
+      | 'auxiliary'
+      | 'damaged'
+      | 'pending'
+      | 'cancelled',
+      number
+    >
+  >;
 };
 
 export type TakeoutEntries = {
@@ -138,6 +160,22 @@ export type TakeoutEntries = {
     path: string;
     status: 'pending' | 'finished' | 'failed';
     errorCode: string | null;
+    entryKind?:
+      | 'media'
+      | 'auxiliary'
+      | 'incompatible'
+      | 'damaged'
+      | 'cancelled';
+    result?:
+      | 'pending'
+      | 'conserved'
+      | 'verified'
+      | 'auxiliary'
+      | 'incompatible'
+      | 'damaged'
+      | 'cancelled'
+      | 'failed'
+      | 'metadata_conflict';
   }[];
   nextOffset: number | null;
 };
@@ -148,6 +186,19 @@ export type TakeoutPreview = {
   videos: number;
   unmatchedMedia: number;
   ambiguous: number;
+  scanned?: number;
+  other?: number;
+  invalidJson?: number;
+  revision?: string;
+  groups?: [path: string, count: number][];
+  groupCount?: number;
+};
+
+export type TakeoutDestinations = {
+  albumIds?: string[];
+  tagIds?: string[];
+  newAlbumName?: string;
+  preserveFolders?: true;
 };
 export * from './media-organization.js';
 export * from './media-review.js';

@@ -6,6 +6,7 @@ import { PageHeading } from '../core/PageHeading';
 import { Panel } from '../core/Panel';
 import { AccountSessions } from './AccountSessions';
 import { FamilyAccounts } from './FamilyAccounts';
+import { HelpLink } from './Help/HelpLink';
 import { PasswordChangeForm } from './PasswordChangeForm';
 import styles from './ProfilePage.module.css';
 
@@ -16,7 +17,16 @@ export function ProfilePage() {
   const { name, email, role, createdAt } = session.user;
   return (
     <div className={styles.profile}>
-      <PageHeading title="Perfil" />
+      <PageHeading
+        title="Perfil"
+        actions={
+          <HelpLink
+            article="account"
+            section="perfil-contraseña-y-sesiones"
+            topic="cuenta y sesiones"
+          />
+        }
+      />
       <Panel>
         <div className={styles.identity}>
           <Avatar name={name} />

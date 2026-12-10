@@ -1,9 +1,11 @@
-import { createReadStream } from 'node:fs';
+import { createHash } from 'node:crypto';
+import type { Stats } from 'node:fs';
 import { lstat, opendir } from 'node:fs/promises';
 import { basename, join, resolve } from 'node:path';
 import { Readable } from 'node:stream';
 import { crc32 } from 'node:zlib';
 import { openPromise } from 'yauzl';
+import { openRegularFile } from '../storage/volume.js';
 
 export const takeoutLimits = {
   parts: 128,
@@ -20,6 +22,7 @@ export type TakeoutInput = {
   crc?: number;
   modified?: number;
   hash?: string;
+  identity?: string;
   open: () => Promise<Readable>;
 };
 export type TakeoutPart = string | (() => AsyncIterable<TakeoutInput>);
@@ -54,6 +57,10 @@ function checkSize(size: number) {
     throw invalidInput();
 }
 
+function sourceIdentity(info: Stats) {
+  return `${info.dev}:${info.ino}:${info.ctimeMs}:${info.mtimeMs}`;
+}
+
 async function* folderEntries(
   root: string,
   prefix = '',
@@ -71,11 +78,23 @@ async function* folderEntries(
       const info = await lstat(file);
       if (!info.isFile()) throw invalidInput();
       checkSize(info.size);
+      const identity = sourceIdentity(info);
       yield {
         path,
         size: info.size,
         modified: info.mtimeMs,
-        open: async () => createReadStream(file),
+        identity,
+        open: async () => {
+          const opened = await openRegularFile(file, info.dev);
+          try {
+            if (sourceIdentity(await opened.handle.stat()) !== identity)
+              throw invalidInput();
+            return opened.handle.createReadStream();
+          } catch (error) {
+            await opened.handle.close();
+            throw error;
+          }
+        },
       };
     }
   }
@@ -108,6 +127,8 @@ export async function* takeoutInput(
     validateEntrySizes: true,
   });
   try {
+    const identity = sourceIdentity(info);
+    if (sourceIdentity(await lstat(source)) !== identity) throw invalidInput();
     if (zip.entryCount > takeoutLimits.entries) throw invalidInput();
     for await (const entry of zip.eachEntry()) {
       validateTakeoutPath(entry.fileName);
@@ -126,6 +147,7 @@ export async function* takeoutInput(
         path: entry.fileName,
         size,
         crc: entry.crc32,
+        identity,
         open: () => zip.openReadStreamPromise(entry),
       };
     }
@@ -140,15 +162,18 @@ export async function verifiedTakeoutStream(entry: TakeoutInput) {
     (async function* () {
       let length = 0;
       let crc = 0;
+      const hash = entry.hash ? createHash('sha256') : undefined;
       for await (const chunk of stream) {
         length += chunk.length;
         if (length > entry.size) throw invalidInput();
         if (entry.crc !== undefined) crc = crc32(chunk, crc);
+        hash?.update(chunk);
         yield chunk;
       }
       if (
         length !== entry.size ||
-        (entry.crc !== undefined && crc !== entry.crc)
+        (entry.crc !== undefined && crc !== entry.crc) ||
+        (hash && hash.digest('hex') !== entry.hash)
       )
         throw invalidInput();
     })(),

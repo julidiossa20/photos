@@ -138,6 +138,10 @@ describe.skipIf(!url)('Sesiones con PostgreSQL', () => {
       .expect(204);
     const promoted = await adminBrowser.get(`${prefix}/users/me`).expect(200);
     expect(promoted.body).toMatchObject({ id: existing.id, role: 'ADMIN' });
+    await expect(
+      resetPassword(db, operator.email, 'password-from-maintenance'),
+    ).rejects.toThrow('Crear cuenta');
+    await adminBrowser.get(`${prefix}/users/me`).expect(200);
     await familyBrowser
       .post(endpoint('web', 'login'))
       .set(csrf)
@@ -233,6 +237,45 @@ describe.skipIf(!url)('Sesiones con PostgreSQL', () => {
       id: existing.id,
       role: 'ADMIN',
       name: operator.name,
+    });
+    const anotherFamily = account();
+    const familyWithAdminConfigured = request.agent(
+      createApp(
+        {
+          ...config,
+          PHOTOS_ADMIN_EMAIL: operator.email,
+          PHOTOS_ADMIN_PASSWORD: replacement,
+          REGISTRATION_ENABLED: true,
+        },
+        db,
+      ).app,
+    );
+    await familyWithAdminConfigured
+      .post(register)
+      .set(csrf)
+      .send(anotherFamily)
+      .expect(204);
+    await familyWithAdminConfigured
+      .post(register)
+      .set(csrf)
+      .send({ ...anotherFamily, password: replacement })
+      .expect(204);
+    await familyWithAdminConfigured
+      .post(login)
+      .set(csrf)
+      .send({ email: anotherFamily.email, password: replacement })
+      .expect(401);
+    await familyWithAdminConfigured
+      .post(login)
+      .set(csrf)
+      .send({ email: anotherFamily.email, password: anotherFamily.password })
+      .expect(204);
+    const familyProfile = await familyWithAdminConfigured
+      .get(`${prefix}/users/me`)
+      .expect(200);
+    expect(familyProfile.body).toMatchObject({
+      email: anotherFamily.email,
+      role: 'USER',
     });
     const profileChange = await rotated
       .post(`${prefix}/users/me/password`)

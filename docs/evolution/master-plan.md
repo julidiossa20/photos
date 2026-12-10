@@ -289,6 +289,8 @@ No asumir que todas las carpetas de Google Takeout representan álbumes.
 
 Distinguir siempre la fecha de captura de la fecha de incorporación.
 
+El diseño y las decisiones de importaciones y del [centro de ayuda](phase-05-smart-imports.md#centro-de-ayuda-dentro-de-photos) se revisan juntos en la fase 05. Los artículos, ejemplos, atajos, preguntas frecuentes y capturas usan la [guía de usuario](../user-guide/README.md) como fuente única y se actualizan con cada cambio funcional.
+
 ### Fase 06 — Duplicados y agrupaciones
 
 Objetivo: reducir el desorden visual sin perder recuerdos.
@@ -390,6 +392,7 @@ Alcance:
 - Recuperación ante fallos.
 - Restauración completa.
 - Validación de experiencia de usuario.
+- [Validación integral de la ayuda ya implementada](phase-10-web-validation.md#validación-integral-de-la-ayuda).
 
 Evaluar catálogos sintéticos de:
 
