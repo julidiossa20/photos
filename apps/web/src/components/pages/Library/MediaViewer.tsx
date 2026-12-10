@@ -34,8 +34,9 @@ function Viewer({ id }: { id: string }) {
   const [reviewFeedback, setReviewFeedback] = useState('');
   const location = useLocation();
   const { state } = location;
+  const compare = new URLSearchParams(location.search).get('compare') === '1';
   const [panel, setPanel] = useState<'info' | 'actions' | undefined>(
-    state?.reviewPanel,
+    compare ? 'info' : state?.reviewPanel,
   );
   const [undo, setUndo] = useState<ReviewNavigation['undo']>(
     state?.reviewNavigation?.undo,
@@ -371,9 +372,9 @@ function Viewer({ id }: { id: string }) {
             <AlbumSelection ids={[id]} mediaId={id} />
           </Panel>
         )}
-        {media.kind === 'photo' &&
-          !media.trashedAt &&
-          media.processingStatus === 'ready' && <SimilarPhotos id={media.id} />}
+        {media.kind === 'photo' && !media.trashedAt && (
+          <SimilarPhotos item={media} startOpen={compare} />
+        )}
       </>
     ) : (
       <MediaActions item={media} onChange={acceptMedia} />

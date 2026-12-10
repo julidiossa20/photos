@@ -32,14 +32,16 @@ import type {
   OrganizationPage,
   OrganizationQuery,
   PasswordChange,
+  PhotoGroupInput,
+  PhotoGroupPage,
   PhotoMatches,
   Registration,
   ReviewResult,
   ReviewSummary,
   ReviewUpdate,
   TagRemovalPreview,
-  TakeoutEntries,
   TakeoutDestinations,
+  TakeoutEntries,
   TakeoutInbox,
   TakeoutJob,
   TakeoutPreview,
@@ -490,6 +492,32 @@ export function createApi({
         `/media/${encodeURIComponent(id)}/similar`,
         {},
         signal,
+      ),
+    listPhotoGroups: (cursor?: string, signal?: AbortSignal) =>
+      authenticated<PhotoGroupPage>(
+        cursor
+          ? `/media/photo-groups?cursor=${encodeURIComponent(cursor)}`
+          : '/media/photo-groups',
+        {},
+        signal,
+      ),
+    createPhotoGroup: (data: PhotoGroupInput) =>
+      authenticated<void>('/media/photo-groups', {
+        method: 'POST',
+        body: JSON.stringify(data),
+      }),
+    changePhotoRepresentative: (id: string, representativeId: string) =>
+      authenticated<void>(`/media/photo-groups/${encodeURIComponent(id)}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ representativeId }),
+      }),
+    removePhotoGroup: (id: string) =>
+      authenticated<void>(
+        `/media/photo-groups/${encodeURIComponent(id)}/remove`,
+        {
+          method: 'POST',
+          body: JSON.stringify({ confirm: id }),
+        },
       ),
     listSessions: (signal?: AbortSignal) =>
       authenticated<AccountSession[]>('/auth/sessions', {}, signal),

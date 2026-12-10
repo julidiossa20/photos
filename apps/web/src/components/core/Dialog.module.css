@@ -11,6 +11,9 @@
 .dialog::backdrop {
   background: var(--overlay);
 }
+.wide {
+  width: min(58rem, calc(100% - 24px));
+}
 .heading {
   display: flex;
   justify-content: space-between;

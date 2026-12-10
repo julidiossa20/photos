@@ -22,6 +22,7 @@ import { MetadataReview1760000015000 } from './migrations/1760000015000-metadata
 import { MediaReviewQueue1760000016000 } from './migrations/1760000016000-media-review-queue.js';
 import { Phase05ImportRecovery1760000017000 } from './migrations/1760000017000-phase05-import-recovery.js';
 import { Phase05ImportReport1760000018000 } from './migrations/1760000018000-phase05-import-report.js';
+import { PhotoGroups1760000019000 } from './migrations/1760000019000-photo-groups.js';
 
 export function makeDataSource(
   config: Pick<Config, 'DATABASE_URL' | 'DB_POOL_MAX'>,
@@ -55,6 +56,7 @@ export function makeDataSource(
       MediaReviewQueue1760000016000,
       Phase05ImportRecovery1760000017000,
       Phase05ImportReport1760000018000,
+      PhotoGroups1760000019000,
     ],
   });
 }

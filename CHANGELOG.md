@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- El visor permite comparar fotos similares lado a lado con su resolución, tamaño y metadatos. Desde Organizar puedes volver a grupos de ráfagas, versiones o similares, elegir la representante y deshacer agrupaciones conservando los originales.
+
 - La recuperación del administrador se confirma en Crear cuenta con el correo y la contraseña del entorno. El restablecimiento de cuentas familiares sigue disponible desde Perfil.
 - En el navegador, los archivos, carpetas y ZIP pasan por revisión antes de incorporarse. Los ZIP se reciben por partes y se pueden retomar desde otra sesión. Los destinos opcionales y el historial de informes están disponibles en Importaciones.
 

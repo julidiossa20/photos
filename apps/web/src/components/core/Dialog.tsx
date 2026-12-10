@@ -7,11 +7,13 @@ export function Dialog({
   children,
   onClose,
   sheet = false,
+  wide = false,
 }: {
   title: string;
   children: ReactNode;
   onClose(): void;
   sheet?: boolean;
+  wide?: boolean;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
@@ -32,7 +34,9 @@ export function Dialog({
     <dialog
       ref={ref}
       aria-labelledby={titleId}
-      className={sheet ? `${styles.dialog} ${styles.sheet}` : styles.dialog}
+      className={[styles.dialog, sheet && styles.sheet, wide && styles.wide]
+        .filter(Boolean)
+        .join(' ')}
       onCancel={(event) => {
         event.preventDefault();
         onClose();

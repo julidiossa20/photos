@@ -1711,7 +1711,7 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
       expect(originals).toHaveLength(1);
     });
 
-    it('devuelve fotos similares y posibles ráfagas solo al dueño', async () => {
+    it('compara similitudes, guarda grupos manuales y conserva originales aislados', async () => {
       const owner = await account();
       const outsider = await account();
       const first = await register(owner.id, 'first');
@@ -1722,18 +1722,104 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
         [[first.id, second.id, remote.id]],
       );
       await db.query(
-        "UPDATE media SET metadata = jsonb_set(metadata, '{capturedAt}', jsonb_build_object('instant', '2020-01-01T10:00:00Z'::text)) WHERE id = ANY($1::uuid[])",
-        [[first.id, second.id]],
+        `UPDATE media SET metadata = metadata || jsonb_build_object(
+          'capturedAt', jsonb_build_object('instant', '2020-01-01T10:00:00Z'::text),
+          'width', CASE WHEN id = $1 THEN 1 ELSE 2 END
+        ) WHERE id IN ($1, $2)`,
+        [first.id, second.id],
       );
       const path = `${prefix}/media/${first.id}/similar`;
+      const groups = `${prefix}/media/photo-groups`;
       const response = await owner.agent.get(path).expect(200);
       expect(response.body).toEqual({
         available: true,
+        group: null,
         items: [
-          expect.objectContaining({ id: second.id, possibleBurst: true }),
+          expect.objectContaining({
+            id: second.id,
+            possibleBurst: true,
+            possibleVersion: true,
+            grouped: false,
+          }),
         ],
       });
       await outsider.agent.get(path).expect(404);
+      const input = {
+        kind: 'burst',
+        representativeId: first.id,
+        memberIds: [first.id, second.id],
+      };
+      await owner.agent.post(groups).send(input).expect(403);
+      await owner.agent
+        .post(groups)
+        .set(csrf)
+        .send({
+          ...input,
+          memberIds: [first.id, remote.id],
+        })
+        .expect(404);
+      const requests = await Promise.all([
+        owner.agent.post(groups).set(csrf).send(input),
+        owner.agent.post(groups).set(csrf).send(input),
+      ]);
+      expect(requests.map(({ status }) => status).sort()).toEqual([204, 409]);
+      const saved = await owner.agent.get(path).expect(200);
+      const group = saved.body.group;
+      expect(group).toMatchObject({
+        kind: 'burst',
+        representativeId: first.id,
+        members: expect.arrayContaining([
+          expect.objectContaining({ id: first.id }),
+          expect.objectContaining({ id: second.id }),
+        ]),
+      });
+      expect((await owner.agent.get(groups)).body.items).toEqual([group]);
+      expect((await outsider.agent.get(groups)).body.items).toEqual([]);
+      const update = `${groups}/${group.id}`;
+      await outsider.agent
+        .patch(update)
+        .set(csrf)
+        .send({ representativeId: remote.id })
+        .expect(404);
+      await owner.agent
+        .patch(update)
+        .set(csrf)
+        .send({ representativeId: remote.id })
+        .expect(404);
+      await owner.agent
+        .patch(update)
+        .set(csrf)
+        .send({ representativeId: second.id })
+        .expect(204);
+      expect((await owner.agent.get(path)).body.group.representativeId).toBe(
+        second.id,
+      );
+      await outsider.agent
+        .post(`${update}/remove`)
+        .set(csrf)
+        .send({ confirm: group.id })
+        .expect(404);
+      await owner.agent
+        .post(`${update}/remove`)
+        .set(csrf)
+        .send({ confirm: group.id })
+        .expect(204);
+      expect((await owner.agent.get(path)).body.group).toBeNull();
+      await owner.agent
+        .post(groups)
+        .set(csrf)
+        .send({ ...input, kind: 'versions' })
+        .expect(204);
+      expect((await owner.agent.get(path)).body.group.kind).toBe('versions');
+      for (const [id, content] of [
+        [first.id, image],
+        [second.id, alternate],
+      ] as const) {
+        const original = await owner.agent
+          .get(`${prefix}/media/${id}/original`)
+          .expect(200);
+        expect(original.body).toEqual(content);
+      }
     });
 
     it('deduplica registros concurrentes dentro del propietario y aísla las apariciones', async () => {

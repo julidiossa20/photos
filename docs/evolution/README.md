@@ -25,6 +25,8 @@ Consulta el plan maestro, el seguimiento y la ficha de la fase actual. Revisa el
 
 ## Lista de comprobación por fase
 
+Hasta completar la fase 11, lee los archivos pertinentes, reutiliza los componentes y servicios existentes y lleva adelante las decisiones ordinarias del alcance aprobado. Consulta al usuario ante decisiones importantes. Ejecuta pruebas focalizadas y comprueba formato, tipos y compilación al cierre. Registra las validaciones amplias y mejoras no críticas en [Correcciones diferidas](pending-fixes.md) para después de la fase 11. Resuelve de inmediato los problemas críticos de seguridad, pérdida de datos o funcionamiento.
+
 - [ ] Revisar los requisitos, riesgos y decisiones pendientes. Presentar el diseño cuando requiera aprobación.
 - [ ] Implementar el alcance aprobado junto con sus artículos de ayuda y documentación técnica.
 - [ ] Validar el flujo habitual y revisar seguridad, rendimiento y accesibilidad según el cambio.

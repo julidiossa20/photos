@@ -7,6 +7,8 @@ import {
   mediaTimelineTimeSchema,
   mediaUpdateSchema,
   mediaViews,
+  photoGroupInputSchema,
+  photoRepresentativeSchema,
   reviewLimit,
   reviewUpdateSchema,
 } from '@photos/shared';
@@ -35,6 +37,12 @@ import {
   mediaRequestLimit,
   mountMediaOrganization,
 } from './organization-routes.js';
+import {
+  changePhotoRepresentative,
+  createPhotoGroup,
+  listPhotoGroups,
+  removePhotoGroup,
+} from './photo-groups.js';
 import { readByteRange } from './range.js';
 import {
   nextReview,
@@ -169,6 +177,45 @@ export function mediaRoutes(
   router.get('/timeline', async (req, res) => {
     parseInput(empty, req.query);
     res.json(await summarizeMediaTimeline(db, currentUser(res.locals).id));
+  });
+
+  router.get('/photo-groups', async (req, res) => {
+    const { cursor } = parseInput(
+      z.strictObject({ cursor: z.uuid().optional() }),
+      req.query,
+    );
+    res.json(await listPhotoGroups(db, currentUser(res.locals).id, cursor));
+  });
+
+  router.post('/photo-groups', async (req, res) => {
+    parseInput(empty, req.query);
+    const data = parseInput(photoGroupInputSchema, req.body);
+    await createPhotoGroup(db, currentUser(res.locals).id, data);
+    res.status(204).end();
+  });
+
+  router.patch('/photo-groups/:id', async (req, res) => {
+    const { id } = parseInput(params, req.params);
+    parseInput(empty, req.query);
+    const { representativeId } = parseInput(
+      photoRepresentativeSchema,
+      req.body,
+    );
+    await changePhotoRepresentative(
+      db,
+      currentUser(res.locals).id,
+      id,
+      representativeId,
+    );
+    res.status(204).end();
+  });
+
+  router.post('/photo-groups/:id/remove', async (req, res) => {
+    const { id } = parseInput(params, req.params);
+    parseInput(empty, req.query);
+    parseInput(z.strictObject({ confirm: z.literal(id) }), req.body);
+    await removePhotoGroup(db, currentUser(res.locals).id, id);
+    res.status(204).end();
   });
 
   router.get('/management', async (req, res) => {

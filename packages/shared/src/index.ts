@@ -53,6 +53,17 @@ export {
   organizationQuerySchema,
   organizationSorts,
 } from './organization.js';
+export {
+  type PhotoGroup,
+  type PhotoGroupInput,
+  type PhotoGroupKind,
+  type PhotoGroupPage,
+  type PhotoMatches,
+  type PhotoReference,
+  photoGroupInputSchema,
+  photoGroupKinds,
+  photoRepresentativeSchema,
+} from './photo-groups.js';
 
 export const API_PREFIX = '/api/v1';
 export const roles = ['USER', 'ADMIN'] as const;
@@ -102,15 +113,6 @@ export type AccountSession = {
   current: boolean;
 };
 
-export type PhotoMatches = {
-  available: boolean;
-  items: {
-    id: string;
-    title: string | null;
-    originalName: string;
-    possibleBurst: boolean;
-  }[];
-};
 export type TakeoutInbox = {
   available: boolean;
   storageReady: boolean;

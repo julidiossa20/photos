@@ -26,6 +26,12 @@ export const helpGoals = [
     anchor: 'revisión-rápida',
   },
   {
+    title: 'Comparar fotos similares',
+    icon: 'photos',
+    article: 'organize',
+    anchor: 'comparar-y-agrupar-fotos',
+  },
+  {
     title: 'Corregir una fecha',
     icon: 'calendar',
     article: 'metadata',

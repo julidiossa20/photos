@@ -9,7 +9,7 @@ En escritorio, abre **Gestionar → Ayuda**. En móvil, abre **Más → Ayuda**.
 | Entrar, cambiar el tema o recuperar el acceso       | [Primeros pasos y cuenta](account.md)                                    |
 | Encontrar, ver, descargar o recuperar una foto      | [Fotografías, vídeos y cronología](library.md)                           |
 | Ordenar recuerdos por viajes, celebraciones o temas | [Carpetas y álbumes](albums.md) · [Etiquetas e información](metadata.md) |
-| Revisar lo que falta y continuar otro día           | [Organizar](organize.md)                                                 |
+| Revisar pendientes, comparar fotos o guardar grupos | [Organizar](organize.md)                                                 |
 | Subir archivos o recuperar una importación          | [Importaciones](imports.md)                                              |
 | Seguir un recorrido con un objetivo concreto        | [Ejemplos prácticos](examples.md)                                        |
 | Moverme por Photos con el teclado                   | [Atajos de teclado](shortcuts.md)                                        |

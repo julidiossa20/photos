@@ -12,6 +12,7 @@ import { Icon, type IconName } from '../../core/Icon';
 import { PageHeading } from '../../core/PageHeading';
 import { Panel } from '../../core/Panel';
 import { HelpLink } from '../Help/HelpLink';
+import { PhotoGroupsPanel } from './PhotoGroupsPanel';
 import styles from './ReviewCenter.module.css';
 
 export const needLabels = {
@@ -168,6 +169,7 @@ export function ReviewCenter() {
         </Feedback>
       )}
       {!summary && !error && <p role="status">Consultando la biblioteca…</p>}
+      <PhotoGroupsPanel />
       {summary && (
         <>
           <Panel className={styles.overview}>

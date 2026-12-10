@@ -19,6 +19,9 @@ import {
   organizationMoveSchema,
   organizationNeeds,
   organizationSorts,
+  photoGroupInputSchema,
+  photoGroupKinds,
+  photoRepresentativeSchema,
   refreshSchema,
   registerSchema,
   reviewStates,
@@ -159,6 +162,28 @@ function collectionMutation(
 }
 
 const mediaSecurity = { security: collectionSecurity, tags: ['Biblioteca'] };
+const photoReference = {
+  id: collectionId.schema,
+  title: { type: ['string', 'null'] },
+  originalName: { type: 'string' },
+};
+const photoGroup = {
+  type: 'object',
+  required: ['id', 'kind', 'representativeId', 'members'],
+  properties: {
+    id: collectionId.schema,
+    kind: { enum: photoGroupKinds },
+    representativeId: { ...collectionId.schema, type: ['string', 'null'] },
+    members: {
+      type: 'array',
+      items: {
+        type: 'object',
+        required: Object.keys(photoReference),
+        properties: photoReference,
+      },
+    },
+  },
+};
 const tagSchema = {
   type: 'object',
   required: ['id', 'name', 'count', 'revision'],
@@ -587,19 +612,25 @@ export const openApi = {
         responses: {
           '200': response('Disponibilidad y coincidencias', {
             type: 'object',
-            required: ['available', 'items'],
+            required: ['available', 'items', 'group'],
             properties: {
               available: { type: 'boolean' },
+              group: { anyOf: [photoGroup, { type: 'null' }] },
               items: {
                 type: 'array',
                 items: {
                   type: 'object',
-                  required: ['id', 'title', 'originalName', 'possibleBurst'],
+                  required: [
+                    ...Object.keys(photoReference),
+                    'possibleBurst',
+                    'possibleVersion',
+                    'grouped',
+                  ],
                   properties: {
-                    id: { type: 'string', format: 'uuid' },
-                    title: { type: ['string', 'null'] },
-                    originalName: { type: 'string' },
+                    ...photoReference,
                     possibleBurst: { type: 'boolean' },
+                    possibleVersion: { type: 'boolean' },
+                    grouped: { type: 'boolean' },
                   },
                 },
               },
@@ -608,6 +639,55 @@ export const openApi = {
           '401': error,
           '404': error,
         },
+      },
+    },
+    '/media/photo-groups': {
+      get: {
+        ...mediaSecurity,
+        summary: 'Listar agrupaciones propias',
+        parameters: [
+          { name: 'cursor', in: 'query', schema: collectionId.schema },
+        ],
+        responses: {
+          '200': response('Página de agrupaciones', {
+            type: 'object',
+            required: ['items', 'nextCursor'],
+            properties: {
+              items: { type: 'array', items: photoGroup },
+              nextCursor: { ...collectionId.schema, type: ['string', 'null'] },
+            },
+          }),
+          '400': error,
+          '401': error,
+        },
+      },
+      post: mediaMutation(
+        'Guardar la revisión manual como un grupo',
+        photoGroupInputSchema,
+        204,
+        response('Grupo guardado'),
+      ),
+    },
+    '/media/photo-groups/{id}': {
+      patch: {
+        ...mediaMutation(
+          'Cambiar la foto representativa',
+          photoRepresentativeSchema,
+          204,
+          response('Representante guardada'),
+        ),
+        parameters: [collectionId],
+      },
+    },
+    '/media/photo-groups/{id}/remove': {
+      post: {
+        ...mediaMutation(
+          'Deshacer una agrupación y conservar las fotos',
+          z.strictObject({ confirm: z.uuid() }),
+          204,
+          response('Grupo deshecho'),
+        ),
+        parameters: [collectionId],
       },
     },
     '/albums': {
