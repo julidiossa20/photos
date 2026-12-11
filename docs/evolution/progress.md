@@ -2,14 +2,13 @@
 
 ## Fase actual
 
-| Punto            | Estado                                                                                                                                         |
-| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| Fase             | 09 · Almacenamiento y conservación                                                                                                             |
-| Versión objetivo | `v0.10.0`                                                                                                                                      |
-| Desarrollo       | Uso del espacio, integridad, inventario y exportación y restauración portable. [Ficha de la fase](phase-09-storage.md)                         |
-| Pruebas          | PostgreSQL, restauración sintética, interfaz, formato, tipos y compilación. [Validación focalizada](phase-09-storage.md#validación-focalizada) |
-| Pendiente        | Revisión y aprobación de la fase 09. [Correcciones diferidas](pending-fixes.md)                                                                |
-| Siguiente tarea  | Revisar la entrega y esperar autorización antes de iniciar la fase 10.                                                                         |
+| Punto             | Estado                                                                                |
+| ----------------- | ------------------------------------------------------------------------------------- |
+| Fase              | 10 · Validación web mínima                                                            |
+| Objetivo del plan | `v1.0.0`, con estabilidad pendiente de la validación integral                         |
+| Pruebas           | [Comprobación de integración y evidencia reutilizada](phase-10-web-validation.md)     |
+| Pendiente         | Validación integral después de la fase 11. [Correcciones diferidas](pending-fixes.md) |
+| Siguiente tarea   | Revisar el cierre mínimo y esperar autorización antes de iniciar la fase 11.          |
 
 ## Fases anteriores
 
@@ -26,5 +25,7 @@ La **fase 06** (Duplicados y agrupaciones, objetivo `v0.7.0`) está **aprobada p
 La **fase 07** (Búsqueda y exploración, objetivo `v0.8.0`) está **aprobada para continuar**. [Validación focalizada](phase-07-search-explore.md#validación-focalizada)
 
 La **fase 08** (Lugares y mapas, objetivo `v0.9.0`) está **aprobada para continuar**. [Validación focalizada](phase-08-places.md#validación-focalizada)
+
+La **fase 09** (Almacenamiento y conservación, objetivo `v0.10.0`) está **aprobada para continuar**. [Validación focalizada](phase-09-storage.md#validación-focalizada)
 
 El [plan maestro](master-plan.md#5-plan-maestro-aprobado) conserva el orden y las versiones objetivo. El [índice de fichas](README.md#índice) enlaza el alcance y las evidencias de cada fase.

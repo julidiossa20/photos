@@ -1,13 +1,21 @@
-# Fase 10 · Validación integral y versión estable web
+# Fase 10 · Validación web mínima
 
 ## Alcance
 
-Consulta la fase 10 en el [plan maestro](master-plan.md#5-plan-maestro-aprobado). Sus requisitos se detallarán en esta ficha cuando se autorice su diseño.
+El cierre mínimo comprueba un recorrido integrado en la web. La validación integral del [plan maestro](master-plan.md#5-plan-maestro-aprobado) se retoma después de la fase 11. La estabilidad de `v1.0.0` queda pendiente de esa validación.
+
+Se reutilizan los resultados vigentes de formato, tipos, compilación y restauración de la [fase 09](phase-09-storage.md#validación-focalizada).
+
+## Comprobación de integración
+
+Pasó un recorrido en Chromium sobre la compilación existente, con la API real, PostgreSQL 18 y un volumen sintético efímero. Se comprobó la redirección al iniciar sin sesión, el acceso con una cuenta de prueba, la miniatura en la galería y la vista previa en el visor.
+
+El recorrido utilizó un puente temporal de loopback para acceder a la API del contenedor. La validación del proxy de referencia queda en F10-002. No se detectaron bloqueos en el recorrido comprobado.
 
 ## Validación integral de la ayuda
 
-Validar de principio a fin el [centro de ayuda introducido en la fase 05](phase-05-smart-imports.md#centro-de-ayuda-dentro-de-photos). Comprobar que el contenido de la [guía de usuario](../user-guide/README.md) coincide con la versión instalada. Revisar la búsqueda de ayuda, los accesos contextuales, los ejemplos, los atajos y la accesibilidad a partir de recorridos familiares completos.
+La revisión del centro de ayuda y su correspondencia con la guía y la interfaz se incluyen en F10-005. [Registro de validaciones diferidas](pending-fixes.md).
 
 ## Seguimiento
 
-Pendiente. La [tabla de progreso](progress.md) registra el inicio, las evidencias, las aprobaciones y la publicación cuando existan.
+La [tabla de progreso](progress.md) registra la comprobación mínima y el estado de aprobación.
