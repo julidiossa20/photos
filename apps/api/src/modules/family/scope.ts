@@ -13,7 +13,6 @@ type FamilyScope = {
   session: string;
   intake: boolean;
   write: boolean;
-  adminOnly: boolean;
 };
 const requestScope = new AsyncLocalStorage<FamilyScope>();
 export const currentFamily = () => requestScope.getStore();
@@ -31,7 +30,6 @@ export function requireFamilyAdministrator() {
   const scope = currentFamily();
   if (!scope) return;
   if (scope.role !== 'administrator') throw forbidden();
-  scope.adminOnly = true;
 }
 
 const effectiveMember = `SELECT membership.library_id AS owner,
@@ -83,10 +81,7 @@ export function familyContext(db: DataSource): RequestHandler {
     const adminOnly =
       managementRead || (write && !intake && !personal && !organization);
     if (adminOnly && member.role !== 'administrator') throw forbidden();
-    requestScope.run(
-      { ...member, actor, session, write, intake, adminOnly },
-      next,
-    );
+    requestScope.run({ ...member, actor, session, write, intake }, next);
   };
 }
 

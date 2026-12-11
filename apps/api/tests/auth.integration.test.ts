@@ -7,16 +7,23 @@ import { fileURLToPath } from 'node:url';
 import type { Express } from 'express';
 import request from 'supertest';
 import type { DataSource } from 'typeorm';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import {
+  afterAll,
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+} from 'vitest';
 import { createApp } from '../src/app.js';
 import { type Config, readConfig } from '../src/config/env.js';
-import { makeDataSource } from '../src/database/data-source.js';
 import { pruneSessions } from '../src/database/prune-sessions.js';
 import { resetPassword } from '../src/modules/auth/account-management.js';
 import { bootstrapAdmin } from '../src/modules/auth/bootstrap-admin.js';
 import { refreshTokens, sessions } from '../src/modules/auth/entities.js';
 import { users } from '../src/modules/users/entities.js';
-import { migrateTestDatabase } from './migrate-test-db.js';
+import { testDatabaseTemplate } from './migrate-test-db.js';
 
 const file = fileURLToPath(new URL('../../../.env', import.meta.url));
 if (existsSync(file)) process.loadEnvFile(file);
@@ -35,6 +42,10 @@ let db: DataSource;
 let app: Express;
 let config: Config;
 
+async function activate(email: string) {
+  await db.query("UPDATE users SET state = 'active' WHERE email = $1", [email]);
+}
+
 function account() {
   const name = 'Cuenta de pruebas';
   const email = `${randomBytes(8).toString('hex')}@example.test`;
@@ -43,29 +54,26 @@ function account() {
 }
 
 describe.skipIf(!url)('Sesiones con PostgreSQL', () => {
+  let template: Awaited<ReturnType<typeof testDatabaseTemplate>>;
+  let fixture: Awaited<ReturnType<typeof template.clone>>;
   beforeAll(async () => {
-    if (!url || new URL(url).pathname !== '/photos_test') {
-      throw new Error(
-        'Las pruebas requieren una base PostgreSQL dedicada llamada photos_test.',
-      );
-    }
+    if (!url) throw new Error('Se requiere photos_test.');
+    template = await testDatabaseTemplate(url);
+  });
+  beforeEach(async () => {
+    fixture = await template.clone();
+    db = fixture.db;
     config = readConfig({
       NODE_ENV: 'test',
-      DATABASE_URL: url,
+      DATABASE_URL: fixture.url,
       WEB_ORIGINS: origin,
       LOG_LEVEL: 'silent',
       JWT_SECRET: randomBytes(32).toString('base64url'),
     });
-    db = await makeDataSource(config).initialize();
-    await migrateTestDatabase(db);
-  });
-  beforeEach(() => {
     app = createApp(config, db).app;
   });
-
-  afterAll(async () => {
-    if (db?.isInitialized) await db.destroy();
-  });
+  afterEach(async () => fixture?.dispose());
+  afterAll(async () => template?.dispose());
 
   it('activa un único administrador, recupera cuentas familiares y cambia su propia clave desde el registro', async () => {
     const operator = account();
@@ -78,6 +86,7 @@ describe.skipIf(!url)('Sesiones con PostgreSQL', () => {
       .set(csrf)
       .send(operator)
       .expect(204);
+    await activate(operator.email);
     await previous
       .post(endpoint('web', 'login'))
       .set(csrf)
@@ -135,6 +144,19 @@ describe.skipIf(!url)('Sesiones con PostgreSQL', () => {
       .post(endpoint('web', 'login'))
       .set(csrf)
       .send({ email: operator.email, password: initialPassword })
+      .expect(204);
+    await adminBrowser
+      .patch(`${prefix}/family/mode`)
+      .set(csrf)
+      .send({ admin: true })
+      .expect(204);
+    const [pending] = await db.query('SELECT id FROM users WHERE email = $1', [
+      family.email,
+    ]);
+    await adminBrowser
+      .post(`${prefix}/family/accounts/${pending.id}`)
+      .set(csrf)
+      .send({ action: 'approve' })
       .expect(204);
     const promoted = await adminBrowser.get(`${prefix}/users/me`).expect(200);
     expect(promoted.body).toMatchObject({ id: existing.id, role: 'ADMIN' });
@@ -260,6 +282,7 @@ describe.skipIf(!url)('Sesiones con PostgreSQL', () => {
       .set(csrf)
       .send({ ...anotherFamily, password: replacement })
       .expect(204);
+    await activate(anotherFamily.email);
     await familyWithAdminConfigured
       .post(login)
       .set(csrf)
@@ -345,6 +368,8 @@ describe.skipIf(!url)('Sesiones con PostgreSQL', () => {
         .send(person)
         .expect(204);
     }
+    await activate(user.email);
+    await activate(guest.email);
     for (const [browser, person] of [
       [first, user],
       [second, user],
@@ -432,6 +457,7 @@ describe.skipIf(!url)('Sesiones con PostgreSQL', () => {
       .expect(401);
     expect(wrong.body.error.message).toBe(unknown.body.error.message);
 
+    await activate(email);
     const login = await browser
       .post(endpoint('web', 'login'))
       .set(csrf)
@@ -451,6 +477,7 @@ describe.skipIf(!url)('Sesiones con PostgreSQL', () => {
       email,
       name,
       role: 'USER',
+      passwordTemporary: false,
     });
     await browser.get(`${prefix}/users/admin`).expect(403);
 
@@ -467,6 +494,7 @@ describe.skipIf(!url)('Sesiones con PostgreSQL', () => {
       .post(endpoint('android', 'register'))
       .send({ email, password, name })
       .expect(204);
+    await activate(email);
     const login = await client
       .post(endpoint('android', 'login'))
       .send({ email, password })

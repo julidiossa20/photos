@@ -57,6 +57,7 @@ export function mountMediaOrganization(
     res.json(await saveTag(db, libraryOwner(res.locals), name, id));
   });
   router.get('/tags/:id/removal', tagRemoval, async (req, res) => {
+    requireFamilyAdministrator();
     const { id } = parseInput(params, req.params);
     parseInput(empty, req.query);
     res.json(await previewTagRemoval(db, libraryOwner(res.locals), id));

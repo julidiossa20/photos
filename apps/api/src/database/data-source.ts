@@ -28,6 +28,8 @@ import { FamilyLibrary1760000021000 } from './migrations/1760000021000-family-li
 import { FamilyAccess1760000022000 } from './migrations/1760000022000-family-access.js';
 import { FamilyAccountPermissions1760000023000 } from './migrations/1760000023000-family-account-permissions.js';
 import { FamilyConsolidation1760000024000 } from './migrations/1760000024000-family-consolidation.js';
+import { FamilyRuntimeCleanup1760000025000 } from './migrations/1760000025000-family-runtime-cleanup.js';
+import { FamilyVisibilitySets1760000026000 } from './migrations/1760000026000-family-visibility-sets.js';
 
 export function makeDataSource(
   config: Pick<Config, 'DATABASE_URL' | 'DB_POOL_MAX'>,
@@ -67,6 +69,8 @@ export function makeDataSource(
       FamilyAccess1760000022000,
       FamilyAccountPermissions1760000023000,
       FamilyConsolidation1760000024000,
+      FamilyRuntimeCleanup1760000025000,
+      FamilyVisibilitySets1760000026000,
     ],
   });
 }

@@ -555,7 +555,7 @@ export const openApi = {
       },
     },
     '/users/admin/accounts': protectedEndpoint(
-      'Listar cuentas familiares',
+      'Listar cuentas familiares como administrador principal en modo Administrador',
       response('Nombre y correo de las cuentas gestionables'),
     ),
     ...Object.fromEntries(
@@ -819,7 +819,7 @@ export const openApi = {
     '/media/photo-groups': {
       get: {
         ...mediaSecurity,
-        summary: 'Listar agrupaciones propias',
+        summary: 'Listar agrupaciones cuyos miembros son visibles',
         parameters: [
           { name: 'cursor', in: 'query', schema: collectionId.schema },
         ],
@@ -1277,12 +1277,13 @@ export const openApi = {
       get: {
         ...mediaSecurity,
         summary:
-          'Consultar el total de asociaciones y la confirmación del borrado',
+          'Consultar en modo Administrador las asociaciones y la confirmación del borrado',
         responses: {
           '200': response(
             'Nombre, total incluidas Archivo y Papelera, y confirmación',
           ),
           '401': error,
+          '403': error,
           '404': error,
           '429': error,
         },

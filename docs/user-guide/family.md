@@ -36,6 +36,8 @@ También puedes gestionar los mismos permisos desde **Álbumes** al crear o edit
 
 En **Aportaciones**, marca los archivos que quieres decidir juntos. Revisa las vistas previas disponibles, elige los destinos y pulsa **Aprobar selección** o **Rechazar selección**. Puedes aprobar sin destino para organizar los archivos después.
 
+En modo **Administrador**, **Etiquetas** muestra el número de fotos y vídeos activos por etiqueta. Antes de borrar una etiqueta, revisa el total de archivos asociados. **Organizar → Similitudes y grupos** permite revisar y deshacer grupos conservando las fotografías.
+
 En **Eliminaciones**, abre una solicitud y revisa todas las referencias antes de decidir. Puedes rechazarla, conservar o retirar referencias concretas, publicar en otra carpeta o retirar todas las referencias y enviar la foto a **Papelera**. Elige si seguirá oculta para quien la solicitó. Comprueba los destinos y la visibilidad antes de confirmar.
 
 Para publicar recuerdos existentes, selecciónalos en **Fotografías** y pulsa **Publicar en carpetas**. Antes de confirmar, comprueba quién tiene acceso a los destinos. Para aportar tus propios archivos a revisión, cambia a **Mi perfil** y usa **Subir**.

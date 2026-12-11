@@ -354,8 +354,8 @@ export function familyRoutes(
         const photos: { id: string; name: string; visible_count: number }[] =
           await manager.query(
             `SELECT item.id, COALESCE(item.metadata->>'title',item.metadata->>'originalName','Archivo') AS name,
-            count(*) OVER ()::integer AS visible_count FROM media item
-            WHERE item.owner_id = $1 AND family_scope.media_allowed(item.id)
+            count(*) OVER ()::integer AS visible_count FROM family_scope.media item
+            WHERE item.owner_id = $1 AND item.contribution_state = 'published'
             ORDER BY item.sort_at DESC,item.id LIMIT 12`,
             [owner],
           );

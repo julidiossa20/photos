@@ -14,6 +14,8 @@ Mantener un único catálogo operativo. Guardar concesiones individuales de Cons
 
 Las decisiones de moderación usan el bloqueo transaccional de la biblioteca. Las rutas administrativas pueden asignar referencias entre carpetas principales. Las operaciones de miembros comprueban que origen y destino compartan el árbol autorizado.
 
+El catálogo aplica la unión de referencias en cada consulta de lectura. PostgreSQL calcula el conjunto de carpetas autorizadas desde las concesiones vigentes. Las tablas de las restricciones históricas quedan disponibles para recuperación con el rol de mantenimiento.
+
 ## Consecuencias
 
 Los originales siguen deduplicados por SHA-256. Para conceder acceso basta modificar la carpeta principal. Las operaciones que cambian referencias requieren revisar la audiencia resultante. La transición conserva catálogos anteriores y requiere conceder explícitamente los permisos del nuevo modelo. El respaldo coordinado conserva la autorización y la moderación.

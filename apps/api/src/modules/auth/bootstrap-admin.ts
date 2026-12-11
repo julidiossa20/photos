@@ -56,7 +56,8 @@ export async function bootstrapAdmin(
     const [account]: { id: string }[] = await manager.query(
       `INSERT INTO users (id, name, email, password_hash, role)
        VALUES ($1, $4, $2, $3, 'ADMIN')
-       ON CONFLICT (email) DO UPDATE SET password_hash = $3, role = 'ADMIN', updated_at = now()
+       ON CONFLICT (email) DO UPDATE SET password_hash = $3, role = 'ADMIN',
+         state = 'active', password_temporary = false, updated_at = now()
        RETURNING id`,
       [randomUUID(), email, hash, name],
     );

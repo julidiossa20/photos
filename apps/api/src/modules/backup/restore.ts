@@ -29,6 +29,7 @@ const tables = {
   tag_membership: 'media_tag_memberships',
   photo_group_member: 'photo_group_members',
   source: 'media_sources',
+  history: 'media_metadata_history',
 } as const;
 
 async function insert(
@@ -197,14 +198,6 @@ export async function restoreLibrary(
                   : entry.status === 'failed'
                     ? 'failed'
                     : 'pending'),
-            });
-            break;
-          }
-          case 'history': {
-            const { kind: _kind, actor_id, ...history } = row;
-            await insert(manager, owner, 'media_metadata_history', {
-              ...history,
-              actor_id: actor_id === backup.owner ? owner : actor_id,
             });
             break;
           }

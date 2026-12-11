@@ -4,6 +4,8 @@ La fase 11.1 consolida el catálogo familiar y el acceso personal. Consulta el [
 
 ## Validación focalizada
 
+La [consolidación 00–11](consolidation-00-11.md) continúa esta evidencia con el rol restringido, Etiquetas, Similitudes y la restauración coordinada.
+
 Se comprobó con PostgreSQL 18 de pruebas el acceso en ambos modos, la protección de la cuenta principal, los permisos heredados, la organización dentro de un árbol, la unión y deduplicación, la aprobación por lote, la ocultación personal, el rechazo, la retirada parcial y total y el bloqueo tras revocar acceso. Chromium mostró el Centro de control y la carpeta de un miembro en tamaño móvil. Las capturas son de datos sintéticos.
 
 Se ejecutaron `npm run test:quick`, `npm run lint`, `npm run typecheck`, `npm run build` y la comprobación de formato de los archivos modificados. Los dos escenarios de integración se ejecutaron con el perfil `test` de Compose y bases sintéticas. Incluyen una carga sin permisos de carpeta, vídeo derivado por rangos, descarga original bloqueada en Mi perfil, degradaciones administrativas concurrentes y recuperación repetible de un original histórico. En Chromium se comprobaron también los apartados y la captura del artículo de Ayuda.

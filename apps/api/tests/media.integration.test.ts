@@ -19,6 +19,7 @@ import request from 'supertest';
 import type { DataSource } from 'typeorm';
 import {
   afterAll,
+  afterEach,
   beforeAll,
   beforeEach,
   describe,
@@ -37,6 +38,7 @@ import { AlbumFolders1760000013000 } from '../src/database/migrations/1760000013
 import { MediaOrganization1760000014000 } from '../src/database/migrations/1760000014000-media-organization.js';
 import { MetadataReview1760000015000 } from '../src/database/migrations/1760000015000-metadata-review.js';
 import { MediaReviewQueue1760000016000 } from '../src/database/migrations/1760000016000-media-review-queue.js';
+import { hashPassword } from '../src/modules/auth/password.js';
 import {
   exportLibrary,
   verifyLibraryExport,
@@ -58,7 +60,7 @@ import {
   initializeVolume,
   type StorageSettings,
 } from '../src/modules/storage/volume.js';
-import { migrateTestDatabase } from './migrate-test-db.js';
+import { testDatabaseTemplate } from './migrate-test-db.js';
 import { zipFixture } from './zip-fixture.js';
 
 const image = Buffer.from(
@@ -78,25 +80,47 @@ let app: Express;
 let config: Config;
 let storage: StorageSettings;
 
+let accountsInFixture = 0;
 async function account(email = `${randomUUID()}@example.test`) {
   const agent = request.agent(app);
-  const credentials = {
-    email,
-    password: 'passphrase-test-only',
-  };
-  await agent
-    .post(`${prefix}/auth/web/register`)
-    .set(csrf)
-    .send({ ...credentials, name: 'Prueba multimedia' })
-    .expect(204);
-  await db.query("UPDATE users SET state = 'active' WHERE email = $1", [email]);
+  const credentials = { email, password: 'passphrase-test-only' };
+  const [family]: { id: string }[] = await db.query(
+    'SELECT id FROM libraries WHERE personal_owner IS NULL',
+  );
+  const main = accountsInFixture++ === 0;
+  if (!family) throw new Error('Falta el catálogo familiar.');
+  const id = main ? family.id : randomUUID();
+  await db.query(
+    "INSERT INTO users (id,email,name,password_hash,role,state) VALUES($1,$2,$3,$4,$5,'active')",
+    [
+      id,
+      email,
+      'Prueba multimedia',
+      await hashPassword(credentials.password),
+      main ? 'ADMIN' : 'USER',
+    ],
+  );
+  if (!main) {
+    await db.query(
+      "INSERT INTO family_members(library_id,user_id,role,accepted) VALUES($1,$2,'reader',true)",
+      [family.id, id],
+    );
+    await db.query('INSERT INTO libraries(id,personal_owner) VALUES($1,$1)', [
+      id,
+    ]);
+  }
   await agent
     .post(`${prefix}/auth/web/login`)
     .set(csrf)
     .send(credentials)
     .expect(204);
-  const profile = await agent.get(`${prefix}/users/me`).expect(200);
-  return { agent, credentials, id: profile.body.id as string };
+  if (main)
+    await agent
+      .patch(`${prefix}/family/mode`)
+      .set(csrf)
+      .send({ admin: true })
+      .expect(204);
+  return { agent, credentials, id };
 }
 
 function register(ownerId: string, sourceKey: string, data = image) {
@@ -113,9 +137,16 @@ function register(ownerId: string, sourceKey: string, data = image) {
 describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
   'Catálogo multimedia con PostgreSQL',
   () => {
+    let template: Awaited<ReturnType<typeof testDatabaseTemplate>>;
+    let fixture: Awaited<ReturnType<typeof template.clone>>;
     beforeAll(async () => {
-      if (!url || new URL(url).pathname !== '/photos_test')
-        throw new Error('El catálogo requiere PostgreSQL dedicado a pruebas.');
+      if (!url) throw new Error('Se requiere photos_test.');
+      template = await testDatabaseTemplate(url);
+    });
+    beforeEach(async () => {
+      accountsInFixture = 0;
+      fixture = await template.clone();
+      db = fixture.db;
       const root = await mkdtemp(
         join(await realpath(tmpdir()), 'photos-catalog-'),
       );
@@ -123,7 +154,7 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
       await initializeVolume(storage);
       config = readConfig({
         NODE_ENV: 'test',
-        DATABASE_URL: url,
+        DATABASE_URL: fixture.url,
         WEB_ORIGINS: origin,
         LOG_LEVEL: 'silent',
         JWT_SECRET: randomBytes(32).toString('base64url'),
@@ -131,16 +162,13 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
         MEDIA_VOLUME_ID: storage.volumeId,
         MEDIA_MAX_BYTES: String(storage.maxBytes),
       });
-      db = await makeDataSource(config).initialize();
-      await migrateTestDatabase(db);
-    });
-    beforeEach(() => {
       app = createApp(config, db).app;
     });
-    afterAll(async () => {
-      if (db?.isInitialized) await db.destroy();
+    afterEach(async () => {
+      await fixture?.dispose();
       if (storage) await rm(storage.root, { recursive: true, force: true });
     });
+    afterAll(async () => template?.dispose());
 
     it('organiza el catálogo activo, retoma entre sesiones y protege los cambios de revisión', async () => {
       const owner = await account();
@@ -180,6 +208,11 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
         .post(`${prefix}/auth/web/login`)
         .set(csrf)
         .send(owner.credentials)
+        .expect(204);
+      await secondSession
+        .patch(`${prefix}/family/mode`)
+        .set(csrf)
+        .send({ admin: true })
         .expect(204);
       expect(
         (await secondSession.get(`${path}/review/next`).expect(200)).body,
@@ -359,6 +392,11 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
         .set(csrf)
         .send(owner.credentials)
         .expect(204);
+      await other
+        .patch(`${prefix}/family/mode`)
+        .set(csrf)
+        .send({ admin: true })
+        .expect(204);
       const item = await register(owner.id, 'revision-individual');
       const path = `${prefix}/media/${item.id}`;
       const a = await owner.agent.get(path).expect(200);
@@ -392,7 +430,7 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
         "SELECT uuidv7(interval '-8 days') AS id",
       );
       await db.query(
-        "INSERT INTO media_metadata_batches(owner_id, id, fingerprint, result, expires_at) VALUES ($1,$2,'expired','{}',now() - interval '1 day')",
+        "INSERT INTO media_metadata_batches(owner_id, id, fingerprint, result, expires_at, actor_id) VALUES ($1,$2,'expired','{}',now() - interval '1 day',$1)",
         [owner.id, id],
       );
       const { body: review } = await owner.agent
@@ -521,7 +559,7 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
         .expect(201);
       const privateData = await outsider.agent
         .get(`${path}/${tag.id}/removal`)
-        .expect(404);
+        .expect(403);
       expect(JSON.stringify(privateData.body)).not.toContain(name);
       await outsider.agent.get(path).query({ q: name }).expect(200);
       for (let n = 0; n < 29; n += 1)
@@ -539,7 +577,7 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
         .post(path)
         .set(csrf)
         .send({ name: 'Mi etiqueta' })
-        .expect(201);
+        .expect(403);
       expect(JSON.stringify(log.mock.calls)).not.toContain(name);
       expect(JSON.stringify(log.mock.calls)).not.toContain(tag.id);
       log.mockRestore();
@@ -559,7 +597,7 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
       const blockedReview = await review(owner.agent);
       expect(blockedReview.status).toBe(429);
       expect(blockedReview.body.error.code).toBe('RATE_LIMITED');
-      await review(other.agent).expect(200);
+      await review(other.agent).expect(403);
 
       for (let index = 0; index < 60; index += 1)
         await list(owner.agent).expect(200);
@@ -778,7 +816,7 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
         .patch(`${path}/tags/${tag.id}`)
         .set(csrf)
         .send({ name: 'Ajena' })
-        .expect(404);
+        .expect(403);
       await other.agent.get(`${path}/${first.id}/metadata`).expect(404);
       const { body: review } = await owner.agent
         .post(`${path}/metadata/review`)
@@ -791,6 +829,11 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
         .post(`${prefix}/auth/web/login`)
         .set(csrf)
         .send(owner.credentials)
+        .expect(204);
+      await secondSession
+        .patch(`${prefix}/family/mode`)
+        .set(csrf)
+        .send({ admin: true })
         .expect(204);
       await secondSession
         .patch(`${path}/${second.id}`)
@@ -1219,8 +1262,7 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
         expect.objectContaining({ name: 'Takeout', kind: 'folder' }),
       ]);
       const selection = { sources: [list.body.sources[0].id] };
-      const hidden = await other.agent.get(path).expect(200);
-      expect(hidden.body).toMatchObject({ available: false, sources: [] });
+      await other.agent.get(path).expect(403);
       await other.agent
         .post(`${path}/start`)
         .set(csrf)
@@ -1327,7 +1369,7 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
           .set(csrf)
           .attach('part:0', data, 'parte.zip');
       await upload(owner.agent, 0, first).expect(204);
-      await upload(other.agent, 1, last).expect(404);
+      await upload(other.agent, 1, last).expect(403);
       await owner.agent
         .post(`${path}/archive/${id}/confirm`)
         .set(csrf)
@@ -1339,14 +1381,17 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
         .set(csrf)
         .send(owner.credentials)
         .expect(204);
+      await fresh
+        .patch(`${prefix}/family/mode`)
+        .set(csrf)
+        .send({ admin: true })
+        .expect(204);
       const before = await fresh.get(path).expect(200);
       expect(before.body.preparations[0]).toMatchObject({
         id,
         parts: [{ received: true }, { received: false }],
       });
-      expect(
-        (await other.agent.get(path).expect(200)).body.preparations,
-      ).toEqual([]);
+      await other.agent.get(path).expect(403);
       expect(
         (await fresh.get(`${prefix}/media`).expect(200)).body.items,
       ).toEqual([]);
@@ -1375,7 +1420,7 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
           expect.objectContaining({ result: 'incompatible', part: 1 }),
         ]),
       );
-      await other.agent.get(`${path}/${id}/entries`).expect(404);
+      await other.agent.get(`${path}/${id}/entries`).expect(403);
       expect(
         (await fresh.get(`${path}/history`).expect(200)).body,
       ).toMatchObject({
@@ -1389,9 +1434,7 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
         ],
         nextOffset: null,
       });
-      expect(
-        (await other.agent.get(`${path}/history`).expect(200)).body.items,
-      ).toEqual([]);
+      await other.agent.get(`${path}/history`).expect(403);
       const retained = join(
         storage.root,
         'imports',
@@ -1481,7 +1524,7 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
           { timeout: 5000 },
         )
         .toEqual({ status: 'finished', completed: 1, total: 1 });
-      expect((await other.agent.get(path).expect(200)).body.active).toBeNull();
+      await other.agent.get(path).expect(403);
       const original = await owner.agent.get(`${prefix}/media`).expect(200);
       expect(original.body.items).toMatchObject([
         { originalName: 'foto.png', capturedAt: '2020-09-13T12:26:40.000Z' },
@@ -1519,6 +1562,11 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
         .set(csrf)
         .send(owner.credentials)
         .expect(204);
+      await fresh
+        .patch(`${prefix}/family/mode`)
+        .set(csrf)
+        .send({ admin: true })
+        .expect(204);
       const path = `${prefix}/takeout`;
       const initial = await fresh.get(path).expect(200);
       expect(initial.body.jobs).toMatchObject([
@@ -1528,11 +1576,9 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
       expect((await fresh.get(management).expect(200)).body.jobs).toMatchObject(
         [{ id, status: 'interrupted', completed: 0 }],
       );
-      expect((await other.agent.get(management).expect(200)).body.jobs).toEqual(
-        [],
-      );
-      await other.agent.get(`${path}/${id}/entries`).expect(404);
-      await other.agent.post(`${path}/${id}/retry`).set(csrf).expect(404);
+      await other.agent.get(management).expect(403);
+      await other.agent.get(`${path}/${id}/entries`).expect(403);
+      await other.agent.post(`${path}/${id}/retry`).set(csrf).expect(403);
       await fresh.post(`${path}/${id}/retry`).expect(403);
       await fresh.post(`${path}/${id}/cancel`).set(csrf).expect(204);
       expect((await fresh.get(path).expect(200)).body.jobs[0].status).toBe(
@@ -1600,7 +1646,17 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
         .expect(413);
       expect(upload.body.error.code).toBe('MEDIA_TOO_LARGE');
       app = createApp({ ...config, MEDIA_MAX_BYTES: 1024 * 1024 }, db).app;
-      const uploader = await account();
+      const uploader = { agent: request.agent(app) };
+      await uploader.agent
+        .post(`${prefix}/auth/web/login`)
+        .set(csrf)
+        .send(owner.credentials)
+        .expect(204);
+      await uploader.agent
+        .patch(`${prefix}/family/mode`)
+        .set(csrf)
+        .send({ admin: true })
+        .expect(204);
       const created = await uploader.agent
         .post(`${prefix}/media/upload`)
         .set(headers)
@@ -1651,9 +1707,9 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
       );
       const destination = join(parent, 'export');
       try {
-        expect(await exportLibrary(db, storage, owner.id, destination)).toEqual(
-          { files: 3 },
-        );
+        expect(
+          await exportLibrary(db, storage, owner.id, destination, owner.id),
+        ).toEqual({ files: 3 });
         expect(await verifyLibraryExport(destination)).toEqual({ files: 3 });
         const catalog = await readFile(
           join(destination, 'catalog.ndjson'),
@@ -1843,7 +1899,7 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
       await writeFile(join(derived, 'thumbnail.jpg'), alternate);
       const integrity = `${base}/${first.id}/integrity`;
       await owner.agent.post(integrity).expect(403);
-      await other.agent.post(integrity).set(csrf).expect(404);
+      await other.agent.post(integrity).set(csrf).expect(403);
       expect(
         (await owner.agent.post(integrity).set(csrf).expect(200)).body.status,
       ).toBe('ok');
@@ -1874,13 +1930,7 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
           expect.objectContaining({ id: second.id, trashed: true }),
         ],
       });
-      expect(
-        (await other.agent.get(`${base}/storage`).expect(200)).body,
-      ).toMatchObject({
-        photographs: { count: 1, bytes: image.length },
-        derivatives: { count: 0, bytes: 0 },
-        trash: { count: 0, bytes: 0 },
-      });
+      await other.agent.get(`${base}/storage`).expect(403);
       await owner.agent
         .patch(trash)
         .set(csrf)
@@ -2051,7 +2101,7 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
           .send({ ...login, name: 'Destino sintético' })
           .expect(204);
         await restored.query(
-          "UPDATE users SET state = 'active' WHERE email = $1",
+          "UPDATE users SET state = 'active', role = 'ADMIN' WHERE email = $1",
           [login.email],
         );
         await browser
@@ -2059,10 +2109,15 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
           .set(csrf)
           .send(login)
           .expect(204);
-        const { body: target } = await browser
-          .get(`${prefix}/users/me`)
-          .expect(200);
-        await exportLibrary(db, storage, owner.id, backup);
+        await browser
+          .patch(`${prefix}/family/mode`)
+          .set(csrf)
+          .send({ admin: true })
+          .expect(204);
+        const [target] = await restored.query(
+          'SELECT id FROM libraries WHERE personal_owner IS NULL',
+        );
+        await exportLibrary(db, storage, owner.id, backup, owner.id);
         expect((await verifyLibraryExport(backup)).files).toBe(6);
         expect(
           await restoreLibrary(restored, destination, target.id, backup),
@@ -2072,7 +2127,7 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
         });
         await expect(
           restoreLibrary(restored, destination, target.id, backup),
-        ).rejects.toThrow('vacía');
+        ).rejects.toThrow('vacío');
         expect(
           (
             await browser
@@ -2116,7 +2171,7 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
             )
           )[0],
         ).toMatchObject({
-          actor_id: target.id,
+          actor_id: owner.id,
           changes: { title: { after: 'Salida' } },
         });
         expect(
@@ -2189,7 +2244,7 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
       const outsider = await account();
       const first = await register(owner.id, 'places-first');
       const second = await register(owner.id, 'places-second', alternate);
-      const privatePhoto = await register(outsider.id, 'places-private');
+      await register(outsider.id, 'places-private');
       const media = `${prefix}/media`;
       const world = '-180,-90,180,90';
       const groups = (area = world) =>
@@ -2210,9 +2265,7 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
         .get(`${media}/places`)
         .query({ area: world })
         .expect(200);
-      expect(privateGroups).toEqual([
-        expect.objectContaining({ count: 1, sampleId: privatePhoto.id }),
-      ]);
+      expect(privateGroups).toEqual([]);
       await request(app)
         .get(`${media}/places`)
         .query({ area: world })
@@ -2230,7 +2283,7 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
         .patch(photo)
         .set(csrf)
         .send({ revision: 0, location })
-        .expect(404);
+        .expect(403);
       await owner.agent
         .patch(photo)
         .set(csrf)
@@ -2376,9 +2429,7 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
             .expect(200)
         ).body.items,
       ).toEqual([]);
-      expect(
-        (await stranger.agent.get(media).query(filters).expect(200)).body.items,
-      ).toEqual([]);
+      await stranger.agent.get(media).query(filters).expect(403);
       await owner.agent
         .get(media)
         .query({ minDuration: 2, maxDuration: 1 })
@@ -2439,11 +2490,11 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
       const stranger = await account();
       const first = await register(owner.id, 'rules-first');
       const second = await register(owner.id, 'rules-second', alternate);
-      const outsidersAlbum = await stranger.agent
-        .post(`${prefix}/albums`)
-        .set(csrf)
-        .send({ name: 'Privado' })
-        .expect(201);
+      const outsiderAlbumId = randomUUID();
+      await db.query(
+        "INSERT INTO albums(id,owner_id,name) VALUES($1,$2,'Histórico')",
+        [outsiderAlbumId, stranger.id],
+      );
       const albums = `${prefix}/albums`;
       const media = `${prefix}/media`;
       await owner.agent
@@ -2463,7 +2514,7 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
         .set(csrf)
         .send({
           ...data,
-          rules: { inAlbum: outsidersAlbum.body.id },
+          rules: { inAlbum: outsiderAlbumId },
         })
         .expect(404);
       const { body: album } = await owner.agent
@@ -2594,7 +2645,7 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
         .patch(update)
         .set(csrf)
         .send({ representativeId: remote.id })
-        .expect(404);
+        .expect(403);
       await owner.agent
         .patch(update)
         .set(csrf)
@@ -2612,7 +2663,7 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
         .post(`${update}/remove`)
         .set(csrf)
         .send({ confirm: group.id })
-        .expect(404);
+        .expect(403);
       await owner.agent
         .post(`${update}/remove`)
         .set(csrf)
@@ -2666,7 +2717,7 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
         });
       await second.agent.get(`${prefix}/media/${left.id}/location`).expect(404);
       await second.agent.get(`${prefix}/media/${left.id}`).expect(404);
-      await second.agent.get(`${prefix}/media/${left.id}/original`).expect(404);
+      await second.agent.get(`${prefix}/media/${left.id}/original`).expect(403);
       await request(app).get(`${prefix}/media/${left.id}/original`).expect(401);
     });
 
@@ -2780,6 +2831,7 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
     it('reintenta el JSON cuando el original y el registro ya se confirmaron', async () => {
       const owner = await account();
       const blocked = join(storage.root, 'metadata', owner.id);
+      await mkdir(join(storage.root, 'metadata'), { recursive: true });
       await writeFile(blocked, 'obstáculo de prueba');
       const item = await register(owner.id, 'pending');
       expect(item.snapshotPending).toBe(true);
@@ -3065,7 +3117,7 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
         .patch(route)
         .set(csrf)
         .send({ title: 'Ajeno', revision: 0 })
-        .expect(404);
+        .expect(403);
       await owner.agent
         .patch(route)
         .set(csrf)
@@ -3154,7 +3206,7 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
         .post(`${route}/purge`)
         .set(csrf)
         .send({ confirm: id })
-        .expect(404);
+        .expect(403);
       await owner.agent
         .post(`${route}/purge`)
         .set(csrf)
@@ -3226,7 +3278,7 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
         .post(`${path}/${a}/items`)
         .set(csrf)
         .send({ action: 'remove', ids: [media.id] })
-        .expect(404);
+        .expect(403);
       await owner.agent
         .patch(`${path}/${a}`)
         .set(csrf)
@@ -3452,7 +3504,7 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
       await move(agent, first, inner).expect(409);
       await move(agent, first, first).expect(409);
       await move(agent, first, randomUUID()).expect(404);
-      await move(outsider.agent, second, null).expect(404);
+      await move(outsider.agent, second, null).expect(403);
       await outsider.agent
         .get(`${root}/organization`)
         .query({ folderId: inner })
@@ -3533,6 +3585,11 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
         .post(`${prefix}/auth/web/login`)
         .set(csrf)
         .send(owner.credentials)
+        .expect(204);
+      await concurrent
+        .patch(`${prefix}/family/mode`)
+        .set(csrf)
+        .send({ admin: true })
         .expect(204);
       const added = (
         await concurrent

@@ -42,7 +42,7 @@ Consulta los ADR de [npm Workspaces](adr/001-npm-workspaces.md) y [organización
 
 ## Diseño de la biblioteca multimedia
 
-La autorización de catálogo se aplica en vistas PostgreSQL con contexto de sesión. Cada rama de carpetas hereda sus concesiones desde la carpeta principal. [ADR 024](adr/024-biblioteca-familiar-central.md)
+La autorización de catálogo se aplica en vistas PostgreSQL con contexto de sesión. Cada rama de carpetas hereda las concesiones de su carpeta principal. Las vistas calculan el conjunto autorizado y lo cruzan con las referencias directas y manuales. Las consultas de agregación agrupan explícitamente sus columnas o agregan después de seleccionar la página. [ADR 024](adr/024-biblioteca-familiar-central.md)
 
 La [visión del producto](product.md) amplía la base de cuentas a un catálogo familiar común. La API incorporará las responsabilidades multimedia por fase dentro del monolito. El [ADR 013](adr/013-almacenamiento-multimedia.md) propone un volumen privado para originales y PostgreSQL como fuente operativa del catálogo. El cliente seguirá consumiendo contratos portables mediante Fetch. La API conservará el control de acceso y la persistencia.
 

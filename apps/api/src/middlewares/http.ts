@@ -49,7 +49,6 @@ export function configureHttp(app: Express, config: Config) {
         'X-Photos-Filename',
         'X-Photos-Upload-Id',
         'X-Photos-Size',
-        'X-Photos-Library',
       ],
     }),
   );

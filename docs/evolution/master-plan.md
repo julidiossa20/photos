@@ -407,7 +407,7 @@ Utilizar una cantidad representativa de archivos físicos sin generar cientos de
 
 Objetivo: operar un único catálogo familiar con cuentas individuales, autorización por carpeta principal, aportaciones revisadas y solicitudes de eliminación. El administrador comienza en Mi perfil y activa el modo Administrador para gestionar toda la biblioteca.
 
-La [ficha de fase](phase-11-family-library.md) conserva los antecedentes. Las decisiones aprobadas de la fase 11.1 se detallan en el [modelo definitivo](phase-11-final-model.md). La revisión de esta fase precede a la autorización de Android.
+La [ficha de fase](phase-11-family-library.md) conserva los antecedentes. Las decisiones aprobadas de la fase 11.1 se detallan en el [modelo definitivo](phase-11-final-model.md). La [consolidación de las fases web](consolidation-00-11.md) reúne las evidencias de preparación para Android. La revisión de esta fase precede a la autorización de Android.
 
 ### Fase 12 — Android
 

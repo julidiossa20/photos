@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Corregidos Etiquetas y Similitudes al consultar las vistas familiares. Los conteos de etiquetas se calculan sobre la página solicitada y las referencias autorizadas se resuelven como conjunto.
+- El listado anterior de cuentas exige modo Administrador. La activación inicial habilita una cuenta pendiente con el mismo correo y la restauración conserva la atribución de los cambios de metadatos.
+- Visor, Etiquetas e Importaciones se cargan al entrar en sus rutas.
+
 - Consolidada la biblioteca familiar en un catálogo con acceso heredado por carpeta principal y unión de referencias. Cada sesión administrativa empieza en Mi perfil.
 - El Centro de control reúne cuentas, permisos, aportaciones, solicitudes de eliminación, contenido sin organizar, almacenamiento e historial.
 - Las aportaciones conservan procedencias independientes para archivos idénticos y admiten aprobación por lotes. Las solicitudes de eliminación ocultan el recuerdo para quien las envía y permiten retirar referencias concretas.

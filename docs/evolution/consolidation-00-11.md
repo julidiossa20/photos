@@ -1,0 +1,33 @@
+# Consolidación de las fases 00–11
+
+## Regresiones y modelo vigente
+
+PostgreSQL 18 devolvió SQLSTATE `42803` al agrupar Etiquetas y Similitudes sobre `family_scope`. Las claves primarias de las tablas base no permiten omitir columnas seleccionadas al agrupar una vista. Se corrigieron los listados, el detalle de grupo y la confirmación de borrado de etiquetas. La auditoría registra la cuenta que retira la etiqueta.
+
+El listado histórico de cuentas requiere la cuenta principal y el modo Administrador. La activación inicial también habilita una cuenta pendiente que ya tenga el correo reservado. Las pruebas aíslan cada caso en una base sintética, usan sesiones con modo explícito y mantienen cobertura de los catálogos históricos en pruebas de migración y recuperación.
+
+La migración `1760000025000` retira funciones y privilegios del control acumulativo. Conserva sus tablas como datos históricos. La migración `1760000026000` calcula las carpetas autorizadas y reúne las referencias directas y las de álbumes manuales en la vista. Mantiene el filtrado por ocultación personal, permisos de carpeta y modo efectivo. El catálogo conserva los favoritos históricos que se puedan atribuir sin sustituir el estado de una foto existente. La restauración portable conserva el identificador original de quien editó los metadatos.
+
+## Medición representativa
+
+Con PostgreSQL 18 aislado se ejecutó `EXPLAIN (ANALYZE, BUFFERS, TIMING OFF)` sobre 1.000 filas sintéticas, 750 con referencias autorizadas, 1.000 asociaciones a una etiqueta y huellas perceptuales generadas. Se registró una ejecución por consulta. Las consultas SQL son representativas del filtro y de la agrupación, y las cifras corresponden al tiempo de ejecución del servidor.
+
+| Consulta                            |     Antes, ms | Después, ms |
+| ----------------------------------- | ------------: | ----------: |
+| Cronología, primera página          |         395,2 |         2,0 |
+| Búsqueda autorizada                 |         339,1 |         3,3 |
+| Conteo de etiqueta                  | Más de 20.000 |       670,8 |
+| Agrupación por lugar                |             — |         2,4 |
+| Similitudes por distancia de huella |             — |       455,6 |
+
+Vite separa las rutas de Visor, Etiquetas e Importaciones. La entrada web pasó de 551,31 kB minificados y 166,92 kB comprimidos a 498,90 kB y 152,60 kB respectivamente. El inventario de dependencias de ejecución de `npm audit --omit=dev` devolvió cero avisos. Se mantienen los requisitos de hardware y los límites del servidor.
+
+## Validación funcional y recuperación
+
+Pasaron 97 pruebas de API en el perfil `test` de Compose y 96 pruebas en `npm run test:quick`. También pasaron formato, lint, tipos y compilación. Se verificaron peticiones HTTP con el rol efectivo `photos_app` y las concesiones publicadas.
+
+Chromium verificó el tema oscuro en escritorio y el claro en móvil. El recorrido cubrió cambio de modo, selector de usuarios, permisos, aportaciones y solicitudes, carpetas, creación de álbum, Etiquetas, Organizar, Similitudes, Lugares, Importaciones, Almacenamiento y ayuda. Un vídeo de prueba llegó al visor en modo Administrador y se reprodujo como derivado en la sesión de miembro.
+
+El ensayo coordinado pausó una API sintética, copió su volumen y restauró un `pg_dump` en otra base aislada. Conservó cuentas, concesiones, una aportación pendiente y una solicitud que seguía ocultando el original al solicitante. Se comprobaron los dos originales restaurados por tamaño y SHA-256, además del acceso mediante sesiones nuevas. El ensayo cubre una restauración lógica y los bytes del volumen en un entorno de prueba. La pérdida de energía requiere un ensayo físico separado.
+
+El [registro de correcciones](pending-fixes.md) reúne la trazabilidad y los límites de las mediciones. La actualización del esquema conserva los datos y puede aplicarse sin reiniciarlos.

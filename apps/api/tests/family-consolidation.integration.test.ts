@@ -50,10 +50,33 @@ it.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
       MEDIA_MAX_BYTES: String(storage.maxBytes),
     });
     const db = await makeDataSource(config).initialize();
+    const connection = new URL(testUrl);
+    connection.searchParams.set('options', '-c role=photos_app');
+    const restricted = makeDataSource({
+      ...config,
+      DATABASE_URL: connection.href,
+    });
     try {
       await initializeVolume(storage);
+      await db.query(
+        'DO $role$ BEGIN CREATE ROLE photos_app; EXCEPTION WHEN duplicate_object THEN NULL; END $role$',
+      );
       await migrateTestDatabase(db);
-      const { app } = createApp(config, db);
+      const deployment = await readFile(
+        new URL('../../../docs/deployment.md', import.meta.url),
+        'utf8',
+      );
+      const grants = deployment.match(
+        /GRANT USAGE ON SCHEMA public TO photos_app;[\s\S]*?(?=\\q)/,
+      )?.[0];
+      if (!grants)
+        throw new Error('Faltan las concesiones publicadas de photos_app.');
+      await db.query(grants);
+      await restricted.initialize();
+      expect(await restricted.query('SELECT current_user AS role')).toEqual([
+        { role: 'photos_app' },
+      ]);
+      const { app } = createApp(config, restricted);
       const create = async (name: string) => {
         const agent = request.agent(app);
         const credentials = {
@@ -227,7 +250,54 @@ it.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
       ).toEqual([]);
       await second.agent.get(`${prefix}/MEDIA/Management/`).expect(403);
       expect(await gallery(second, 1)).toBe(photo);
+      const tags = `${prefix}/media/tags`;
+      const { body: tag } = await admin.agent
+        .post(tags)
+        .set(csrf)
+        .send({ name: 'Viaje' })
+        .expect(201);
+      await admin.agent
+        .patch(`${prefix}/media/${photo}`)
+        .set(csrf)
+        .send({
+          revision: 0,
+          tags: {
+            action: 'add',
+            selection: [{ id: tag.id, revision: tag.revision }],
+          },
+        })
+        .expect(200);
+      expect(
+        (await admin.agent.get(tags).expect(200)).body.items,
+      ).toMatchObject([{ id: tag.id, count: 1 }]);
+      const preview = await admin.agent
+        .get(`${tags}/${tag.id}/removal`)
+        .expect(200);
+      expect(preview.body.count).toBe(1);
+      await first.agent.get(`${tags}/${tag.id}/removal`).expect(403);
+      await admin.agent
+        .post(`${tags}/${tag.id}/remove`)
+        .set(csrf)
+        .send({ confirmation: preview.body.confirmation })
+        .expect(204);
+      expect(
+        await db.query(
+          "SELECT actor_id FROM media_metadata_history WHERE changes->'tags' ? 'removed'",
+        ),
+      ).toEqual([{ actor_id: admin.id }]);
+      expect(
+        (await admin.agent.get(`${prefix}/media/photo-groups`).expect(200)).body
+          .items,
+      ).toEqual([]);
+      expect(
+        (await first.agent.get(`${prefix}/media/${photo}/similar`).expect(200))
+          .body.group,
+      ).toBeNull();
       await gallery(withoutFolders, 0);
+      await grant(first.id, [{ id: left, level: null }]);
+      expect(await gallery(first, 1)).toBe(photo);
+      await first.agent.get(`${prefix}/albums/${album}`).expect(404);
+      await grant(first.id, [{ id: left, level: 'organize' }]);
       await first.agent
         .post(prefix + '/albums/' + album + '/items')
         .set(csrf)
@@ -366,18 +436,27 @@ it.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
         'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jR1sAAAAASUVORK5CYII=',
         'base64',
       );
-      await registerOriginal(db, storage, {
+      const historical = await registerOriginal(db, storage, {
         ownerId: first.id,
         sourceKey: 'history',
         originalName: 'legado.png',
         input: Readable.from([legacyPhoto]),
       });
+      await db.query('UPDATE media SET favorite = true WHERE id = $1', [
+        historical.id,
+      ]);
       expect(
         await recoverLegacyCatalog(db, storage, admin.id, first.id),
       ).toEqual({ recovered: 1 });
       expect(
         await recoverLegacyCatalog(db, storage, admin.id, first.id),
       ).toEqual({ recovered: 0 });
+      expect(
+        await db.query(
+          'SELECT favorite.user_id FROM family_favorites favorite JOIN media item ON item.id = favorite.media_id WHERE item.sha256 = $1',
+          [createHash('sha256').update(legacyPhoto).digest('hex')],
+        ),
+      ).toEqual([{ user_id: first.id }]);
       expect(
         (await admin.agent.get(`${prefix}/media?q=legado`).expect(200)).body
           .items,
@@ -414,6 +493,7 @@ it.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
         admin.id,
       ]);
     } finally {
+      if (restricted.isInitialized) await restricted.destroy();
       await db.destroy();
       await adminDb.query(`DROP DATABASE "${testDatabase}"`);
       await adminDb.destroy();
@@ -439,6 +519,8 @@ it.skipIf(!url)(
     const omitted = new Set([
       'FamilyAccountPermissions1760000023000',
       'FamilyConsolidation1760000024000',
+      'FamilyRuntimeCleanup1760000025000',
+      'FamilyVisibilitySets1760000026000',
     ]);
     const before = makeDataSource(config).setOptions({
       migrations: db.migrations

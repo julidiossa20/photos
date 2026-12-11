@@ -17,6 +17,7 @@ const activeGroups = `
   JOIN media item ON item.owner_id = member.owner_id AND item.id = member.media_id
   WHERE grp.owner_id = $1 AND item.trashed_at IS NULL
 `;
+const groupColumns = 'grp.owner_id, grp.id, grp.kind, grp.representative_id';
 const groupNotFound = () =>
   new HttpError(404, 'PHOTO_GROUP_NOT_FOUND', 'No se encontró el grupo.');
 const photoNotFound = () =>
@@ -29,7 +30,7 @@ export async function listPhotoGroups(
 ): Promise<PhotoGroupPage> {
   const items: PhotoGroup[] = await db.query(
     `${activeGroups} AND ($2::uuid IS NULL OR grp.id > $2)
-     GROUP BY grp.owner_id, grp.id ORDER BY grp.id LIMIT 21`,
+     GROUP BY ${groupColumns} ORDER BY grp.id LIMIT 21`,
     [owner, cursor ?? null],
   );
   const nextCursor = items.length > 20 ? (items[19]?.id ?? null) : null;
@@ -44,7 +45,7 @@ export async function photoGroupForMedia(
   const [group]: PhotoGroup[] = await db.query(
     `${activeGroups} AND grp.id = (
        SELECT group_id FROM photo_group_members WHERE owner_id = $1 AND media_id = $2
-     ) GROUP BY grp.owner_id, grp.id`,
+     ) GROUP BY ${groupColumns}`,
     [owner, mediaId],
   );
   return group ?? null;

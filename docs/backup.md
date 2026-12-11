@@ -26,7 +26,7 @@ node apps/api/dist/modules/backup/cli.js restore UUID_CUENTA_VACIA /respaldo/exp
 node apps/api/dist/modules/media/cli.js inspect
 ```
 
-La restauración verifica la exportación antes de escribir y vuelve a comprobar cada original al copiarlo por flujo. Mantiene los identificadores del catálogo y reasigna la propiedad a la cuenta de destino. Una instalación con esos mismos identificadores ocupados rechaza la operación. Si se interrumpe antes de confirmar el catálogo, el inventario puede mostrar archivos sin vínculo. Un reintento reutiliza las copias que coinciden por SHA-256.
+La restauración verifica la exportación antes de escribir y vuelve a comprobar cada original al copiarlo por flujo. Mantiene los identificadores del catálogo, asigna la propiedad al catálogo de destino y conserva la identificación de los autores del historial. Una instalación con esos mismos identificadores ocupados rechaza la operación. Si se interrumpe antes de confirmar el catálogo, el inventario puede mostrar archivos sin vínculo. Un reintento reutiliza las copias que coinciden por SHA-256.
 
 Al finalizar, comprueba los álbumes, el historial y Papelera. El worker genera de nuevo los derivados. La copia coordinada es la vía para recuperar cuentas y reanudar trabajos que dependan de archivos de preparación.
 
@@ -60,3 +60,5 @@ docker exec photos-a-recovery-fixtures npm exec -- tsx apps/api/tests/recovery-r
 ```
 
 La preparación detiene sus escrituras antes del dump y de la copia del volumen. La verificación compara el catálogo exportado, comprueba los manifiestos y originales, inicia sesión contra la base restaurada, revisa el álbum y regenera ambos derivados tras apartar la copia anterior. [Resultados medidos](stability.md#restauración-y-rendimiento).
+
+El ensayo de la [consolidación 00–11](evolution/consolidation-00-11.md#validación-funcional-y-recuperación) verificó una copia coordinada con cuentas, permisos y moderación, además del SHA-256 de sus originales.

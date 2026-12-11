@@ -5,11 +5,8 @@ import { LoginPage } from '../components/pages/Auth/LoginPage';
 import { RegisterPage } from '../components/pages/Auth/RegisterPage';
 import { HomePage } from '../components/pages/HomePage';
 import { AlbumsPage } from '../components/pages/Library/AlbumsPage';
-import { LibraryManagement } from '../components/pages/Library/LibraryManagement';
 import { LibraryPage } from '../components/pages/Library/LibraryPage';
-import { MediaViewerPage } from '../components/pages/Library/MediaViewer';
 import { ReviewCenter } from '../components/pages/Library/ReviewCenter';
-import { TagsPage } from '../components/pages/Library/TagsPage';
 import { NotFoundPage } from '../components/pages/NotFoundPage';
 import { ProfilePage } from '../components/pages/ProfilePage';
 import { AuthLayout } from '../components/views/AuthLayout';
@@ -18,6 +15,21 @@ import { SiteLayout } from '../components/views/SiteLayout';
 import { LibraryAccess } from './LibraryAccess';
 import { RequireSession } from './RequireSession';
 
+const LibraryManagement = lazy(() =>
+  import('../components/pages/Library/LibraryManagement').then((module) => ({
+    default: module.LibraryManagement,
+  })),
+);
+const MediaViewerPage = lazy(() =>
+  import('../components/pages/Library/MediaViewer').then((module) => ({
+    default: module.MediaViewerPage,
+  })),
+);
+const TagsPage = lazy(() =>
+  import('../components/pages/Library/TagsPage').then((module) => ({
+    default: module.TagsPage,
+  })),
+);
 const HelpPage = lazy(() => import('../components/pages/Help/HelpPage'));
 const FamilyAccounts = lazy(() =>
   import('../components/pages/FamilyAccounts').then(({ FamilyAccounts }) => ({
@@ -61,7 +73,14 @@ export function AppRoutes() {
                 </Suspense>
               }
             />
-            <Route path="library/manage" element={<LibraryManagement />} />
+            <Route
+              path="library/manage"
+              element={
+                <Suspense fallback={<Feedback>Cargando…</Feedback>}>
+                  <LibraryManagement />
+                </Suspense>
+              }
+            />
             <Route
               path="library/family"
               element={
@@ -84,7 +103,14 @@ export function AppRoutes() {
             />
             <Route path="library/organize" element={<ReviewCenter />} />
             <Route path="library/albums" element={<AlbumsPage />} />
-            <Route path="library/tags" element={<TagsPage />} />
+            <Route
+              path="library/tags"
+              element={
+                <Suspense fallback={<Feedback>Cargando…</Feedback>}>
+                  <TagsPage />
+                </Suspense>
+              }
+            />
             <Route
               path="library/places"
               element={
@@ -107,7 +133,14 @@ export function AppRoutes() {
               }
             />
           </Route>
-          <Route path="library/:id" element={<MediaViewerPage />} />
+          <Route
+            path="library/:id"
+            element={
+              <Suspense fallback={<Feedback>Cargando…</Feedback>}>
+                <MediaViewerPage />
+              </Suspense>
+            }
+          />
         </Route>
       </Route>
     </Routes>

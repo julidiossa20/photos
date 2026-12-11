@@ -14,20 +14,24 @@ export async function recoverLegacyCatalog(
 ) {
   const legacy = z.uuid().parse(previousCatalog);
   const family = await maintenanceCatalog(db, actor);
-  const [archived] = await db.query(
-    'SELECT id FROM libraries WHERE id = $1 AND personal_owner IS NOT NULL',
+  const [archived]: { personal_owner: string }[] = await db.query(
+    'SELECT personal_owner FROM libraries WHERE id = $1 AND personal_owner IS NOT NULL',
     [legacy],
   );
   if (!archived) throw new Error('Elige un catálogo histórico.');
   let recovered = 0;
   let after: string | null = null;
   for (;;) {
-    const page: { id: string; sha256: string; size_bytes: string }[] =
-      await db.query(
-        `SELECT item.id,item.sha256,original.size_bytes FROM media item JOIN media_objects original USING(owner_id,sha256)
+    const page: {
+      id: string;
+      sha256: string;
+      size_bytes: string;
+      favorite: boolean;
+    }[] = await db.query(
+      `SELECT item.id,item.sha256,item.favorite,original.size_bytes FROM media item JOIN media_objects original USING(owner_id,sha256)
        WHERE item.owner_id = $1 AND ($2::uuid IS NULL OR item.id > $2) ORDER BY item.id LIMIT 100`,
-        [legacy, after],
-      );
+      [legacy, after],
+    );
     if (!page.length) return { recovered };
     for (const item of page) {
       const confirmed = await db.transaction(async (manager) => {
@@ -62,12 +66,13 @@ export async function recoverLegacyCatalog(
            SELECT $1,sha256,size_bytes,mime FROM media_objects WHERE owner_id = $2 AND sha256 = $3 ON CONFLICT DO NOTHING`,
           [family, legacy, item.sha256],
         );
+        const proposed = randomUUID();
         await manager.query(
           `INSERT INTO media(id,owner_id,sha256,sort_at,metadata,trashed_at,metadata_revision,review_state,review_revision,reviewed_at)
            SELECT $1,$2,sha256,sort_at,jsonb_set(metadata,'{id}',to_jsonb($1::uuid)),trashed_at,metadata_revision,
              review_state,review_revision,reviewed_at FROM media WHERE owner_id = $3 AND id = $4
            ON CONFLICT(owner_id,sha256) DO NOTHING`,
-          [randomUUID(), family, legacy, item.id],
+          [proposed, family, legacy, item.id],
         );
         const [target]: { id: string }[] = await manager.query(
           'SELECT id FROM media WHERE owner_id = $1 AND sha256 = $2',
@@ -75,6 +80,11 @@ export async function recoverLegacyCatalog(
         );
         if (!target)
           throw new Error('El catálogo no pudo recuperar el archivo.');
+        if (target.id === proposed && item.favorite)
+          await manager.query(
+            'INSERT INTO family_favorites(owner_id,media_id,user_id) VALUES($1,$2,$3) ON CONFLICT DO NOTHING',
+            [family, target.id, archived.personal_owner],
+          );
         await manager.query(
           `INSERT INTO media_sources(id,owner_id,media_id,source_key,metadata,private_tags,imported_by)
            SELECT $1,$2,$3,$4,jsonb_set(metadata,'{id}',to_jsonb($3::uuid)),'{}',$5

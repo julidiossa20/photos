@@ -44,15 +44,23 @@ export function usersRoutes(
     admin,
     getAdminAccess,
   );
-  router.get('/admin/accounts', https, session, admin, async (req, res) => {
-    validateRoute(req);
-    res.set('Cache-Control', 'private, no-store');
-    res.json(
-      await db.query(
-        "SELECT id, name, email FROM users WHERE role = 'USER' ORDER BY name, id LIMIT 100",
-      ),
-    );
-  });
+  router.get(
+    '/admin/accounts',
+    https,
+    session,
+    principal,
+    family,
+    admin,
+    async (req, res) => {
+      validateRoute(req);
+      res.set('Cache-Control', 'private, no-store');
+      res.json(
+        await db.query(
+          "SELECT id, name, email FROM users WHERE role = 'USER' ORDER BY name, id LIMIT 100",
+        ),
+      );
+    },
+  );
   router.post(
     '/me/password',
     https,
