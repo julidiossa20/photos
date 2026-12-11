@@ -33,6 +33,9 @@ export function FamilyContributions({
   const [selected, setSelected] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const processing = page?.items.some(
+    (item) => !item.ready && item.processingStatus !== 'failed',
+  );
   useEffect(() => {
     const active = new AbortController();
     void api.familyContributions(cursor, active.signal, filters).then(
@@ -45,6 +48,24 @@ export function FamilyContributions({
     );
     return () => active.abort();
   }, [cursor, filters]);
+  useEffect(() => {
+    if (!processing || busy) return;
+    const active = new AbortController();
+    const timer = window.setInterval(() => {
+      void api.familyContributions(cursor, active.signal, filters).then(
+        (value) => {
+          if (!active.signal.aborted) setPage(value);
+        },
+        (failure) => {
+          if (!active.signal.aborted) setError(errorMessage(failure));
+        },
+      );
+    }, 5000);
+    return () => {
+      window.clearInterval(timer);
+      active.abort();
+    };
+  }, [busy, cursor, filters, processing]);
   async function review(action: 'approve' | 'reject', fields?: FormData) {
     setBusy(true);
     setError('');

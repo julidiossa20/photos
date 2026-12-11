@@ -63,6 +63,18 @@ const schema = z
         .optional(),
     ),
     MEDIA_VOLUME_ID: z.preprocess(optionalValue, z.uuid().optional()),
+    PHOTOS_PHOTON_URL: z.preprocess(
+      optionalValue,
+      origin
+        .refine(
+          (value) =>
+            !['photon.komoot.io', 'nominatim.openstreetmap.org'].includes(
+              new URL(value).hostname,
+            ),
+          'Usa una instancia privada de Photon',
+        )
+        .optional(),
+    ),
     PHOTOS_ADMIN_EMAIL: z.preprocess(
       optionalValue,
       z

@@ -19,7 +19,7 @@ import { photoHash } from './photo-hash.js';
 const imageKinds = ['thumbnail', 'preview'] as const;
 export const derivativeKinds = [...imageKinds, 'video'] as const;
 function derivativeName(kind: DerivativeKind) {
-  return kind === 'video' ? 'video.mp4' : kind + '.jpg';
+  return kind === 'video' ? 'video.mp4' : `${kind}.jpg`;
 }
 export type DerivativeKind = (typeof derivativeKinds)[number];
 const execute = promisify(execFile);
@@ -181,7 +181,7 @@ export async function stageDerivatives(
         staged,
       ];
       if (playback)
-        args[args.indexOf('-vf') + 1] = scale + ':force_divisible_by=2';
+        args[args.indexOf('-vf') + 1] = `${scale}:force_divisible_by=2`;
       await runFfmpeg(args, playback);
       const output = await openRegularFile(staged, device, true);
       try {

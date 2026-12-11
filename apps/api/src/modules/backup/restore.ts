@@ -2,6 +2,7 @@ import { link, mkdtemp, realpath } from 'node:fs/promises';
 import { isAbsolute, join, relative, sep } from 'node:path';
 import type { DataSource, EntityManager } from 'typeorm';
 import { z } from 'zod';
+import { locationPoint } from '../media/geography-sql.js';
 import { reconcileMetadataSnapshots } from '../media/snapshots.js';
 import { hasCode } from '../storage/errors.js';
 import { withStagedOriginal } from '../storage/originals.js';
@@ -134,7 +135,7 @@ export async function restoreLibrary(
       )) {
         switch (row.kind) {
           case 'media': {
-            const { kind: _kind, mime, size_bytes, ...media } = row;
+            const { kind: _kind, mime, size_bytes, geocode, ...media } = row;
             bytes += BigInt(size_bytes);
             if (
               storage.quotaBytes !== undefined &&
@@ -170,6 +171,13 @@ export async function restoreLibrary(
               mime,
             });
             await insert(manager, owner, 'media', media);
+            if (geocode && media.metadata.location)
+              await manager.query(
+                `INSERT INTO media_geocodes(owner_id,media_id,point,status,label)
+                  SELECT owner_id,id,(${locationPoint('item')}),'resolved',$3
+                  FROM media item WHERE owner_id=$1 AND id=$2`,
+                [owner, media.id, geocode],
+              );
             await insert(manager, owner, 'processing_jobs', {
               media_id: media.id,
             });

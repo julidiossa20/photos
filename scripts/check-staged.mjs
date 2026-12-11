@@ -1,13 +1,30 @@
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { delimiter, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const snapshot = mkdtempSync(join(tmpdir(), 'photos-staged-'));
 
 try {
+  const windows = process.platform === 'win32';
+  const npm = windows
+    ? [
+        process.env.npm_execpath,
+        ...[
+          dirname(process.execPath),
+          ...(process.env.PATH ?? '').split(delimiter),
+        ]
+          .filter(Boolean)
+          .map((directory) =>
+            join(directory, 'node_modules', 'npm', 'bin', 'npm-cli.js'),
+          ),
+      ].find((candidate) => candidate && existsSync(candidate))
+    : undefined;
+  if (windows && !npm)
+    throw new Error('No se encontró npm junto a Node ni en PATH.');
+
   execFileSync(
     'git',
     [
@@ -33,17 +50,22 @@ try {
     ['TypeScript', ['run', 'typecheck']],
     ['Pruebas rápidas', ['run', 'test:quick']],
   ]) {
-    console.log(`\n${label} de la copia preparada…`);
-    // Git for Windows and GUI clients may resolve npm to npm.cmd.
-    const result = spawnSync('npm', args, {
-      shell: process.platform === 'win32',
-      cwd: snapshot,
-      stdio: 'inherit',
-    });
+    const result = spawnSync(
+      npm ? process.execPath : 'npm',
+      npm ? [npm, ...args] : args,
+      {
+        cwd: snapshot,
+        encoding: 'utf8',
+        maxBuffer: 32 * 1024 * 1024,
+      },
+    );
     if (result.error || result.signal || result.status !== 0) {
+      process.stdout.write(result.stdout ?? '');
+      process.stderr.write(result.stderr ?? '');
       const reason = result.error?.message ?? result.signal ?? result.status;
       throw new Error(`${label} falló (${reason}).`);
     }
+    console.log(`${label}: correcto.`);
   }
 } catch (error) {
   console.error(error instanceof Error ? error.message : error);

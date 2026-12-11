@@ -75,6 +75,47 @@ describe.skipIf(!url)('Sesiones con PostgreSQL', () => {
   afterEach(async () => fixture?.dispose());
   afterAll(async () => template?.dispose());
 
+  it('conserva la pausa por identidad al recrear la API y permite otra identidad', async () => {
+    const user = { ...account(), password: '2946' };
+    const credentials = { email: user.email, password: user.password };
+    const login = endpoint('web', 'login');
+    await request(app)
+      .post(endpoint('web', 'register'))
+      .set(csrf)
+      .send(user)
+      .expect(204);
+    await activate(user.email);
+    for (let failure = 0; failure < 3; failure++)
+      await request(app)
+        .post(login)
+        .set(csrf)
+        .send({ email: user.email, password: '0000' })
+        .expect(401);
+    const recreated = createApp(config, db).app;
+    await request(recreated)
+      .post(login)
+      .set(csrf)
+      .send(credentials)
+      .expect(429);
+    await request(recreated)
+      .post(login)
+      .set(csrf)
+      .send({ email: account().email, password: '0000' })
+      .expect(401);
+    await db.query(
+      "UPDATE login_attempts SET allowed_at = now() - interval '1 second'",
+    );
+    await request(recreated)
+      .post(login)
+      .set(csrf)
+      .send(credentials)
+      .expect(204);
+    const [remaining] = await db.query(
+      'SELECT count(*)::integer AS total FROM login_attempts',
+    );
+    expect(remaining.total).toBe(1);
+  });
+
   it('activa un único administrador, recupera cuentas familiares y cambia su propia clave desde el registro', async () => {
     const operator = account();
     const family = account();

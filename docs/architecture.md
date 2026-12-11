@@ -61,3 +61,5 @@ La vista de administración permite seleccionar una carpeta de Takeout. El naveg
 El [worker de procesamiento](processing.md) comparte PostgreSQL y el volumen privado con la API. Genera derivados locales y el catálogo mantiene su estado.
 
 El estado web de Takeout se guarda en PostgreSQL. Las carpetas completas conservan un manifiesto y archivos de trabajo bajo `imports/` en el volumen privado hasta terminar. La API mantiene la coordinación mediante bloqueos consultivos de PostgreSQL. El worker prepara derivados fuera de la transacción y publica solo cuando conserva una concesión válida bajo bloqueo de fila.
+
+Lugares separa la cartografía, la resolución de nombres y el catálogo de recuerdos. Los proveedores y sus autorizaciones se controlan en la API. MapLibre es un consumidor web de los contratos de la API compartida. [ADR cartográfico](adr/025-cartografia-y-geocodificacion.md)

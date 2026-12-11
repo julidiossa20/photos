@@ -2,6 +2,7 @@ import {
   mediaMetadataSchema,
   mediaSearchSchema,
   photoGroupKinds,
+  placeLabelSchema,
   reviewStates,
 } from '@photos/shared';
 import { z } from 'zod';
@@ -32,6 +33,7 @@ export const portableRow = z.discriminatedUnion('kind', [
     review_state: z.enum(reviewStates).optional(),
     review_revision: revision.optional(),
     reviewed_at: date.nullable().optional(),
+    geocode: placeLabelSchema.nullish(),
   }),
   z.object({
     kind: z.literal('folder'),

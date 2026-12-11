@@ -325,7 +325,7 @@ function AccountsSection({
   const filtered = accounts.filter(
     (entry) =>
       entry.state !== 'pending' &&
-      (entry.name + ' ' + entry.email)
+      `${entry.name} ${entry.email}`
         .toLocaleLowerCase()
         .includes(name.trim().toLocaleLowerCase()),
   );
@@ -438,7 +438,7 @@ function AccountsSection({
           <div
             id="account-panel"
             role="tabpanel"
-            aria-labelledby={'account-' + accountTabs.indexOf(tab)}
+            aria-labelledby={`account-${accountTabs.indexOf(tab)}`}
           >
             {panel}
           </div>
@@ -608,7 +608,7 @@ export function FamilyAccounts() {
   const [busy, setBusy] = useState(false);
   const [query, setQuery] = useSearchParams();
   const [dirty, setDirty] = useState(false);
-  const sectionKeys = [
+  const sectionKeys: readonly string[] = [
     'usuarios',
     'solicitudes',
     'aportaciones',
@@ -616,8 +616,7 @@ export function FamilyAccounts() {
     'historial',
   ] as const;
   const section =
-    sections[sectionKeys.findIndex((key) => key === query.get('tarea'))] ??
-    'Usuarios';
+    sections[sectionKeys.indexOf(query.get('tarea') ?? '')] ?? 'Usuarios';
   function setSection(value: (typeof sections)[number]) {
     const key = sectionKeys[sections.indexOf(value)];
     if (
@@ -726,7 +725,7 @@ export function FamilyAccounts() {
           <div
             id="family-panel"
             role="tabpanel"
-            aria-labelledby={'family-' + sections.indexOf(section)}
+            aria-labelledby={`family-${sections.indexOf(section)}`}
           >
             {section === 'Usuarios' && (
               <AccountsSection
@@ -760,7 +759,7 @@ export function FamilyAccounts() {
                       <span>
                         {historyLabels[entry.action] ?? entry.action} ·{' '}
                         {entry.actor ?? 'Cuenta'}
-                        {entry.target ? ' → ' + entry.target : ''}
+                        {entry.target ? ` → ${entry.target}` : ''}
                       </span>
                     </li>
                   ))}

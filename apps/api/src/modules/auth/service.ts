@@ -1,4 +1,5 @@
 import {
+  createHmac,
   createHash,
   randomBytes,
   randomUUID,
@@ -17,7 +18,7 @@ import { insertUserIfAbsent } from '../users/repository.js';
 import { revokeSession } from './account-management.js';
 import { bootstrapAdmin, readAdminPassword } from './bootstrap-admin.js';
 import { refreshTokens, sessions } from './entities.js';
-import { createLoginThrottle } from './login-throttle.js';
+import { beginLogin } from './login-throttle.js';
 import { hashPassword } from './password.js';
 
 export type Channel = 'web' | 'android';
@@ -39,7 +40,6 @@ async function issueRefresh(manager: EntityManager, sessionId: string) {
 
 export function authService(db: DataSource, config: Config) {
   const jwtKey = Buffer.from(config.JWT_SECRET, 'base64url');
-  const throttle = createLoginThrottle();
   let dummyHash: Promise<string> | undefined;
   function accessToken(
     userId: string,
@@ -126,7 +126,9 @@ export function authService(db: DataSource, config: Config) {
       });
     },
     async login({ email, password }: Login, channel: Channel) {
-      const attempt = throttle.begin(digest(email));
+      const identity = createHmac('sha256', jwtKey).update(email).digest('hex');
+      const finish = await beginLogin(db, identity);
+      let outcome: 'valid' | 'invalid' | undefined;
       try {
         const user = await db
           .getRepository(users)
@@ -141,10 +143,10 @@ export function authService(db: DataSource, config: Config) {
           password,
         );
         if (!user || !valid) {
-          attempt.fail();
+          outcome = 'invalid';
           throw unauthorized();
         }
-        attempt.clear();
+        outcome = 'valid';
         return await db.transaction(async (manager) => {
           const [current]: { password_hash: string; state: string }[] =
             await manager.query(
@@ -181,7 +183,7 @@ export function authService(db: DataSource, config: Config) {
           };
         });
       } finally {
-        attempt.release();
+        await finish(outcome);
       }
     },
     async refresh(token: string, channel: Channel) {

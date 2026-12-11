@@ -13,8 +13,11 @@ export async function recordMediaActivity(
   owner: string,
   media: string[],
   action: Action,
-  before: string | null,
-  after: string | null,
+  before:
+    | string
+    | { id: string; name: string; kind: 'folder' | 'album' }
+    | null,
+  after: string | { id: string; name: string; kind: 'folder' | 'album' } | null,
   actor = currentFamily()?.actor ?? owner,
 ) {
   if (!media.length) return;

@@ -82,6 +82,13 @@ export {
 export {
   type MediaBounds,
   mediaAreaSchema,
+  mapSettingsSchema,
+  mapThemes,
+  type MapSettings,
+  type MapStatus,
+  type PlaceLabel,
+  placeLabelSchema,
+  type PlaceMatch,
   type PhotoPlace,
   parseMediaArea,
 } from './places.js';

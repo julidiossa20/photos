@@ -66,7 +66,8 @@ async function verifyCatalog(library: PortableLibrary, index: DatabaseSync) {
             row.metadata.id === row.id &&
             row.metadata.sha256 === row.sha256 &&
             row.metadata.mime === row.mime &&
-            row.metadata.size === Number(row.size_bytes),
+            row.metadata.size === Number(row.size_bytes) &&
+            (!row.geocode || row.metadata.location !== null),
         );
         remember(row.kind, row.id);
         break;

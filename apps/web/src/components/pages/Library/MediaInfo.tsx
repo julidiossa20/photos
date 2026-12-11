@@ -1,17 +1,14 @@
-import type {
-  MediaItem,
-  MediaLocation,
-  MediaOrganization,
-} from '@photos/shared';
-import { useEffect, useRef, useState } from 'react';
+import type { MediaItem, MediaOrganization } from '@photos/shared';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api, errorMessage } from '../../../services/api';
-import { Button, ButtonLink } from '../../core/Button';
+import { Button } from '../../core/Button';
 import { Feedback } from '../../core/Feedback';
 import { Panel } from '../../core/Panel';
 import { HelpLink } from '../Help/HelpLink';
 import { formatPartialCapture } from './captureDate';
 import styles from './MediaViewer.module.css';
+import { ViewerLocation } from './ViewerLocation';
 
 const localDate = new Intl.DateTimeFormat('es', {
   dateStyle: 'medium',
@@ -28,12 +25,15 @@ const conflictLabels = {
   description: 'descripción',
 };
 
-export function MediaInfo({ item }: { item: MediaItem }) {
-  const locationRequest = useRef<AbortController>(undefined);
-  useEffect(() => () => locationRequest.current?.abort(), []);
-  const [location, setLocation] = useState<MediaLocation | null>();
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
+export function MediaInfo({
+  item,
+  manage,
+  onChange,
+}: {
+  item: MediaItem;
+  manage: boolean;
+  onChange(item: MediaItem): void;
+}) {
   const [organization, setOrganization] = useState<MediaOrganization>();
   const [organizationError, setOrganizationError] = useState('');
   const [retry, setRetry] = useState(0);
@@ -64,22 +64,6 @@ export function MediaInfo({ item }: { item: MediaItem }) {
   const camera = [item.camera?.make, item.camera?.model]
     .filter(Boolean)
     .join(' ');
-
-  async function showLocation() {
-    const request = new AbortController();
-    locationRequest.current?.abort();
-    locationRequest.current = request;
-    setLoading(true);
-    setError('');
-    try {
-      const location = await api.getMediaLocation(item.id, request.signal);
-      if (!request.signal.aborted) setLocation(location);
-    } catch (failure) {
-      if (!request.signal.aborted) setError(errorMessage(failure));
-    } finally {
-      if (!request.signal.aborted) setLoading(false);
-    }
-  }
 
   const offset = item.captureOffsetMinutes;
   const zone =
@@ -165,23 +149,6 @@ export function MediaInfo({ item }: { item: MediaItem }) {
             <dd>{camera}</dd>
           </>
         )}
-        {location && (
-          <>
-            <dt>Coordenadas</dt>
-            <dd>
-              {location.latitude.toFixed(6)}, {location.longitude.toFixed(6)}
-              {item.kind === 'photo' && !item.archived && !item.trashedAt && (
-                <ButtonLink
-                  to="/library/places"
-                  state={{ mediaLocation: location }}
-                  variant="subtle"
-                >
-                  Ver en Lugares
-                </ButtonLink>
-              )}
-            </dd>
-          </>
-        )}
       </dl>
       {!!advanced.length && (
         <details>
@@ -219,17 +186,7 @@ export function MediaInfo({ item }: { item: MediaItem }) {
       ) : (
         <p role="status">Cargando etiquetas…</p>
       )}
-      {error && <Feedback error>{error}</Feedback>}
-      {item.hasLocation && location === undefined && (
-        <Button
-          type="button"
-          variant="secondary"
-          disabled={loading}
-          onClick={() => void showLocation()}
-        >
-          {loading ? 'Cargando ubicación…' : 'Mostrar ubicación'}
-        </Button>
-      )}
+      <ViewerLocation item={item} manage={manage} onChange={onChange} />
     </Panel>
   );
 }

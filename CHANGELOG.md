@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Lugares incorpora MapLibre, agrupaciones por región, filtros, una galería sincronizada y edición geográfica desde el visor. La cartografía detallada y la resolución de ubicaciones tienen permisos independientes.
+- La espera progresiva de inicio de sesión persiste en PostgreSQL. El pre-commit bloquea diagnósticos de lint informativos y las pruebas web detectan avisos inesperados de React.
+
 - La importación web ofrece tarjetas de origen, un paso de revisión y acceso a los informes históricos. El visor conserva el panel abierto al recorrer recuerdos y separa los datos de organización, acceso, origen y actividad.
 - El Centro de control enlaza directamente las tareas y muestra tarjetas de moderación con vistas previas privadas. Los permisos usan controles de tres opciones y una muestra paginada.
 - Las contraseñas familiares admiten cuatro caracteres. La promoción a Administrador exige una nueva contraseña de doce caracteres. El hook valida formato, lint, tipos y pruebas rápidas sobre una copia del índice.

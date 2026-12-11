@@ -26,9 +26,11 @@ Consulta la [retención de sesiones](database.md#retención-de-sesiones) y las t
 
 Las cuentas sin administración usan de 4 a 128 caracteres. Las cuentas administradoras requieren de 12 a 128. Una promoción revoca las sesiones y exige cambiar la contraseña antes de habilitar los privilegios. El cambio usa la política del rol vigente y vuelve a cerrar las sesiones de la cuenta.
 
-Argon2id sigue verificando las credenciales. Al límite existente por IP se suma una espera progresiva por identidad, con una sola verificación simultánea por identidad. La espera comienza en el tercer fallo y crece de un segundo a cinco minutos. El contador reside en el proceso de la API y vence tras 15 minutos sin nuevos fallos. Si se usan varias réplicas, cada una conserva su propio contador.
+Argon2id sigue verificando las credenciales. Al límite existente por IP se suma una espera progresiva por identidad, con una sola verificación simultánea por identidad. La espera comienza en el tercer fallo y crece de un segundo a cinco minutos. El contador por identidad se guarda en PostgreSQL con una clave derivada del correo mediante HMAC. Vence tras 15 minutos sin fallos y se comparte entre procesos. La admisión también limita las verificaciones en curso y el volumen global. Las contraseñas familiares cortas son una decisión del propietario para una instalación privada. Limitar intentos reduce el riesgo de adivinación y siguen siendo posibles contraseñas predecibles o reutilizadas.
 
 Las vistas previas de solicitudes sirven derivados privados con `Cache-Control: private, no-store`. En Mi perfil el servidor vuelve a validar la sesión, la propiedad de la solicitud, los permisos de carpeta y el estado del original. Una vista previa de eliminación ignora únicamente la ocultación de esa solicitud.
+
+Para autorizar cartografía o geocodificación, revisa [qué datos se envían a cada proveedor](adr/025-cartografia-y-geocodificacion.md). Cada autorización se aplica en el servidor.
 
 ## Administrador inicial
 

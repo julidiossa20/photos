@@ -1,22 +1,36 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Button } from '../../core/Button';
 import { Dialog } from '../../core/Dialog';
 import { Feedback } from '../../core/Feedback';
 import { Icon } from '../../core/Icon';
 import styles from './LibraryUpload.module.css';
 
-export function FamilyPreview({
-  title,
-  kind,
-  thumbnail,
-  preview,
-}: {
+type PreviewProps = {
   title: string;
   kind: 'photo' | 'video';
   thumbnail: string;
   preview: string;
-}) {
+};
+
+export function FamilyPreview(props: PreviewProps) {
+  return <Preview key={`${props.thumbnail}:${props.preview}`} {...props} />;
+}
+
+function Preview({ title, kind, thumbnail, preview }: PreviewProps) {
   const [unavailable, setUnavailable] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const [videoAttempt, setVideoAttempt] = useState(0);
+  useEffect(() => {
+    if (!unavailable || attempt >= 2) return;
+    const timer = window.setTimeout(
+      () => {
+        setAttempt(attempt + 1);
+        setUnavailable(false);
+      },
+      4000 * (attempt + 1),
+    );
+    return () => window.clearTimeout(timer);
+  }, [attempt, unavailable]);
   const [opened, setOpened] = useState(false);
   const [error, setError] = useState(false);
   return (
@@ -32,6 +46,7 @@ export function FamilyPreview({
           }}
         >
           <img
+            key={attempt}
             src={thumbnail}
             alt=""
             loading="lazy"
@@ -44,15 +59,38 @@ export function FamilyPreview({
           )}
         </button>
       ) : (
-        <p className={styles.previewUnavailable}>Vista previa no disponible</p>
+        <div className={styles.previewUnavailable}>
+          <p>Vista previa no disponible</p>
+          <Button
+            variant="subtle"
+            onClick={() => {
+              setAttempt(0);
+              setUnavailable(false);
+            }}
+          >
+            Reintentar miniatura
+          </Button>
+        </div>
       )}
       {opened && (
         <Dialog title={title} onClose={() => setOpened(false)}>
           {error ? (
-            <Feedback error>La vista previa ya no está disponible.</Feedback>
+            <Feedback error>
+              La vista previa no está disponible.
+              <Button
+                variant="subtle"
+                onClick={() => {
+                  setVideoAttempt(videoAttempt + 1);
+                  setError(false);
+                }}
+              >
+                Reintentar
+              </Button>
+            </Feedback>
           ) : kind === 'video' ? (
             // biome-ignore lint/a11y/useMediaCaption: user-supplied videos may not include a caption track.
             <video
+              key={videoAttempt}
               className={styles.previewFull}
               controls
               preload="metadata"

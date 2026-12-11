@@ -7,7 +7,7 @@ Registro único de correcciones y validaciones. Las evidencias y límites consta
 | F05-001       | Integrado en F10-003  | Volumen físico y tiempos de incorporación. La matriz medida usa filas sintéticas. Queda la carga de 10.000 originales representativos.                                   |
 | F05-002       | Integrado en F10-003  | La suite prueba la recepción por fragmentos y la recuperación de ZIP. Quedan mediciones del disco temporal con lotes grandes.                                            |
 | F05-003       | Integrado en F10-003  | Queda medir el pico conjunto de Node, PostgreSQL y ExifTool durante una carga física sostenida.                                                                          |
-| F05-004       | Resuelto              | La carga diferida redujo el paquete de entrada de 551,31 a 498,90 kB minificados.                                                                                        |
+| F05-004       | Pendiente justificado | Vite avisa del tamaño del paquete principal y del mapa cargado bajo demanda. Queda medir el primer uso en equipos de recursos limitados.                                 |
 | F05-005       | Resuelto              | Cada prueba de autenticación se ejecuta en una copia sintética aislada del esquema migrado.                                                                              |
 | F05-006       | Integrado en F10-004  | El ensayo lógico está ejecutado. Queda reproducir la interrupción eléctrica en un equipo de pruebas.                                                                     |
 | F05-007       | Integrado en F10-005  | Chromium cubrió la pantalla de Importaciones. La suite HTTP cubrió la preparación y reanudación de lotes.                                                                |
@@ -18,7 +18,7 @@ Registro único de correcciones y validaciones. Las evidencias y límites consta
 | F07-002       | Integrado en F10-005  | Queda la revisión combinada de filtros con tecnologías de asistencia en web.                                                                                             |
 | F07-003       | Resuelto              | La restauración portable preservó las reglas y resultados de un álbum inteligente.                                                                                       |
 | F08-001       | Integrado en F10-003  | Se midió la agrupación por ubicación con 1.000 filas. Quedan distribuciones geográficas de mayor escala.                                                                 |
-| F08-002       | Pendiente justificado | El mapa y la búsqueda local funcionan. Ampliar la cartografía y su catálogo requiere definir el detalle útil sin agrandar la carga web.                                  |
+| F08-002       | Resuelto              | OpenFreeMap aporta calles con autorización y el mapa local conserva la exploración. [Evidencia](phase-08-places.md#evidencia-de-la-ampliación).                          |
 | F08-003       | Integrado en F10-005  | La vista de Lugares pasó en Chromium. Queda su recorrido con lector de pantalla y teclado.                                                                               |
 | F09-001       | Pendiente justificado | La exportación portable está operativa. La descarga de álbumes en ZIP64 requiere un alcance de producto específico.                                                      |
 | F09-002       | Integrado en F10-004  | Se comprobó una restauración en otro catálogo y volumen sintéticos. Queda medir el tiempo con un volumen grande.                                                         |
@@ -32,4 +32,4 @@ Registro único de correcciones y validaciones. Las evidencias y límites consta
 | F11-002       | Trasladado a fase 12  | La navegación móvil web se comprobó en Chromium. Quedan reproducción, permisos y formularios en WebView físico.                                                          |
 | F11-003       | Resuelto              | Centro de control en tema oscuro comprobado en Chromium. El recorrido en WebView sigue en F11-002.                                                                       |
 
-- **Pulido web de la fase 11.** Queda comprobar el cliente Git gráfico del propietario y completar los casos indirectos de actividad que carezcan de un registro atribuible y mostrar coincidencias de álbumes inteligentes en el visor. No se rellenan huecos del historial sin evidencia.
+- **Pulido web de la fase 11.** El visor incluye coincidencias autorizadas de álbumes inteligentes y el historial registra traslados con destinos. Quedan la validación con el cliente Git gráfico del propietario y los eventos indirectos cuyo origen todavía no se registra. El historial anterior conserva sus datos atribuibles.

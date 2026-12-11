@@ -8,6 +8,7 @@ import {
   folderUpdateSchema,
   loginSchema,
   mediaAreaSchema,
+  mapSettingsSchema,
   mediaFormats,
   mediaOrigins,
   mediaPeriodSchema,
@@ -1147,7 +1148,8 @@ export const openApi = {
     '/media/places': {
       get: {
         ...mediaSecurity,
-        summary: 'Agrupar fotografías propias en una zona del mapa',
+        summary:
+          'Agrupar fotografías y vídeos autorizados en la región visible',
         parameters: [
           {
             name: 'area',
@@ -1186,6 +1188,42 @@ export const openApi = {
         },
       },
     },
+    '/media/maps/settings': {
+      ...protectedEndpoint(
+        'Consultar proveedores y autorización cartográfica',
+        response('Configuración y disponibilidad'),
+      ),
+      patch: mediaMutation(
+        'Configurar proveedores y permisos, en modo Administrador',
+        mapSettingsSchema,
+        204,
+        response('Configuración guardada'),
+      ),
+    },
+    '/media/maps/backfill': {
+      post: mediaMutation(
+        'Programar la resolución de ubicaciones históricas, en modo Administrador',
+        z.strictObject({}),
+        204,
+        response('Procesamiento programado'),
+      ),
+    },
+    '/media/maps/bounds': protectedEndpoint(
+      'Encuadrar recuerdos con ubicación',
+      response('Límites de los recuerdos autorizados o null'),
+    ),
+    '/media/maps/hierarchy': protectedEndpoint(
+      'Navegar por los lugares reconocidos',
+      response('Regiones, recuentos, miniaturas y límites'),
+    ),
+    '/media/maps/search': protectedEndpoint(
+      'Buscar una dirección en el proveedor autorizado',
+      response('Coincidencias geográficas'),
+    ),
+    '/media/{id}/map-location': protectedEndpoint(
+      'Consultar la ubicación y el nombre asociado a un recuerdo',
+      response('Ubicación autorizada, precisión y procedencia'),
+    ),
     '/media/timeline': protectedEndpoint(
       'Consultar los periodos autorizados de la galería principal',
       response(

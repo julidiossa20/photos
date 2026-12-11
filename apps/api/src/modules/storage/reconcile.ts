@@ -197,7 +197,7 @@ export function inspectLibraryStorage(
           ? ['thumbnail.jpg', 'preview.jpg', 'video.mp4']
           : ['thumbnail.jpg', 'preview.jpg'];
         for (const file of files) {
-          const name = key + '/' + file;
+          const name = `${key}/${file}`;
           if (!derivatives.delete(name) && item.status === 'ready')
             add('missingDerivative', name);
         }

@@ -912,8 +912,9 @@ export function familyRoutes(
           ON CONFLICT DO NOTHING RETURNING folder_id, media_id
         ) INSERT INTO media_metadata_history (id, owner_id, media_id, actor_id, changes)
           SELECT gen_random_uuid(), $1, media_id, $4,
-            jsonb_build_object('referenceAdded', jsonb_build_object('before', NULL, 'after', folder_id))
-          FROM inserted`,
+            jsonb_build_object('referenceAdded', jsonb_build_object('before', NULL, 'after',
+              jsonb_build_object('id',folder_id,'name',folder.name,'kind','folder')))
+          FROM inserted JOIN album_folders folder ON folder.owner_id=$1 AND folder.id=inserted.folder_id`,
         [owner, data.folders, data.photos, currentUser(res.locals).id],
       );
       await audit(

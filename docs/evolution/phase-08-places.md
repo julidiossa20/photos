@@ -23,6 +23,20 @@ El recurso incluido se derivó de Natural Earth Vector `v5.1.2`, proyectado en l
 - Chromium comprobó el mapa de la compilación con una biblioteca sintética, zoom, arrastre, ambos temas, ancho móvil y cero solicitudes externas.
 - Biome, `npm run typecheck` y `npm run build` completados. El aviso de tamaño del paquete principal sigue registrado en F05-004.
 
+## Ampliación en la consolidación 00–11
+
+Lugares usa MapLibre con desplazamiento continuo, zoom, orientación y pantalla completa. El servidor agrupa por región visible con fecha, tipo y carpeta. La galería lateral o inferior abre el visor con retorno a la misma región. La clasificación virtual usa los niveles administrativos disponibles. El modo Administrador puede consultar las coincidencias de todas las carpetas. Mi perfil usa el alcance efectivo de la sesión.
+
+El [ADR 025](../adr/025-cartografia-y-geocodificacion.md) registra proveedores, límites y permisos. OpenFreeMap y Photon se autorizan por separado. El trabajador guarda nombres aproximados y reanuda el procesamiento. Las ediciones y la recuperación del GPS original conservan el archivo y generan historial.
+
+### Evidencia de la ampliación
+
+Chromium probó el desplazamiento y el zoom con teselas vectoriales reales en Antioquia, la galería sincronizada, la edición de coordenadas y el regreso al mismo punto. La cuenta de prueba de un miembro vio cinco recuerdos de Colombia y quedaron fuera los de España y Francia. La prueba también verificó que el navegador no contacta directamente al proveedor de teselas. [Escritorio](../evidence/phase-08/lugares-medellin.png) · [Móvil](../evidence/phase-08/lugares-antioquia-movil.png)
+
+Los datos sintéticos se agruparon en cinco recuerdos en Antioquia. Una consulta más cercana a Medellín separó un grupo de dos y un recuerdo individual. Al acercarse a una zona más pequeña quedó un marcador individual.
+
+El servicio de direcciones se verificó con una instancia de pruebas que responde con el contrato de Photon. El proveedor privado de una instalación se valida cuando el propietario lo configure y autorice.
+
 ## Seguimiento
 
 La [tabla de progreso](progress.md) registra la revisión y aprobación. Las verificaciones ampliadas figuran en [Correcciones diferidas](pending-fixes.md).

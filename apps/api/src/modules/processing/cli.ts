@@ -2,6 +2,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { z } from 'zod';
 import { readConfig } from '../../config/env.js';
 import { makeDataSource } from '../../database/data-source.js';
+import { processNextGeocode } from '../media/geocoding.js';
 import { storageSettings } from '../storage/settings.js';
 import { processNext } from './worker.js';
 
@@ -20,6 +21,7 @@ try {
       console.log(
         (await processNext(db, storage)) ?? 'Sin trabajos pendientes.',
       );
+      await processNextGeocode(db, config.PHOTOS_PHOTON_URL);
     } else if (command === 'watch' && args.length <= 1) {
       const concurrency = z.coerce
         .number()
@@ -36,6 +38,18 @@ try {
         }
       };
       const workers = Array.from({ length: concurrency }, run);
+      if (config.PHOTOS_PHOTON_URL) {
+        workers.push(
+          (async () => {
+            while (!controller.signal.aborted) {
+              await processNextGeocode(db, config.PHOTOS_PHOTON_URL);
+              await delay(4000, undefined, { signal: controller.signal }).catch(
+                () => undefined,
+              );
+            }
+          })(),
+        );
+      }
       try {
         await Promise.all(workers);
       } finally {

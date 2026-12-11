@@ -6,6 +6,7 @@ import type {
 } from '@photos/shared';
 import type { DataSource, EntityManager } from 'typeorm';
 import { HttpError } from '../../common/errors.js';
+import { recordOrganizationMove } from './organization-activity.js';
 import {
   requireOrganizeAlbum,
   requireOrganizeFolder,
@@ -157,6 +158,13 @@ async function moveItems(
       'El destino está dentro de una carpeta seleccionada.',
     );
 
+  await recordOrganizationMove(
+    manager,
+    owner,
+    folderIds,
+    albumIds,
+    input.folderId,
+  );
   if (folderIds.length) {
     const paths = await folderPaths(manager, owner, folderIds);
     if (paths.size !== folderIds.length) throw folderMissing();

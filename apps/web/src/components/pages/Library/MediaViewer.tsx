@@ -87,7 +87,16 @@ function Viewer({
 
   useAndroidBackButton(location.pathname);
   const fromGallery = state?.galleryEntry === true;
+  const placesReturn =
+    typeof state?.placesReturn === 'string' &&
+    state.placesReturn.startsWith('/library/places?')
+      ? state.placesReturn
+      : undefined;
   const closeViewer = useCallback(() => {
+    if (placesReturn) {
+      navigate(placesReturn, { replace: true });
+      return;
+    }
     if (queue && !originSearch) {
       navigate('/library/organize', { replace: true });
       return;
@@ -100,7 +109,15 @@ function Viewer({
       replace: true,
       state: { restoreId: galleryItem, scroll: state?.scroll },
     });
-  }, [fromGallery, navigate, originSearch, galleryItem, state?.scroll, queue]);
+  }, [
+    fromGallery,
+    navigate,
+    originSearch,
+    galleryItem,
+    state?.scroll,
+    queue,
+    placesReturn,
+  ]);
 
   const load = useCallback(() => {
     activeRequest.current?.abort();
@@ -385,6 +402,7 @@ function Viewer({
         compare={compare}
         active={tab}
         onTab={setTab}
+        onChange={acceptMedia}
       />
     ) : (
       <MediaActions item={media} onChange={acceptMedia} />

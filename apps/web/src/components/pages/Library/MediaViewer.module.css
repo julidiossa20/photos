@@ -263,3 +263,23 @@
   border-block-start: 1px solid var(--border);
   overflow-wrap: anywhere;
 }
+.locationPanel {
+  display: grid;
+  gap: var(--space-2);
+  margin-block-start: var(--space-3);
+}
+.locationPanel > :where(h3, p) {
+  margin: 0;
+}
+.locationActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: end;
+}
+.locationActions > :where(label) {
+  display: grid;
+  gap: var(--space-1);
+  flex: 1 1 8rem;
+  min-inline-size: 0;
+}

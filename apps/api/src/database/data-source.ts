@@ -30,6 +30,8 @@ import { FamilyAccountPermissions1760000023000 } from './migrations/176000002300
 import { FamilyConsolidation1760000024000 } from './migrations/1760000024000-family-consolidation.js';
 import { FamilyRuntimeCleanup1760000025000 } from './migrations/1760000025000-family-runtime-cleanup.js';
 import { FamilyVisibilitySets1760000026000 } from './migrations/1760000026000-family-visibility-sets.js';
+import { LoginThrottle1760000027000 } from './migrations/1760000027000-login-throttle.js';
+import { MapSettings1760000028000 } from './migrations/1760000028000-map-settings.js';
 
 export function makeDataSource(
   config: Pick<Config, 'DATABASE_URL' | 'DB_POOL_MAX'>,
@@ -71,6 +73,8 @@ export function makeDataSource(
       FamilyConsolidation1760000024000,
       FamilyRuntimeCleanup1760000025000,
       FamilyVisibilitySets1760000026000,
+      LoginThrottle1760000027000,
+      MapSettings1760000028000,
     ],
   });
 }

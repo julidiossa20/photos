@@ -22,7 +22,7 @@
     "build": "npm run build:packages && npm run build -w @photos/api -w @photos/web",
     "build:web": "npm run build:packages && npm run build -w @photos/web",
     "build:api": "npm run build:packages && npm run build -w @photos/api",
-    "lint": "biome lint . --error-on-warnings",
+    "lint": "node scripts/lint.mjs",
     "format": "biome format --write .",
     "format:check": "biome format .",
     "typecheck": "npm run build:packages && npm run typecheck -w @photos/api -w @photos/web",

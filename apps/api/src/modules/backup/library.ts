@@ -10,6 +10,7 @@ import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { Readable } from 'node:stream';
 import type { DataSource } from 'typeorm';
 import { z } from 'zod';
+import { locationPoint } from '../media/geography-sql.js';
 import { openOriginal } from '../storage/originals.js';
 import {
   checkVolume,
@@ -26,9 +27,12 @@ const uuid = z.uuid();
 const rows = [
   [
     'media',
-    `SELECT id, sha256, metadata, sort_at, favorite, trashed_at, mime, size_bytes,
-      metadata_revision, review_state, review_revision, reviewed_at
-      FROM media JOIN media_objects USING (owner_id, sha256) WHERE owner_id = $1 ORDER BY id`,
+    `SELECT item.id, item.sha256, item.metadata, sort_at, favorite, trashed_at, mime, size_bytes,
+      metadata_revision, review_state, review_revision, reviewed_at, geo.label AS geocode
+      FROM media item JOIN media_objects USING (owner_id, sha256)
+      LEFT JOIN media_geocodes geo ON geo.owner_id=item.owner_id AND geo.media_id=item.id
+        AND geo.point=(${locationPoint('item')}) AND geo.status='resolved'
+      WHERE item.owner_id = $1 ORDER BY item.id`,
   ],
   [
     'folder',

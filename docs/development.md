@@ -8,7 +8,7 @@ Para editar desde un clon, usa [`npm run dev`](../README.md#1-desarrollo-con-rec
 - Usa pruebas de unidad para el cliente, React Testing Library para rutas y formularios, Supertest para HTTP y PostgreSQL dedicado para sesiones. El perfil Compose `test` trae su propio PostgreSQL. La ejecución local sin `TEST_DATABASE_URL` omite las pruebas que requieren la base.
 - Antes de entregar, ejecuta formato, tipos, lint, pruebas y compilación. Vite usa 5173 y reenvía las peticiones a la API por el puerto local 8081. La [tabla de entornos](../README.md#qué-abrir-en-el-portátil) indica dónde abrir la aplicación.
 
-Biome aplica lint y formato desde la raíz. Usa `npm run lint` para revisar el código, `npm run format` para formatearlo y `npm run format:check` para comprobar el formato. Las reglas de hooks son errores. TypeScript comprueba los tipos por separado con `npm run typecheck`.
+Biome aplica lint y formato desde la raíz. El comando de lint revisa el informe JSON de Biome y falla también ante diagnósticos informativos. Usa `npm run lint` para revisar el código, `npm run format` para formatearlo y `npm run format:check` para comprobar el formato. Las reglas de hooks son errores. TypeScript comprueba los tipos por separado con `npm run typecheck`.
 
 Las dependencias auxiliares conectan el stack autorizado. Se usan `pg` y `reflect-metadata` con TypeORM, `cookie-parser` y `cors` con Express, `proxy-addr` para proxies por IP/CIDR, `swagger-ui-express` para OpenAPI, `tsx` para ejecutar TS localmente, y jsdom para pruebas de DOM. El stack también utiliza tipos y el plugin React de Vite. `@capacitor/app` gestiona el botón Atrás.
 
@@ -18,9 +18,11 @@ El lockfile fuerza `tar` 8.0.2 o posterior para corregir los avisos del extracto
 
 Ejecuta `npm ci` y `npm run hooks:install` una vez por clon. El instalador configura Git en el repositorio y conserva las configuraciones personalizadas de hooks. En Windows se ejecuta con el shell de Git. Puedes probarlo sin crear un commit con `sh .githooks/pre-commit` desde la raíz.
 
-El hook ejecuta formato, lint, TypeScript y pruebas rápidas sobre una copia aislada de todo el índice. Instala las dependencias de esa copia con `npm ci` y reutiliza la caché de npm. Las ediciones sin preparar y los archivos sin seguimiento quedan fuera. Si falla una comprobación, corrige el archivo, prepara la corrección y vuelve a intentar el commit.
+El hook ejecuta formato, lint, TypeScript y pruebas rápidas sobre una copia aislada de todo el índice. Instala las dependencias de esa copia con `npm ci` y reutiliza la caché de descargas de npm. La instalación sigue ejecutándose en cada copia del índice para conservar la resolución exacta del lockfile. Las ediciones sin preparar y los archivos sin seguimiento quedan fuera. Si falla una comprobación, corrige el archivo, prepara la corrección y vuelve a intentar el commit.
 
 Consulta `git config --show-origin --get core.hooksPath` para comprobar dónde busca Git el hook. En Git for Windows, abre Git Bash para ejecutar `sh .githooks/pre-commit` y revisar la primera comprobación que falla. El cliente gráfico necesita Node y npm en su entorno. Los clientes que omiten hooks, y `git commit --no-verify`, pueden saltarse este control local. La integración con PostgreSQL, la compilación completa y Chromium se verifican por separado.
+
+Vitest establece el entorno de `act` para jsdom y falla cuando aparecen avisos inesperados de React. Espera las promesas que actualizan la interfaz y usa claves de dominio estables en elementos hermanos.
 
 ## Convenciones de interfaz web
 

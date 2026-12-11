@@ -12,19 +12,17 @@ import { Button, ButtonLink } from '../../core/Button';
 import { Feedback } from '../../core/Feedback';
 import { Icon, type IconName } from '../../core/Icon';
 import { Panel } from '../../core/Panel';
+import {
+  ImportProgress,
+  jobStatus,
+  resultLabels,
+  sourceNames,
+} from './ImportProgress';
 import { CollectionPicker } from './CollectionPicker';
 import styles from './LibraryUpload.module.css';
 import { TagPicker } from './TagPicker';
 import { TakeoutFolderPicker } from './TakeoutFolderPicker';
 import { appendFolderFile } from './takeoutFolderForm';
-
-const jobStatus = {
-  running: 'Importando',
-  finished: 'Importación completa',
-  failed: 'Importación con errores',
-  cancelled: 'Importación cancelada',
-  interrupted: 'Importación interrumpida',
-} satisfies Record<TakeoutJob['status'], string>;
 
 const entryStatus = {
   pending: 'Pendiente',
@@ -58,17 +56,6 @@ const importSources = [
   title: string;
   description: string;
 }[];
-
-const sourceNames = { folder: 'Carpeta', archive: 'ZIP', inbox: 'Bandeja' };
-const resultLabels = {
-  conserved: 'Originales incorporados',
-  verified: 'Originales existentes verificados',
-  incompatible: 'Formatos incompatibles',
-  auxiliary: 'Archivos auxiliares',
-  damaged: 'Archivos dañados',
-  pending: 'Pendientes',
-  cancelled: 'Cancelados',
-} as const;
 
 function describeEntry(entry: {
   status: 'pending' | 'finished' | 'failed';
@@ -778,63 +765,15 @@ export function TakeoutImport({
         </details>
       )}
       {current && (
-        <div className={styles.job}>
-          <Feedback>
-            {sourceNames[current.kind]} ·{' '}
-            {cancelling ? 'Cancelación solicitada' : jobStatus[current.status]}
-            {current.total > 0 && ` · ${current.total} entradas inventariadas`}
-            {cancelling && '. Se conservan los archivos ya importados.'}
-          </Feedback>
-          {selectedRunning &&
-            current.total > 0 &&
-            current.results?.pending != null && (
-              <progress
-                aria-label="Entradas revisadas"
-                max={current.total}
-                value={Math.max(0, current.total - current.results.pending)}
-              />
-            )}
-          {current.results && (
-            <ul>
-              {Object.entries(current.results)
-                .filter(([, count]) => count > 0)
-                .map(([result, count]) => (
-                  <li key={result}>
-                    {resultLabels[result as keyof typeof resultLabels]} ·{' '}
-                    {count}
-                  </li>
-                ))}
-            </ul>
-          )}
-          {!selectedRunning && (
-            <Button variant="secondary" onClick={() => setHistoryId('')}>
-              Volver al origen
-            </Button>
-          )}
-          {current.status !== 'finished' && inbox?.storageReady && (
-            <div className={styles.actions}>
-              {selectedRunning ? (
-                <Button
-                  type="button"
-                  variant="secondary"
-                  disabled={busy || uploading || cancelling}
-                  onClick={() => void recover(current.id, 'cancel')}
-                >
-                  Cancelar importación
-                </Button>
-              ) : (
-                <Button
-                  type="button"
-                  variant="secondary"
-                  disabled={busy || uploading || running}
-                  onClick={() => void recover(current.id, 'retry')}
-                >
-                  Reintentar importación
-                </Button>
-              )}
-            </div>
-          )}
-        </div>
+        <ImportProgress
+          current={current}
+          cancelling={cancelling}
+          busy={busy || uploading}
+          running={running}
+          storageReady={Boolean(inbox?.storageReady)}
+          onBack={() => setHistoryId('')}
+          onRecover={(id, action) => void recover(id, action)}
+        />
       )}
       {job && job.status !== 'running' && (
         <div className={styles.report}>

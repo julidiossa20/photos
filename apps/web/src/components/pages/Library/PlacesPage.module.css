@@ -1,82 +1,232 @@
 .page,
-.panel {
+.settings,
+.results {
   display: grid;
+  min-inline-size: 0;
   gap: var(--space-3);
 }
-.panel label {
-  display: grid;
-  gap: var(--space-1);
-}
-.panel > a {
-  justify-self: start;
-}
-.matches {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.controls {
+.toolPanel,
+.toolbar {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
+  flex-wrap: wrap;
   gap: var(--space-2);
 }
-.map {
+.searchBox {
+  position: relative;
+  min-inline-size: 0;
+  flex: 1 1 18rem;
+}
+.searchBox input {
+  flex: 1 1 9rem;
+  min-inline-size: 0;
+}
+.searchMatches {
+  position: absolute;
+  z-index: 4;
+  inset: calc(100% + var(--space-1)) 0 auto;
+  margin: 0;
+  padding: var(--space-2);
+  max-block-size: 18rem;
+  overflow: auto;
+  list-style: none;
+  background: var(--surface);
+  color: var(--text-primary);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+}
+.filters {
+  flex-basis: auto;
+}
+.filters[open] {
+  flex-basis: 100%;
+}
+.filterFields {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--space-2);
+  padding: var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.settings :where(fieldset, label),
+.filterFields label {
+  display: grid;
+  gap: var(--space-1);
+  min-inline-size: 0;
+}
+.settings fieldset {
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.settings .check {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+}
+.check input {
+  flex: none;
+}
+.explorer {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+  min-inline-size: 0;
+}
+.mapSection {
+  min-inline-size: 0;
+}
+.canvas,
+.miniMap {
   position: relative;
   isolation: isolate;
-  aspect-ratio: 2;
+  min-inline-size: 0;
   overflow: hidden;
-  border: 1px solid var(--border-strong);
+  border: 1px solid var(--border);
   border-radius: var(--radius);
   background: var(--surface-secondary);
 }
-.map svg {
-  display: block;
-  width: 100%;
-  height: 100%;
-  touch-action: none;
-  cursor: grab;
+.canvas {
+  block-size: clamp(24rem, 67dvh, 58rem);
 }
-.map svg:active {
-  cursor: grabbing;
+.miniMap {
+  block-size: clamp(12rem, 32dvh, 21rem);
 }
-.land {
-  fill: var(--primary-subtle);
-  fill-rule: evenodd;
-  stroke: var(--control-border);
-  stroke-width: 1;
+:is(.canvas, .miniMap) :global(.maplibregl-ctrl-group) button {
+  inline-size: 44px;
+  block-size: 44px;
+}
+:is(.canvas, .miniMap)
+  :global(.maplibregl-ctrl-group)
+  button
+  :global(.maplibregl-ctrl-icon) {
+  display: grid;
+  place-items: center;
+  background-image: none;
+  color: #23332f;
+  font:
+    600 1.15rem / 1 system-ui,
+    sans-serif;
+}
+:is(.canvas, .miniMap) :global(.maplibregl-ctrl-zoom-in) span::before {
+  content: '+';
+}
+:is(.canvas, .miniMap) :global(.maplibregl-ctrl-zoom-out) span::before {
+  content: '−';
+}
+:is(.canvas, .miniMap) :global(.maplibregl-ctrl-compass) span::before {
+  content: '▲';
+}
+.canvas :global(.maplibregl-ctrl-fullscreen) span::before,
+.canvas :global(.maplibregl-ctrl-shrink) span::before {
+  content: '⛶';
 }
 .marker {
-  position: absolute;
-  transform: translate(-50%, -50%);
-  min-width: 30px;
-  min-height: 30px;
-  border: 2px solid var(--surface);
-  border-radius: 999px;
-  padding: 0 var(--space-1);
-  font-size: 0.8rem;
-  font-weight: 700;
-  color: var(--on-primary);
-  background: var(--primary);
-}
-.marker:is(:hover, :focus-visible, [aria-pressed='true']) {
-  z-index: 1;
-  background: var(--primary-active);
-  outline: 2px solid var(--text-primary);
-  outline-offset: -2px;
-}
-.selected {
   display: flex;
   align-items: center;
-  gap: var(--space-3);
-  flex-wrap: wrap;
+  gap: var(--space-1);
+  min-inline-size: 44px;
+  min-block-size: 44px;
+  padding: 3px var(--space-1);
+  justify-content: center;
+  border: 2px solid var(--surface);
+  border-radius: var(--radius);
+  background: var(--primary);
+  color: var(--on-primary);
+  font-weight: 700;
+  box-shadow: var(--shadow);
+  cursor: pointer;
 }
-.selected img {
-  width: 90px;
-  aspect-ratio: 1;
+.marker img {
+  inline-size: 28px;
+  block-size: 28px;
   object-fit: cover;
   border-radius: var(--radius-small);
 }
-.selected h2 {
-  margin-block: 0 var(--space-2);
+.marker:focus-visible {
+  z-index: 2;
+  outline: 2px solid var(--focus);
+}
+.galleryPanel {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+.galleryHead {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  justify-content: space-between;
+  align-items: start;
+}
+.galleryHead :is(h2, p) {
+  margin: 0 0 var(--space-1);
+}
+.galleryHead p {
+  color: var(--text-secondary);
+}
+.gallery {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 6rem), 1fr));
+  gap: var(--space-2);
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+.gallery a {
+  display: grid;
+  position: relative;
+  place-items: center;
+  aspect-ratio: 1;
+  overflow: hidden;
+  border-radius: var(--radius-small);
+  background: var(--surface-hover);
+}
+.gallery img {
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+}
+.video {
+  display: grid;
+  place-items: center;
+  position: absolute;
+  inset: auto var(--space-1) var(--space-1) auto;
+  background: var(--surface);
+  border-radius: 50%;
+}
+.namedPlaces {
+  display: grid;
+  gap: var(--space-2);
+  padding: 0;
+  list-style: none;
+}
+.namedPlaces img {
+  inline-size: 40px;
+  block-size: 40px;
+  object-fit: cover;
+  border-radius: var(--radius-small);
+}
+@media (min-width: 70rem) {
+  .explorer[data-expanded='true'] {
+    grid-template-columns: minmax(0, 1fr) minmax(16rem, 22rem);
+  }
+  .galleryPanel {
+    max-block-size: clamp(24rem, 67dvh, 58rem);
+    overflow: auto;
+  }
+}
+@media (max-width: 47.5rem) {
+  .canvas {
+    block-size: clamp(20rem, 62dvh, 37rem);
+  }
+  .galleryPanel {
+    margin-block-start: calc(-1 * var(--space-2));
+  }
 }

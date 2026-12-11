@@ -43,3 +43,13 @@ Chromium recorrió la biblioteca con datos sintéticos en modo Administrador, Mi
 La suite focalizada de autenticación, familia y catálogo pasó 54 pruebas con PostgreSQL 18. El caso familiar usa las concesiones publicadas de `photos_app` y comprueba el rechazo de una contraseña corta en la promoción, la revocación de una vista previa y la autorización de las pestañas. La restauración portable recuperó tanto el historial previo de metadatos como el evento de agrupación añadido en este pulido.
 
 Los criterios que requieren seguimiento se mantienen en el [registro único](pending-fixes.md). La revisión de la fase 11 precede a la autorización de Android.
+
+## Lugares y calidad posterior a 4ecfe6d
+
+MapLibre consulta el catálogo por región. Las teselas externas y la resolución de direcciones tienen autorizaciones separadas. La actualización reutiliza las referencias familiares, las sesiones y el historial multimedia. Las migraciones añaden tablas auxiliares para ubicación y autenticación.
+
+El pre-commit conserva la copia del índice. Ahora trata los diagnósticos informativos de Biome como fallos, invoca npm sin `shell: true` y muestra el detalle cuando falla una comprobación. Vitest verifica los avisos inesperados de React. Las pruebas esperan las operaciones asincrónicas y el visor usa claves distintas para las referencias y el selector de álbumes.
+
+Pasaron 97 pruebas rápidas y 55 de integración con PostgreSQL 18. El repositorio temporal de Git for Windows permitió preparar cambios válidos y bloqueó formato, lint informativo, tipos, pruebas y lockfile inválido. Se ejecutó con las deprecaciones de Node tratadas como errores.
+
+La [ficha de Lugares](phase-08-places.md) y el [registro de pendientes](pending-fixes.md) reúnen la cobertura y las verificaciones restantes.

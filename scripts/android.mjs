@@ -11,10 +11,11 @@ const localEnv = fileURLToPath(
 );
 if (existsSync(localEnv)) process.loadEnvFile(localEnv);
 
-const command = process.platform === 'win32' ? 'gradlew.bat' : './gradlew';
-const result = spawnSync(command, [task], {
+const windows = process.platform === 'win32';
+const command = windows ? (process.env.ComSpec ?? 'cmd.exe') : './gradlew';
+const args = windows ? ['/d', '/c', 'gradlew.bat', task] : [task];
+const result = spawnSync(command, args, {
   cwd: fileURLToPath(new URL('../apps/web/android/', import.meta.url)),
-  shell: process.platform === 'win32',
   stdio: 'inherit',
 });
 if (result.error) throw result.error;

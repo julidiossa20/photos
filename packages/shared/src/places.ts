@@ -28,3 +28,46 @@ export type PhotoPlace = {
   sampleId: string;
   coverId: string | null;
 };
+
+export const mapThemes = ['system', 'streets', 'light', 'dark'] as const;
+export const mapSettingsSchema = z
+  .strictObject({
+    tiles: z.enum(['local', 'openfreemap']),
+    theme: z.enum(mapThemes),
+    allowTiles: z.boolean(),
+    geocoder: z.enum(['none', 'photon']),
+    allowGeocoding: z.boolean(),
+    automatic: z.boolean(),
+  })
+  .refine(({ tiles, allowTiles }) => !allowTiles || tiles === 'openfreemap')
+  .refine(
+    ({ geocoder, allowGeocoding, automatic }) =>
+      (!allowGeocoding || geocoder === 'photon') &&
+      (!automatic || allowGeocoding),
+  );
+export type MapSettings = z.infer<typeof mapSettingsSchema>;
+export type MapStatus = MapSettings & {
+  photonConfigured: boolean;
+  backfill: boolean;
+};
+const text = z.string().max(512).nullable();
+export const placeLabelSchema = z.strictObject({
+  name: text,
+  country: text,
+  countryCode: text,
+  region: text,
+  province: text,
+  municipality: text,
+  locality: text,
+  street: text,
+  houseNumber: text,
+  precision: text,
+  source: z.literal('photon'),
+  resolvedAt: z.iso.datetime(),
+});
+export type PlaceLabel = z.infer<typeof placeLabelSchema>;
+export type PlaceMatch = {
+  latitude: number;
+  longitude: number;
+  label: PlaceLabel;
+};

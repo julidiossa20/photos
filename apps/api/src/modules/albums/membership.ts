@@ -45,8 +45,9 @@ export async function addAlbumItems(
      ), logged AS (
        INSERT INTO public.media_metadata_history (id, owner_id, media_id, actor_id, changes)
        SELECT gen_random_uuid(), $1, media_id, $4,
-         jsonb_build_object('referenceAdded', jsonb_build_object('before', NULL, 'after', album_id))
-       FROM inserted RETURNING id
+         jsonb_build_object('referenceAdded', jsonb_build_object('before', NULL, 'after',
+           jsonb_build_object('id',album_id,'name',album.name,'kind','album')))
+       FROM inserted JOIN public.albums album ON album.owner_id=$1 AND album.id=inserted.album_id RETURNING id
      ) UPDATE albums SET updated_at = now()
        WHERE owner_id = $1 AND id IN (SELECT album_id FROM inserted)`,
     [owner, albumIds, mediaIds, currentFamily()?.actor ?? owner],

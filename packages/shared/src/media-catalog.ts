@@ -123,6 +123,7 @@ export const mediaSearchFields = {
   device: z.enum(['ANDROID_PHONE', 'IOS_PHONE']).optional(),
   location: z.enum(['yes', 'no']).optional(),
   area: mediaAreaSchema.optional(),
+  geoFolder: z.uuid().optional(),
   tag: z.uuid().optional(),
   inAlbum: z.uuid().optional(),
   origin: z.enum(mediaOrigins).optional(),
@@ -185,6 +186,7 @@ export const mediaUpdateSchema = z
     ...metadataFields,
     revision: metadataRevisionSchema.optional(),
     capturedAt: z.iso.datetime().nullable().optional(),
+    restoreLocation: z.literal(true).optional(),
     archived: z.boolean().optional(),
     favorite: z.boolean().optional(),
     trashed: z.boolean().optional(),
@@ -192,6 +194,7 @@ export const mediaUpdateSchema = z
   .refine(
     (value) =>
       Object.keys(value).some((key) => key !== 'revision') &&
-      (value.captureDate === undefined || value.capturedAt === undefined),
+      (value.captureDate === undefined || value.capturedAt === undefined) &&
+      !(value.restoreLocation && value.location !== undefined),
   );
 export type MediaUpdate = z.infer<typeof mediaUpdateSchema>;

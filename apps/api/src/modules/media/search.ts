@@ -1,5 +1,5 @@
 import { type MediaSearch, parseMediaArea } from '@photos/shared';
-import { inMediaArea } from './places.js';
+import { inMediaArea, locationPoint } from './geography-sql.js';
 import { reviewNeedsSql } from './review.js';
 import { captureMonthSql, captureTimeSql } from './timeline.js';
 
@@ -22,7 +22,12 @@ export function mediaSearchConditions(
     conditions.push(
       `(${vector} @@ plainto_tsquery('simple', ${term})
         OR strpos(lower(item.metadata->>'originalName'), lower(${term})) > 0
-        OR strpos(lower(item.metadata->>'title'), lower(${term})) > 0)`,
+        OR strpos(lower(item.metadata->>'title'), lower(${term})) > 0
+        OR EXISTS (
+          SELECT 1 FROM media_geocodes geo WHERE geo.owner_id = item.owner_id AND geo.media_id = item.id
+            AND geo.point = (${locationPoint('item')}) AND geo.status = 'resolved'
+            AND strpos(lower(concat_ws(' ',geo.label->>'name',geo.label->>'country',geo.label->>'region',
+              geo.label->>'province',geo.label->>'municipality',geo.label->>'locality',geo.label->>'street')), lower(${term})) > 0))`,
     );
   }
   if (filters.kind)
@@ -60,6 +65,21 @@ export function mediaSearchConditions(
     conditions.push("item.metadata->'location'->>'latitude' IS NULL");
   const bounds = filters.area ? parseMediaArea(filters.area) : undefined;
   if (bounds) conditions.push(inMediaArea(bounds, bind));
+  if (filters.geoFolder) {
+    conditions.push(`EXISTS (
+      WITH RECURSIVE tree(id) AS (
+        SELECT id FROM album_folders WHERE owner_id = item.owner_id AND id = ${bind(filters.geoFolder)}::uuid
+        UNION ALL SELECT folder.id FROM album_folders folder JOIN tree ON folder.parent_id = tree.id
+          WHERE folder.owner_id = item.owner_id
+      )
+      SELECT 1 FROM family_folder_media direct JOIN tree ON tree.id = direct.folder_id
+        WHERE direct.owner_id = item.owner_id AND direct.media_id = item.id
+      UNION ALL
+      SELECT 1 FROM album_media link JOIN albums album ON (album.owner_id,album.id) = (link.owner_id,link.album_id)
+        JOIN tree ON tree.id = album.folder_id WHERE link.owner_id = item.owner_id AND link.media_id = item.id
+          AND album.rules IS NULL
+    )`);
+  }
   if (filters.tag)
     conditions.push(`EXISTS (SELECT 1 FROM media_tag_memberships membership
       WHERE membership.owner_id = item.owner_id AND membership.media_id = item.id

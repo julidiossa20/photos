@@ -16,6 +16,9 @@ import type {
   FolderUpdate,
   Login,
   ManagedAccount,
+  MapSettings,
+  MapStatus,
+  MediaBounds,
   MediaCursor,
   MediaDerivative,
   MediaItem,
@@ -41,6 +44,8 @@ import type {
   PhotoGroupPage,
   PhotoMatches,
   PhotoPlace,
+  PlaceLabel,
+  PlaceMatch,
   Registration,
   ReviewResult,
   ReviewSummary,
@@ -55,6 +60,17 @@ import type {
   UserProfile,
 } from '@photos/shared';
 import { createWebSession } from './web-session.js';
+
+function geographicParameters(
+  filters: MediaSearch,
+  extra: Record<string, string> = {},
+) {
+  const query = new URLSearchParams(extra);
+  for (const [field, value] of Object.entries(filters)) {
+    if (value !== undefined) query.set(field, String(value));
+  }
+  return query;
+}
 
 export class ApiError extends Error {
   constructor(
@@ -316,7 +332,7 @@ export function createApi({
             currentPassword: string;
           },
     ) =>
-      authenticated<void>('/family/accounts/' + encodeURIComponent(id), {
+      authenticated<void>(`/family/accounts/${encodeURIComponent(id)}`, {
         method: 'POST',
         body: JSON.stringify(action),
       }),
@@ -330,13 +346,10 @@ export function createApi({
       id: string,
       changes: FamilyPermissionChange[],
     ) =>
-      authenticated<void>(
-        '/family/accounts/' + encodeURIComponent(id) + '/access',
-        {
-          method: 'PATCH',
-          body: JSON.stringify({ changes, confirm: true }),
-        },
-      ),
+      authenticated<void>(`/family/accounts/${encodeURIComponent(id)}/access`, {
+        method: 'PATCH',
+        body: JSON.stringify({ changes, confirm: true }),
+      }),
     folderPermissions: (id: string, signal?: AbortSignal) =>
       authenticated<
         {
@@ -345,15 +358,12 @@ export function createApi({
           email: string;
           level: FamilyPermissionChange['level'];
         }[]
-      >('/family/folders/' + encodeURIComponent(id) + '/access', {}, signal),
+      >(`/family/folders/${encodeURIComponent(id)}/access`, {}, signal),
     setFolderPermissions: (id: string, changes: FamilyPermissionChange[]) =>
-      authenticated<void>(
-        '/family/folders/' + encodeURIComponent(id) + '/access',
-        {
-          method: 'PATCH',
-          body: JSON.stringify({ changes, confirm: true }),
-        },
-      ),
+      authenticated<void>(`/family/folders/${encodeURIComponent(id)}/access`, {
+        method: 'PATCH',
+        body: JSON.stringify({ changes, confirm: true }),
+      }),
     setFamilyMode: (admin: boolean) =>
       authenticated<void>('/family/mode', {
         method: 'PATCH',
@@ -372,7 +382,7 @@ export function createApi({
         next: string | null;
       }>(
         '/family/my-contributions' +
-          (before ? '?before=' + encodeURIComponent(before) : ''),
+          (before ? `?before=${encodeURIComponent(before)}` : ''),
         {},
         signal,
       ),
@@ -671,6 +681,20 @@ export function createApi({
           importId: string | null;
         }[];
       }>(`/media/${encodeURIComponent(id)}/origin`, {}, signal),
+    setFolderReference: (
+      id: string,
+      folder: string,
+      action: 'add' | 'remove',
+      signal?: AbortSignal,
+    ) =>
+      authenticated<void>(
+        `/media/${encodeURIComponent(id)}/folder-reference`,
+        {
+          method: 'POST',
+          body: JSON.stringify({ folder, action }),
+        },
+        signal,
+      ),
     mediaActivity: (id: string, offset: number, signal?: AbortSignal) =>
       authenticated<{
         items: {
@@ -980,12 +1004,62 @@ export function createApi({
         },
         signal,
       ),
-    listPhotoPlaces: (area: string, signal?: AbortSignal) =>
+    listPhotoPlaces: (
+      area: string,
+      signal?: AbortSignal,
+      filters: MediaSearch = {},
+    ) =>
       authenticated<PhotoPlace[]>(
-        `/media/places?${new URLSearchParams({ area })}`,
+        `/media/places?${geographicParameters(filters, { area })}`,
         {},
         signal,
       ),
+    mapSettings: (signal?: AbortSignal) =>
+      authenticated<MapStatus>('/media/maps/settings', {}, signal),
+    saveMapSettings: (settings: MapSettings) =>
+      authenticated<void>('/media/maps/settings', {
+        method: 'PATCH',
+        body: JSON.stringify(settings),
+      }),
+    resolveMapLocations: () =>
+      authenticated<void>('/media/maps/backfill', {
+        method: 'POST',
+        body: '{}',
+      }),
+    mapAsset: (path: string) =>
+      `${base}/media/maps/asset?${new URLSearchParams({ path })}`,
+    searchMapAddress: (q: string, signal?: AbortSignal) =>
+      authenticated<PlaceMatch[]>(
+        `/media/maps/search?${new URLSearchParams({ q })}`,
+        {},
+        signal,
+      ),
+    geographicBounds: (filters: MediaSearch, signal?: AbortSignal) =>
+      authenticated<MediaBounds | null>(
+        `/media/maps/bounds?${geographicParameters(filters)}`,
+        {},
+        signal,
+      ),
+    geographicHierarchy: (
+      path: string[],
+      filters: MediaSearch,
+      signal?: AbortSignal,
+    ) =>
+      authenticated<
+        { name: string; coverId: string; count: number; bounds: MediaBounds }[]
+      >(
+        `/media/maps/hierarchy?${geographicParameters(filters, { path: JSON.stringify(path) })}`,
+        {},
+        signal,
+      ),
+    mapLocation: (id: string, signal?: AbortSignal) =>
+      authenticated<{
+        location: (MediaLocation & { source: string }) | null;
+        original: MediaLocation | null;
+        label: PlaceLabel | null;
+        status: 'pending' | 'resolved' | 'unavailable' | 'failed' | 'unknown';
+        revision: number;
+      }>(`/media/${encodeURIComponent(id)}/map-location`, {}, signal),
     getMediaLocation: (id: string, signal?: AbortSignal) =>
       authenticated<MediaLocation | null>(
         `/media/${encodeURIComponent(id)}/location`,
@@ -1019,7 +1093,7 @@ export function createApi({
       >(
         '/media/upload' +
           (folders.length
-            ? '?' + new URLSearchParams(folders.map((id) => ['folder', id]))
+            ? `?${new URLSearchParams(folders.map((id) => ['folder', id]))}`
             : ''),
         {
           method: 'POST',

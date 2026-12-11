@@ -3,11 +3,13 @@ import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api, errorMessage } from '../../../services/api';
 import { Button } from '../../core/Button';
+import { Dialog } from '../../core/Dialog';
 import { Feedback } from '../../core/Feedback';
 import { Icon } from '../../core/Icon';
 import { Panel } from '../../core/Panel';
 import { Tabs } from '../../core/Tabs';
 import { AlbumSelection } from './AlbumSelection';
+import { CollectionPicker, type FolderDestination } from './CollectionPicker';
 import { MediaInfo } from './MediaInfo';
 import styles from './MediaViewer.module.css';
 import { metadataLabels } from './MetadataEditor';
@@ -37,6 +39,7 @@ const actions: Record<string, string> = {
   referenceAdded: 'Referencia añadida',
   referenceRemoved: 'Referencia retirada',
   groupCreated: 'Foto incorporada a un grupo',
+  organizationMoved: 'Cambio de carpeta o álbum',
   groupRepresentative: 'Cambio de fotografía representativa',
   groupRemoved: 'Grupo disuelto',
 };
@@ -90,18 +93,48 @@ function Resource<T>({
   return value === undefined ? <Feedback>Cargando…</Feedback> : children(value);
 }
 
+const historyFields: Record<string, string> = {
+  ...metadataLabels,
+  referenceAdded: 'Destino añadido',
+  referenceRemoved: 'Destino retirado',
+  organizationMoved: 'Ubicación en la biblioteca',
+  archived: 'Archivo',
+};
+
 function historyValue(value: unknown): string {
-  if (typeof value === 'string') return value || 'Sin valor';
-  if (Array.isArray(value))
-    return value.map(historyValue).join(', ') || 'Sin valor';
-  if (value && typeof value === 'object') {
-    for (const key of ['name', 'text', 'value', 'instant', 'localTime'])
-      if (key in value) {
-        const part = (value as Record<string, unknown>)[key];
-        if (typeof part === 'string') return part;
-      }
+  if (value === null || value === '') return 'Sin valor';
+  if (typeof value === 'boolean') return value ? 'Sí' : 'No';
+  if (typeof value === 'number')
+    return new Intl.NumberFormat('es', { maximumFractionDigits: 6 }).format(
+      value,
+    );
+  if (typeof value === 'string') {
+    if (
+      /^\d{4}-\d{2}-\d{2}T.*Z$/.test(value) &&
+      Number.isFinite(Date.parse(value))
+    )
+      return date.format(new Date(value));
+    return /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(value)
+      ? 'Referencia registrada'
+      : value;
   }
-  return 'Sin valor';
+  if (Array.isArray(value))
+    return value.length ? value.map(historyValue).join(', ') : 'Sin valores';
+  if (value && typeof value === 'object') {
+    const item = value as Record<string, unknown>;
+    if (typeof item.latitude === 'number' && typeof item.longitude === 'number')
+      return `${historyValue(item.latitude)} / ${historyValue(item.longitude)}`;
+    for (const key of [
+      'name',
+      'text',
+      'value',
+      'instant',
+      'localTime',
+      'title',
+    ])
+      if (typeof item[key] === 'string') return historyValue(item[key]);
+  }
+  return 'Desconocido';
 }
 
 function Activity({ id }: { id: string }) {
@@ -148,7 +181,7 @@ function Activity({ id }: { id: string }) {
                   <dl>
                     {Object.entries(changes).map(([field, change]) => (
                       <div key={field}>
-                        <dt>{metadataLabels[field] ?? field}</dt>
+                        <dt>{historyFields[field] ?? 'Dato actualizado'}</dt>
                         <dd>
                           {historyValue(change.before)} →{' '}
                           {historyValue(change.after)}
@@ -161,7 +194,7 @@ function Activity({ id }: { id: string }) {
               {!!fields.length && (
                 <span>
                   {fields
-                    .map((field) => metadataLabels[field] ?? field)
+                    .map((field) => historyFields[field] ?? 'Dato actualizado')
                     .join(', ')}
                 </span>
               )}
@@ -197,35 +230,73 @@ export function ViewerInfo({
   compare,
   active,
   onTab,
+  onChange,
 }: {
   item: MediaItem;
   manage: boolean;
   compare: boolean;
   active: ViewerTab;
   onTab: (tab: ViewerTab) => void;
+  onChange: (item: MediaItem) => void;
 }) {
   const [referencesVersion, setReferencesVersion] = useState(0);
   const [membershipVersion, setMembershipVersion] = useState(0);
+  const [removal, setRemoval] = useState<{
+    id: string;
+    kind: 'album' | 'folder';
+    name: string;
+  }>();
+  const [folderDialog, setFolderDialog] = useState(false);
+  const [folder, setFolder] = useState<FolderDestination>();
   const [removing, setRemoving] = useState(false);
   const [removeError, setRemoveError] = useState('');
   const removalRequest = useRef<AbortController>(undefined);
   useEffect(() => () => removalRequest.current?.abort(), []);
-  async function removeReference(id: string) {
-    if (
-      !window.confirm(
-        '¿Retirar este recuerdo del álbum? Se conservará el original.',
-      )
-    )
-      return;
+  async function removeReference(target: {
+    id: string;
+    kind: 'album' | 'folder';
+  }) {
     const active = new AbortController();
     removalRequest.current = active;
     setRemoving(true);
     setRemoveError('');
     try {
-      await api.changeAlbumItems(id, 'remove', [item.id], active.signal);
+      if (target.kind === 'album')
+        await api.changeAlbumItems(
+          target.id,
+          'remove',
+          [item.id],
+          active.signal,
+        );
+      else
+        await api.setFolderReference(
+          item.id,
+          target.id,
+          'remove',
+          active.signal,
+        );
       if (!active.signal.aborted) {
+        setRemoval(undefined);
         setReferencesVersion((version) => version + 1);
         setMembershipVersion((version) => version + 1);
+      }
+    } catch (failure) {
+      if (!active.signal.aborted) setRemoveError(errorMessage(failure));
+    } finally {
+      if (!active.signal.aborted) setRemoving(false);
+    }
+  }
+  async function addFolder() {
+    if (!folder?.id) return;
+    const active = new AbortController();
+    removalRequest.current = active;
+    setRemoving(true);
+    setRemoveError('');
+    try {
+      await api.setFolderReference(item.id, folder.id, 'add', active.signal);
+      if (!active.signal.aborted) {
+        setFolderDialog(false);
+        setReferencesVersion((version) => version + 1);
       }
     } catch (failure) {
       if (!active.signal.aborted) setRemoveError(errorMessage(failure));
@@ -247,12 +318,12 @@ export function ViewerInfo({
       <div
         role="tabpanel"
         id="viewer-info-panel"
-        aria-labelledby={'viewer-info-' + visible.indexOf(selected)}
+        aria-labelledby={`viewer-info-${visible.indexOf(selected)}`}
         className={styles.infoTab}
       >
         {selected === 'Información' && (
           <>
-            <MediaInfo item={item} />
+            <MediaInfo item={item} manage={manage} onChange={onChange} />
             {item.kind === 'photo' && !item.trashedAt && (
               <SimilarPhotos item={item} startOpen={compare} />
             )}
@@ -262,9 +333,21 @@ export function ViewerInfo({
           <Panel>
             <h3>Carpetas y álbumes</h3>
             <p>Un mismo original puede aparecer en varios lugares.</p>
+            {manage && !item.trashedAt && (
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  setFolder(undefined);
+                  setRemoveError('');
+                  setFolderDialog(true);
+                }}
+              >
+                Añadir a una carpeta
+              </Button>
+            )}
             {removeError && <Feedback error>{removeError}</Feedback>}
             <Resource
-              key={referencesVersion}
+              key={`references-${referencesVersion}`}
               id={item.id}
               load={api.mediaReferences}
             >
@@ -281,8 +364,8 @@ export function ViewerInfo({
                               <Link
                                 to={
                                   kind === 'album' && index === path.length - 1
-                                    ? '/library?album=' + id
-                                    : '/library/albums/folders/' + id
+                                    ? `/library?album=${id}`
+                                    : `/library/albums/folders/${id}`
                                 }
                               >
                                 {name}
@@ -294,9 +377,17 @@ export function ViewerInfo({
                             <Button
                               variant="subtle"
                               disabled={removing}
-                              onClick={() => void removeReference(id)}
+                              onClick={() =>
+                                setRemoval({
+                                  id,
+                                  kind,
+                                  name: path.at(-1)?.name ?? 'destino',
+                                })
+                              }
                             >
-                              Retirar del álbum
+                              {kind === 'album'
+                                ? 'Retirar del álbum'
+                                : 'Retirar de la carpeta'}
                             </Button>
                           )}
                         </span>
@@ -310,7 +401,7 @@ export function ViewerInfo({
             </Resource>
             {!item.trashedAt && (
               <AlbumSelection
-                key={membershipVersion}
+                key={`membership-${membershipVersion}`}
                 onAdded={() => setReferencesVersion((version) => version + 1)}
                 ids={[item.id]}
                 mediaId={item.id}
@@ -338,7 +429,7 @@ export function ViewerInfo({
                       }) => (
                         <li key={id}>
                           <Link
-                            to={'/library/control?tarea=usuarios&member=' + id}
+                            to={`/library/control?tarea=usuarios&member=${id}`}
                           >
                             {name}
                           </Link>
@@ -352,7 +443,7 @@ export function ViewerInfo({
                             {pending && ' · Solicitud pendiente'}
                           </span>
                           {folders.map(({ id, name, level }) => (
-                            <Link key={id} to={'/library/albums/folders/' + id}>
+                            <Link key={id} to={`/library/albums/folders/${id}`}>
                               {name} ·{' '}
                               {level === 'organize' ? 'Organizar' : 'Consultar'}
                             </Link>
@@ -388,7 +479,7 @@ export function ViewerInfo({
                       <h4>{methods[source.method] ?? 'Archivo incorporado'}</h4>
                       <p>
                         {source.originalName}
-                        {source.actor && ' · ' + source.actor}
+                        {source.actor && ` · ${source.actor}`}
                       </p>
                       {source.relativePath && <p>{source.relativePath}</p>}
                       {source.importedAt && (
@@ -399,7 +490,7 @@ export function ViewerInfo({
                       {source.approvedAt && (
                         <p>
                           Aprobada {date.format(new Date(source.approvedAt))}
-                          {source.approver && ' por ' + source.approver}
+                          {source.approver && ` por ${source.approver}`}
                         </p>
                       )}
                       {source.captureSource && (
@@ -407,7 +498,7 @@ export function ViewerInfo({
                       )}
                       {source.importId && (
                         <Link
-                          to={'/library/manage?importacion=' + source.importId}
+                          to={`/library/manage?importacion=${source.importId}`}
                         >
                           Abrir informe de importación
                         </Link>
@@ -432,6 +523,64 @@ export function ViewerInfo({
         )}
         {selected === 'Actividad' && <Activity id={item.id} />}
       </div>
+      {folderDialog && (
+        <Dialog
+          title="Añadir a una carpeta"
+          onClose={() => {
+            if (!removing) setFolderDialog(false);
+          }}
+        >
+          <p>
+            Las personas con acceso a la carpeta podrán consultar este recuerdo.
+          </p>
+          <CollectionPicker
+            disabled={removing}
+            choice={{
+              kind: 'folder',
+              excluded: [],
+              destination: folder,
+              onChoose: setFolder,
+            }}
+          />
+          {removeError && <Feedback error>{removeError}</Feedback>}
+          <Button
+            disabled={!folder?.id || removing}
+            onClick={() => void addFolder()}
+          >
+            Añadir referencia
+          </Button>
+        </Dialog>
+      )}
+      {removal && (
+        <Dialog
+          title="Retirar el recuerdo"
+          onClose={() => {
+            if (!removing) setRemoval(undefined);
+          }}
+        >
+          <p>
+            Se retirará de <strong>{removal.name}</strong>. Se conservarán el
+            original y las demás referencias.
+          </p>
+          {removeError && <Feedback error>{removeError}</Feedback>}
+          <div className={styles.locationActions}>
+            <Button
+              variant="secondary"
+              disabled={removing}
+              onClick={() => setRemoval(undefined)}
+            >
+              Cancelar
+            </Button>
+            <Button
+              variant="danger"
+              disabled={removing}
+              onClick={() => void removeReference(removal)}
+            >
+              Retirar referencia
+            </Button>
+          </div>
+        </Dialog>
+      )}
     </>
   );
 }

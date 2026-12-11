@@ -20,8 +20,8 @@ export function Tabs<T extends string>({
           key={item}
           type="button"
           role="tab"
-          id={id + '-' + index}
-          aria-controls={id + '-panel'}
+          id={`${id}-${index}`}
+          aria-controls={`${id}-panel`}
           aria-selected={selected === item}
           tabIndex={selected === item ? 0 : -1}
           onClick={() => onChange(item)}

@@ -5,7 +5,7 @@ import { HttpError } from '../../common/errors.js';
 import { currentFamily } from '../family/scope.js';
 import { selectCapture } from '../metadata/normalize.js';
 import type { StorageSettings } from '../storage/volume.js';
-import { findMedia, publicMedia } from './catalog.js';
+import { findMedia, mediaDetail } from './catalog.js';
 import { syncMetadataSnapshot } from './snapshots.js';
 import { lockTags, planTags, writeTags } from './tags.js';
 
@@ -32,7 +32,7 @@ export async function editMedia(
   });
   if (changed)
     await syncMetadataSnapshot(db, storage, owner, id).catch(() => undefined);
-  return publicMedia(await findMedia(db, owner, id));
+  return mediaDetail(await findMedia(db, owner, id));
 }
 
 export async function editMediaRecord(
@@ -114,6 +114,18 @@ export async function editMediaRecord(
       metadata.location,
     );
   }
+  if (changes.restoreLocation) {
+    const originals = userCandidate(metadata.candidates.location, null);
+    const original = originals[0];
+    if (!original)
+      throw new HttpError(
+        409,
+        'NO_LOCATION_SOURCE',
+        'El archivo no tiene una ubicación original.',
+      );
+    metadata.location = original;
+    metadata.candidates.location = originals;
+  }
   const tags = changes.tags
     ? await planTags(manager, owner, id, changes.tags)
     : undefined;
@@ -130,6 +142,7 @@ export async function editMediaRecord(
     metadata.partialCapture ?? metadata.capturedAt,
   );
   record('location', before.location, metadata.location);
+  record('archived', before.archived, metadata.archived);
   if (tags) record('tags', tags.before, tags.after);
   const now = new Date().toISOString();
   metadata.modifiedAt = now;

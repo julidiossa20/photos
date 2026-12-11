@@ -187,7 +187,7 @@ export function FamilyPermissions({
           <ul className={styles.effectivePhotos}>
             {photos.map(({ id, name }) => (
               <li key={id}>
-                <Link to={'/library/' + id}>
+                <Link to={`/library/${id}`}>
                   <img
                     src={api.mediaUrl(id, 'thumbnail')}
                     alt=""

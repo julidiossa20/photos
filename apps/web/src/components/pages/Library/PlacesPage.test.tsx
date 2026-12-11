@@ -12,6 +12,45 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { api } from '../../../services/api';
 import { MetadataEditor } from './MetadataEditor';
 import PlacesPage from './PlacesPage';
+import type { MapCamera, MapCommand } from './MapCanvas';
+import type { MediaBounds, PhotoPlace } from '@photos/shared';
+import { useEffect } from 'react';
+
+vi.mock('./MapCanvas', () => ({
+  default: function MapStub({
+    initial,
+    command,
+    groups,
+    onView,
+    onPick,
+  }: {
+    initial: MapCamera;
+    command?: MapCommand;
+    groups?: PhotoPlace[];
+    onView(bounds: MediaBounds, camera: MapCamera): void;
+    onPick(value: PhotoPlace): void;
+  }) {
+    const next = command && 'camera' in command ? command.camera : initial;
+    useEffect(() => {
+      if (next !== initial) {
+        const { latitude, longitude } = next;
+        onView(
+          [longitude - 2, latitude - 2, longitude + 2, latitude + 2],
+          next,
+        );
+      }
+    }, [initial, next, onView]);
+    return (
+      <section aria-label="Mapa de recuerdos">
+        {groups?.map((group) => (
+          <button type="button" key={group.area} onClick={() => onPick(group)}>
+            Seleccionar grupo
+          </button>
+        ))}
+      </section>
+    );
+  },
+}));
 
 afterEach(() => {
   cleanup();
@@ -19,6 +58,24 @@ afterEach(() => {
 });
 
 it('abre un grupo en la galería y centra el mapa con una búsqueda local', async () => {
+  vi.spyOn(api, 'mapSettings').mockResolvedValue({
+    tiles: 'local',
+    theme: 'system',
+    allowTiles: false,
+    geocoder: 'none',
+    allowGeocoding: false,
+    automatic: false,
+    photonConfigured: false,
+    backfill: false,
+  });
+  vi.spyOn(api, 'listOrganization').mockResolvedValue({
+    items: [],
+    breadcrumbs: [],
+    nextOffset: null,
+  });
+  const gallery = vi
+    .spyOn(api, 'listMedia')
+    .mockResolvedValue({ items: [], nextCursor: null });
   const search = vi.spyOn(api, 'listPhotoPlaces').mockResolvedValue([
     {
       area: '-75,0,-72,6',
@@ -34,33 +91,31 @@ it('abre un grupo en la galería y centra el mapa con una búsqueda local', asyn
       <PlacesPage />
     </MemoryRouter>,
   );
-  expect(
-    screen
-      .getByRole('img', { name: 'Mapa de fotografías' })
-      .querySelector('path'),
-  ).toBeTruthy();
   fireEvent.click(
-    await screen.findByRole('button', { name: 'Zona 1, 2 fotos' }),
+    await screen.findByRole(
+      'button',
+      { name: 'Seleccionar grupo' },
+      { timeout: 5000 },
+    ),
   );
-  const target = screen
-    .getByRole('link', { name: 'Ver fotos de esta zona' })
-    .getAttribute('href');
-  expect(
-    new URL(target ?? '', 'http://localhost').searchParams.get('area'),
-  ).toBe('-75,0,-72,6');
-  fireEvent.change(
-    screen.getByRole('searchbox', { name: 'Buscar ciudad o país' }),
-    {
-      target: { value: 'bogota' },
-    },
+  await waitFor(() =>
+    expect(gallery).toHaveBeenLastCalledWith(
+      undefined,
+      expect.any(AbortSignal),
+      'library',
+      undefined,
+      { area: '-75,0,-72,6' },
+    ),
   );
+  fireEvent.change(screen.getByRole('searchbox', { name: 'Buscar un lugar' }), {
+    target: { value: 'bogota' },
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Buscar lugar' }));
   fireEvent.click(screen.getByRole('button', { name: /Bogotá.*Colombia/ }));
   await waitFor(() => expect(search).toHaveBeenCalledTimes(2));
   const area = parseMediaArea(search.mock.calls[1]?.[0] ?? '');
   expect(area?.[0]).toBeLessThan(-74);
   expect(area?.[2]).toBeGreaterThan(-74);
-  fireEvent.click(screen.getByRole('button', { name: 'Acercar mapa' }));
-  await waitFor(() => expect(search).toHaveBeenCalledTimes(3));
 });
 
 it('rellena las coordenadas actuales y entrega las corregidas al editor existente', async () => {

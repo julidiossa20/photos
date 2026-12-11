@@ -1,57 +1,57 @@
 import {
   type MediaBounds,
+  type MediaSearch,
   type PhotoPlace,
   parseMediaArea,
 } from '@photos/shared';
 import type { DataSource } from 'typeorm';
+import { latitude, locationPoint, longitude } from './geography-sql.js';
+import { mediaSearchConditions } from './search.js';
 import { libraryVisibility } from './timeline.js';
 
-const longitude = "(item.metadata->'location'->>'longitude')::float8";
-const latitude = "(item.metadata->'location'->>'latitude')::float8";
-
-export function inMediaArea(
-  [west, south, east, north]: MediaBounds,
-  bind: (value: string) => string,
-) {
-  return `${longitude} >= ${bind(String(west))}::float8
-    AND ${longitude} ${east === 180 ? '<=' : '<'} ${bind(String(east))}::float8
-    AND ${latitude} >= ${bind(String(south))}::float8
-    AND ${latitude} ${north === 90 ? '<=' : '<'} ${bind(String(north))}::float8`;
+function geographicRows(owner: string, search: MediaSearch) {
+  const parameters = [owner];
+  const conditions = mediaSearchConditions(
+    search,
+    (value) => `$${parameters.push(value)}`,
+  );
+  const where = `item.owner_id = $1 AND ${libraryVisibility}
+    AND item.metadata->'location'->>'longitude' IS NOT NULL
+    ${conditions.map((condition) => `AND ${condition}`).join(' ')}`;
+  return { parameters, where };
 }
 
 export async function listPhotoPlaces(
   db: DataSource,
   owner: string,
   area: string,
+  search: MediaSearch = {},
 ): Promise<PhotoPlace[]> {
   const bounds = parseMediaArea(area);
   if (!bounds) return [];
   const [west, south, east, north] = bounds;
-  // Align cells to the world grid and choose the size from the visible area.
-  const target = Math.max((east - west) / 12, (north - south) / 6, 0.001);
+  const target = Math.max((east - west) / 12, (north - south) / 6, 0.00006);
   const step = 30 / 2 ** Math.max(0, Math.floor(Math.log2(30 / target)));
-  const parameters = [owner, String(step)];
-  const within = inMediaArea(bounds, (value) => `$${parameters.push(value)}`);
+  const { parameters, where } = geographicRows(owner, { ...search, area });
+  const cell = `$${parameters.push(String(step))}::float8`;
   const rows: (Omit<PhotoPlace, 'area'> & { x: number; y: number })[] =
     await db.query(
       `WITH located AS (
         SELECT item.id, ${longitude} AS longitude, ${latitude} AS latitude,
           processing.status = 'ready' AS ready
-        FROM media item
-        JOIN processing_jobs processing
+        FROM media item LEFT JOIN processing_jobs processing
           ON processing.owner_id = item.owner_id AND processing.media_id = item.id
-        WHERE item.owner_id = $1 AND ${libraryVisibility}
-          AND item.metadata->>'kind' = 'photo' AND ${within}
+        WHERE ${where}
       ), cells AS (
         SELECT *,
-          LEAST(floor(longitude / $2::float8), 180 / $2::float8 - 1)::int AS x,
-          LEAST(floor(latitude / $2::float8), 90 / $2::float8 - 1)::int AS y
+          LEAST(floor(longitude / ${cell}), 180 / ${cell} - 1)::int AS x,
+          LEAST(floor(latitude / ${cell}), 90 / ${cell} - 1)::int AS y
         FROM located
       )
       SELECT x, y, avg(latitude) AS latitude, avg(longitude) AS longitude,
         count(*)::integer AS count, min(id::text) AS "sampleId",
         min(id::text) FILTER (WHERE ready) AS "coverId"
-      FROM cells GROUP BY x, y ORDER BY count DESC, x, y`,
+      FROM cells GROUP BY x, y ORDER BY count DESC, x, y LIMIT 180`,
       parameters,
     );
   return rows.map(({ x, y, ...group }) => ({
@@ -63,4 +63,60 @@ export async function listPhotoPlaces(
       Math.min(north, (y + 1) * step),
     ].join(','),
   }));
+}
+
+export async function geographicBounds(
+  db: DataSource,
+  owner: string,
+  search: MediaSearch,
+): Promise<MediaBounds | null> {
+  const { where, parameters } = geographicRows(owner, search);
+  const [bounds] = await db.query(
+    `SELECT min(${longitude}) AS west,min(${latitude}) AS south,max(${longitude}) AS east,max(${latitude}) AS north
+      FROM media item WHERE ${where}`,
+    parameters,
+  );
+  if (bounds?.west == null) return null;
+  return [bounds.west, bounds.south, bounds.east, bounds.north];
+}
+
+const levels = [
+  'country',
+  'region',
+  'province',
+  'municipality',
+  'locality',
+] as const;
+export async function geographicHierarchy(
+  db: DataSource,
+  owner: string,
+  search: MediaSearch,
+  path: string[],
+) {
+  const { where, parameters } = geographicRows(owner, search);
+  const bind = (value: string) => `$${parameters.push(value)}`;
+  // Skip unavailable administrative levels while preserving the identities of ancestors.
+  const ordered = levels
+    .map((level) => `NULLIF(geo.label->>'${level}','')`)
+    .join(', ');
+  const hierarchy = `ARRAY(SELECT value FROM unnest(ARRAY[${ordered}]) WITH ORDINALITY AS entry(value, position)
+    WHERE value IS NOT NULL ORDER BY position)`;
+  const length = path.length;
+  const ancestors = path
+    .map((value, i) => ` AND path[${i + 1}] = ${bind(value)}`)
+    .join('');
+  return db.query(
+    `
+    WITH places AS (
+      SELECT item.id, ${longitude} AS longitude, ${latitude} AS latitude, ${hierarchy} AS path
+      FROM media item JOIN media_geocodes geo ON geo.owner_id = item.owner_id AND geo.media_id = item.id
+        AND geo.point = (${locationPoint('item')}) AND geo.status = 'resolved'
+      WHERE ${where}
+    )
+    SELECT path[${length + 1}] AS name, min(id::text) AS "coverId", count(*)::integer AS count,
+      ARRAY[min(longitude),min(latitude),max(longitude),max(latitude)] AS bounds
+    FROM places WHERE cardinality(path) > ${length} ${ancestors}
+    GROUP BY path[${length + 1}] ORDER BY count DESC,name LIMIT 40`,
+    parameters,
+  );
 }

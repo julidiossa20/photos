@@ -42,6 +42,7 @@ import {
 } from './catalog.js';
 import { sendDerivative, sendMedia } from './delivery.js';
 import { editMedia, removeFromCatalog } from './manage.js';
+import { mountMaps, placesFilters } from './map-routes.js';
 import {
   mediaRequestLimit,
   mountMediaOrganization,
@@ -186,12 +187,15 @@ export function mediaRoutes(
   });
 
   router.get('/places', async (req, res) => {
-    const { area } = parseInput(
-      z.strictObject({ area: mediaAreaSchema }),
+    const { area, ...filters } = parseInput(
+      placesFilters.extend({ area: mediaAreaSchema }),
       req.query,
     );
-    res.json(await listPhotoPlaces(db, libraryOwner(res.locals), area));
+    res.json(
+      await listPhotoPlaces(db, libraryOwner(res.locals), area, filters),
+    );
   });
+  mountMaps(router, db, config);
 
   router.get('/photo-groups', async (req, res) => {
     const { cursor } = parseInput(
@@ -429,6 +433,7 @@ export function mediaRoutes(
         changes.captureDate,
         changes.capturedAt,
         changes.location,
+        changes.restoreLocation,
         changes.tags,
       ];
       if (metadataFields.some((value) => value !== undefined)) {

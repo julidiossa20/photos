@@ -5,11 +5,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
 import request from 'supertest';
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { createApp } from '../src/app.js';
 import { readConfig } from '../src/config/env.js';
 import { makeDataSource } from '../src/database/data-source.js';
 import { registerOriginal } from '../src/modules/media/catalog.js';
+import { processNextGeocode } from '../src/modules/media/geocoding.js';
 import { recoverLegacyCatalog } from '../src/modules/media/recover-legacy.js';
 import { processNext } from '../src/modules/processing/worker.js';
 import { initializeVolume } from '../src/modules/storage/volume.js';
@@ -43,6 +44,7 @@ it.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
       NODE_ENV: 'test',
       DATABASE_URL: testUrl.href,
       WEB_ORIGINS: origin,
+      PHOTOS_PHOTON_URL: 'http://places.example.test',
       LOG_LEVEL: 'silent',
       JWT_SECRET: randomBytes(32).toString('base64url'),
       MEDIA_ROOT: root,
@@ -84,7 +86,7 @@ it.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
           password: 'passphrase-test-only',
         };
         await agent
-          .post(prefix + '/auth/web/register')
+          .post(`${prefix}/auth/web/register`)
           .set(csrf)
           .send({ ...credentials, name })
           .expect(204);
@@ -93,7 +95,7 @@ it.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
         ]);
         const login = () =>
           agent
-            .post(prefix + '/auth/web/login')
+            .post(`${prefix}/auth/web/login`)
             .set(csrf)
             .send(credentials)
             .expect(204);
@@ -108,34 +110,34 @@ it.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
         [admin.id],
       );
       await admin.login();
-      await admin.agent.get(prefix + '/family/accounts').expect(403);
+      await admin.agent.get(`${prefix}/family/accounts`).expect(403);
       await admin.agent
-        .patch(prefix + '/family/mode')
+        .patch(`${prefix}/family/mode`)
         .set(csrf)
         .send({ admin: true })
         .expect(204);
       for (const member of [first, second, withoutFolders]) {
         await admin.agent
-          .post(prefix + '/family/accounts/' + member.id)
+          .post(`${prefix}/family/accounts/${member.id}`)
           .set(csrf)
           .send({ action: 'approve' })
           .expect(204);
         await member.login();
       }
       await first.agent
-        .patch(prefix + '/family/mode')
+        .patch(`${prefix}/family/mode`)
         .set(csrf)
         .send({ admin: true })
         .expect(403);
       await admin.agent
-        .patch(prefix + '/family/members/' + admin.id)
+        .patch(`${prefix}/family/members/${admin.id}`)
         .set(csrf)
         .send({ role: 'reader' })
         .expect(409);
       const folder = async (name: string) =>
         (
           await admin.agent
-            .post(prefix + '/albums/folders')
+            .post(`${prefix}/albums/folders`)
             .set(csrf)
             .send({ name })
             .expect(201)
@@ -148,7 +150,7 @@ it.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
         changes: { id: string; level: 'view' | 'organize' | null }[],
       ) =>
         admin.agent
-          .patch(prefix + '/family/accounts/' + user + '/access')
+          .patch(`${prefix}/family/accounts/${user}/access`)
           .set(csrf)
           .send({ changes, confirm: true })
           .expect(204);
@@ -159,34 +161,34 @@ it.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
       await grant(second.id, [{ id: right, level: 'view' }]);
       const child = (
         await first.agent
-          .post(prefix + '/albums/folders')
+          .post(`${prefix}/albums/folders`)
           .set(csrf)
           .send({ name: 'Carpeta interna', folderId: left })
           .expect(201)
       ).body.id as string;
       const album = (
         await first.agent
-          .post(prefix + '/albums')
+          .post(`${prefix}/albums`)
           .set(csrf)
           .send({ name: 'Álbum interno', folderId: child })
           .expect(201)
       ).body.id as string;
       await first.agent
-        .get(prefix + '/albums/organization?folderId=' + child)
+        .get(`${prefix}/albums/organization?folderId=${child}`)
         .expect(200);
-      await first.agent.get(prefix + '/albums/' + album).expect(200);
-      await second.agent.get(prefix + '/albums/' + album).expect(404);
+      await first.agent.get(`${prefix}/albums/${album}`).expect(200);
+      await second.agent.get(`${prefix}/albums/${album}`).expect(404);
       await first.agent
-        .get(prefix + '/albums/organization?folderId=' + invisible)
+        .get(`${prefix}/albums/organization?folderId=${invisible}`)
         .expect(404);
       await second.agent
-        .post(prefix + '/albums/folders')
+        .post(`${prefix}/albums/folders`)
         .set(csrf)
         .send({ name: 'Intento', folderId: right })
         .expect(403);
       for (const member of [first, second, withoutFolders]) {
         await member.agent
-          .post(prefix + '/media/upload')
+          .post(`${prefix}/media/upload`)
           .set(csrf)
           .set('Content-Type', 'application/octet-stream')
           .set('X-Photos-Filename', 'recuerdo.png')
@@ -194,20 +196,20 @@ it.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
           .send(image)
           .expect(202);
         const own = await member.agent
-          .get(prefix + '/family/my-contributions')
+          .get(`${prefix}/family/my-contributions`)
           .expect(200);
         expect(own.body.items).toHaveLength(1);
         expect(own.body.items[0].state).toBe('pending');
         expect(
-          (await member.agent.get(prefix + '/media').expect(200)).body.items,
+          (await member.agent.get(`${prefix}/media`).expect(200)).body.items,
         ).toEqual([]);
       }
       const pending = (
-        await admin.agent.get(prefix + '/family/contributions').expect(200)
+        await admin.agent.get(`${prefix}/family/contributions`).expect(200)
       ).body.items as { id: string }[];
       expect(pending).toHaveLength(3);
       await admin.agent
-        .post(prefix + '/family/contributions/review')
+        .post(`${prefix}/family/contributions/review`)
         .set(csrf)
         .send({
           ids: pending.map(({ id }) => id),
@@ -217,11 +219,116 @@ it.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
         })
         .expect(204);
       const gallery = async (member: typeof first, length: number) => {
-        const response = await member.agent.get(prefix + '/media').expect(200);
+        const response = await member.agent.get(`${prefix}/media`).expect(200);
         expect(response.body.items).toHaveLength(length);
         return response.body.items[0]?.id as string;
       };
       const photo = await gallery(first, 1);
+      if (!photo) throw new Error('Falta el recuerdo de prueba.');
+      const { body: detail } = await admin.agent
+        .get(`${prefix}/media/${photo}`)
+        .expect(200);
+      await admin.agent
+        .patch(`${prefix}/media/${photo}`)
+        .set(csrf)
+        .send({
+          revision: detail.revision,
+          location: { latitude: 6.25, longitude: -75.57, altitude: null },
+        })
+        .expect(200);
+      const settings = {
+        tiles: 'local',
+        theme: 'system',
+        allowTiles: false,
+        geocoder: 'photon',
+        allowGeocoding: true,
+        automatic: false,
+      };
+      await first.agent
+        .patch(`${prefix}/media/maps/settings`)
+        .set(csrf)
+        .send(settings)
+        .expect(403);
+      await admin.agent
+        .get(`${prefix}/media/maps/asset`)
+        .query({ path: '/styles/liberty' })
+        .expect(403);
+      await admin.agent
+        .get(`${prefix}/media/maps/search`)
+        .query({ q: 'Medellín' })
+        .expect(403);
+      expect(
+        await processNextGeocode(restricted, config.PHOTOS_PHOTON_URL),
+      ).toBe(false);
+      const fetch = vi.fn(
+        async () =>
+          new Response(
+            JSON.stringify({
+              features: [
+                {
+                  geometry: { coordinates: [-75.57, 6.25] },
+                  properties: {
+                    name: 'Medellín',
+                    city: 'Medellín',
+                    state: 'Antioquia',
+                    country: 'Colombia',
+                    type: 'city',
+                  },
+                },
+              ],
+            }),
+          ),
+      );
+      vi.stubGlobal('fetch', fetch);
+      try {
+        await admin.agent
+          .patch(`${prefix}/media/maps/settings`)
+          .set(csrf)
+          .send(settings)
+          .expect(204);
+        await admin.agent
+          .post(`${prefix}/media/maps/backfill`)
+          .set(csrf)
+          .send({})
+          .expect(204);
+        expect(
+          await processNextGeocode(restricted, config.PHOTOS_PHOTON_URL),
+        ).toBe(true);
+        const [last] = await db.query(
+          'SELECT count(*)::integer AS total FROM geocode_cache',
+        );
+        expect(last.total).toBe(1);
+        await db.query(
+          "UPDATE media_geocodes SET status='pending', label=NULL, available_at=now()",
+        );
+        expect(
+          await processNextGeocode(restricted, config.PHOTOS_PHOTON_URL),
+        ).toBe(true);
+        expect(fetch).toHaveBeenCalledOnce();
+        const location = await first.agent
+          .get(`${prefix}/media/${photo}/map-location`)
+          .expect(200);
+        expect(location.body.label).toMatchObject({
+          municipality: 'Medellín',
+          region: 'Antioquia',
+        });
+        await withoutFolders.agent
+          .get(`${prefix}/media/${photo}/map-location`)
+          .expect(404);
+        const hierarchy = await first.agent
+          .get(`${prefix}/media/maps/hierarchy`)
+          .expect(200);
+        expect(hierarchy.body).toEqual([
+          expect.objectContaining({ name: 'Colombia', count: 1 }),
+        ]);
+        const search = await first.agent
+          .get(`${prefix}/media`)
+          .query({ q: 'Medellín' })
+          .expect(200);
+        expect(search.body.items).toHaveLength(1);
+      } finally {
+        vi.unstubAllGlobals();
+      }
       expect(await processNext(db, storage)).toBe('ready');
       await first.agent
         .get(`${prefix}/media/${photo}/derivatives/thumbnail`)
@@ -260,7 +367,7 @@ it.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
         .patch(`${prefix}/media/${photo}`)
         .set(csrf)
         .send({
-          revision: 0,
+          revision: detail.revision + 1,
           tags: {
             action: 'add',
             selection: [{ id: tag.id, revision: tag.revision }],
@@ -299,62 +406,58 @@ it.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
       await first.agent.get(`${prefix}/albums/${album}`).expect(404);
       await grant(first.id, [{ id: left, level: 'organize' }]);
       await first.agent
-        .post(prefix + '/albums/' + album + '/items')
+        .post(`${prefix}/albums/${album}/items`)
         .set(csrf)
         .send({ action: 'add', ids: [photo] })
         .expect(204);
       const activity = await admin.agent
-        .get(prefix + '/media/' + photo + '/activity')
+        .get(`${prefix}/media/${photo}/activity`)
         .expect(200);
       expect(activity.body.items).toEqual(
         expect.arrayContaining([
           expect.objectContaining({ action: 'referenceAdded' }),
         ]),
       );
-      await first.agent
-        .get(prefix + '/media/' + photo + '/references')
-        .expect(200);
-      await first.agent.get(prefix + '/media/' + photo + '/access').expect(403);
-      await admin.agent.get(prefix + '/media/' + photo + '/origin').expect(200);
-      await admin.agent.get(prefix + '/media/' + photo + '/access').expect(200);
+      await first.agent.get(`${prefix}/media/${photo}/references`).expect(200);
+      await first.agent.get(`${prefix}/media/${photo}/access`).expect(403);
+      await admin.agent.get(`${prefix}/media/${photo}/origin`).expect(200);
+      await admin.agent.get(`${prefix}/media/${photo}/access`).expect(200);
       const audience = await admin.agent
-        .post(prefix + '/family/destinations/audience')
+        .post(`${prefix}/family/destinations/audience`)
         .set(csrf)
         .send({ folders: [left, right] })
         .expect(200);
       expect(audience.body.viewers).toBeGreaterThan(0);
+      await first.agent.get(`${prefix}/media/${photo}/original`).expect(403);
       await first.agent
-        .get(prefix + '/media/' + photo + '/original')
-        .expect(403);
-      await first.agent
-        .patch(prefix + '/media/' + photo)
+        .patch(`${prefix}/media/${photo}`)
         .set(csrf)
         .send({ title: 'Global', revision: 1 })
         .expect(403);
       await first.agent
-        .patch(prefix + '/media/' + photo)
+        .patch(`${prefix}/media/${photo}`)
         .set(csrf)
         .send({ favorite: true })
         .expect(200);
       expect(
-        (await second.agent.get(prefix + '/media?view=favorites').expect(200))
+        (await second.agent.get(`${prefix}/media?view=favorites`).expect(200))
           .body.items,
       ).toEqual([]);
       const removal = () =>
         first.agent
-          .post(prefix + '/media/' + photo + '/request-removal')
+          .post(`${prefix}/media/${photo}/request-removal`)
           .set(csrf)
           .send({})
           .expect(204);
       const decision = async (body: { action: string; folders?: string[] }) => {
         const [pending] = (
-          await admin.agent.get(prefix + '/family/removals').expect(200)
+          await admin.agent.get(`${prefix}/family/removals`).expect(200)
         ).body;
         const { body: references } = await admin.agent
-          .get(prefix + '/family/removals/' + pending.id + '/references')
+          .get(`${prefix}/family/removals/${pending.id}/references`)
           .expect(200);
         await admin.agent
-          .post(prefix + '/family/removals/' + pending.id)
+          .post(`${prefix}/family/removals/${pending.id}`)
           .set(csrf)
           .send({
             ...body,
@@ -368,9 +471,12 @@ it.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
       };
       await removal();
       await gallery(first, 0);
-      await first.agent.get(prefix + '/media/' + photo).expect(404);
+      await first.agent.get(`${prefix}/media/${photo}`).expect(404);
+      await first.agent
+        .get(`${prefix}/media/${photo}/map-location`)
+        .expect(404);
       const [ownRemoval] = (
-        await first.agent.get(prefix + '/family/my-removals').expect(200)
+        await first.agent.get(`${prefix}/family/my-removals`).expect(200)
       ).body;
       const ownPreview =
         prefix +
@@ -393,25 +499,23 @@ it.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
         { id: right, level: null },
       ]);
       await first.agent
-        .get(prefix + '/media/' + photo + '/derivatives/thumbnail')
+        .get(`${prefix}/media/${photo}/derivatives/thumbnail`)
         .expect(404);
       await first.agent.get(ownPreview).expect(404);
       await admin.agent
-        .patch(prefix + '/family/mode')
+        .patch(`${prefix}/family/mode`)
         .set(csrf)
         .send({ admin: false })
         .expect(204);
       await gallery(admin, 0);
+      await admin.agent.get(`${prefix}/media/${photo}/original`).expect(403);
       await admin.agent
-        .get(prefix + '/media/' + photo + '/original')
-        .expect(403);
-      await admin.agent
-        .patch(prefix + '/family/mode')
+        .patch(`${prefix}/family/mode`)
         .set(csrf)
         .send({ admin: true })
         .expect(204);
       await second.agent
-        .post(prefix + '/media/' + photo + '/request-removal')
+        .post(`${prefix}/media/${photo}/request-removal`)
         .set(csrf)
         .send({})
         .expect(204);
@@ -419,7 +523,7 @@ it.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
       await gallery(second, 0);
       expect(
         (
-          await admin.agent.get(prefix + '/media?view=trash').expect(200)
+          await admin.agent.get(`${prefix}/media?view=trash`).expect(200)
         ).body.items.map(({ id }: { id: string }) => id),
       ).toContain(photo);
       const [objects] = await db.query(
@@ -500,7 +604,7 @@ it.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
           .items,
       ).toEqual([]);
       await first.agent
-        .post(prefix + '/users/me/password')
+        .post(`${prefix}/users/me/password`)
         .set(csrf)
         .send({
           currentPassword: first.credentials.password,
@@ -523,7 +627,7 @@ it.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
         await member.login();
         const password = 'new-admin-passphrase';
         await member.agent
-          .post(prefix + '/users/me/password')
+          .post(`${prefix}/users/me/password`)
           .set(csrf)
           .send({
             currentPassword: member.credentials.password,
@@ -531,7 +635,7 @@ it.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
           })
           .expect(400);
         await member.agent
-          .post(prefix + '/users/me/password')
+          .post(`${prefix}/users/me/password`)
           .set(csrf)
           .send({
             currentPassword: member.credentials.password,

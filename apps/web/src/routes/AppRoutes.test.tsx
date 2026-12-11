@@ -331,7 +331,7 @@ describe('Rutas iniciales', () => {
     ).toBe(true);
     // Another session moves a file across the cursor and imports an eligible file.
     const importedWhileReading = photo('importado-durante-lectura');
-    await act(() =>
+    await act(async () =>
       secondPage.resolve({
         items: [moved, oldLast, importedWhileReading],
         nextCursor: null,
@@ -345,7 +345,7 @@ describe('Rutas iniciales', () => {
     );
     await waitFor(() => expect(update).toHaveBeenCalledTimes(1));
     catalogue = [...catalogue, photo('importado-después-de-confirmar')];
-    await act(() =>
+    await act(async () =>
       firstBatch.resolve({
         items: first.map(({ id }) => ({
           id,
@@ -928,7 +928,11 @@ describe('Rutas iniciales', () => {
     fireEvent.change(await screen.findByLabelText('Seleccionar archivos'), {
       target: { files: [file] },
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Analizar archivos' }));
+    await act(async () => {
+      fireEvent.click(
+        screen.getByRole('button', { name: 'Analizar archivos' }),
+      );
+    });
     expect(
       await screen.findByText(/1 fotos y 0 vídeos compatibles/),
     ).toBeTruthy();
@@ -941,9 +945,11 @@ describe('Rutas iniciales', () => {
         }) as HTMLInputElement
       ).checked,
     ).toBe(true);
-    fireEvent.click(
-      screen.getByRole('button', { name: 'Iniciar importación' }),
-    );
+    await act(async () => {
+      fireEvent.click(
+        screen.getByRole('button', { name: 'Iniciar importación' }),
+      );
+    });
     expect(confirm).toHaveBeenCalledWith('preparation', { tagIds: [] });
   });
   it('pagina la biblioteca y abre el visor con navegación entre elementos', async () => {

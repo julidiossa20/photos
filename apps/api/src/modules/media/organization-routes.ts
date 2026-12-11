@@ -1,5 +1,6 @@
 import {
   mediaTagInputSchema,
+  mediaSearchSchema,
   metadataBatchSchema,
   metadataReviewSchema,
   tagRemovalSchema,
@@ -9,6 +10,7 @@ import type { DataSource } from 'typeorm';
 import { z } from 'zod';
 import { createRateLimiter } from '../../middlewares/rate-limit.js';
 import { parseInput } from '../../middlewares/validation.js';
+import { HttpError } from '../../common/errors.js';
 import { currentUser } from '../auth/session-middleware.js';
 import {
   currentFamily,
@@ -17,6 +19,9 @@ import {
 } from '../family/scope.js';
 import type { StorageSettings } from '../storage/volume.js';
 import { findMedia } from './catalog.js';
+import { recordMediaActivity } from './activity.js';
+import { mediaSearchConditions } from './search.js';
+import { libraryVisibility } from './timeline.js';
 import {
   applyMetadataBatch,
   readMediaOrganization,
@@ -89,6 +94,25 @@ export function mountMediaOrganization(
     parseInput(empty, req.query);
     const owner = libraryOwner(res.locals);
     await findMedia(db, owner, id);
+    const admin = currentFamily()?.role === 'administrator';
+    const smartAlbums: { id: string; rules: unknown }[] = await db.query(
+      'SELECT id,rules FROM albums WHERE owner_id=$1 AND rules IS NOT NULL ORDER BY id',
+      [owner],
+    );
+    const parameters = [owner, id];
+    const bind = (value: string) => `$${parameters.push(value)}`;
+    const smartMatches = smartAlbums.map(
+      (album) =>
+        `(album.id=${bind(album.id)}::uuid AND ${[
+          libraryVisibility,
+          ...mediaSearchConditions(mediaSearchSchema.parse(album.rules), bind),
+          ...(admin
+            ? []
+            : [
+                'family_scope.media_in_root(item.id,family_scope.root(album.folder_id))',
+              ]),
+        ].join(' AND ')})`,
+    );
     res.json(
       await db.query(
         `WITH RECURSIVE tree AS (
@@ -98,17 +122,74 @@ export function mountMediaOrganization(
         SELECT child.id, parent.path || jsonb_build_object('id',child.id,'name',child.name)
         FROM album_folders child JOIN tree parent ON child.parent_id = parent.id WHERE child.owner_id = $1
       )
-      SELECT tree.id, 'folder' AS kind, tree.path, false AS smart, false AS "canRemove" FROM family_folder_media direct JOIN tree ON tree.id = direct.folder_id
+      SELECT tree.id, 'folder' AS kind, tree.path, false AS smart, ${admin ? 'true' : 'false'} AS "canRemove" FROM family_folder_media direct JOIN tree ON tree.id = direct.folder_id
       WHERE direct.owner_id = $1 AND direct.media_id = $2
       UNION ALL
       SELECT album.id, 'album', COALESCE(tree.path, '{}') || jsonb_build_object('id',album.id,'name',album.name), album.rules IS NOT NULL, album.rules IS NULL AND family_scope.album_writable(album.id)
       FROM album_media link JOIN albums album ON (album.owner_id,album.id) = (link.owner_id,link.album_id)
       LEFT JOIN tree ON tree.id = album.folder_id WHERE link.owner_id = $1 AND link.media_id = $2
+      ${
+        smartMatches.length
+          ? `UNION
+        SELECT album.id,'album',COALESCE(tree.path,'{}') || jsonb_build_object('id',album.id,'name',album.name),true,false
+        FROM albums album LEFT JOIN tree ON tree.id=album.folder_id JOIN media item ON item.owner_id=album.owner_id
+        WHERE album.owner_id=$1 AND item.id=$2 AND (${smartMatches.join(' OR ')})`
+          : ''
+      }
       ORDER BY kind, id`,
-        [owner, id],
+        parameters,
       ),
     );
   });
+  router.post(
+    '/:id/folder-reference',
+    mediaRequestLimit(60),
+    async (req, res) => {
+      requireFamilyAdministrator();
+      const { id } = parseInput(params, req.params);
+      parseInput(empty, req.query);
+      const { folder, action } = parseInput(
+        z.strictObject({ folder: z.uuid(), action: z.enum(['add', 'remove']) }),
+        req.body,
+      );
+      const owner = libraryOwner(res.locals);
+      await db.transaction(async (manager) => {
+        const [target] = await manager.query(
+          `SELECT folder.name FROM album_folders folder JOIN media item ON item.owner_id=folder.owner_id
+          WHERE folder.owner_id=$1 AND folder.id=$2 AND item.id=$3 AND item.trashed_at IS NULL`,
+          [owner, folder, id],
+        );
+        if (!target)
+          throw new HttpError(
+            404,
+            'REFERENCE_NOT_FOUND',
+            'No se encontró el destino o el recuerdo.',
+          );
+        const mutation =
+          action === 'add'
+            ? 'INSERT INTO public.family_folder_media (owner_id,folder_id,media_id) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING'
+            : 'DELETE FROM public.family_folder_media WHERE owner_id=$1 AND folder_id=$2 AND media_id=$3';
+        const rows: unknown[] = await manager.query(
+          `WITH changed AS (${mutation} RETURNING media_id) SELECT media_id FROM changed`,
+          [owner, folder, id],
+        );
+        if (rows.length)
+          await recordMediaActivity(
+            manager,
+            owner,
+            [id],
+            action === 'add' ? 'referenceAdded' : 'referenceRemoved',
+            action === 'remove'
+              ? { name: target.name, id: folder, kind: 'folder' }
+              : null,
+            action === 'add'
+              ? { name: target.name, id: folder, kind: 'folder' }
+              : null,
+          );
+      });
+      res.sendStatus(204);
+    },
+  );
   router.get('/:id/origin', async (req, res) => {
     const { id } = parseInput(params, req.params);
     parseInput(empty, req.query);
@@ -166,15 +247,16 @@ export function mountMediaOrganization(
           CASE WHEN history.changes ? 'trash' THEN CASE WHEN history.changes->'trash'->'after' = 'null'::jsonb THEN 'restored' ELSE 'trashed' END
             WHEN history.changes ? 'referenceAdded' THEN 'referenceAdded'
             WHEN history.changes ? 'referenceRemoved' THEN 'referenceRemoved'
+            WHEN history.changes ? 'organizationMoved' THEN 'organizationMoved'
             WHEN history.changes ? 'groupCreated' THEN 'groupCreated'
             WHEN history.changes ? 'groupRepresentative' THEN 'groupRepresentative'
             WHEN history.changes ? 'groupRemoved' THEN 'groupRemoved'
             ELSE 'metadata' END AS action,
-          CASE WHEN $3 THEN account.name END AS actor, ARRAY(SELECT jsonb_object_keys(history.changes - ARRAY['trash','referenceAdded','referenceRemoved','groupCreated','groupRepresentative','groupRemoved'])) AS fields,
+          CASE WHEN $3 THEN account.name END AS actor, ARRAY(SELECT jsonb_object_keys(history.changes - ARRAY['trash','referenceAdded','referenceRemoved','organizationMoved','groupCreated','groupRepresentative','groupRemoved'])) AS fields,
           CASE WHEN $3 THEN (SELECT jsonb_object_agg(field, change) FROM jsonb_each(history.changes) AS edit(field, change)
-            WHERE field IN ('title', 'description', 'tags', 'captureDate')) END AS changes
+            WHERE field IN ('title', 'description', 'tags', 'captureDate', 'location', 'referenceAdded', 'referenceRemoved', 'organizationMoved', 'archived')) END AS changes
         FROM media_metadata_history history LEFT JOIN users account ON account.id = history.actor_id
-        WHERE history.owner_id = $1 AND history.media_id = $2 AND ($3 OR NOT (history.changes ?| ARRAY['referenceAdded','referenceRemoved','groupCreated','groupRepresentative','groupRemoved']))
+        WHERE history.owner_id = $1 AND history.media_id = $2 AND ($3 OR NOT (history.changes ?| ARRAY['referenceAdded','referenceRemoved','organizationMoved','groupCreated','groupRepresentative','groupRemoved']))
         UNION ALL
         SELECT source.id::text, (source.metadata->>'importedAt')::timestamptz, 'incorporated', account.name, '{}', NULL
         FROM media_sources source LEFT JOIN users account ON account.id = source.imported_by

@@ -1,5 +1,11 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+} from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { api } from '../../../services/api';
 import { MediaSearchForm } from './MediaSearchForm';
@@ -10,11 +16,13 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-it('envía juntos el texto, la categoría, el origen y los límites numéricos', () => {
+it('envía juntos el texto, la categoría, el origen y los límites numéricos', async () => {
   vi.spyOn(api, 'listTags').mockResolvedValue({ items: [], nextOffset: null });
   vi.spyOn(api, 'listSearchAlbums').mockResolvedValue([]);
   const search = vi.fn();
-  render(<MediaSearchForm initial={{ kind: 'video' }} onSearch={search} />);
+  await act(async () => {
+    render(<MediaSearchForm initial={{ kind: 'video' }} onSearch={search} />);
+  });
   fireEvent.change(screen.getByRole('searchbox'), {
     target: { value: 'Viaje' },
   });

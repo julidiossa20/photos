@@ -2211,17 +2211,18 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
           'import',
           'entry',
         ]);
-        const catalog =
-          (await readFile(join(legacy, 'catalog.ndjson'), 'utf8'))
-            .trimEnd()
-            .split('\n')
-            .map((line) => JSON.parse(line))
-            .filter((row) => previousKinds.has(row.kind) && row.id !== smart.id)
-            .map((row) => {
-              const { folder_id: _folder, rules: _rules, ...previous } = row;
-              return JSON.stringify(previous);
-            })
-            .join('\n') + '\n';
+        const catalog = `${(
+          await readFile(join(legacy, 'catalog.ndjson'), 'utf8')
+        )
+          .trimEnd()
+          .split('\n')
+          .map((line) => JSON.parse(line))
+          .filter((row) => previousKinds.has(row.kind) && row.id !== smart.id)
+          .map((row) => {
+            const { folder_id: _folder, rules: _rules, ...previous } = row;
+            return JSON.stringify(previous);
+          })
+          .join('\n')}\n`;
         const manifestPath = join(legacy, 'manifest.ndjson');
         const manifest = (await readFile(manifestPath, 'utf8'))
           .trimEnd()
