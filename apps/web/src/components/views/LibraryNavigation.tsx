@@ -1,4 +1,5 @@
 import { Link, useLocation } from 'react-router-dom';
+import { canManageLibrary, selectedFamilyRole } from '../../services/api';
 import { Icon, type IconName } from '../core/Icon';
 import styles from './LibraryLayout.module.css';
 
@@ -63,6 +64,15 @@ export function LibraryNavigation({
               ? ''
               : pathname;
   function link(label: string, href: string, icon: IconName) {
+    if (
+      !canManageLibrary() &&
+      ['/library/organize', '/library/storage', '/library?view=trash'].includes(
+        href,
+      )
+    )
+      return null;
+    if (selectedFamilyRole() === 'reader' && href === '/library/manage')
+      return null;
     return (
       <Link
         key={href}

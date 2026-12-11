@@ -1,12 +1,15 @@
 import { randomUUID } from 'node:crypto';
 import {
+  accountPasswordSchema,
   type FamilyRole,
   familyAccessSchema,
   familyInvitationSchema,
   familyMemberRoleSchema,
+  familyRoleSchema,
   familyShareSchema,
   type MediaMetadata,
 } from '@photos/shared';
+import argon2 from 'argon2';
 import { Router } from 'express';
 import type { DataSource, EntityManager } from 'typeorm';
 import { z } from 'zod';
@@ -14,15 +17,19 @@ import { HttpError } from '../../common/errors.js';
 import type { Config } from '../../config/env.js';
 import { csrf, secureTransport } from '../../middlewares/security.js';
 import { parseInput } from '../../middlewares/validation.js';
+import { hashPassword } from '../auth/password.js';
 import type { AuthService } from '../auth/service.js';
 import { authenticate, currentUser } from '../auth/session-middleware.js';
+import { sendDerivative } from '../media/delivery.js';
 import { shareOriginal } from '../storage/originals.js';
 import type { StorageSettings } from '../storage/volume.js';
 import { lockFamily } from './scope.js';
 
 const empty = z.strictObject({});
 const key = z.strictObject({ id: z.uuid() });
-const restriction = key.extend({ kind: z.enum(['photos', 'albums']) });
+const restriction = key.extend({
+  kind: z.enum(['photos', 'albums', 'folders']),
+});
 const unavailable = () =>
   new HttpError(404, 'FAMILY_RESOURCE_NOT_FOUND', 'No se encontró el recurso.');
 const denied = () =>
@@ -32,6 +39,11 @@ const denied = () =>
     'Tu cuenta no tiene permiso para esta acción en la biblioteca familiar.',
   );
 const acl = {
+  folders: {
+    table: 'family_folder_access',
+    catalog: 'album_folders',
+    column: 'folder_id',
+  },
   photos: {
     table: 'family_photo_access',
     catalog: 'media',
@@ -61,7 +73,7 @@ async function adminTransaction<T>(
     const owner = await familyOwner(manager);
     await lockFamily(manager, owner);
     const [member] = await manager.query(
-      "SELECT 1 FROM family_members WHERE library_id = $1 AND user_id = $2 AND accepted AND role = 'administrator'",
+      "SELECT 1 FROM family_members member JOIN users account ON account.id = user_id WHERE library_id = $1 AND user_id = $2 AND accepted AND member.role = 'administrator' AND account.state = 'active' AND NOT account.password_temporary",
       [owner, actor],
     );
     if (!member) throw denied();
@@ -74,6 +86,10 @@ async function stopImports(
   owner: string,
   member: string,
 ) {
+  await manager.query(
+    'UPDATE users SET authorization_epoch = authorization_epoch + 1 WHERE id = $1',
+    [member],
+  );
   await manager.query(
     `UPDATE import_jobs SET cancel_requested = true,
         status = CASE WHEN status = 'running' THEN 'cancelled' ELSE status END,
@@ -113,6 +129,318 @@ export function familyRoutes(
       invited: member?.accepted === false,
     });
   });
+  router.get('/accounts', async (_req, res) => {
+    res.json(
+      await adminTransaction(
+        db,
+        currentUser(res.locals).id,
+        async (manager, owner) => {
+          const accounts = await manager.query(
+            `SELECT account.id, account.name, account.email, account.state, account.last_access AS "lastAccess",
+            member.role, COALESCE(member.accepted, false) AS accepted
+          FROM users account LEFT JOIN family_members member ON member.library_id = $1 AND member.user_id = account.id
+          ORDER BY (account.state = 'pending') DESC, account.name, account.id`,
+            [owner],
+          );
+          const [registration] = await manager.query(
+            'SELECT enabled FROM family_registration WHERE singleton',
+          );
+          const history = await manager.query(
+            `SELECT history.id, history.action, history.created_at AS "createdAt",
+           actor.name AS actor, target.name AS target
+          FROM family_admin_history history
+          LEFT JOIN users actor ON actor.id = history.actor_id LEFT JOIN users target ON target.id = history.target_id
+          WHERE library_id = $1 ORDER BY history.id DESC LIMIT 50`,
+            [owner],
+          );
+          return {
+            accounts,
+            history,
+            registrationEnabled: registration.enabled,
+            registrationAllowed:
+              config.REGISTRATION_ENABLED ?? config.NODE_ENV !== 'production',
+          };
+        },
+      ),
+    );
+  });
+  router.patch('/registration', async (req, res) => {
+    const { enabled } = parseInput(
+      z.strictObject({ enabled: z.boolean() }),
+      req.body,
+    );
+    const actor = currentUser(res.locals).id;
+    await adminTransaction(db, actor, async (manager, owner) => {
+      if (
+        enabled &&
+        !(config.REGISTRATION_ENABLED ?? config.NODE_ENV !== 'production')
+      )
+        throw new HttpError(
+          403,
+          'REGISTRATION_CLOSED',
+          'El entorno mantiene cerrado el registro.',
+        );
+      await manager.query(
+        'UPDATE family_registration SET enabled = $1 WHERE singleton',
+        [enabled],
+      );
+      await audit(
+        manager,
+        owner,
+        actor,
+        null,
+        enabled ? 'registration_opened' : 'registration_closed',
+      );
+    });
+    res.sendStatus(204);
+  });
+  router.post('/accounts/:id', async (req, res) => {
+    const { id } = parseInput(key, req.params);
+    const action = parseInput(
+      z.discriminatedUnion('action', [
+        z.strictObject({
+          action: z.literal('approve'),
+          role: familyRoleSchema.default('reader'),
+        }),
+        z.strictObject({
+          action: z.enum(['reject', 'suspend', 'reactivate', 'close_sessions']),
+        }),
+        z.strictObject({
+          action: z.literal('reset_password'),
+          password: accountPasswordSchema,
+          currentPassword: z.string().min(1).max(128),
+        }),
+      ]),
+      req.body,
+    );
+    const actor = currentUser(res.locals).id;
+    await adminTransaction(db, actor, async (manager, owner) => {
+      const [account]: { state: string; role: string }[] = await manager.query(
+        'SELECT state, role FROM users WHERE id = $1 FOR UPDATE',
+        [id],
+      );
+      if (!account) throw unavailable();
+      const next = {
+        approve: 'active',
+        reject: 'rejected',
+        suspend: 'suspended',
+        reactivate: 'active',
+        close_sessions: null,
+        reset_password: null,
+      }[action.action];
+      const expected = {
+        approve: 'pending',
+        reject: 'pending',
+        suspend: 'active',
+        reactivate: 'suspended',
+        close_sessions: 'active',
+        reset_password: 'active',
+      }[action.action];
+      if (action.action === 'reset_password') {
+        if (account.role === 'ADMIN')
+          throw new HttpError(
+            403,
+            'ADMIN_PASSWORD_MANAGED',
+            'Cambia la contraseña de instalación desde el entorno.',
+          );
+        const [administrator] = await manager.query(
+          'SELECT password_hash FROM users WHERE id = $1 FOR SHARE',
+          [actor],
+        );
+        if (
+          !(await argon2.verify(
+            administrator.password_hash,
+            action.currentPassword,
+          ))
+        )
+          throw new HttpError(
+            403,
+            'PASSWORD_CONFIRMATION_FAILED',
+            'La contraseña actual no coincide.',
+          );
+      }
+      if (account.state !== expected)
+        throw new HttpError(
+          409,
+          'ACCOUNT_STATE',
+          'La cuenta cambió de estado. Actualiza el listado.',
+        );
+      if (action.action === 'suspend' || action.action === 'reset_password') {
+        const [membership] = await manager.query(
+          'SELECT 1 FROM family_members WHERE library_id = $1 AND user_id = $2',
+          [owner, id],
+        );
+        if (membership) await preserveAdministrator(manager, owner, id);
+      }
+      if (action.action === 'approve') {
+        await manager.query(
+          `INSERT INTO family_members (library_id, user_id, role, accepted) VALUES ($1, $2, $3, true)
+            ON CONFLICT (library_id, user_id) DO UPDATE SET role = excluded.role, accepted = true`,
+          [owner, id, action.role],
+        );
+      }
+      if (action.action === 'reset_password')
+        await manager.query(
+          'UPDATE users SET password_hash = $2, password_temporary = true, updated_at = now() WHERE id = $1',
+          [id, await hashPassword(action.password)],
+        );
+      if (next)
+        await manager.query('UPDATE users SET state = $2 WHERE id = $1', [
+          id,
+          next,
+        ]);
+      if (
+        ['suspend', 'reject', 'close_sessions', 'reset_password'].includes(
+          action.action,
+        )
+      ) {
+        await manager.query(
+          'UPDATE sessions SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL',
+          [id],
+        );
+        await stopImports(manager, owner, id);
+        await manager.query(
+          `UPDATE import_jobs SET cancel_requested = true,
+          status = CASE WHEN status = 'running' THEN 'cancelled' ELSE status END, web_worker_pid = NULL
+          WHERE owner_id = $1 AND status IN ('running','failed','cancelled')`,
+          [id],
+        );
+      }
+      await audit(manager, owner, actor, id, action.action);
+    });
+    res.sendStatus(204);
+  });
+  router.get('/tree', async (_req, res) => {
+    res.json(
+      await adminTransaction(
+        db,
+        currentUser(res.locals).id,
+        async (manager, owner) => ({
+          folders: await manager.query(
+            'SELECT id, parent_id AS "parentId", name FROM album_folders WHERE owner_id = $1 ORDER BY name,id',
+            [owner],
+          ),
+          albums: await manager.query(
+            'SELECT id, folder_id AS "folderId", name, rules IS NOT NULL AS smart FROM albums WHERE owner_id = $1 ORDER BY name,id',
+            [owner],
+          ),
+        }),
+      ),
+    );
+  });
+  router.get('/contributions', async (req, res) => {
+    const { before } = parseInput(
+      z.strictObject({ before: z.uuid().optional() }),
+      req.query,
+    );
+    res.json(
+      await adminTransaction(
+        db,
+        currentUser(res.locals).id,
+        async (manager, owner) => {
+          const rows = await manager.query(
+            `SELECT item.id, COALESCE(item.metadata->>'title', item.metadata->>'originalName') AS title,
+         item.metadata->>'kind' AS kind, account.name AS author, job.status = 'ready' AS ready
+         FROM media item LEFT JOIN users account ON account.id = item.submitted_by
+         JOIN processing_jobs job ON job.owner_id = item.owner_id AND job.media_id = item.id
+         WHERE item.owner_id = $1 AND item.contribution_state = 'pending' AND ($2::uuid IS NULL OR item.id < $2)
+         ORDER BY item.id DESC LIMIT 51`,
+            [owner, before ?? null],
+          );
+          return {
+            items: rows.slice(0, 50),
+            next: rows.length > 50 ? rows[49]?.id : null,
+          };
+        },
+      ),
+    );
+  });
+  router.get('/contributions/:id/preview', async (req, res) => {
+    const { id } = parseInput(key, req.params);
+    const { video } = parseInput(
+      z.strictObject({ video: z.literal('1').optional() }),
+      req.query,
+    );
+    const owner = await adminTransaction(
+      db,
+      currentUser(res.locals).id,
+      async (manager, owner) => {
+        const [item] = await manager.query(
+          "SELECT id FROM media WHERE owner_id = $1 AND id = $2 AND contribution_state = 'pending'",
+          [owner, id],
+        );
+        if (!item) throw unavailable();
+        return owner;
+      },
+    );
+    if (!storage) throw unavailable();
+    await sendDerivative(
+      req,
+      res,
+      storage,
+      owner,
+      id,
+      video ? 'video' : 'preview',
+      unavailable,
+    );
+  });
+  router.post('/contributions/:id', async (req, res) => {
+    const { id } = parseInput(key, req.params);
+    const decision = parseInput(
+      z.discriminatedUnion('action', [
+        z.strictObject({
+          action: z.literal('approve'),
+          albumId: z.uuid().optional(),
+          members: z.array(z.uuid()).max(100).optional(),
+        }),
+        z.strictObject({ action: z.literal('reject') }),
+      ]),
+      req.body,
+    );
+    const actor = currentUser(res.locals).id;
+    await adminTransaction(db, actor, async (manager, owner) => {
+      const [item] = await manager.query(
+        "SELECT id FROM media WHERE owner_id = $1 AND id = $2 AND contribution_state = 'pending' FOR UPDATE",
+        [owner, id],
+      );
+      if (!item) throw unavailable();
+      if (decision.action === 'approve') {
+        if (decision.albumId) {
+          const [album] = await manager.query(
+            'SELECT id FROM albums WHERE owner_id = $1 AND id = $2 AND rules IS NULL',
+            [owner, decision.albumId],
+          );
+          if (!album) throw unavailable();
+          await manager.query(
+            'INSERT INTO album_media (owner_id, album_id, media_id) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING',
+            [owner, decision.albumId, id],
+          );
+        }
+        if (decision.members) {
+          await checkMembers(manager, owner, decision.members);
+          await manager.query(
+            `INSERT INTO family_photo_access (owner_id,media_id,members) VALUES ($1,$2,$3)
+            ON CONFLICT (owner_id,media_id) DO UPDATE SET members = excluded.members`,
+            [owner, id, decision.members],
+          );
+        }
+      }
+      await manager.query(
+        'UPDATE media SET contribution_state = $3 WHERE owner_id = $1 AND id = $2',
+        [owner, id, decision.action === 'approve' ? 'published' : 'rejected'],
+      );
+      await audit(
+        manager,
+        owner,
+        actor,
+        id,
+        decision.action === 'approve'
+          ? 'contribution_approved'
+          : 'contribution_rejected',
+      );
+    });
+    res.sendStatus(204);
+  });
   router.post('/accept', async (req, res) => {
     parseInput(empty, req.body ?? {});
     await db.transaction(async (manager) => {
@@ -140,7 +468,7 @@ export function familyRoutes(
           manager.query(
             `SELECT account.id, account.name, account.email, member.role, member.accepted
         FROM family_members member JOIN users account ON account.id = member.user_id
-        WHERE member.library_id = $1 ORDER BY account.name, account.id`,
+        WHERE member.library_id = $1 AND account.state = 'active' ORDER BY account.name, account.id`,
             [owner],
           ),
       ),
@@ -153,7 +481,7 @@ export function familyRoutes(
       currentUser(res.locals).id,
       async (manager, owner) => {
         const [user]: { id: string }[] = await manager.query(
-          'SELECT id FROM users WHERE email = $1',
+          "SELECT id FROM users WHERE email = $1 AND state = 'active'",
           [email],
         );
         if (!user) throw unavailable();
@@ -168,6 +496,13 @@ export function familyRoutes(
             'FAMILY_MEMBER_EXISTS',
             'La cuenta ya tiene una invitación o membresía.',
           );
+        await audit(
+          manager,
+          owner,
+          currentUser(res.locals).id,
+          user.id,
+          'member_invited',
+        );
       },
     );
     res.status(204).end();
@@ -184,7 +519,14 @@ export function familyRoutes(
           'UPDATE family_members SET role = $3 WHERE library_id = $1 AND user_id = $2',
           [owner, id, role],
         );
-        if (role === 'reader') await stopImports(manager, owner, id);
+        await stopImports(manager, owner, id);
+        await audit(
+          manager,
+          owner,
+          currentUser(res.locals).id,
+          id,
+          'role_changed',
+        );
       },
     );
     res.status(204).end();
@@ -198,6 +540,13 @@ export function familyRoutes(
       async (manager, owner) => {
         await preserveAdministrator(manager, owner, id);
         await stopImports(manager, owner, id);
+        await audit(
+          manager,
+          owner,
+          currentUser(res.locals).id,
+          id,
+          'membership_revoked',
+        );
         await manager.query(
           'DELETE FROM family_members WHERE library_id = $1 AND user_id = $2',
           [owner, id],
@@ -250,17 +599,27 @@ export function familyRoutes(
             `DELETE FROM ${table} WHERE owner_id = $1 AND ${column} = $2`,
             [owner, id],
           );
+          await audit(
+            manager,
+            owner,
+            currentUser(res.locals).id,
+            id,
+            'access_changed',
+          );
           return;
         }
-        const valid: unknown[] = await manager.query(
-          'SELECT user_id FROM family_members WHERE library_id = $1 AND user_id = ANY($2::uuid[]) AND accepted',
-          [owner, members],
-        );
-        if (valid.length !== members.length) throw unavailable();
+        await checkMembers(manager, owner, members);
         await manager.query(
           `INSERT INTO ${table} (owner_id, ${column}, members) VALUES ($1, $2, $3)
         ON CONFLICT (owner_id, ${column}) DO UPDATE SET members = excluded.members`,
           [owner, id, members],
+        );
+        await audit(
+          manager,
+          owner,
+          currentUser(res.locals).id,
+          id,
+          'access_changed',
         );
       },
     );
@@ -289,7 +648,7 @@ export function familyRoutes(
         original.mime, original.size_bytes AS bytes
         FROM media item JOIN media_objects original USING (owner_id, sha256)
         WHERE item.owner_id = $1 AND item.id = ANY($2::uuid[])
-          AND item.trashed_at IS NULL AND item.metadata->>'kind' = 'photo'
+          AND item.trashed_at IS NULL
         ORDER BY item.id`,
       [actor, ids],
     );
@@ -298,8 +657,8 @@ export function familyRoutes(
     for (const item of selected) {
       await db.transaction(async (manager) => {
         await lockFamily(manager, owner);
-        const [permission] = await manager.query(
-          "SELECT 1 FROM family_members WHERE library_id = $1 AND user_id = $2 AND accepted AND role IN ('administrator','collaborator')",
+        const [permission]: { role: FamilyRole }[] = await manager.query(
+          "SELECT member.role FROM family_members member JOIN users account ON account.id = user_id WHERE library_id = $1 AND user_id = $2 AND accepted AND member.role IN ('administrator','collaborator') AND account.state = 'active' AND NOT account.password_temporary",
           [owner, actor],
         );
         if (!permission) throw denied();
@@ -344,9 +703,17 @@ export function familyRoutes(
           modifiedAt: now,
         };
         const [created]: { id: string }[] = await manager.query(
-          `INSERT INTO media (id, owner_id, sha256, sort_at, metadata)
-            VALUES ($1, $2, $3, $4, $5) ON CONFLICT (owner_id, sha256) DO NOTHING RETURNING id`,
-          [id, owner, item.sha256, item.sort_at, metadata],
+          `INSERT INTO media (id, owner_id, sha256, sort_at, metadata, contribution_state, submitted_by)
+            VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT (owner_id, sha256) DO NOTHING RETURNING id`,
+          [
+            id,
+            owner,
+            item.sha256,
+            item.sort_at,
+            metadata,
+            permission.role === 'collaborator' ? 'pending' : 'published',
+            actor,
+          ],
         );
         if (!created) return;
         await manager.query(
@@ -363,6 +730,32 @@ export function familyRoutes(
     res.status(204).end();
   });
   return router;
+}
+
+async function audit(
+  manager: EntityManager,
+  owner: string,
+  actor: string,
+  target: string | null,
+  action: string,
+) {
+  await manager.query(
+    'INSERT INTO family_admin_history (library_id, actor_id, target_id, action) VALUES ($1,$2,$3,$4)',
+    [owner, actor, target, action],
+  );
+}
+
+async function checkMembers(
+  manager: EntityManager,
+  owner: string,
+  members: string[],
+) {
+  const valid: unknown[] = await manager.query(
+    `SELECT member.user_id FROM family_members member JOIN users account ON account.id = member.user_id
+      WHERE library_id = $1 AND member.user_id = ANY($2::uuid[]) AND accepted AND account.state = 'active'`,
+    [owner, members],
+  );
+  if (valid.length !== new Set(members).size) throw unavailable();
 }
 
 async function preserveAdministrator(
@@ -384,7 +777,7 @@ async function preserveAdministrator(
   )
     return;
   const [another] = await manager.query(
-    "SELECT 1 FROM family_members WHERE library_id = $1 AND user_id <> $2 AND role = 'administrator' AND accepted LIMIT 1",
+    "SELECT 1 FROM family_members member JOIN users account ON account.id = user_id WHERE library_id = $1 AND user_id <> $2 AND member.role = 'administrator' AND accepted AND account.state = 'active' AND NOT account.password_temporary LIMIT 1",
     [owner, id],
   );
   if (!another)

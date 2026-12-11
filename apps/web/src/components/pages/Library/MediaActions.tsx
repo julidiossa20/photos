@@ -91,10 +91,10 @@ export function MediaActions({
     }
   }
 
-  if (role === 'reader')
+  if (role === 'reader' || role === 'collaborator')
     return (
       <Panel>
-        <p>Tu cuenta tiene permiso de consulta y descarga.</p>
+        <p>Tu cuenta puede consultar contenido familiar autorizado.</p>
       </Panel>
     );
   return (
@@ -136,15 +136,13 @@ export function MediaActions({
             >
               {item.archived ? 'Desarchivar' : 'Archivar'}
             </Button>
-            {role !== 'collaborator' && (
-              <Button
-                variant="secondary"
-                disabled={busy}
-                onClick={() => void change({ trashed: true })}
-              >
-                Mover a la papelera
-              </Button>
-            )}
+            <Button
+              variant="secondary"
+              disabled={busy}
+              onClick={() => void change({ trashed: true })}
+            >
+              Mover a la papelera
+            </Button>
             <Button
               variant="secondary"
               disabled={busy}

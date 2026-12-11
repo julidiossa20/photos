@@ -88,6 +88,12 @@ export function LibraryManagement() {
                 {family ? 'Biblioteca familiar' : 'Biblioteca privada'}
               </strong>
             </p>
+            {family && status?.role === 'collaborator' && (
+              <p>
+                Los archivos se enviarán a la bandeja de aportaciones para
+                revisión.
+              </p>
+            )}
             <fieldset className={styles.importSource}>
               <legend>Tipo de importación</legend>
               <div className={styles.actions}>
@@ -125,16 +131,18 @@ export function LibraryManagement() {
           {!data && !error && <Feedback>Cargando información…</Feedback>}
           {data && (
             <>
-              <Panel>
-                <h2>Almacenamiento</h2>
-                <p>
-                  {data.originals} originales ·{' '}
-                  {size.format(data.bytes / 1024 ** 2)} MiB
-                </p>
-                <ButtonLink to="/library/storage" variant="secondary">
-                  Abrir Almacenamiento
-                </ButtonLink>
-              </Panel>
+              {(!family || status?.role === 'administrator') && (
+                <Panel>
+                  <h2>Almacenamiento</h2>
+                  <p>
+                    {data.originals} originales ·{' '}
+                    {size.format(data.bytes / 1024 ** 2)} MiB
+                  </p>
+                  <ButtonLink to="/library/storage" variant="secondary">
+                    Abrir Almacenamiento
+                  </ButtonLink>
+                </Panel>
+              )}
               <Panel>
                 <h2>Importaciones Takeout</h2>
                 {data.jobs.length ? (

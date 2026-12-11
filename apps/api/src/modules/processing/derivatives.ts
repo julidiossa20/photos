@@ -16,7 +16,11 @@ import {
 } from '../storage/volume.js';
 import { photoHash } from './photo-hash.js';
 
-export const derivativeKinds = ['thumbnail', 'preview'] as const;
+const imageKinds = ['thumbnail', 'preview'] as const;
+export const derivativeKinds = [...imageKinds, 'video'] as const;
+function derivativeName(kind: DerivativeKind) {
+  return kind === 'video' ? 'video.mp4' : kind + '.jpg';
+}
 export type DerivativeKind = (typeof derivativeKinds)[number];
 const execute = promisify(execFile);
 const limits = {
@@ -25,12 +29,22 @@ const limits = {
   maxBuffer: 64 * 1024,
   windowsHide: true,
 } as const;
-function runFfmpeg(args: string[]) {
-  const options = { ...limits, encoding: 'buffer' } as const;
+function runFfmpeg(args: string[], video = false) {
+  const options = {
+    ...limits,
+    timeout: video ? 90_000 : limits.timeout,
+    encoding: 'buffer',
+  } as const;
   return process.platform === 'linux'
     ? execute(
         'prlimit',
-        ['--as=1073741824', '--cpu=20', '--', 'ffmpeg', ...args],
+        [
+          '--as=1073741824',
+          video ? '--cpu=90' : '--cpu=20',
+          '--',
+          'ffmpeg',
+          ...args,
+        ],
         options,
       )
     : execute('ffmpeg', args, options);
@@ -68,6 +82,7 @@ export async function stageDerivatives(
     sha256: string;
     mime: MediaMime;
     orientation: number | null;
+    family?: boolean;
   },
 ) {
   const device = await checkVolume(storage);
@@ -96,8 +111,11 @@ export async function stageDerivatives(
     );
   }
   try {
-    for (const kind of derivativeKinds) {
-      const maxSize = kind === 'thumbnail' ? 320 : 1280;
+    const kinds: readonly DerivativeKind[] =
+      video && media.family ? derivativeKinds : imageKinds;
+    for (const kind of kinds) {
+      const playback = kind === 'video';
+      const maxSize = kind === 'thumbnail' ? 320 : playback ? 960 : 1280;
       const scale = `scale=w=min(iw\\,${maxSize}):h=min(ih\\,${maxSize}):force_original_aspect_ratio=decrease`;
       const temporary = await mkdtemp(
         join(storage.root, 'temporary', 'write-'),
@@ -126,33 +144,51 @@ export async function stageDerivatives(
         originalPath,
         '-map',
         '0:V:0',
-        '-frames:v',
-        '1',
+        ...(playback ? ['-map', '0:a:0?'] : ['-frames:v', '1']),
         '-vf',
         orient ? `${orient},${scale}` : scale,
-        '-an',
+        ...(playback ? [] : ['-an']),
         '-sn',
         '-dn',
         '-map_metadata',
         '-1',
         '-threads',
         '1',
-        '-q:v',
-        '4',
-        '-vcodec',
-        'mjpeg',
-        '-fs',
-        '8388608',
-        '-f',
-        'mjpeg',
+        ...(playback
+          ? [
+              '-c:v',
+              'libx264',
+              '-preset',
+              'ultrafast',
+              '-pix_fmt',
+              'yuv420p',
+              '-maxrate',
+              '1800k',
+              '-bufsize',
+              '3600k',
+              '-c:a',
+              'aac',
+              '-b:a',
+              '96k',
+              '-movflags',
+              '+faststart',
+              '-map_chapters',
+              '-1',
+              '-f',
+              'mp4',
+            ]
+          : ['-q:v', '4', '-vcodec', 'mjpeg', '-fs', '8388608', '-f', 'mjpeg']),
         staged,
       ];
-      await runFfmpeg(args);
+      if (playback)
+        args[args.indexOf('-vf') + 1] = scale + ':force_divisible_by=2';
+      await runFfmpeg(args, playback);
       const output = await openRegularFile(staged, device, true);
       try {
         if (
-          output.size > 8 * 1024 ** 2 ||
-          (await detectMediaFormat(output.handle, output.size)) !== 'image/jpeg'
+          (!playback && output.size > 8 * 1024 ** 2) ||
+          (await detectMediaFormat(output.handle, output.size)) !==
+            (playback ? 'video/mp4' : 'image/jpeg')
         )
           throw new Error('Derivado inválido.');
         await output.handle.sync();
@@ -193,7 +229,7 @@ export async function stageDerivatives(
         for (const { temporary, kind } of stagedFiles)
           await rename(
             join(temporary, 'data'),
-            join(folders[2], `${kind}.jpg`),
+            join(folders[2], derivativeName(kind)),
           );
         await syncDirectory(folders[2]);
       },
@@ -210,16 +246,24 @@ export async function readDerivative(
   owner: string,
   media: string,
   kind: DerivativeKind,
+  selectRange?: (size: number) => { start: number; end: number } | null,
 ) {
   const dev = await checkVolume(storage);
   const folders = derivativePath(storage, owner, media);
   for (const folder of folders) await inspectDirectory(folder, dev);
   const derivative = await openRegularFile(
-    join(folders[2], `${kind}.jpg`),
+    join(folders[2], derivativeName(kind)),
     dev,
   );
-  return {
-    size: derivative.size,
-    stream: derivative.handle.createReadStream(),
-  };
+  try {
+    const range = selectRange?.(derivative.size) ?? undefined;
+    return {
+      size: derivative.size,
+      range,
+      stream: derivative.handle.createReadStream(range),
+    };
+  } catch (error) {
+    await derivative.handle.close();
+    throw error;
+  }
 }

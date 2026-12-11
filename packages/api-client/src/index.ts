@@ -279,6 +279,90 @@ export function createApi({
   }
 
   return {
+    familyAccounts: (signal?: AbortSignal) =>
+      authenticated<{
+        registrationEnabled: boolean;
+        registrationAllowed: boolean;
+        accounts: {
+          id: string;
+          name: string;
+          email: string;
+          role: FamilyRole | null;
+          accepted: boolean;
+          state: 'pending' | 'active' | 'suspended' | 'rejected';
+          lastAccess: string | null;
+        }[];
+        history: {
+          id: string;
+          action: string;
+          createdAt: string;
+          actor: string | null;
+          target: string | null;
+        }[];
+      }>('/family/accounts', {}, signal),
+    setFamilyRegistration: (enabled: boolean) =>
+      authenticated<void>('/family/registration', {
+        method: 'PATCH',
+        body: JSON.stringify({ enabled }),
+      }),
+    updateFamilyAccount: (
+      id: string,
+      action:
+        | { action: 'approve'; role: FamilyRole }
+        | { action: 'suspend' | 'reactivate' | 'reject' | 'close_sessions' }
+        | {
+            action: 'reset_password';
+            password: string;
+            currentPassword: string;
+          },
+    ) =>
+      authenticated<void>('/family/accounts/' + encodeURIComponent(id), {
+        method: 'POST',
+        body: JSON.stringify(action),
+      }),
+    familyTree: (signal?: AbortSignal) =>
+      authenticated<{
+        folders: { id: string; parentId: string | null; name: string }[];
+        albums: {
+          id: string;
+          folderId: string | null;
+          name: string;
+          smart: boolean;
+        }[];
+      }>('/family/tree', {}, signal),
+    familyContributions: (before?: string, signal?: AbortSignal) =>
+      authenticated<{
+        items: {
+          id: string;
+          title: string | null;
+          kind: 'photo' | 'video';
+          author: string | null;
+          ready: boolean;
+        }[];
+        next: string | null;
+      }>(
+        '/family/contributions' +
+          (before ? '?before=' + encodeURIComponent(before) : ''),
+        {},
+        signal,
+      ),
+    contributionPreview: (id: string, video = false) =>
+      base +
+      '/family/contributions/' +
+      encodeURIComponent(id) +
+      '/preview' +
+      (video ? '?video=1' : ''),
+    resolveContribution: (
+      id: string,
+      action:
+        | { action: 'approve'; albumId?: string; members?: string[] }
+        | { action: 'reject' },
+    ) =>
+      authenticated<void>('/family/contributions/' + encodeURIComponent(id), {
+        method: 'POST',
+        body: JSON.stringify(action),
+      }),
+
     familyStatus: (signal?: AbortSignal) =>
       authenticated<FamilyStatus>('/family', {}, signal),
     acceptFamily: () =>
@@ -300,7 +384,7 @@ export function createApi({
         method: 'POST',
       }),
     familyAccess: (
-      kind: 'photos' | 'albums',
+      kind: 'photos' | 'albums' | 'folders',
       id: string,
       signal?: AbortSignal,
     ) =>
@@ -310,7 +394,7 @@ export function createApi({
         signal,
       ),
     setFamilyAccess: (
-      kind: 'photos' | 'albums',
+      kind: 'photos' | 'albums' | 'folders',
       id: string,
       members: string[] | null,
     ) =>

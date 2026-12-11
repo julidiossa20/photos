@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Cuentas familiares incorpora solicitudes de registro, suspensión, roles, sesiones, contraseñas temporales e historial. Los permisos se heredan por carpeta y se acumulan con las restricciones de álbumes manuales y fotos.
+- Las aportaciones familiares esperan revisión. Colaboradores y lectores consultan vistas previas y vídeo derivado. La administración gestiona originales, exportación y publicación.
+
 - Biblioteca familiar con selector de ámbito, invitaciones, roles y restricciones acumulativas de fotos y álbumes. Las cuentas conservan sus bibliotecas privadas y pueden compartir fotos por selección y confirmación.
 
 - Almacenamiento muestra el espacio de originales y derivados, los archivos más grandes y el acceso a Papelera. Permite comprobar el SHA-256 de originales propios.

@@ -6,7 +6,7 @@ import {
 } from '@photos/shared';
 import { useEffect, useState } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
-import { api, errorMessage } from '../../../services/api';
+import { api, canManageLibrary, errorMessage } from '../../../services/api';
 import { Button, ButtonLink } from '../../core/Button';
 import { Feedback } from '../../core/Feedback';
 import { PageHeading } from '../../core/PageHeading';
@@ -137,23 +137,27 @@ function OrganizationContents({
           (!folderId || page) && (
             <div className={styles.controls}>
               <HelpLink article="albums" topic="carpetas y álbumes" />
-              <Button
-                type="button"
-                onClick={() =>
-                  setOperation({ action: 'create', kind: 'album' })
-                }
-              >
-                Crear álbum
-              </Button>
-              <Button
-                type="button"
-                variant="secondary"
-                onClick={() =>
-                  setOperation({ action: 'create', kind: 'folder' })
-                }
-              >
-                Crear carpeta
-              </Button>
+              {canManageLibrary() && (
+                <>
+                  <Button
+                    type="button"
+                    onClick={() =>
+                      setOperation({ action: 'create', kind: 'album' })
+                    }
+                  >
+                    Crear álbum
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    onClick={() =>
+                      setOperation({ action: 'create', kind: 'folder' })
+                    }
+                  >
+                    Crear carpeta
+                  </Button>
+                </>
+              )}
             </div>
           )
         }

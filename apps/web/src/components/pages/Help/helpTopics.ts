@@ -2,6 +2,12 @@ import type { HelpArticle, HelpElement, HelpNode } from './helpTypes.ts';
 
 export const helpGoals = [
   {
+    title: 'Administrar cuentas familiares',
+    icon: 'settings',
+    article: 'family',
+    anchor: 'administrar-cuentas-familiares',
+  },
+  {
     title: 'Compartir fotos con mi familia',
     icon: 'photos',
     article: 'family',

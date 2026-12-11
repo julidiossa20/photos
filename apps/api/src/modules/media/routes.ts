@@ -1,5 +1,3 @@
-import type { Readable } from 'node:stream';
-import { pipeline } from 'node:stream/promises';
 import {
   mediaAreaSchema,
   mediaPeriodSchema,
@@ -14,7 +12,7 @@ import {
   reviewUpdateSchema,
   validMediaSearchBounds,
 } from '@photos/shared';
-import { type Response, Router } from 'express';
+import { Router } from 'express';
 import type { DataSource } from 'typeorm';
 import { z } from 'zod';
 import { HttpError } from '../../common/errors.js';
@@ -30,7 +28,7 @@ import {
   requireFamilyAdministrator,
 } from '../family/scope.js';
 import { importJobStatusSql } from '../imports/web-jobs.js';
-import { derivativeKinds, readDerivative } from '../processing/derivatives.js';
+import { derivativeKinds } from '../processing/derivatives.js';
 import { StorageError } from '../storage/errors.js';
 import { verifyOriginalBytes } from '../storage/integrity.js';
 import { openOriginal } from '../storage/originals.js';
@@ -42,6 +40,7 @@ import {
   mediaCursorSchema,
   publicMedia,
 } from './catalog.js';
+import { sendDerivative, sendMedia } from './delivery.js';
 import { editMedia, removeFromCatalog } from './manage.js';
 import {
   mediaRequestLimit,
@@ -68,19 +67,6 @@ import { uploadOriginal } from './upload.js';
 const params = z.strictObject({ id: z.uuid() });
 const empty = z.strictObject({});
 
-async function sendMedia(stream: Readable, response: Response) {
-  try {
-    await pipeline(stream, response);
-  } catch (error) {
-    if (
-      !response.destroyed ||
-      !(error instanceof Error) ||
-      !('code' in error) ||
-      error.code !== 'ERR_STREAM_PREMATURE_CLOSE'
-    )
-      throw error;
-  }
-}
 const listQuery = z
   .strictObject({
     ...mediaSearchFields,
@@ -481,24 +467,11 @@ export function mediaRoutes(
         'La vista previa todavía no está disponible.',
       );
     if (media.processing_status !== 'ready') throw unavailable();
-    const derivative = await readDerivative(storage, owner, id, kind).catch(
-      () => {
-        throw unavailable();
-      },
-    );
-    res
-      .type('image/jpeg')
-      .set('Content-Length', String(derivative.size))
-      .set('X-Accel-Buffering', 'no');
-    if (req.method === 'HEAD') {
-      derivative.stream.destroy();
-      res.end();
-    } else {
-      await sendMedia(derivative.stream, res);
-    }
+    await sendDerivative(req, res, storage, owner, id, kind, unavailable);
   });
 
   router.get('/:id/original', async (req, res) => {
+    requireFamilyAdministrator();
     const { id } = parseInput(params, req.params);
     parseInput(empty, req.query);
     const ownerId = libraryOwner(res.locals);

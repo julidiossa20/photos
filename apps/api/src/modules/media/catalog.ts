@@ -71,7 +71,8 @@ export async function registerOriginal(
   },
 ) {
   const { ownerId, sourceKey, originalName } = sourceInput.parse(origin);
-  const { id, reused } = await withStagedOriginal(
+  const contribution = currentFamily()?.role === 'collaborator';
+  const { id, reused, duplicateContribution } = await withStagedOriginal(
     storage,
     {
       libraryId: ownerId,
@@ -86,6 +87,18 @@ export async function registerOriginal(
       });
       const now = new Date().toISOString();
       return db.transaction(async (manager) => {
+        if (!currentFamily()) {
+          const [account] = await manager.query(
+            "SELECT id FROM users WHERE id = $1 AND state = 'active' AND NOT password_temporary FOR SHARE",
+            [ownerId],
+          );
+          if (!account)
+            throw new HttpError(
+              403,
+              'ACCOUNT_INACTIVE',
+              'La cuenta no está disponible.',
+            );
+        }
         if (storage.quotaBytes !== undefined) {
           await manager.query(
             'SELECT id FROM libraries WHERE id = $1 FOR NO KEY UPDATE',
@@ -138,6 +151,8 @@ export async function registerOriginal(
           [ownerId, original.sha256],
         );
         const entry = entries[0];
+        if (contribution && entry?.id !== proposedId)
+          return { id: proposedId, reused: false, duplicateContribution: true };
         if (!entry && currentFamily())
           throw new HttpError(
             409,
@@ -175,11 +190,16 @@ export async function registerOriginal(
           'INSERT INTO processing_jobs (media_id, owner_id) VALUES ($1, $2) ON CONFLICT DO NOTHING',
           [entry.id, ownerId],
         );
-        return { id: entry.id, reused: published.reused };
+        return {
+          id: entry.id,
+          reused: contribution ? false : published.reused,
+          duplicateContribution: false,
+        };
       });
     },
   );
 
+  if (duplicateContribution) return { id, reused, snapshotPending: false };
   try {
     await syncMetadataSnapshot(db, storage, ownerId, id);
     return { id, reused, snapshotPending: false };

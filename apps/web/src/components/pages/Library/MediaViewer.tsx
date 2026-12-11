@@ -2,7 +2,12 @@ import type { MediaItem, ReviewState } from '@photos/shared';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useAndroidBackButton } from '../../../hooks/useAndroidBackButton';
-import { android, api, errorMessage } from '../../../services/api';
+import {
+  android,
+  api,
+  canManageLibrary,
+  errorMessage,
+} from '../../../services/api';
 import { Button } from '../../core/Button';
 import { Dialog } from '../../core/Dialog';
 import { Feedback } from '../../core/Feedback';
@@ -359,6 +364,7 @@ function Viewer({ id }: { id: string }) {
     );
   }
 
+  const manage = canManageLibrary();
   const title = media?.title ?? media?.originalName ?? 'Visor';
   const panelTitle = panel === 'actions' ? 'Más acciones' : 'Información';
   const details =
@@ -486,7 +492,7 @@ function Viewer({ id }: { id: string }) {
         </h1>
         {media && (
           <div className={styles.viewerActions}>
-            {!media.trashedAt && (
+            {manage && !media.trashedAt && (
               <IconButton
                 icon="favorite"
                 label={
@@ -497,7 +503,7 @@ function Viewer({ id }: { id: string }) {
                 onClick={() => void favorite()}
               />
             )}
-            {!android && (
+            {manage && !android && (
               <a
                 className={styles.iconLink}
                 href={api.mediaUrl(id, 'original')}
@@ -514,18 +520,20 @@ function Viewer({ id }: { id: string }) {
               aria-expanded={panel === 'info'}
               onClick={() => setPanel(panel === 'info' ? undefined : 'info')}
             />
-            <IconButton
-              icon="more"
-              label="Más acciones"
-              aria-expanded={panel === 'actions'}
-              onClick={() =>
-                setPanel(panel === 'actions' ? undefined : 'actions')
-              }
-            />
+            {manage && (
+              <IconButton
+                icon="more"
+                label="Más acciones"
+                aria-expanded={panel === 'actions'}
+                onClick={() =>
+                  setPanel(panel === 'actions' ? undefined : 'actions')
+                }
+              />
+            )}
           </div>
         )}
       </header>
-      {!(compact && panel && details) && reviewControls}
+      {manage && !(compact && panel && details) && reviewControls}
       {error && <Feedback error>{error}</Feedback>}
       <div
         className={styles.viewerBody}
@@ -542,10 +550,13 @@ function Viewer({ id }: { id: string }) {
               ) : (
                 <span role="status">Cargando archivo…</span>
               ))}
-            {media?.kind === 'video' && !android ? (
+            {media?.kind === 'video' &&
+            !android &&
+            (manage || media.processingStatus === 'ready') ? (
               // biome-ignore lint/a11y/useMediaCaption: user-supplied videos may not include a caption track.
               <video
-                src={api.mediaUrl(id, 'original')}
+                src={api.mediaUrl(id, manage ? 'original' : 'video')}
+                controlsList={manage ? undefined : 'nodownload'}
                 controls
                 playsInline
                 preload="metadata"

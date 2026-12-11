@@ -24,6 +24,7 @@ import { Phase05ImportRecovery1760000017000 } from './migrations/1760000017000-p
 import { Phase05ImportReport1760000018000 } from './migrations/1760000018000-phase05-import-report.js';
 import { PhotoGroups1760000019000 } from './migrations/1760000019000-photo-groups.js';
 import { SmartAlbums1760000020000 } from './migrations/1760000020000-smart-albums.js';
+import { FamilyAccess1760000022000 } from './migrations/1760000022000-family-access.js';
 import { FamilyLibrary1760000021000 } from './migrations/1760000021000-family-library.js';
 
 export function makeDataSource(
@@ -61,6 +62,7 @@ export function makeDataSource(
       PhotoGroups1760000019000,
       SmartAlbums1760000020000,
       FamilyLibrary1760000021000,
+      FamilyAccess1760000022000,
     ],
   });
 }

@@ -28,7 +28,7 @@ export function usersRoutes(
   const protectWeb = csrf(config);
   const admin = requireRole('ADMIN');
 
-  router.get('/me', https, session, getProfile);
+  router.get('/me', https, authenticate(service, true), getProfile);
   router.get('/admin', https, session, admin, getAdminAccess);
   router.get('/admin/accounts', https, session, admin, async (req, res) => {
     validateRoute(req);
@@ -47,11 +47,11 @@ export function usersRoutes(
       if (req.get('authorization') === undefined) protectWeb(req, res, next);
       else next();
     },
-    session,
+    authenticate(service, true),
     async (req, res) => {
       validateRoute(req);
       const user = currentUser(res.locals);
-      if (user.role === 'ADMIN')
+      if (user.role === 'ADMIN' && !user.passwordTemporary)
         throw new HttpError(
           403,
           'ADMIN_PASSWORD_MANAGED',

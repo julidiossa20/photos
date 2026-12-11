@@ -7,15 +7,23 @@ import { Feedback } from '../../core/Feedback';
 export function FamilyAccessControl({
   kind,
   id,
+  management = false,
 }: {
-  kind: 'photos' | 'albums';
+  kind: 'photos' | 'albums' | 'folders';
   id: string;
+  management?: boolean;
 }) {
-  if (selectedFamilyRole() !== 'administrator') return null;
+  if (!management && selectedFamilyRole() !== 'administrator') return null;
   return <AccessForm key={id} kind={kind} id={id} />;
 }
 
-function AccessForm({ kind, id }: { kind: 'photos' | 'albums'; id: string }) {
+function AccessForm({
+  kind,
+  id,
+}: {
+  kind: 'photos' | 'albums' | 'folders';
+  id: string;
+}) {
   const [opened, setOpened] = useState(false);
   const [members, setMembers] = useState<FamilyMember[]>();
   const [allowed, setAllowed] = useState<string[]>([]);
@@ -85,7 +93,7 @@ function AccessForm({ kind, id }: { kind: 'photos' | 'albums'; id: string }) {
               checked={restricted}
               onChange={(event) => setRestricted(event.target.checked)}
             />{' '}
-            Restringir a miembros elegidos
+            Asignar acceso a miembros elegidos
           </label>
           {restricted && (
             <fieldset>

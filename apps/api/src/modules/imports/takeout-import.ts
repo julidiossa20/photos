@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import type { DataSource, QueryRunner } from 'typeorm';
 import { z } from 'zod';
 import { HttpError } from '../../common/errors.js';
+import { currentFamily } from '../family/scope.js';
 import { registerOriginal } from '../media/catalog.js';
 import { MetadataError } from '../metadata/extract.js';
 import { hasCode, StorageError } from '../storage/errors.js';
@@ -260,7 +261,7 @@ export async function importTakeout(
                   WHERE owner_id = $1 AND job_id = $2 AND part = $3 AND source_path = $4`,
                   [
                     ...parameters,
-                    mediaId,
+                    currentFamily()?.role === 'collaborator' ? null : mediaId,
                     reused ? 'verified' : 'conserved',
                     organizationPending ? 'IMPORT_DESTINATION_PENDING' : null,
                   ],

@@ -1,7 +1,12 @@
 import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useSession } from '../../../hooks/useSession';
-import { android, api, errorMessage } from '../../../services/api';
+import {
+  android,
+  api,
+  errorMessage,
+  selectedLibrary,
+} from '../../../services/api';
 import {
   clearPendingUploads,
   readPendingUploads,
@@ -38,9 +43,10 @@ function UploadQueue({
   owner: string;
   onImported?: () => void;
 }) {
+  const offlineQueue = android && selectedLibrary() === 'private';
   const [files, setFiles] = useState<UploadItem[]>([]);
   const [uploading, setUploading] = useState(false);
-  const [restoring, setRestoring] = useState(android);
+  const [restoring, setRestoring] = useState(offlineQueue);
   const [keep, setKeep] = useState(false);
   const [queueError, setQueueError] = useState('');
   const [online, setOnline] = useState(navigator.onLine);
@@ -48,7 +54,7 @@ function UploadQueue({
   const pending = useRef<AbortController | null>(null);
   useEffect(() => () => pending.current?.abort(), []);
   useEffect(() => {
-    if (!android) return;
+    if (!offlineQueue) return;
     let active = true;
     void readPendingUploads(owner)
       .then((items) => {
@@ -66,7 +72,7 @@ function UploadQueue({
     return () => {
       active = false;
     };
-  }, [owner]);
+  }, [owner, offlineQueue]);
   useEffect(() => {
     const update = () => setOnline(navigator.onLine);
     window.addEventListener('online', update);
@@ -103,7 +109,7 @@ function UploadQueue({
       const waiting = files.filter(
         ({ state, id }) => state !== 'done' && !saved.current.has(id),
       );
-      if (android && keep && waiting.length) {
+      if (offlineQueue && keep && waiting.length) {
         try {
           await savePendingUploads(owner, waiting);
           for (const { id } of waiting) saved.current.add(id);
@@ -192,7 +198,7 @@ function UploadQueue({
             event.currentTarget.value = '';
           }}
         />
-        {android && (
+        {offlineQueue && (
           <label>
             <input
               type="checkbox"
@@ -251,7 +257,7 @@ function UploadQueue({
                   ? 'Reintentar pendientes'
                   : 'Subir archivos'}
           </Button>
-          {android && files.length > 0 && !uploading && (
+          {offlineQueue && files.length > 0 && !uploading && (
             <Button
               type="button"
               variant="secondary"

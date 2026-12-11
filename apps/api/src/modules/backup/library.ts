@@ -94,8 +94,9 @@ export async function exportLibrary(
   const actor = familyActor ? uuid.parse(familyActor) : null;
   const authorization = `SELECT library.id FROM libraries library WHERE library.id = $1 AND (
     (library.personal_owner IS NOT NULL AND $2::uuid IS NULL) OR
-    (library.personal_owner IS NULL AND EXISTS (SELECT 1 FROM family_members
-      WHERE library_id = library.id AND user_id = $2 AND accepted AND role = 'administrator'))
+    (library.personal_owner IS NULL AND EXISTS (SELECT 1 FROM family_members member JOIN users account ON account.id = user_id
+      WHERE library_id = library.id AND user_id = $2 AND accepted AND member.role = 'administrator'
+        AND account.state = 'active' AND NOT account.password_temporary))
   )`;
   if (!(await db.query(authorization, [owner, actor])).length)
     throw new Error('La exportación requiere una biblioteca autorizada.');

@@ -7,7 +7,7 @@ import type {
   TakeoutPreview,
 } from '@photos/shared';
 import { useCallback, useEffect, useState } from 'react';
-import { api, errorMessage } from '../../../services/api';
+import { api, canManageLibrary, errorMessage } from '../../../services/api';
 import { Button, ButtonLink } from '../../core/Button';
 import { Feedback } from '../../core/Feedback';
 import { Panel } from '../../core/Panel';
@@ -739,20 +739,26 @@ export function TakeoutImport({
                 Mostrar más entradas
               </Button>
             )}
-            <Button
-              type="button"
-              variant="secondary"
-              disabled={downloading}
-              onClick={() => void downloadReport()}
-            >
-              {downloading ? 'Preparando informe…' : 'Descargar informe JSON'}
-            </Button>
-            <ButtonLink
-              variant="secondary"
-              to={`/library?import=${encodeURIComponent(job.id)}`}
-            >
-              Organizar esta importación
-            </ButtonLink>
+            {canManageLibrary() && (
+              <>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  disabled={downloading}
+                  onClick={() => void downloadReport()}
+                >
+                  {downloading
+                    ? 'Preparando informe…'
+                    : 'Descargar informe JSON'}
+                </Button>
+                <ButtonLink
+                  variant="secondary"
+                  to={`/library?import=${encodeURIComponent(job.id)}`}
+                >
+                  Organizar esta importación
+                </ButtonLink>
+              </>
+            )}
           </div>
         </div>
       )}
@@ -825,7 +831,10 @@ export function TakeoutImport({
           {preview.media > 0 && ' Destino predeterminado: Solo en Fotografías.'}
         </Feedback>
       )}
-      {(preview?.media ?? 0) > 0 && (
+      {preview && !canManageLibrary() && (
+        <p>La administración revisará los archivos antes de publicarlos.</p>
+      )}
+      {canManageLibrary() && (preview?.media ?? 0) > 0 && (
         <fieldset
           className={styles.destination}
           disabled={busy || uploading || running}
@@ -932,7 +941,11 @@ export function TakeoutImport({
             }
             onClick={() => void submit('start')}
           >
-            {preview.media ? 'Iniciar importación' : 'Guardar informe'}
+            {preview.media
+              ? canManageLibrary()
+                ? 'Iniciar importación'
+                : 'Enviar aportación'
+              : 'Guardar informe'}
           </Button>
         )}
       </div>

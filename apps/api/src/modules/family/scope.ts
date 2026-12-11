@@ -9,6 +9,7 @@ type FamilyScope = {
   owner: string;
   actor: string;
   role: FamilyRole;
+  epoch: string;
   write: boolean;
   adminOnly: boolean;
 };
@@ -48,15 +49,30 @@ export function familyContext(
         'No se reconoció la biblioteca activa.',
       );
     const actor = currentUser(res.locals).id;
-    const [member]: { owner: string; role: FamilyRole }[] = await db.query(
-      `SELECT membership.library_id AS owner, membership.role
+    const [member]: { owner: string; role: FamilyRole; epoch: string }[] =
+      await db.query(
+        `SELECT membership.library_id AS owner, membership.role, account.authorization_epoch::text AS epoch
         FROM family_members membership JOIN libraries library ON library.id = membership.library_id
-        WHERE library.personal_owner IS NULL AND membership.user_id = $1 AND membership.accepted`,
-      [actor],
-    );
+        JOIN users account ON account.id = membership.user_id
+        WHERE library.personal_owner IS NULL AND membership.user_id = $1 AND membership.accepted AND account.state = 'active' AND NOT account.password_temporary`,
+        [actor],
+      );
     const write = req.method !== 'GET' && req.method !== 'HEAD';
-    if (!member || (write && member.role === 'reader')) throw forbidden();
-    requestScope.run({ ...member, actor, write, adminOnly: false }, next);
+    const intake =
+      req.method === 'POST' &&
+      (/\/takeout$/.test(req.baseUrl) ||
+        (/\/media$/.test(req.baseUrl) && req.path === '/upload'));
+    if (
+      !member ||
+      (write &&
+        member.role !== 'administrator' &&
+        !(intake && member.role === 'collaborator'))
+    )
+      throw forbidden();
+    requestScope.run(
+      { ...member, actor, write, adminOnly: write && !intake },
+      next,
+    );
   };
 }
 
@@ -72,12 +88,15 @@ export async function lockFamily(
 
 async function setScope(query: QueryRunner['query'], scope: FamilyScope) {
   if (scope.write) await lockFamily({ query }, scope.owner);
-  const [member]: { role: FamilyRole }[] = await query(
-    'SELECT role FROM public.family_members WHERE library_id = $1 AND user_id = $2 AND accepted',
+  const [member]: { role: FamilyRole; epoch: string }[] = await query(
+    `SELECT member.role, account.authorization_epoch::text AS epoch FROM public.family_members member JOIN public.users account ON account.id = member.user_id
+      WHERE library_id = $1 AND user_id = $2 AND accepted AND account.state = 'active' AND NOT account.password_temporary`,
     [scope.owner, scope.actor],
   );
   if (
     !member ||
+    member.role !== scope.role ||
+    member.epoch !== scope.epoch ||
     (scope.write && member.role === 'reader') ||
     (scope.adminOnly && member.role !== 'administrator')
   )

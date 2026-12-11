@@ -89,6 +89,7 @@ async function account(email = `${randomUUID()}@example.test`) {
     .set(csrf)
     .send({ ...credentials, name: 'Prueba multimedia' })
     .expect(204);
+  await db.query("UPDATE users SET state = 'active' WHERE email = $1", [email]);
   await agent
     .post(`${prefix}/auth/web/login`)
     .set(csrf)
@@ -1713,7 +1714,7 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
       expect(originals).toHaveLength(1);
     });
 
-    it('fase 11 migra el catálogo anterior sin trasladar originales privados', async () => {
+    it('fase 11.1 migra los accesos sin ampliar miembros ni trasladar originales privados', async () => {
       const database = `photos_migration_${randomUUID().replaceAll('-', '')}`;
       await db.query(`CREATE DATABASE "${database}"`);
       const databaseUrl = new URL(config.DATABASE_URL);
@@ -1723,7 +1724,7 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
         migrations: db.migrations
           .filter(
             (migration) =>
-              migration.constructor.name !== 'FamilyLibrary1760000021000',
+              migration.constructor.name !== 'FamilyAccess1760000022000',
           )
           .map((migration) => migration.constructor),
       });
@@ -1749,9 +1750,38 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
           'INSERT INTO media (id,owner_id,sha256,sort_at,metadata) VALUES ($1,$2,$3,now(),$4)',
           [id, owner, fullHash, { originalName: 'previa.png' }],
         );
+        const [family] = await old.query(
+          'SELECT id FROM libraries WHERE personal_owner IS NULL',
+        );
+        const album = randomUUID();
+        const restricted = randomUUID();
+        await old.query(
+          "INSERT INTO family_members (library_id, user_id, role, accepted) VALUES ($1, $2, 'reader', false)",
+          [family.id, owner],
+        );
+        await old.query(
+          "INSERT INTO albums (id, owner_id, name) VALUES ($1,$3,'Compartido'), ($2,$3,'Restringido')",
+          [album, restricted, family.id],
+        );
+        await old.query(
+          'INSERT INTO family_album_access (owner_id, album_id, members) VALUES ($1,$2,$3)',
+          [family.id, restricted, []],
+        );
         await old.destroy();
         await next.initialize();
         await next.runMigrations();
+        expect(
+          await next.query(
+            'SELECT members FROM family_album_access WHERE owner_id = $1 AND album_id = $2',
+            [family.id, album],
+          ),
+        ).toEqual([{ members: [admin] }]);
+        expect(
+          await next.query(
+            'SELECT members FROM family_album_access WHERE owner_id = $1 AND album_id = $2',
+            [family.id, restricted],
+          ),
+        ).toEqual([{ members: [] }]);
         expect(
           await next.query('SELECT id, owner_id, sha256, metadata FROM media'),
         ).toEqual([
@@ -1771,7 +1801,7 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
         );
         expect(
           await next.query(
-            'SELECT user_id, role, accepted FROM family_members',
+            'SELECT user_id, role, accepted FROM family_members WHERE accepted',
           ),
         ).toEqual([{ user_id: admin, role: 'administrator', accepted: true }]);
         expect(
@@ -1786,231 +1816,225 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
       }
     }, 30_000);
 
-    it('fase 11 aísla bibliotecas y aplica roles, restricciones acumulativas y revocación', async () => {
+    it('fase 11.1 aprueba cuentas y aportaciones, aplica restricciones y revoca accesos', async () => {
+      app = createApp({ ...config, MEDIA_MAX_BYTES: 1024 * 1024 }, db).app;
       const admin = await account();
-      const member = await account();
-      const reader = await account();
-      const outside = await account();
       await db.query("UPDATE users SET role = 'ADMIN' WHERE id = $1", [
         admin.id,
       ]);
+      const member = await account();
+      const reader = request.agent(app);
+      const credentials = {
+        email: randomUUID() + '@example.test',
+        password: 'passphrase-test-only',
+      };
+      const family = prefix + '/family';
+      const media = family + '/media';
+      const albums = family + '/albums';
+      const login = (password = credentials.password) =>
+        reader
+          .post(prefix + '/auth/web/login')
+          .set(csrf)
+          .send({ ...credentials, password });
+      const update = (id: string, action: string, fields = {}) =>
+        admin.agent
+          .post(family + '/accounts/' + id)
+          .set(csrf)
+          .send({ action, ...fields });
+      await reader
+        .post(prefix + '/auth/web/register')
+        .set(csrf)
+        .send({ ...credentials, name: 'Lector pendiente' })
+        .expect(204);
+      await login().expect(403);
+      await reader.get(media).expect(401);
+      const listed = await admin.agent.get(family + '/accounts').expect(200);
+      const pending = listed.body.accounts.find(
+        (account: { email: string }) => account.email === credentials.email,
+      );
+      expect(pending.state).toBe('pending');
+      await update(pending.id, 'approve').expect(204);
+      await login().expect(204);
+      await update(admin.id, 'suspend').expect(409);
+      await admin.agent
+        .patch(family + '/members/' + admin.id)
+        .set(csrf)
+        .send({ role: 'reader' })
+        .expect(409);
+      await admin.agent
+        .post(family + '/members')
+        .set(csrf)
+        .send({ email: member.credentials.email, role: 'collaborator' })
+        .expect(204);
+      await member.agent
+        .post(family + '/accept')
+        .set(csrf)
+        .expect(204);
       const first = await register(member.id, 'family-private-a');
       const second = await register(member.id, 'family-private-b', alternate);
-      const [[library]]: [{ id: string }[]] = [
-        await db.query('SELECT id FROM libraries WHERE personal_owner IS NULL'),
-      ];
-      if (!library) throw new Error('Falta la biblioteca familiar.');
-      const family = `${prefix}/family`;
-      const media = `${family}/media`;
-      const albums = `${family}/albums`;
-      expect((await admin.agent.get(media).expect(200)).body.items).toEqual([]);
-      await outside.agent.get(media).expect(403);
-      await admin.agent.get(`${prefix}/media/${first.id}`).expect(404);
-      for (const [person, role] of [
-        [member, 'collaborator'],
-        [reader, 'reader'],
-      ] as const) {
-        await admin.agent
-          .post(`${family}/members`)
-          .set(csrf)
-          .send({ email: person.credentials.email, role })
-          .expect(204);
-        await person.agent.get(media).expect(403);
-        await person.agent.post(`${family}/accept`).set(csrf).expect(204);
-      }
+      await admin.agent.get(prefix + '/media/' + first.id).expect(404);
       await member.agent
-        .post(`${family}/share`)
-        .set(csrf)
-        .send({ ids: [first.id, second.id] })
-        .expect(400);
-      await member.agent
-        .post(`${family}/share`)
+        .post(family + '/share')
         .set(csrf)
         .send({ ids: [first.id, second.id], confirm: true })
         .expect(204);
-      const [{ id: secret }, { id: common }] = await db.query(
-        'SELECT id FROM media WHERE owner_id = $1 ORDER BY sha256 = $2 DESC',
-        [library.id, createHash('sha256').update(image).digest('hex')],
+      const queue = await admin.agent
+        .get(family + '/contributions')
+        .expect(200);
+      expect(queue.body.items).toHaveLength(2);
+      const [library] = await db.query(
+        'SELECT id FROM libraries WHERE personal_owner IS NULL',
       );
-      expect(secret).not.toBe(first.id);
+      const hash = createHash('sha256').update(image).digest('hex');
+      const [item] = await db.query(
+        'SELECT id, submitted_by FROM media WHERE owner_id = $1 AND sha256 = $2',
+        [library.id, hash],
+      );
+      expect(item.submitted_by).toBe(member.id);
+      const approved = item.id as string;
+      const rejected = queue.body.items.find(
+        (candidate: { id: string }) => candidate.id !== approved,
+      ).id;
+      await admin.agent.get(media + '/' + approved).expect(404);
+      await reader
+        .get(media + '/' + approved + '/derivatives/thumbnail')
+        .expect(404);
+      await member.agent.get(family + '/contributions').expect(403);
+      const resolve = (id: string, action: string, fields = {}) =>
+        admin.agent
+          .post(family + '/contributions/' + id)
+          .set(csrf)
+          .send({ action, ...fields })
+          .expect(204);
+      await resolve(rejected, 'reject');
       expect(
         (
           await member.agent
-            .get(`${prefix}/media/${first.id}/original`)
+            .get(prefix + '/media/' + second.id + '/original')
             .expect(200)
         ).body,
-      ).toEqual(image);
-      expect(
-        (await reader.agent.get(`${media}/${secret}/original`).expect(200))
-          .body,
-      ).toEqual(image);
-      await reader.agent.get(`${prefix}/media/${secret}/original`).expect(404);
-      await reader.agent
-        .patch(`${media}/${common}`)
+      ).toEqual(alternate);
+      await member.agent
+        .post(albums)
         .set(csrf)
-        .send({ archived: true })
+        .send({ name: 'Sin autorización' })
         .expect(403);
-      await member.agent
-        .patch(`${media}/${common}`)
-        .set(csrf)
-        .send({ trashed: true })
-        .expect(403);
-      await member.agent
-        .patch(`${media}/${common}`)
-        .set(csrf)
-        .send({ title: 'Visible', revision: 0 })
-        .expect(200);
-      const [history] = await db.query(
-        'SELECT actor_id FROM media_metadata_history WHERE owner_id = $1 AND media_id = $2',
-        [library.id, common],
-      );
-      expect(history.actor_id).toBe(member.id);
-      const intake = `${prefix}/takeout`;
-      const { body: prepared } = await member.agent
-        .post(`${intake}/folder`)
-        .set(csrf)
-        .set('X-Photos-Library', 'family')
-        .attach('file:prueba-familiar.png', alternate, 'prueba-familiar.png')
-        .expect(201);
-      await member.agent
-        .post(`${intake}/folder/${prepared.id}/confirm`)
-        .set(csrf)
-        .set('X-Photos-Library', 'family')
-        .send({})
-        .expect(202);
-      await expect
-        .poll(
-          async () =>
-            (
-              await db.query('SELECT status FROM import_jobs WHERE id = $1', [
-                prepared.id,
-              ])
-            )[0]?.status,
-          { timeout: 5000 },
-        )
-        .toBe('finished');
-      expect(
-        (
-          await db.query(
-            "SELECT imported_by FROM media_sources WHERE owner_id = $1 AND source_key LIKE 'takeout:%'",
-            [library.id],
-          )
-        )[0]?.imported_by,
-      ).toBe(member.id);
-      const choices = [];
-      for (const name of ['Compartido', 'Restringido A', 'Restringido B']) {
-        const { body } = await member.agent
-          .post(albums)
-          .set(csrf)
-          .send({ name })
-          .expect(201);
-        choices.push(body.id as string);
-        await member.agent
-          .post(`${albums}/${body.id}/items`)
-          .set(csrf)
-          .send({ action: 'add', ids: [secret] })
-          .expect(204);
-      }
-      const [open, a, b] = choices;
-      const access = (
-        kind: string,
-        id: string | undefined,
-        members: string[],
-      ) =>
+      const addFolder = (name: string, parentId?: string) =>
         admin.agent
-          .patch(`${family}/access/${kind}/${id}`)
+          .post(albums + '/folders')
+          .set(csrf)
+          .send({ name, folderId: parentId })
+          .expect(201);
+      const { body: top } = await addFolder('Raíz');
+      const { body: child } = await addFolder('Hija', top.id);
+      const { body: open } = await admin.agent
+        .post(albums)
+        .set(csrf)
+        .send({ name: 'Manual', folderId: child.id })
+        .expect(201);
+      const access = (kind: string, id: string, members: string[]) =>
+        admin.agent
+          .patch(family + '/access/' + kind + '/' + id)
           .set(csrf)
           .send({ members })
           .expect(204);
-      await access('albums', a, [member.id, reader.id]);
-      await access('albums', b, [reader.id]);
-      await member.agent.get(`${media}/${secret}/original`).expect(404);
-      await reader.agent.get(`${media}/${secret}/original`).expect(200);
-      await member.agent
-        .get(`${media}/${secret}/derivatives/thumbnail`)
-        .expect(404);
-      await member.agent.get(`${media}/${secret}/location`).expect(404);
-      await member.agent.get(`${media}/${secret}/metadata`).expect(404);
-      expect(
-        (await member.agent.get(`${albums}/${open}`).expect(200)).body.count,
-      ).toBe(0);
-      expect(
-        (await member.agent.get(media).query({ album: open }).expect(200)).body
-          .items,
-      ).toEqual([]);
-      const { body: locations } = await member.agent
-        .get(`${media}/places`)
-        .query({ area: '-180,-90,180,90' })
-        .expect(200);
-      expect(locations).toEqual([
-        expect.objectContaining({ sampleId: common, count: 1 }),
-      ]);
-      await member.agent
-        .post(`${albums}/${a}/items`)
-        .set(csrf)
-        .send({ action: 'remove', ids: [secret] })
-        .expect(404);
-      await access('photos', secret, [member.id]);
-      await reader.agent.get(`${media}/${secret}`).expect(404);
-      await admin.agent.get(`${media}/${secret}/original`).expect(200);
-      const { body: smart } = await admin.agent
+      await resolve(approved, 'approve', { albumId: open.id });
+      await reader.get(media + '/' + approved).expect(404);
+      await access('folders', top.id, [pending.id, member.id]);
+      await reader.get(media + '/' + approved).expect(200);
+      await reader.get(media + '/' + approved + '/original').expect(403);
+      await reader
+        .get(prefix + '/media/' + approved + '/original')
+        .set('X-Photos-Library', 'family')
+        .expect(403);
+      await admin.agent.get(media + '/' + approved + '/original').expect(200);
+      await access('folders', child.id, [member.id]);
+      await reader.get(media + '/' + approved).expect(404);
+      await access('folders', child.id, [pending.id, member.id]);
+      const { body: other } = await admin.agent
         .post(albums)
         .set(csrf)
-        .send({ name: 'Inteligente', rules: { q: 'visible' } })
+        .send({ name: 'Solo lector' })
         .expect(201);
-      await access('albums', smart.id, [reader.id]);
-      await member.agent.get(`${albums}/${smart.id}`).expect(404);
+      await access('albums', other.id, [pending.id]);
+      await admin.agent
+        .post(albums + '/' + other.id + '/items')
+        .set(csrf)
+        .send({ action: 'add', ids: [approved] })
+        .expect(204);
+      await member.agent.get(media + '/' + approved + '/location').expect(404);
       expect(
-        (await member.agent.get(media).query({ album: smart.id }).expect(200))
-          .body.items,
-      ).toEqual([]);
-      await member.agent.get(`${media}/${common}/original`).expect(200);
-      const backup = await mkdtemp(
-        join(await realpath(tmpdir()), 'photos-family-export-'),
+        (await member.agent.get(albums + '/' + open.id).expect(200)).body.count,
+      ).toBe(0);
+      await reader.get(media + '/' + approved).expect(200);
+      await access('photos', approved, [member.id]);
+      await reader.get(media + '/' + approved).expect(404);
+      await access('photos', approved, [pending.id, member.id]);
+      const clipPath = join(storage.root, 'family-video.mp4');
+      execFileSync(
+        'ffmpeg',
+        [
+          '-v',
+          'error',
+          '-f',
+          'lavfi',
+          '-i',
+          'color=s=32x32:r=1',
+          '-t',
+          '1',
+          '-c:v',
+          'libx264',
+          '-threads',
+          '1',
+          clipPath,
+        ],
+        { timeout: 10_000 },
       );
-      try {
-        await expect(
-          exportLibrary(
-            db,
-            storage,
-            library.id,
-            join(backup, 'family'),
-            reader.id,
-          ),
-        ).rejects.toThrow('autorizada');
-        await expect(
-          exportLibrary(db, storage, library.id, join(backup, 'family')),
-        ).rejects.toThrow('autorizada');
-        await exportLibrary(
-          db,
-          storage,
-          library.id,
-          join(backup, 'family'),
-          admin.id,
-        );
-        expect((await verifyLibraryExport(join(backup, 'family'))).files).toBe(
-          5,
-        );
-      } finally {
-        await rm(backup, { recursive: true, force: true });
-      }
+      const clip = await readFile(clipPath);
+      await member.agent
+        .post(media + '/upload')
+        .set({
+          ...csrf,
+          'X-Photos-Filename': 'clip.mp4',
+          'X-Photos-Upload-Id': randomUUID(),
+          'X-Photos-Size': String(clip.length),
+        })
+        .type('application/octet-stream')
+        .send(clip)
+        .expect(202, { pending: true });
+      const waiting = await admin.agent
+        .get(family + '/contributions')
+        .expect(200);
+      expect(waiting.body.items).toHaveLength(1);
+      const video = waiting.body.items[0].id;
+      await db.query(
+        "UPDATE processing_jobs SET available_at = '-infinity' WHERE media_id = $1",
+        [video],
+      );
+      expect(await processNext(db, storage)).toBe('ready');
+      await admin.agent
+        .get(family + '/contributions/' + video + '/preview?video=1')
+        .set('Range', 'bytes=0-31')
+        .expect(206);
+      await reader
+        .get(family + '/contributions/' + video + '/preview?video=1')
+        .expect(403);
+      await resolve(video, 'approve', { albumId: open.id });
+      await reader.get(media + '/' + video + '/original').expect(403);
+      const playback = await reader
+        .get(media + '/' + video + '/derivatives/video')
+        .set('Range', 'bytes=0-31')
+        .expect(206);
+      expect(playback.headers['content-type']).toBe('video/mp4');
+      expect(playback.headers['content-range']).toMatch(/^bytes 0-31\//);
+      expect(playback.headers['cache-control']).toBe('private, no-store');
       const job = randomUUID();
       await db.query(
         "INSERT INTO import_jobs (id, owner_id, status, summary, imported_by) VALUES ($1, $2, 'running', '{}', $3)",
         [job, library.id, member.id],
       );
-      await admin.agent
-        .post(`${family}/members/${member.id}/revoke`)
-        .set(csrf)
-        .expect(204);
-      await member.agent.get(`${media}/${common}/original`).expect(403);
-      await member.agent
-        .get(`${media}/${common}/derivatives/preview`)
-        .expect(403);
-      await member.agent
-        .post(`${family}/takeout/${job}/retry`)
-        .set(csrf)
-        .expect(403);
+      await update(member.id, 'suspend').expect(204);
+      await member.agent.get(media).expect(401);
       expect(
         (
           await db.query(
@@ -2019,10 +2043,25 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
           )
         )[0],
       ).toEqual({ status: 'cancelled', cancel_requested: true });
-      await member.agent
-        .get(`${prefix}/media/${first.id}/original`)
-        .expect(200);
-      await admin.agent.get(`${prefix}/media/${first.id}/original`).expect(404);
+      await update(member.id, 'reactivate').expect(204);
+      await member.agent.get(media).expect(401);
+      await update(pending.id, 'reset_password', {
+        password: 'password-temporary-test',
+        currentPassword: admin.credentials.password,
+      }).expect(204);
+      await reader.get(media).expect(401);
+      await login('password-temporary-test').expect(204);
+      await reader.get(media).expect(403);
+      await reader
+        .post(prefix + '/users/me/password')
+        .set(csrf)
+        .send({
+          currentPassword: 'password-temporary-test',
+          newPassword: 'password-final-test',
+        })
+        .expect(204);
+      await login('password-final-test').expect(204);
+      await reader.get(media + '/' + approved).expect(200);
     }, 30_000);
 
     it('fase 09 verifica integridad, papelera e inventario de la cuenta', async () => {
@@ -2252,6 +2291,10 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
           .set(csrf)
           .send({ ...login, name: 'Destino sintético' })
           .expect(204);
+        await restored.query(
+          "UPDATE users SET state = 'active' WHERE email = $1",
+          [login.email],
+        );
         await browser
           .post(`${prefix}/auth/web/login`)
           .set(csrf)

@@ -49,3 +49,6 @@ export function errorMessage(error: unknown) {
     ? error.message
     : 'La solicitud se interrumpió. Inténtalo de nuevo.';
 }
+
+export const canManageLibrary = () =>
+  selectedLibrary() !== 'family' || selectedFamilyRole() === 'administrator';

@@ -115,6 +115,7 @@ export type Login = z.infer<typeof loginSchema>;
 export type Registration = z.infer<typeof registerSchema>;
 
 export interface UserProfile {
+  passwordTemporary?: boolean;
   id: string;
   email: string;
   name: string;

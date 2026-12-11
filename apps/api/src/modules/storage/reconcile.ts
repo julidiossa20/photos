@@ -27,7 +27,9 @@ type Issue =
 
 const uuid = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
 const original = new RegExp(`^${uuid}/[0-9a-f]{2}/[0-9a-f]{64}$`);
-const derivative = new RegExp(`^${uuid}/${uuid}/(?:thumbnail|preview)\\.jpg$`);
+const derivative = new RegExp(
+  `^${uuid}/${uuid}/(?:(?:thumbnail|preview)\\.jpg|video\\.mp4)$`,
+);
 const sourceJson = new RegExp(`^sources/${uuid}/${uuid}/[0-9a-f]{64}\\.json$`);
 const importId = new RegExp(`^${uuid}$`);
 
@@ -175,8 +177,12 @@ export function inspectLibraryStorage(
         owner_id: string;
         snapshot_pending: boolean;
         status: string | null;
+        family_video: boolean;
       }[] = await db.query(
-        `SELECT item.id, item.owner_id, item.snapshot_pending, job.status FROM media item
+        `SELECT item.id, item.owner_id, item.snapshot_pending, job.status,
+          library.personal_owner IS NULL AND original.mime = 'video/mp4' AS family_video
+        FROM media item JOIN libraries library ON library.id = item.owner_id
+        JOIN media_objects original ON original.owner_id = item.owner_id AND original.sha256 = item.sha256
         LEFT JOIN processing_jobs job ON job.media_id = item.id AND job.owner_id = item.owner_id
         WHERE $1::uuid IS NULL OR item.id > $1 ORDER BY item.id LIMIT 250`,
         [after],
@@ -187,8 +193,11 @@ export function inspectLibraryStorage(
         if (item.snapshot_pending) add('pendingSnapshot', `${key}.json`);
         if (!snapshots.has(`${key}.json`))
           add('missingSnapshot', `${key}.json`);
-        for (const kind of ['thumbnail', 'preview']) {
-          const name = `${key}/${kind}.jpg`;
+        const files = item.family_video
+          ? ['thumbnail.jpg', 'preview.jpg', 'video.mp4']
+          : ['thumbnail.jpg', 'preview.jpg'];
+        for (const file of files) {
+          const name = key + '/' + file;
           if (!derivatives.delete(name) && item.status === 'ready')
             add('missingDerivative', name);
         }

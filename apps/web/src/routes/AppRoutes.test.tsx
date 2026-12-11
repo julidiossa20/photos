@@ -768,13 +768,38 @@ describe('Rutas iniciales', () => {
       { id: 'local', current: true, expiresAt, channel: 'web' },
       { id: 'remote', current: false, expiresAt, channel: 'android' },
     ]);
-    vi.spyOn(api, 'managedAccounts').mockResolvedValue([
-      { id: 'family', name: 'Mariana', email: 'mariana@example.test' },
-    ]);
+    vi.spyOn(api, 'familyStatus').mockResolvedValue({
+      role: 'administrator',
+      invited: false,
+    });
+    vi.spyOn(api, 'familyAccounts').mockResolvedValue({
+      registrationEnabled: false,
+      registrationAllowed: true,
+      accounts: [
+        {
+          id: 'family',
+          name: 'Mariana',
+          email: 'mariana@example.test',
+          role: 'collaborator',
+          accepted: true,
+          state: 'active',
+          lastAccess: null,
+        },
+      ],
+      history: [],
+    });
+    vi.spyOn(api, 'familyTree').mockResolvedValue({
+      folders: [],
+      albums: [],
+    });
+    vi.spyOn(api, 'familyContributions').mockResolvedValue({
+      items: [],
+      next: null,
+    });
     const revoke = vi.spyOn(api, 'revokeSession').mockResolvedValue(undefined);
     const pending = deferred<void>();
     const reset = vi
-      .spyOn(api, 'resetAccountPassword')
+      .spyOn(api, 'updateFamilyAccount')
       .mockReturnValue(pending.promise);
     show('/profile', {
       state: 'authenticated',
@@ -796,8 +821,11 @@ describe('Rutas iniciales', () => {
       screen.getByRole('button', { name: 'Cerrar sesión remota' }),
     );
     await waitFor(() => expect(revoke).toHaveBeenCalledWith('remote'));
-    const select = await screen.findByLabelText('Cuenta que quieres recuperar');
-    fireEvent.change(select, { target: { value: 'family' } });
+    await screen.findByRole('heading', { name: 'Cuentas familiares' });
+    fireEvent.click(screen.getByText('Mariana · Activa · Colaborador'));
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Restablecer contraseña' }),
+    );
     const current = screen.getByLabelText('Tu contraseña de administrador');
     const password = screen.getByLabelText('Contraseña temporal de la cuenta');
     const confirmation = screen.getByLabelText('Confirmar contraseña temporal');
@@ -807,7 +835,11 @@ describe('Rutas iniciales', () => {
     fireEvent.change(password, { target: { value: 'temporal-test-only' } });
     fireEvent.change(confirmation, { target: { value: 'otro-test-only' } });
     fireEvent.submit(form);
-    expect(await screen.findByRole('alert')).toBeTruthy();
+    expect(
+      await screen.findByText(
+        'Comprueba que la nueva contraseña tenga al menos 12 caracteres y que coincida con la confirmación.',
+      ),
+    ).toBeTruthy();
     expect(reset).not.toHaveBeenCalled();
     fireEvent.change(confirmation, { target: { value: 'temporal-test-only' } });
     fireEvent.submit(form);
@@ -816,8 +848,9 @@ describe('Rutas iniciales', () => {
         .disabled,
     ).toBe(true);
     expect(reset).toHaveBeenCalledWith('family', {
+      action: 'reset_password',
       currentPassword: 'actual-test-only',
-      newPassword: 'temporal-test-only',
+      password: 'temporal-test-only',
     });
     await act(() => pending.resolve());
     expect(await screen.findByText(/Contraseña guardada/)).toBeTruthy();

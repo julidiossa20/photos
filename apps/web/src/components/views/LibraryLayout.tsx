@@ -4,6 +4,7 @@ import { useAndroidBackButton } from '../../hooks/useAndroidBackButton';
 import { useSession } from '../../hooks/useSession';
 import { api, errorMessage } from '../../services/api';
 import { Feedback } from '../core/Feedback';
+import { useFamilyStatus } from '../pages/Library/familyState';
 import styles from './LibraryLayout.module.css';
 import { LibraryNavigation } from './LibraryNavigation';
 import { LibraryTopbar } from './LibraryTopbar';
@@ -11,6 +12,7 @@ import site from './SiteLayout.module.css';
 
 export function LibraryLayout() {
   const { session, clear } = useSession();
+  const { status } = useFamilyStatus();
   const navigate = useNavigate();
   const location = useLocation();
   const main = useRef<HTMLElement>(null);
@@ -64,7 +66,10 @@ export function LibraryLayout() {
         loggingOut={loggingOut}
         onLogout={() => void logout()}
       />
-      <LibraryNavigation bytes={bytes} admin={session.user.role === 'ADMIN'} />
+      <LibraryNavigation
+        bytes={bytes}
+        admin={status?.role === 'administrator'}
+      />
       <main id="content" className={styles.main} tabIndex={-1} ref={main}>
         {error && <Feedback error>{error}</Feedback>}
         <Outlet />

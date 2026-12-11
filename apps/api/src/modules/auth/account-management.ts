@@ -3,7 +3,28 @@ import argon2 from 'argon2';
 import type { DataSource, EntityManager } from 'typeorm';
 import { z } from 'zod';
 import { HttpError } from '../../common/errors.js';
+import { lockFamily } from '../family/scope.js';
 import { hashPassword } from './password.js';
+
+async function lockFamilyRecovery(manager: EntityManager) {
+  const [family] = await manager.query(
+    'SELECT id FROM libraries WHERE personal_owner IS NULL',
+  );
+  if (family) await lockFamily(manager, family.id);
+}
+
+async function keepFamilyAdministrator(manager: EntityManager, target: string) {
+  const [administrator] = await manager.query(
+    "SELECT 1 FROM family_members WHERE user_id = $1 AND accepted AND role = 'administrator'",
+    [target],
+  );
+  if (administrator)
+    throw new HttpError(
+      403,
+      'FAMILY_ACCESS_DENIED',
+      'Usa Cuentas familiares para recuperar esta cuenta.',
+    );
+}
 
 async function findAccount(manager: EntityManager, account: string) {
   const identity = account.trim().toLowerCase();
@@ -35,6 +56,7 @@ export async function resetPassword(
 ) {
   const hash = await hashPassword(accountPasswordSchema.parse(password));
   await db.transaction(async (manager) => {
+    await lockFamilyRecovery(manager);
     const user = await findAccount(manager, account);
     if (user.role === 'ADMIN')
       throw new HttpError(
@@ -42,8 +64,9 @@ export async function resetPassword(
         'ADMIN_PASSWORD_MANAGED',
         'Cambia la contraseña del administrador en el entorno y confírmala en Crear cuenta.',
       );
+    await keepFamilyAdministrator(manager, user.id);
     const updated: unknown[] = await manager.query(
-      'WITH changed AS (UPDATE users SET password_hash = $2 WHERE id = $1 RETURNING id) SELECT id FROM changed',
+      'WITH changed AS (UPDATE users SET password_hash = $2, password_temporary = true WHERE id = $1 RETURNING id) SELECT id FROM changed',
       [user.id, hash],
     );
     if (!updated.length) throw new Error('La cuenta no existe.');
@@ -62,7 +85,9 @@ export async function changeAccountPassword(
   currentPassword: string,
   password: string,
 ) {
+  const self = actor === target;
   await db.transaction(async (manager) => {
+    if (!self) await lockFamilyRecovery(manager);
     const [account]: { password_hash: string; role: string }[] =
       await manager.query(
         'SELECT password_hash, role FROM users WHERE id = $1 FOR UPDATE',
@@ -77,12 +102,12 @@ export async function changeAccountPassword(
         'PASSWORD_CONFIRMATION_FAILED',
         'La contraseña actual no coincide.',
       );
-    const self = actor === target;
     if (!self && account.role !== 'ADMIN')
       throw new HttpError(403, 'FORBIDDEN', 'Acceso denegado.');
+    if (!self) await keepFamilyAdministrator(manager, target);
     const updated: unknown[] = await manager.query(
       `WITH changed AS (
-        UPDATE users SET password_hash = $2, updated_at = now()
+        UPDATE users SET password_hash = $2, password_temporary = NOT $3::boolean, updated_at = now()
         WHERE id = $1 AND ($3::boolean OR role = 'USER') RETURNING id
       ) SELECT id FROM changed`,
       [target, await hashPassword(accountPasswordSchema.parse(password)), self],

@@ -16,11 +16,31 @@ La API familiar usa vistas PostgreSQL con contexto transaccional. Filtra los dat
 
 Compartir requiere selección y confirmación de la cuenta propietaria. Los bytes se enlazan dentro del mismo volumen y se deduplican por SHA-256 en la familiar. El catálogo registra quién importó o modificó. Revocar retira permisos, cancela trabajos pendientes y se comprueba en las nuevas solicitudes con la sesión existente. El respaldo coordinado conserva las membresías y los permisos.
 
+## Fase 11.1 · Administración familiar y control de acceso
+
+| Acción familiar                                                                     | Administrador | Colaborador | Lector |
+| ----------------------------------------------------------------------------------- | ------------- | ----------- | ------ |
+| Consultar vistas y derivados autorizados                                            | Sí            | Sí          | Sí     |
+| Enviar aportaciones                                                                 | Sí            | Sí          | —      |
+| Publicar, editar, organizar, descargar originales, exportar y gestionar la Papelera | Sí            | —           | —      |
+| Gestionar cuentas, sesiones y permisos                                              | Sí            | —           | —      |
+
+**Perfil → Cuentas familiares** centraliza solicitudes, estados, último acceso, roles e historial. El registro queda sujeto al entorno y a la configuración administrativa. Una cuenta nueva queda pendiente. La protección del último administrador se aplica a suspensión, degradación y revocación. Cambiar permisos o suspender revoca el acceso vigente y cancela los trabajos afectados.
+
+El árbol permite asignar accesos a carpetas, subcarpetas y álbumes. Las denegaciones heredadas y las restricciones por foto o álbum manual se acumulan. Los álbumes inteligentes solo conceden acceso a la colección. La migración mantiene los permisos explícitos y limita los álbumes familiares anteriormente abiertos a miembros ya aceptados. Conserva cada biblioteca privada en su ámbito.
+
+Las aportaciones se revisan antes de publicarse. Se conserva la autoría y SHA-256. El original privado se conserva al rechazar. Para lectores y colaboradores se bloquea el original y se sirven derivados autorizados con `private, no-store`.
+
 ## Validación focalizada
 
 - Dos casos con PostgreSQL 18 verificaron la migración de un catálogo previo, separación de ámbitos, roles, permisos acumulativos, álbumes inteligentes restringidos, enlaces directos, conteos, autoría, importación familiar, exportación administrativa y revocación de trabajos.
 - Chromium comprobó el selector, la confirmación de una foto privada compartida, su aparición en la galería familiar y el destino visible antes de importar.
 - Pasaron formato, comprobación de tipos y compilación. Vite mantiene el aviso registrado en F05-004.
+
+### Fase 11.1
+
+- Dos casos con PostgreSQL 18 comprobaron la migración conservadora, registro y contraseña temporal, roles, aislamiento, herencia, restricciones acumulativas, moderación, revocación y reproducción MP4 derivada con peticiones parciales.
+- La prueba de interfaz confirmó que el historial sigue disponible al colaborador con las opciones de descarga y organización ocultas. Compilación, tipos y formato verificados. Vite mantiene el aviso F05-004.
 
 ## Seguimiento
 

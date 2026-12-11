@@ -341,8 +341,28 @@ export function takeoutRoutes(
 
   async function validateDestinations(
     owner: string,
-    { albumIds, tagIds }: { albumIds?: string[]; tagIds?: string[] },
+    options: {
+      albumIds?: string[];
+      tagIds?: string[];
+      newAlbumName?: string;
+      preserveFolders?: boolean;
+      groupAlbums?: Record<string, string>;
+    },
   ) {
+    const { albumIds, tagIds } = options;
+    if (
+      currentFamily()?.role === 'collaborator' &&
+      (albumIds?.length ||
+        tagIds?.length ||
+        options.newAlbumName ||
+        options.preserveFolders ||
+        (options.groupAlbums && Object.keys(options.groupAlbums).length))
+    )
+      throw new HttpError(
+        403,
+        'FAMILY_ACCESS_DENIED',
+        'La administración organiza las aportaciones antes de publicarlas.',
+      );
     if (albumIds?.length) {
       const albums: { count: number }[] = await db.query(
         'SELECT count(*)::integer AS count FROM albums WHERE owner_id = $1 AND id = ANY($2::uuid[]) AND rules IS NULL',
@@ -538,6 +558,7 @@ export function takeoutRoutes(
     const user = currentUser(res.locals);
     await launch(libraryOwner(res.locals), async (runner, volume) => {
       const source = await retryWebSource(runner, libraryOwner(res.locals), id);
+      await validateDestinations(libraryOwner(res.locals), source);
       const parts = await webSourceParts(
         volume,
         id,

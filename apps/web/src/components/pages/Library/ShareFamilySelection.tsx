@@ -44,9 +44,13 @@ export function ShareFamilySelection({ ids }: { ids: string[] }) {
       >
         Compartir con la familia
       </Button>
-      {ids.length > 100 && <p>Selecciona hasta 100 fotos para compartir.</p>}
+      {ids.length > 100 && <p>Selecciona hasta 100 archivos para compartir.</p>}
       {sent && (
-        <Feedback>Selección procesada para la biblioteca familiar.</Feedback>
+        <Feedback>
+          {status.role === 'collaborator'
+            ? 'Aportación enviada para revisión.'
+            : 'Selección procesada para la biblioteca familiar.'}
+        </Feedback>
       )}
       {open && (
         <Dialog
@@ -56,8 +60,8 @@ export function ShareFamilySelection({ ids }: { ids: string[] }) {
           }}
         >
           <p>
-            Enviar {ids.length} fotos a la biblioteca familiar. Tus archivos y
-            su organización se conservan en tu biblioteca privada.
+            Enviar {ids.length} archivos a la biblioteca familiar. Tus archivos
+            y su organización se conservan en tu biblioteca privada.
           </p>
           {error && <Feedback error>{error}</Feedback>}
           <Button type="button" disabled={busy} onClick={() => void share()}>

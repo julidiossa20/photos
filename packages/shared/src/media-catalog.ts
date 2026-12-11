@@ -92,7 +92,7 @@ export type MediaCursor = {
   captureTime?: string;
 };
 export type MediaPage = { items: MediaItem[]; nextCursor: MediaCursor | null };
-export type MediaDerivative = 'thumbnail' | 'preview';
+export type MediaDerivative = 'thumbnail' | 'preview' | 'video';
 export const mediaViews = ['library', 'favorites', 'archive', 'trash'] as const;
 export type MediaView = (typeof mediaViews)[number];
 export const mediaOrigins = ['upload', 'takeout', 'loose'] as const;

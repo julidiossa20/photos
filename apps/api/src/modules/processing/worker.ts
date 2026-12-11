@@ -10,6 +10,7 @@ type Job = {
   sha256: string;
   mime: MediaMime;
   metadata: MediaMetadata;
+  family: boolean;
 };
 
 export async function completeProcessing(
@@ -55,7 +56,8 @@ export async function processNext(db: DataSource, storage: StorageSettings) {
         lease_token = $1, lease_until = now() + interval '2 minutes'
       FROM candidate WHERE job.media_id = candidate.media_id RETURNING job.media_id
     )
-    SELECT item.id, item.owner_id, item.sha256, original.mime, item.metadata
+    SELECT item.id, item.owner_id, item.sha256, original.mime, item.metadata,
+      EXISTS (SELECT 1 FROM libraries WHERE id = item.owner_id AND personal_owner IS NULL) AS family
     FROM claimed JOIN media item ON item.id = claimed.media_id
     JOIN media_objects original USING (owner_id, sha256)
   `,
@@ -71,6 +73,7 @@ export async function processNext(db: DataSource, storage: StorageSettings) {
       sha256: job.sha256,
       mime: job.mime,
       orientation: job.metadata.orientation,
+      family: job.family,
     });
     return (await completeProcessing(db, job.id, token, staged))
       ? 'ready'

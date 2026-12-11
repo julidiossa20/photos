@@ -12,7 +12,7 @@ import {
 
 type Usage = { count: number; bytes: string };
 const mediaDirectory = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/;
-const derivativeNames = ['thumbnail.jpg', 'preview.jpg'];
+const derivativeNames = ['thumbnail.jpg', 'preview.jpg', 'video.mp4'];
 
 async function derivativeUsage(
   storage: StorageSettings,

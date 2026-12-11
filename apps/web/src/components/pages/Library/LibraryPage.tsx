@@ -16,8 +16,8 @@ import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   android,
   api,
+  canManageLibrary,
   errorMessage,
-  selectedFamilyRole,
   selectedLibrary,
 } from '../../../services/api';
 import { Button, ButtonLink } from '../../core/Button';
@@ -168,7 +168,10 @@ function LibraryContent({
   const [album, setAlbum] = useState<Album>();
   const [albumPath, setAlbumPath] = useState<FolderReference[]>([]);
   const [albumError, setAlbumError] = useState('');
-  const [selecting, setSelecting] = useState(state?.selectPeriod === true);
+  const manage = canManageLibrary();
+  const [selecting, setSelecting] = useState(
+    manage && state?.selectPeriod === true,
+  );
   const [selected, setSelected] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [selectionError, setSelectionError] = useState('');
@@ -733,14 +736,14 @@ function LibraryContent({
                     album &&
                     !album.rules &&
                     !adding &&
-                    selectedFamilyRole() !== 'reader' && (
+                    canManageLibrary() && (
                       <ButtonLink
                         to={`/library?album=${encodeURIComponent(albumId)}&add=1`}
                       >
                         <Icon name="plus" /> Añadir fotos y vídeos
                       </ButtonLink>
                     )}
-                  {album?.rules && selectedFamilyRole() !== 'reader' && (
+                  {album?.rules && canManageLibrary() && (
                     <Button
                       variant="secondary"
                       onClick={() => setShowRules(true)}
@@ -748,7 +751,7 @@ function LibraryContent({
                       Editar reglas
                     </Button>
                   )}
-                  {album?.customCoverId && !adding && (
+                  {manage && album?.customCoverId && !adding && (
                     <Button
                       variant="secondary"
                       disabled={busy}
@@ -757,7 +760,7 @@ function LibraryContent({
                       Usar portada automática
                     </Button>
                   )}
-                  {album && !adding && selectedFamilyRole() !== 'reader' && (
+                  {album && !adding && canManageLibrary() && (
                     <AlbumActions
                       album={album}
                       path={albumPath}
@@ -768,7 +771,7 @@ function LibraryContent({
                       }}
                     />
                   )}
-                  {mode === 'photos' && !!ids.length && (
+                  {manage && mode === 'photos' && !!ids.length && (
                     <Button
                       variant="secondary"
                       onClick={() => setSelecting(true)}
@@ -776,7 +779,7 @@ function LibraryContent({
                       Seleccionar
                     </Button>
                   )}
-                  {scopedReview && !adding && !!ids.length && (
+                  {manage && scopedReview && !adding && !!ids.length && (
                     <Button
                       disabled={busy}
                       onClick={() => void startFilteredReview()}
@@ -955,7 +958,8 @@ function LibraryContent({
                 {label}
               </Button>
             ))}
-            {view === 'library' &&
+            {manage &&
+              view === 'library' &&
               !albumId &&
               !importId &&
               Object.keys(search).length > 0 && (
@@ -1032,6 +1036,7 @@ function LibraryContent({
               stopReview.current = true;
             }}
             onDownload={
+              !canManageLibrary() ||
               android ||
               (scopedReview && selected.some((id) => !ids.includes(id)))
                 ? undefined

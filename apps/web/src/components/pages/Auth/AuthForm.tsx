@@ -85,7 +85,8 @@ export function AuthForm({
       </p>
       {!registering && registered && (
         <p role="status">
-          Solicitud de registro procesada. Ya puedes intentar iniciar sesión.
+          Solicitud recibida. Si es una cuenta nueva, espera a que la
+          administración la apruebe antes de iniciar sesión.
         </p>
       )}
       <form onSubmit={submit} aria-busy={sending}>

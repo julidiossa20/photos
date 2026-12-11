@@ -4,7 +4,9 @@ import { MemoryRouter } from 'react-router-dom';
 import { afterEach, expect, it, vi } from 'vitest';
 import { TakeoutImport } from './TakeoutImport';
 
+const familyAccess = vi.hoisted(() => ({ manage: true }));
 vi.mock('../../../services/api', () => ({
+  canManageLibrary: () => familyAccess.manage,
   api: {
     takeoutInbox: vi.fn(),
     takeoutEntries: vi.fn(),
@@ -62,11 +64,12 @@ it('permite elegir el informe de un trabajo anterior sin convertirlo en una impo
     nextOffset: null,
   });
 
-  render(
+  const view = () => (
     <MemoryRouter>
       <TakeoutImport onImported={() => undefined} />
-    </MemoryRouter>,
+    </MemoryRouter>
   );
+  const { rerender } = render(view());
 
   const history = await screen.findByRole('combobox', {
     name: 'Historial de importaciones',
@@ -100,4 +103,16 @@ it('permite elegir el informe de un trabajo anterior sin convertirlo en una impo
       .getByRole('link', { name: 'Organizar esta importación' })
       .getAttribute('href'),
   ).toBe(`/library?import=${earlier}`);
+
+  familyAccess.manage = false;
+  rerender(view());
+  expect(
+    screen.queryByRole('button', { name: 'Descargar informe JSON' }),
+  ).toBeNull();
+  expect(
+    screen.queryByRole('link', { name: 'Organizar esta importación' }),
+  ).toBeNull();
+  expect(
+    screen.getByRole('heading', { name: 'Resultado de la importación' }),
+  ).toBeTruthy();
 });

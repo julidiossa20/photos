@@ -106,8 +106,22 @@ export function authService(db: DataSource, config: Config) {
           'REGISTRATION_CLOSED',
           'El registro está cerrado.',
         );
+      const [registration]: { enabled: boolean }[] = await db.query(
+        'SELECT enabled FROM family_registration WHERE singleton',
+      );
+      if (!registration?.enabled)
+        throw new HttpError(
+          403,
+          'REGISTRATION_CLOSED',
+          'El registro está cerrado.',
+        );
       const passwordHash = await hashPassword(password);
-      await insertUserIfAbsent(db, { name, email, passwordHash });
+      await insertUserIfAbsent(db, {
+        name,
+        email,
+        passwordHash,
+        state: 'pending',
+      });
     },
     async login({ email, password }: Login, channel: Channel) {
       const user = await db
@@ -124,11 +138,22 @@ export function authService(db: DataSource, config: Config) {
       );
       if (!user || !valid) throw unauthorized();
       return db.transaction(async (manager) => {
-        const [current]: { password_hash: string }[] = await manager.query(
-          'SELECT password_hash FROM users WHERE id = $1 FOR SHARE',
+        const [current]: { password_hash: string; state: string }[] =
+          await manager.query(
+            'SELECT password_hash, state FROM users WHERE id = $1 FOR UPDATE',
+            [user.id],
+          );
+        if (current?.password_hash !== user.passwordHash) throw unauthorized();
+        if (current.state !== 'active')
+          throw new HttpError(
+            403,
+            'ACCOUNT_INACTIVE',
+            'Tu cuenta necesita aprobación o reactivación.',
+          );
+        await manager.query(
+          'UPDATE users SET last_access = now() WHERE id = $1',
           [user.id],
         );
-        if (current?.password_hash !== user.passwordHash) throw unauthorized();
         const id = randomUUID();
         const expiresAt = new Date(
           Date.now() + config.REFRESH_TTL_SECONDS * 1000,
@@ -158,6 +183,11 @@ export function authService(db: DataSource, config: Config) {
         });
         if (!session || session.revokedAt || session.expiresAt <= new Date())
           return null;
+        const account = await manager.findOneBy(users, {
+          id: session.userId,
+          state: 'active',
+        });
+        if (!account) return null;
 
         const current = await manager.findOneBy(refreshTokens, { hash });
         if (!current) return null;
@@ -218,7 +248,7 @@ export function authService(db: DataSource, config: Config) {
       const user = await db
         .getRepository(users)
         .findOneBy({ id: session.userId });
-      if (!user) throw unauthorized();
+      if (user?.state !== 'active') throw unauthorized();
       return { user: profile(user), sessionId: session.id };
     },
     listSessions(userId: string, current: string) {

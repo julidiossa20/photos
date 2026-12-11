@@ -3,7 +3,7 @@ import type { DataSource } from 'typeorm';
 import { z } from 'zod';
 import { HttpError } from '../../common/errors.js';
 import { parseInput } from '../../middlewares/validation.js';
-import { libraryOwner } from '../family/scope.js';
+import { currentFamily, libraryOwner } from '../family/scope.js';
 import { MetadataError } from '../metadata/extract.js';
 import { StorageError } from '../storage/errors.js';
 import type { StorageSettings } from '../storage/volume.js';
@@ -113,7 +113,9 @@ export function uploadOriginal(
         expectedBytes,
         signal: controller.signal,
       });
-      res.status(201).json(result);
+      if (currentFamily()?.role === 'collaborator')
+        res.status(202).json({ pending: true });
+      else res.status(201).json(result);
     } catch (error) {
       if (!res.destroyed) uploadError(error);
     } finally {
