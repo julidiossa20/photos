@@ -1,6 +1,20 @@
 # Fase 11 · Biblioteca familiar compartida
 
-## Alcance
+La fase 11.1 consolida el catálogo familiar y el acceso personal. Consulta el [modelo definitivo](phase-11-final-model.md) para el alcance aprobado, las reglas vigentes y la transición de datos.
+
+## Validación focalizada
+
+Se comprobó con PostgreSQL 18 de pruebas el acceso en ambos modos, la protección de la cuenta principal, los permisos heredados, la organización dentro de un árbol, la unión y deduplicación, la aprobación por lote, la ocultación personal, el rechazo, la retirada parcial y total y el bloqueo tras revocar acceso. Chromium mostró el Centro de control y la carpeta de un miembro en tamaño móvil. Las capturas son de datos sintéticos.
+
+Se ejecutaron `npm run test:quick`, `npm run lint`, `npm run typecheck`, `npm run build` y la comprobación de formato de los archivos modificados. Los dos escenarios de integración se ejecutaron con el perfil `test` de Compose y bases sintéticas. Incluyen una carga sin permisos de carpeta, vídeo derivado por rangos, descarga original bloqueada en Mi perfil, degradaciones administrativas concurrentes y recuperación repetible de un original histórico. En Chromium se comprobaron también los apartados y la captura del artículo de Ayuda.
+
+La base local de desarrollo consultada registraba la migración `FamilyAccess1760000022000`. La función `family_scope.folder_permission(uuid)`, esperada por el código de permisos individuales, devolvió SQLSTATE 42883 al consultarla allí. El inicio de sesión de prueba contra el contenedor previo devolvió 401, por lo que no se pudo atribuir a esa función cada error HTTP histórico. En la aplicación actual se comprobaron las rutas habituales de carpetas y álbumes en PostgreSQL aislado.
+
+## Historial sustituido
+
+Las secciones siguientes documentan el modelo previo y conservan sus evidencias históricas. Para operar Photos, aplica el [modelo definitivo](phase-11-final-model.md).
+
+### Alcance
 
 Versión objetivo `v1.1.0`. La validación integral de la fase 10 y las correcciones acumuladas siguen diferidas.
 
@@ -16,7 +30,7 @@ La API familiar usa vistas PostgreSQL con contexto transaccional. Filtra los dat
 
 Compartir requiere selección y confirmación de la cuenta propietaria. Los bytes se enlazan dentro del mismo volumen y se deduplican por SHA-256 en la familiar. El catálogo registra quién importó o modificó. Revocar retira permisos, cancela trabajos pendientes y se comprueba en las nuevas solicitudes con la sesión existente. El respaldo coordinado conserva las membresías y los permisos.
 
-## Fase 11.1 · Administración familiar y control de acceso
+### Fase 11.1 · Administración familiar y control de acceso
 
 | Acción familiar                                                                     | Administrador | Colaborador | Lector |
 | ----------------------------------------------------------------------------------- | ------------- | ----------- | ------ |
@@ -31,7 +45,7 @@ El árbol permite asignar accesos a carpetas, subcarpetas y álbumes. Las denega
 
 Las aportaciones se revisan antes de publicarse. Se conserva la autoría y SHA-256. El original privado se conserva al rechazar. Para lectores y colaboradores se bloquea el original y se sirven derivados autorizados con `private, no-store`.
 
-## Validación focalizada
+### Validación focalizada
 
 - Dos casos con PostgreSQL 18 verificaron la migración de un catálogo previo, separación de ámbitos, roles, permisos acumulativos, álbumes inteligentes restringidos, enlaces directos, conteos, autoría, importación familiar, exportación administrativa y revocación de trabajos.
 - Chromium comprobó el selector, la confirmación de una foto privada compartida, su aparición en la galería familiar y el destino visible antes de importar.
@@ -42,6 +56,6 @@ Las aportaciones se revisan antes de publicarse. Se conserva la autoría y SHA-2
 - Dos casos con PostgreSQL 18 comprobaron la migración conservadora, registro y contraseña temporal, roles, aislamiento, herencia, restricciones acumulativas, moderación, revocación y reproducción MP4 derivada con peticiones parciales.
 - La prueba de interfaz confirmó que el historial sigue disponible al colaborador con las opciones de descarga y organización ocultas. Compilación, tipos y formato verificados. Vite mantiene el aviso F05-004.
 
-## Seguimiento
+### Seguimiento
 
 Consulta la [guía de Biblioteca familiar](../user-guide/family.md) y el [seguimiento de la fase](progress.md).

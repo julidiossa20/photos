@@ -6,7 +6,8 @@ import type {
   AlbumUpdate,
   AndroidTokens,
   ApiFailure,
-  FamilyMember,
+  FamilyPermissionChange,
+  FamilyPermissionPage,
   FamilyRole,
   FamilyStatus,
   FileIntegrity,
@@ -76,7 +77,6 @@ export type Authentication =
 interface ClientOptions {
   baseUrl: string;
   auth: Authentication;
-  library?: () => 'private' | 'family';
   timeoutMs?: number;
   fetch?: typeof fetch;
 }
@@ -84,7 +84,6 @@ interface ClientOptions {
 export function createApi({
   baseUrl,
   auth,
-  library,
   timeoutMs = 8000,
   fetch: fetcher = globalThis.fetch,
 }: ClientOptions) {
@@ -93,11 +92,6 @@ export function createApi({
   let sessionVersion = 0;
   let changes: Promise<void> = Promise.resolve();
   const base = baseUrl.replace(/\/+$/, '');
-  const scopedPath = (path: string) =>
-    library?.() === 'family' &&
-    /^\/(?:media|albums|takeout)(?:[/?]|$)/.test(path)
-      ? `/family${path}`
-      : path;
   const webSession =
     auth.kind === 'web' ? createWebSession(base, timeoutMs) : undefined;
 
@@ -130,7 +124,6 @@ export function createApi({
     ) {
       headers.set('Authorization', `Bearer ${accessToken}`);
     }
-    if (scopedPath(path) !== path) headers.set('X-Photos-Library', 'family');
     const response = await fetcher(base + path, {
       ...options,
       headers,
@@ -283,12 +276,19 @@ export function createApi({
       authenticated<{
         registrationEnabled: boolean;
         registrationAllowed: boolean;
+        counts: {
+          contributions: number;
+          removals: number;
+          unorganized: number;
+        };
         accounts: {
           id: string;
           name: string;
           email: string;
           role: FamilyRole | null;
           accepted: boolean;
+          installationRole: 'ADMIN' | 'USER';
+          protected: boolean;
           state: 'pending' | 'active' | 'suspended' | 'rejected';
           lastAccess: string | null;
         }[];
@@ -320,6 +320,60 @@ export function createApi({
         method: 'POST',
         body: JSON.stringify(action),
       }),
+    familyMemberPermissions: (id: string, signal?: AbortSignal) =>
+      authenticated<FamilyPermissionPage>(
+        '/family/accounts/' + encodeURIComponent(id) + '/access',
+        {},
+        signal,
+      ),
+    setFamilyMemberPermissions: (
+      id: string,
+      changes: FamilyPermissionChange[],
+    ) =>
+      authenticated<void>(
+        '/family/accounts/' + encodeURIComponent(id) + '/access',
+        {
+          method: 'PATCH',
+          body: JSON.stringify({ changes, confirm: true }),
+        },
+      ),
+    folderPermissions: (id: string, signal?: AbortSignal) =>
+      authenticated<
+        {
+          id: string;
+          name: string;
+          email: string;
+          level: FamilyPermissionChange['level'];
+        }[]
+      >('/family/folders/' + encodeURIComponent(id) + '/access', {}, signal),
+    setFolderPermissions: (id: string, changes: FamilyPermissionChange[]) =>
+      authenticated<void>(
+        '/family/folders/' + encodeURIComponent(id) + '/access',
+        {
+          method: 'PATCH',
+          body: JSON.stringify({ changes, confirm: true }),
+        },
+      ),
+    setFamilyMode: (admin: boolean) =>
+      authenticated<void>('/family/mode', {
+        method: 'PATCH',
+        body: JSON.stringify({ admin }),
+      }),
+    myFamilyContributions: (before?: string, signal?: AbortSignal) =>
+      authenticated<{
+        items: {
+          id: string;
+          title: string;
+          state: 'pending' | 'published' | 'rejected';
+        }[];
+        next: string | null;
+      }>(
+        '/family/my-contributions' +
+          (before ? '?before=' + encodeURIComponent(before) : ''),
+        {},
+        signal,
+      ),
+
     familyTree: (signal?: AbortSignal) =>
       authenticated<{
         folders: { id: string; parentId: string | null; name: string }[];
@@ -338,6 +392,8 @@ export function createApi({
           kind: 'photo' | 'video';
           author: string | null;
           ready: boolean;
+          suggestedFolders: string[];
+          processingStatus: string | null;
         }[];
         next: string | null;
       }>(
@@ -352,63 +408,69 @@ export function createApi({
       encodeURIComponent(id) +
       '/preview' +
       (video ? '?video=1' : ''),
-    resolveContribution: (
-      id: string,
-      action:
-        | { action: 'approve'; albumId?: string; members?: string[] }
-        | { action: 'reject' },
-    ) =>
-      authenticated<void>('/family/contributions/' + encodeURIComponent(id), {
+    resolveContributions: (action: {
+      ids: string[];
+      action: 'approve' | 'reject';
+      folders?: string[];
+      albums?: string[];
+    }) =>
+      authenticated<void>('/family/contributions/review', {
         method: 'POST',
-        body: JSON.stringify(action),
+        body: JSON.stringify({ ...action, confirm: true }),
       }),
-
     familyStatus: (signal?: AbortSignal) =>
       authenticated<FamilyStatus>('/family', {}, signal),
-    acceptFamily: () =>
-      authenticated<void>('/family/accept', { method: 'POST' }),
-    familyMembers: (signal?: AbortSignal) =>
-      authenticated<FamilyMember[]>('/family/members', {}, signal),
-    inviteFamilyMember: (email: string, role: FamilyRole) =>
-      authenticated<void>('/family/members', {
+    requestRemoval: (id: string) =>
+      authenticated<void>(`/media/${encodeURIComponent(id)}/request-removal`, {
         method: 'POST',
-        body: JSON.stringify({ email, role }),
+      }),
+    myRemovals: (signal?: AbortSignal) =>
+      authenticated<
+        {
+          id: string;
+          title: string;
+          state: 'pending' | 'rejected' | 'resolved';
+          hidden: boolean;
+        }[]
+      >('/family/my-removals', {}, signal),
+    familyRemovals: (signal?: AbortSignal) =>
+      authenticated<
+        {
+          id: string;
+          title: string;
+          requester: string | null;
+          requestedAt: string;
+        }[]
+      >('/family/removals', {}, signal),
+    removalReferences: (id: string, signal?: AbortSignal) =>
+      authenticated<{
+        folders: (FolderReference & { folderId: string | null })[];
+        albums: (FolderReference & { folderId: string | null })[];
+      }>(`/family/removals/${encodeURIComponent(id)}/references`, {}, signal),
+    resolveRemoval: (
+      id: string,
+      body: {
+        action: 'reject' | 'resolve' | 'trash';
+        folders?: string[];
+        albums?: string[];
+        rehome?: string[];
+        keepHidden?: boolean;
+      },
+    ) =>
+      authenticated<void>(`/family/removals/${encodeURIComponent(id)}`, {
+        method: 'POST',
+        body: JSON.stringify({ ...body, confirm: true }),
+      }),
+    shareFamilyPhotos: (photos: string[], folders: string[]) =>
+      authenticated<void>('/family/references', {
+        method: 'POST',
+        body: JSON.stringify({ photos, folders, confirm: true }),
       }),
     changeFamilyRole: (id: string, role: FamilyRole) =>
       authenticated<void>(`/family/members/${encodeURIComponent(id)}`, {
         method: 'PATCH',
         body: JSON.stringify({ role }),
       }),
-    revokeFamilyMember: (id: string) =>
-      authenticated<void>(`/family/members/${encodeURIComponent(id)}/revoke`, {
-        method: 'POST',
-      }),
-    familyAccess: (
-      kind: 'photos' | 'albums' | 'folders',
-      id: string,
-      signal?: AbortSignal,
-    ) =>
-      authenticated<{ members: string[] | null }>(
-        `/family/access/${kind}/${encodeURIComponent(id)}`,
-        {},
-        signal,
-      ),
-    setFamilyAccess: (
-      kind: 'photos' | 'albums' | 'folders',
-      id: string,
-      members: string[] | null,
-    ) =>
-      authenticated<void>(`/family/access/${kind}/${encodeURIComponent(id)}`, {
-        method: 'PATCH',
-        body: JSON.stringify({ members }),
-      }),
-    shareFamilyPhotos: (ids: string[]) =>
-      authenticated<void>(
-        '/family/share',
-        { method: 'POST', body: JSON.stringify({ ids, confirm: true }) },
-        undefined,
-        180_000,
-      ),
     register: (body: Registration) => post<void>('register', body),
     login: (body: Login) =>
       exclusive(async () => {
@@ -455,7 +517,13 @@ export function createApi({
       search: MediaSearch = {},
       excludeAlbumId?: string,
       timeline?: MediaTimelineScope,
-      options?: { only?: string[]; limit?: number; importId?: string },
+      options?: {
+        only?: string[];
+        limit?: number;
+        importId?: string;
+        folderId?: string;
+        unorganized?: boolean;
+      },
     ) {
       const query = new URLSearchParams({
         limit: String(options?.limit ?? 24),
@@ -465,6 +533,8 @@ export function createApi({
       if (albumId) query.set('album', albumId);
       if (excludeAlbumId) query.set('excludeAlbum', excludeAlbumId);
       if (timeline) query.set('timeline', timeline);
+      if (options?.unorganized) query.set('unorganized', '1');
+      if (options?.folderId) query.set('folder', options.folderId);
       if (options?.importId) query.set('import', options.importId);
       for (const [field, value] of Object.entries(search)) {
         if (value !== undefined) query.set(field, String(value));
@@ -807,9 +877,7 @@ export function createApi({
       ),
     mediaUrl: (id: string, variant: 'original' | MediaDerivative) =>
       base +
-      scopedPath(
-        `/media/${encodeURIComponent(id)}/${variant === 'original' ? variant : `derivatives/${variant}`}`,
-      ),
+      `/media/${encodeURIComponent(id)}/${variant === 'original' ? variant : `derivatives/${variant}`}`,
     async getDerivative(
       id: string,
       kind: MediaDerivative,
@@ -823,9 +891,19 @@ export function createApi({
         (response) => response.blob(),
       );
     },
-    uploadFile: (file: File, uploadId: string, signal?: AbortSignal) =>
-      authenticated<{ id: string; snapshotPending: boolean }>(
-        '/media/upload',
+    uploadFile: (
+      file: File,
+      uploadId: string,
+      signal?: AbortSignal,
+      folders: string[] = [],
+    ) =>
+      authenticated<
+        { id: string; snapshotPending: boolean } | { pending: true }
+      >(
+        '/media/upload' +
+          (folders.length
+            ? '?' + new URLSearchParams(folders.map((id) => ['folder', id]))
+            : ''),
         {
           method: 'POST',
           body: file,

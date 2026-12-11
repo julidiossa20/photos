@@ -73,8 +73,17 @@ export function AlbumsPage() {
           localStorage.setItem(layoutPreference, value);
         }}
         refresh={refresh}
+        createFolder={params.get('create') === 'folder' && canManageLibrary()}
+        onCloseCreate={() =>
+          setParams(
+            (previous) => {
+              previous.delete('create');
+              return previous;
+            },
+            { replace: true },
+          )
+        }
       />
-      {!folderId && !query && <TakeoutAlbums refresh={refresh} />}
     </>
   );
 }
@@ -88,6 +97,8 @@ function OrganizationContents({
   onSort,
   onLayout,
   refresh,
+  createFolder,
+  onCloseCreate,
 }: {
   folderId?: string;
   query: string;
@@ -97,6 +108,8 @@ function OrganizationContents({
   onSort(value: string): void;
   onLayout(value: Layout): void;
   refresh(note: string): void;
+  createFolder: boolean;
+  onCloseCreate(): void;
 }) {
   const {
     page,
@@ -110,7 +123,9 @@ function OrganizationContents({
     query,
     sort,
   });
-  const [operation, setOperation] = useState<OrganizationAction>();
+  const [operation, setOperation] = useState<OrganizationAction | undefined>(
+    () => (createFolder ? { action: 'create', kind: 'folder' } : undefined),
+  );
   const [selection, setSelection] = useState<OrganizationEntry[]>([]);
   const path = page?.breadcrumbs ?? [];
 
@@ -137,7 +152,15 @@ function OrganizationContents({
           (!folderId || page) && (
             <div className={styles.controls}>
               <HelpLink article="albums" topic="carpetas y álbumes" />
-              {canManageLibrary() && (
+              {folderId && (
+                <ButtonLink
+                  to={`/library?folder=${folderId}`}
+                  variant="secondary"
+                >
+                  Ver fotografías
+                </ButtonLink>
+              )}
+              {(canManageLibrary() || page?.canOrganize) && (
                 <>
                   <Button
                     type="button"
@@ -224,7 +247,7 @@ function OrganizationContents({
         </div>
       )}
       {loading && <Feedback>Cargando carpetas y álbumes…</Feedback>}
-      {page?.items.length === 0 && (
+      {!loading && !error && page?.items.length === 0 && (
         <Feedback>
           {query
             ? 'No encontramos carpetas ni álbumes con esa búsqueda.'
@@ -282,9 +305,18 @@ function OrganizationContents({
                 }
               : undefined
           }
-          onClose={() => setOperation(undefined)}
-          onSaved={refresh}
+          onClose={() => {
+            setOperation(undefined);
+            if (createFolder) onCloseCreate();
+          }}
+          onSaved={(message) => {
+            if (createFolder) onCloseCreate();
+            refresh(message);
+          }}
         />
+      )}
+      {canManageLibrary() && !folderId && !query && page && !error && (
+        <TakeoutAlbums refresh={refresh} />
       )}
     </>
   );

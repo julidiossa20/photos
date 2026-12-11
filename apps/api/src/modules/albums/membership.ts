@@ -1,5 +1,7 @@
 import type { EntityManager } from 'typeorm';
 import { HttpError } from '../../common/errors.js';
+import { requireOrganizeAlbum } from '../family/permissions.js';
+import { currentFamily, requireFamilyAdministrator } from '../family/scope.js';
 import { noAlbum, smartAlbumMembership } from './album-summary.js';
 
 export async function addAlbumItems(
@@ -24,9 +26,19 @@ export async function addAlbumItems(
       'MEDIA_NOT_FOUND',
       'No se encontraron todos los archivos.',
     );
+  if (currentFamily()?.role === 'reader') {
+    for (const album of albumIds) {
+      const root = await requireOrganizeAlbum(manager, owner, album);
+      const [permit] = await manager.query(
+        'SELECT bool_and(family_scope.media_in_root(photo,$2)) AS allowed FROM unnest($1::uuid[]) photo',
+        [mediaIds, root],
+      );
+      if (!permit?.allowed) requireFamilyAdministrator();
+    }
+  }
   await manager.query(
     `WITH inserted AS (
-       INSERT INTO album_media (owner_id, album_id, media_id)
+       INSERT INTO public.album_media (owner_id, album_id, media_id)
        SELECT $1, album_id, media_id FROM unnest($2::uuid[]) album_id
        CROSS JOIN unnest($3::uuid[]) media_id ON CONFLICT DO NOTHING
        RETURNING album_id

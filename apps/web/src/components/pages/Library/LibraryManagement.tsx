@@ -4,15 +4,14 @@ import { useLocation } from 'react-router-dom';
 import {
   android,
   api,
+  canManageLibrary,
   errorMessage,
-  selectedLibrary,
 } from '../../../services/api';
 import { Button, ButtonLink } from '../../core/Button';
 import { Feedback } from '../../core/Feedback';
 import { PageHeading } from '../../core/PageHeading';
 import { Panel } from '../../core/Panel';
 import { HelpLink } from '../Help/HelpLink';
-import { useFamilyStatus } from './familyState';
 import { LibraryUpload } from './LibraryUpload';
 import styles from './LibraryUpload.module.css';
 import { TakeoutImport } from './TakeoutImport';
@@ -31,8 +30,7 @@ const date = new Intl.DateTimeFormat('es', {
 });
 
 export function LibraryManagement() {
-  const { status } = useFamilyStatus();
-  const family = selectedLibrary() === 'family';
+  const manage = canManageLibrary();
   const location = useLocation();
   const [data, setData] = useState<MediaManagement>();
   const [error, setError] = useState('');
@@ -53,12 +51,28 @@ export function LibraryManagement() {
   const refresh = useCallback(() => load(), [load]);
   useEffect(() => {
     const request = new AbortController();
-    load(request.signal);
+    if (manage) load(request.signal);
     return () => request.abort();
-  }, [load]);
+  }, [load, manage]);
   useEffect(() => {
     if (location.hash === '#upload') setSource('files');
   }, [location.hash]);
+
+  if (!manage)
+    return (
+      <div className={styles.management}>
+        <PageHeading
+          title="Subir fotografías y vídeos"
+          actions={<HelpLink article="family" topic="las aportaciones" />}
+        />
+        <div id="upload">
+          <LibraryUpload />
+        </div>
+        <ButtonLink to="/library/family" variant="secondary">
+          Mis aportaciones y solicitudes
+        </ButtonLink>
+      </div>
+    );
 
   return (
     <div className={styles.management}>
@@ -73,100 +87,79 @@ export function LibraryManagement() {
           </>
         }
       />
-      {family && (!status?.role || status.role === 'reader') ? (
-        <Feedback>
-          Tu cuenta necesita permiso de colaboración para importar a la
-          biblioteca familiar.
-        </Feedback>
-      ) : (
-        <div className={styles.sections}>
-          <Panel>
-            <h2>Nueva importación</h2>
-            <p>
-              Destino de la importación:{' '}
-              <strong>
-                {family ? 'Biblioteca familiar' : 'Biblioteca privada'}
-              </strong>
-            </p>
-            {family && status?.role === 'collaborator' && (
-              <p>
-                Los archivos se enviarán a la bandeja de aportaciones para
-                revisión.
-              </p>
-            )}
-            <fieldset className={styles.importSource}>
-              <legend>Tipo de importación</legend>
-              <div className={styles.actions}>
-                <Button
-                  type="button"
-                  variant={source === 'files' ? undefined : 'secondary'}
-                  aria-pressed={source === 'files'}
-                  onClick={() => setSource('files')}
-                >
-                  Archivos individuales
-                </Button>
-                <Button
-                  type="button"
-                  variant={source === 'takeout' ? undefined : 'secondary'}
-                  aria-pressed={source === 'takeout'}
-                  onClick={() => setSource('takeout')}
-                >
-                  Carpetas y ZIP
-                </Button>
-              </div>
-            </fieldset>
-          </Panel>
-          {source === 'files' ? (
-            <div id="upload">
-              {android ? (
-                <LibraryUpload onImported={refresh} />
-              ) : (
-                <TakeoutImport onImported={refresh} filesOnly />
-              )}
+      <div className={styles.sections}>
+        <Panel>
+          <h2>Nueva importación</h2>
+          <fieldset className={styles.importSource}>
+            <legend>Tipo de importación</legend>
+            <div className={styles.actions}>
+              <Button
+                type="button"
+                variant={source === 'files' ? undefined : 'secondary'}
+                aria-pressed={source === 'files'}
+                onClick={() => setSource('files')}
+              >
+                Archivos individuales
+              </Button>
+              <Button
+                type="button"
+                variant={source === 'takeout' ? undefined : 'secondary'}
+                aria-pressed={source === 'takeout'}
+                onClick={() => setSource('takeout')}
+              >
+                Carpetas y ZIP
+              </Button>
             </div>
-          ) : (
-            <TakeoutImport onImported={refresh} />
-          )}
-          {error && <Feedback error>{error}</Feedback>}
-          {!data && !error && <Feedback>Cargando información…</Feedback>}
-          {data && (
-            <>
-              {(!family || status?.role === 'administrator') && (
-                <Panel>
-                  <h2>Almacenamiento</h2>
-                  <p>
-                    {data.originals} originales ·{' '}
-                    {size.format(data.bytes / 1024 ** 2)} MiB
-                  </p>
-                  <ButtonLink to="/library/storage" variant="secondary">
-                    Abrir Almacenamiento
-                  </ButtonLink>
-                </Panel>
+          </fieldset>
+        </Panel>
+        {source === 'files' ? (
+          <div id="upload">
+            {android ? (
+              <LibraryUpload onImported={refresh} />
+            ) : (
+              <TakeoutImport onImported={refresh} filesOnly />
+            )}
+          </div>
+        ) : (
+          <TakeoutImport onImported={refresh} />
+        )}
+        {error && <Feedback error>{error}</Feedback>}
+        {!data && !error && <Feedback>Cargando información…</Feedback>}
+        {data && (
+          <>
+            <Panel>
+              <h2>Almacenamiento</h2>
+              <p>
+                {data.originals} originales ·{' '}
+                {size.format(data.bytes / 1024 ** 2)} MiB
+              </p>
+              <ButtonLink to="/library/storage" variant="secondary">
+                Abrir Almacenamiento
+              </ButtonLink>
+            </Panel>
+            <Panel>
+              <h2>Importaciones Takeout</h2>
+              {data.jobs.length ? (
+                <ul className={styles.history}>
+                  {data.jobs.map((job) => (
+                    <li key={job.id}>
+                      <strong>{jobStatus[job.status]}</strong>
+                      <span>
+                        {job.completed} de {job.total} archivos
+                      </span>
+                      <time dateTime={job.updatedAt}>
+                        {date.format(new Date(job.updatedAt))}
+                      </time>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p>Aún no hay importaciones de Takeout.</p>
               )}
-              <Panel>
-                <h2>Importaciones Takeout</h2>
-                {data.jobs.length ? (
-                  <ul className={styles.history}>
-                    {data.jobs.map((job) => (
-                      <li key={job.id}>
-                        <strong>{jobStatus[job.status]}</strong>
-                        <span>
-                          {job.completed} de {job.total} archivos
-                        </span>
-                        <time dateTime={job.updatedAt}>
-                          {date.format(new Date(job.updatedAt))}
-                        </time>
-                      </li>
-                    ))}
-                  </ul>
-                ) : (
-                  <p>Aún no hay importaciones de Takeout.</p>
-                )}
-              </Panel>
-            </>
-          )}
-        </div>
-      )}
+            </Panel>
+          </>
+        )}
+      </div>
     </div>
   );
 }

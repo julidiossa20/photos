@@ -1,6 +1,6 @@
 import { Capacitor, registerPlugin } from '@capacitor/core';
 import { ApiError, createApi } from '@photos/api-client';
-import { API_PREFIX, type FamilyRole, familyRoleSchema } from '@photos/shared';
+import { API_PREFIX } from '@photos/shared';
 
 interface SecureSessionPlugin {
   read(): Promise<{ token: string | null }>;
@@ -10,21 +10,12 @@ interface SecureSessionPlugin {
 const storage = registerPlugin<SecureSessionPlugin>('SecureSession');
 
 export const android = Capacitor.getPlatform() === 'android';
-export const selectedLibrary = () =>
-  sessionStorage.getItem('photos-library-kind') === 'family'
-    ? 'family'
-    : 'private';
-export function selectedFamilyRole(): FamilyRole | null {
-  if (selectedLibrary() === 'private') return null;
-  const parsed = familyRoleSchema.safeParse(
-    sessionStorage.getItem('photos-family-role'),
-  );
-  return parsed.success ? parsed.data : 'reader';
+let effectiveAdmin = false;
+export function setEffectiveFamily(admin: boolean) {
+  effectiveAdmin = admin;
 }
-export function selectLibrary(role?: FamilyRole) {
-  sessionStorage.setItem('photos-library-kind', role ? 'family' : 'private');
-  if (role) sessionStorage.setItem('photos-family-role', role);
-  else sessionStorage.removeItem('photos-family-role');
+export async function changeLibraryMode(admin: boolean) {
+  await api.setFamilyMode(admin);
   window.location.assign('/library');
 }
 export const api = createApi({
@@ -41,7 +32,6 @@ export const api = createApi({
         },
       }
     : { kind: 'web' },
-  library: selectedLibrary,
 });
 
 export function errorMessage(error: unknown) {
@@ -50,5 +40,34 @@ export function errorMessage(error: unknown) {
     : 'La solicitud se interrumpió. Inténtalo de nuevo.';
 }
 
-export const canManageLibrary = () =>
-  selectedLibrary() !== 'family' || selectedFamilyRole() === 'administrator';
+export function libraryCapabilities() {
+  return {
+    manage: effectiveAdmin,
+    contribute: true,
+    ownContributions: !effectiveAdmin,
+  };
+}
+export const canManageLibrary = () => effectiveAdmin;
+
+export function libraryRouteAllowed(path: string, search: string) {
+  if (effectiveAdmin) return true;
+  if (
+    [
+      '/library/organize',
+      '/library/tags',
+      '/library/storage',
+      '/library/control',
+    ].includes(path)
+  )
+    return false;
+  if (path === '/library') {
+    const params = new URLSearchParams(search);
+    if (
+      ['review', 'need', 'import', 'unorganized'].some((key) => params.has(key))
+    )
+      return false;
+    const view = params.get('view');
+    if (view && view !== 'library' && view !== 'favorites') return false;
+  }
+  return true;
+}

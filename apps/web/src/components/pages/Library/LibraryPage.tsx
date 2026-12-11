@@ -18,7 +18,6 @@ import {
   api,
   canManageLibrary,
   errorMessage,
-  selectedLibrary,
 } from '../../../services/api';
 import { Button, ButtonLink } from '../../core/Button';
 import { Feedback } from '../../core/Feedback';
@@ -27,7 +26,6 @@ import { PageHeading } from '../../core/PageHeading';
 import { HelpLink } from '../Help/HelpLink';
 import { AlbumActions } from './AlbumActions';
 import { AlbumMediaPicker } from './AlbumMediaPicker';
-import { FamilyAccessControl } from './FamilyAccessControl';
 import styles from './LibraryPage.module.css';
 import { groupByMonth, MediaGrid } from './MediaGrid';
 import { MediaSearchForm } from './MediaSearchForm';
@@ -88,6 +86,8 @@ export function LibraryPage() {
   const [query] = useSearchParams();
   const albumId = query.get('album') || undefined;
   const importId = query.get('import') || undefined;
+  const folderId = query.get('folder') || undefined;
+  const unorganized = query.get('unorganized') === '1';
   const requested = query.get('view');
   const view =
     requested === 'favorites' ||
@@ -112,6 +112,8 @@ export function LibraryPage() {
     view === 'library' &&
     !albumId &&
     !importId &&
+    !folderId &&
+    !unorganized &&
     !query.has('search') &&
     !Object.keys(filters).length;
   const timeline = useMediaTimeline(chronological);
@@ -128,7 +130,15 @@ export function LibraryPage() {
     chronological && (requestedMode === 'years' || requestedMode === 'months')
       ? requestedMode
       : 'photos';
-  const key = JSON.stringify([view, albumId, filters, period, mode]);
+  const key = JSON.stringify([
+    view,
+    albumId,
+    folderId,
+    unorganized,
+    filters,
+    period,
+    mode,
+  ]);
   return (
     <LibraryContent
       key={key}
@@ -139,6 +149,8 @@ export function LibraryPage() {
       mode={mode}
       timeline={timeline}
       importId={importId}
+      folderId={folderId}
+      unorganized={unorganized}
     />
   );
 }
@@ -151,6 +163,8 @@ function LibraryContent({
   mode,
   timeline,
   importId,
+  folderId,
+  unorganized,
 }: {
   view: MediaView;
   albumId?: string;
@@ -159,16 +173,20 @@ function LibraryContent({
   mode: TimelineView;
   timeline: ReturnType<typeof useMediaTimeline>;
   importId?: string;
+  folderId?: string;
+  unorganized?: boolean;
 }) {
   const [query, setQuery] = useSearchParams();
   const { state, search: locationSearch } = useLocation();
   const navigate = useNavigate();
-  const adding = Boolean(albumId && query.get('add') === '1');
+  const requestedAdding = Boolean(albumId && query.get('add') === '1');
   const searching = query.has('search');
   const [album, setAlbum] = useState<Album>();
   const [albumPath, setAlbumPath] = useState<FolderReference[]>([]);
   const [albumError, setAlbumError] = useState('');
   const manage = canManageLibrary();
+  const organizeAlbum = album?.canOrganize === true && !album.rules;
+  const adding = requestedAdding && (manage || album?.canOrganize === true);
   const [selecting, setSelecting] = useState(
     manage && state?.selectPeriod === true,
   );
@@ -217,6 +235,8 @@ function LibraryContent({
     catalogPeriod,
     mode === 'photos',
     importId,
+    folderId,
+    unorganized,
   );
   const [density, setDensity] = useGalleryDensity();
   const years = useMemo(
@@ -335,6 +355,11 @@ function LibraryContent({
   const groups = useMemo(() => groupByMonth(page?.items ?? []), [page]);
   const ids = groups.flatMap(([, items]) => items.map((item) => item.id));
   const title =
+    (unorganized
+      ? 'Contenido sin organizar'
+      : folderId
+        ? 'Fotografías de la carpeta'
+        : undefined) ??
     reviewTitle(search) ??
     (albumId
       ? (album?.name ?? 'Álbum')
@@ -354,7 +379,9 @@ function LibraryContent({
         ? ['El álbum está vacío']
         : period && period !== 'all'
           ? ['No hay archivos en este periodo']
-          : empty[view];
+          : folderId
+            ? ['La carpeta aún no tiene fotografías directas']
+            : empty[view];
 
   function selectTile(id: string, range: boolean) {
     const from = ids.indexOf(selectionAnchor.current ?? '');
@@ -736,7 +763,7 @@ function LibraryContent({
                     album &&
                     !album.rules &&
                     !adding &&
-                    canManageLibrary() && (
+                    (manage || album.canOrganize) && (
                       <ButtonLink
                         to={`/library?album=${encodeURIComponent(albumId)}&add=1`}
                       >
@@ -760,7 +787,7 @@ function LibraryContent({
                       Usar portada automática
                     </Button>
                   )}
-                  {album && !adding && canManageLibrary() && (
+                  {album && !adding && (manage || organizeAlbum) && (
                     <AlbumActions
                       album={album}
                       path={albumPath}
@@ -771,14 +798,17 @@ function LibraryContent({
                       }}
                     />
                   )}
-                  {manage && mode === 'photos' && !!ids.length && (
-                    <Button
-                      variant="secondary"
-                      onClick={() => setSelecting(true)}
-                    >
-                      Seleccionar
-                    </Button>
-                  )}
+                  {(manage || organizeAlbum) &&
+                    !adding &&
+                    mode === 'photos' &&
+                    !!ids.length && (
+                      <Button
+                        variant="secondary"
+                        onClick={() => setSelecting(true)}
+                      >
+                        Seleccionar
+                      </Button>
+                    )}
                   {manage && scopedReview && !adding && !!ids.length && (
                     <Button
                       disabled={busy}
@@ -863,7 +893,6 @@ function LibraryContent({
             {album.count} {album.count === 1 ? 'elemento' : 'elementos'}
           </p>
         )}
-        {album && <FamilyAccessControl kind="albums" id={album.id} />}
         {view === 'archive' && (
           <p className={styles.albumDetails}>
             El contenido archivado se conserva fuera de la vista principal.
@@ -942,7 +971,9 @@ function LibraryContent({
             key={locationSearch}
             initial={search}
             onSearch={setFilters}
-            organizationFilters={searching && view === 'library' && !albumId}
+            organizationFilters={
+              manage && searching && view === 'library' && !albumId
+            }
           />
         )}
         {searching && (
@@ -1002,6 +1033,7 @@ function LibraryContent({
         {selecting && (
           <SelectionToolbar
             ids={selected}
+            albumOnly={!manage}
             view={view}
             busy={busy}
             onClose={() => {
@@ -1068,10 +1100,9 @@ function LibraryContent({
             }
           />
         )}
-        {selecting &&
-          selected.length > 0 &&
-          selectedLibrary() === 'private' &&
-          view !== 'trash' && <ShareFamilySelection ids={selected} />}
+        {selecting && selected.length > 0 && manage && view !== 'trash' && (
+          <ShareFamilySelection ids={selected} />
+        )}
         {selectionError && <Feedback error>{selectionError}</Feedback>}
         {revalidationError && (
           <Feedback error>

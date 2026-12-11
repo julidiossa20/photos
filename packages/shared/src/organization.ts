@@ -10,9 +10,15 @@ export const folderInputSchema = z.strictObject({
   name: collectionName,
   description: z.string().trim().max(2048).nullable().optional(),
   folderId: z.uuid().nullable().optional(),
+  permissions: z
+    .array(
+      z.strictObject({ id: z.uuid(), level: z.enum(['view', 'organize']) }),
+    )
+    .max(500)
+    .optional(),
 });
 export const folderUpdateSchema = folderInputSchema
-  .omit({ folderId: true })
+  .omit({ folderId: true, permissions: true })
   .partial()
   .refine((value) => Object.keys(value).length > 0);
 
@@ -79,10 +85,12 @@ export type OrganizationEntry = {
   folderCount: number;
   albumCount: number;
   smart?: boolean;
+  canOrganize?: boolean;
   path: FolderReference[];
 };
 export type OrganizationPage = {
   breadcrumbs: FolderReference[];
+  canOrganize?: boolean;
   items: OrganizationEntry[];
   nextOffset: number | null;
 };

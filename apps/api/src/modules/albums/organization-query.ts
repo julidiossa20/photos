@@ -7,6 +7,7 @@ import type {
 import type { DataSource, EntityManager } from 'typeorm';
 import type { z } from 'zod';
 import { HttpError } from '../../common/errors.js';
+import { currentFamily } from '../family/scope.js';
 import { albumStatistics } from './album-summary.js';
 
 type Query = z.output<typeof organizationQuerySchema>;
@@ -60,7 +61,8 @@ export async function listOrganization(
   const order = `item.kind DESC, ${sorts[sort]}`;
   // The ID stabilizes each page, but offsets can shift across requests when
   // another session changes the collection.
-  const [rows, breadcrumbs] = await Promise.all([
+  const member = currentFamily()?.role === 'reader';
+  const [rows, breadcrumbs, capabilities] = await Promise.all([
     db.query<Omit<OrganizationEntry, 'path'>[]>(
       `WITH page AS MATERIALIZED (
         SELECT * FROM (
@@ -77,6 +79,7 @@ export async function listOrganization(
       SELECT item.id, item.kind, item.name, item.description, item.smart, item.parent_id AS "folderId",
         item.created_at AS "createdAt", item.updated_at AS "updatedAt",
         album_cover.id AS "coverId",
+        ${member ? "COALESCE(family_scope.folder_level(item.parent_id) = 'organize',false) AND NOT item.smart" : 'true'} AS "canOrganize",
         CASE WHEN EXISTS (SELECT 1 FROM media photo WHERE photo.owner_id = item.owner_id AND photo.id = item.cover_id)
           THEN item.cover_id END AS "customCoverId",
         COALESCE(album_count.count, 0) AS count,
@@ -92,6 +95,12 @@ export async function listOrganization(
       [owner, folderId ?? null, term, kind ?? null, offset, pageSize + 1],
     ),
     folderId ? folderPaths(db, owner, [folderId]) : new Map(),
+    member && folderId
+      ? db.query(
+          "SELECT family_scope.folder_level($1) = 'organize' AS organize",
+          [folderId],
+        )
+      : [],
   ]);
   if (folderId && !breadcrumbs.has(folderId)) throw folderMissing();
   const page = rows.slice(0, pageSize);
@@ -101,6 +110,7 @@ export async function listOrganization(
   const paths =
     term && !parentOnly ? await folderPaths(db, owner, ids) : breadcrumbs;
   return {
+    canOrganize: !member || capabilities[0]?.organize === true,
     breadcrumbs: folderId ? (breadcrumbs.get(folderId) ?? []) : [],
     items: page.map((item) => ({
       ...item,

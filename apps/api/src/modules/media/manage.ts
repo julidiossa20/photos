@@ -196,6 +196,19 @@ export async function removeFromCatalog(
         'MEDIA_NOT_TRASHED',
         'Primero mueve el archivo a la papelera.',
       );
+    if (currentFamily()) {
+      const [pending] = await manager.query(
+        `SELECT 1 FROM public.family_contributions WHERE owner_id = $1 AND media_id = $2 AND state = 'pending'
+         UNION ALL SELECT 1 FROM public.family_removals WHERE owner_id = $1 AND media_id = $2 AND state = 'pending' LIMIT 1`,
+        [owner, id],
+      );
+      if (pending)
+        throw new HttpError(
+          409,
+          'MEDIA_CONSERVATION_REQUIRED',
+          'Resuelve las aportaciones y solicitudes pendientes antes de eliminar el archivo.',
+        );
+    }
     await manager.query(
       'UPDATE import_entries SET media_id = NULL WHERE owner_id = $1 AND media_id = $2',
       [owner, id],

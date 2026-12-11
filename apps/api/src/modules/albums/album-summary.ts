@@ -1,6 +1,7 @@
 import type { Album, MediaSearch } from '@photos/shared';
 import type { DataSource, EntityManager } from 'typeorm';
 import { HttpError } from '../../common/errors.js';
+import { currentFamily } from '../family/scope.js';
 import { mediaSearchConditions } from '../media/search.js';
 import { libraryVisibility } from '../media/timeline.js';
 
@@ -44,13 +45,28 @@ export async function readAlbum(
   owner: string,
   id: string,
 ) {
-  const [album]: Album[] = await db.query(`${albumQuery} AND item.id = $2`, [
+  const member = currentFamily()?.role === 'reader';
+  const query = member
+    ? albumQuery.replace(
+        'SELECT item.id,',
+        'SELECT COALESCE(family_scope.folder_level(item.folder_id) = \'organize\' AND item.rules IS NULL,false) AS "canOrganize",item.id,',
+      )
+    : albumQuery;
+  const [album]: Album[] = await db.query(`${query} AND item.id = $2`, [
     owner,
     id,
   ]);
   if (!album) throw noAlbum();
   return album.rules
-    ? { ...album, ...(await smartAlbumStats(db, owner, album.rules)) }
+    ? {
+        ...album,
+        ...(await smartAlbumStats(
+          db,
+          owner,
+          album.rules,
+          member ? album.folderId : undefined,
+        )),
+      }
     : album;
 }
 
@@ -58,12 +74,19 @@ export async function smartAlbumStats(
   db: DataSource | EntityManager,
   owner: string,
   rules: MediaSearch,
+  restrictFolder?: string | null,
 ) {
   const parameters = [owner];
   const conditions = [
     libraryVisibility,
     ...mediaSearchConditions(rules, (value) => `$${parameters.push(value)}`),
   ];
+  if (restrictFolder !== undefined) {
+    parameters.push(restrictFolder ?? '');
+    conditions.push(
+      `family_scope.media_in_root(item.id,family_scope.root(nullif(${parameters.length},'')::uuid))`,
+    );
+  }
   const [stats]: { count: number; coverId: string | null }[] = await db.query(
     `SELECT count(*)::integer AS count,
       min(item.id::text) FILTER (WHERE job.status = 'ready') AS "coverId"

@@ -1,8 +1,10 @@
 import { readConfig } from '../../config/env.js';
 import { makeDataSource } from '../../database/data-source.js';
+import { maintenanceCatalog } from '../family/maintenance.js';
 import { importLooseFiles } from '../imports/loose-files.js';
 import { inspectLibraryStorage } from '../storage/reconcile.js';
 import { storageSettings } from '../storage/settings.js';
+import { recoverLegacyCatalog } from './recover-legacy.js';
 import { reconcileMetadataSnapshots } from './snapshots.js';
 
 try {
@@ -27,6 +29,17 @@ try {
       const result = await reconcileMetadataSnapshots(db, storage);
       console.log(JSON.stringify(result));
       if (result.failed) process.exitCode = 1;
+    } else if (
+      command === 'recover-legacy' &&
+      args.length === 2 &&
+      args[0] &&
+      args[1]
+    ) {
+      console.log(
+        JSON.stringify(
+          await recoverLegacyCatalog(db, storage, args[0], args[1]),
+        ),
+      );
     } else if (command === 'add') {
       const [ownerId, batchId, ...inputs] = args;
       if (!ownerId || !batchId || !inputs.length)
@@ -37,7 +50,8 @@ try {
       process.once('SIGTERM', cancel);
       try {
         const result = await importLooseFiles(db, storage, {
-          ownerId,
+          ownerId: await maintenanceCatalog(db, ownerId),
+          importedBy: ownerId,
           batchId,
           inputs,
           signal: controller.signal,
@@ -56,7 +70,7 @@ try {
   }
 } catch {
   console.error(
-    'Comprueba PostgreSQL y el volumen. Uso: catalog inspect, catalog reconcile [--rebuild] o catalog add <propietario> <lote> <archivos-o-carpetas>.',
+    'Comprueba PostgreSQL y el volumen. Uso: catalog inspect, catalog reconcile [--rebuild] o catalog add <administrador> <lote> <archivos-o-carpetas> o catalog recover-legacy <administrador> <catálogo-histórico>.',
   );
   process.exitCode = 1;
 }

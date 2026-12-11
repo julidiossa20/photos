@@ -5,8 +5,6 @@ import { Avatar } from '../core/Avatar';
 import { PageHeading } from '../core/PageHeading';
 import { Panel } from '../core/Panel';
 import { AccountSessions } from './AccountSessions';
-import { FamilyAccounts } from './FamilyAccounts';
-import { useFamilyStatus } from './Library/familyState';
 import { HelpLink } from './Help/HelpLink';
 import { PasswordChangeForm } from './PasswordChangeForm';
 import styles from './ProfilePage.module.css';
@@ -14,7 +12,6 @@ import styles from './ProfilePage.module.css';
 export function ProfilePage() {
   const { session, clear } = useSession();
   const navigate = useNavigate();
-  const { status } = useFamilyStatus();
   if (session.state !== 'authenticated') return null;
   const { name, email, role, createdAt } = session.user;
   return (
@@ -77,9 +74,7 @@ export function ProfilePage() {
           />
         )}
       </Panel>
-      <div id="family-accounts">
-        {status?.role === 'administrator' && <FamilyAccounts />}
-      </div>
+      <div id="family-accounts"></div>
     </div>
   );
 }

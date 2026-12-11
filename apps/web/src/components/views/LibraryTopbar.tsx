@@ -1,6 +1,6 @@
 import { type FormEvent, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { selectedLibrary, selectLibrary } from '../../services/api';
+import { changeLibraryMode, errorMessage } from '../../services/api';
 import { Avatar } from '../core/Avatar';
 import { Button, ButtonLink } from '../core/Button';
 import { Icon } from '../core/Icon';
@@ -61,8 +61,9 @@ export function LibraryTopbar({
 }) {
   const { pathname, search } = useLocation();
   const navigate = useNavigate();
-  const { status } = useFamilyStatus();
-  const family = selectedLibrary() === 'family';
+  const status = useFamilyStatus();
+  const [changingMode, setChangingMode] = useState(false);
+  const [modeError, setModeError] = useState('');
   const query = new URLSearchParams(search);
   function find(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -101,19 +102,27 @@ export function LibraryTopbar({
         </form>
       </div>
       <div className={styles.topEnd}>
-        <select
-          aria-label="Biblioteca activa"
-          value={selectedLibrary()}
-          onChange={(event) => {
-            if (event.target.value === 'private') selectLibrary();
-            else if (status?.role) selectLibrary(status.role);
-          }}
-        >
-          <option value="private">Privada</option>
-          <option value="family" disabled={!status?.role}>
-            Familiar
-          </option>
-        </select>
+        {status?.role === 'administrator' && (
+          <select
+            aria-label="Modo de acceso"
+            value={status.admin ? 'admin' : 'profile'}
+            disabled={changingMode}
+            onChange={(event) => {
+              setChangingMode(true);
+              setModeError('');
+              void changeLibraryMode(
+                event.currentTarget.value === 'admin',
+              ).catch((failure) => {
+                setModeError(errorMessage(failure));
+                setChangingMode(false);
+              });
+            }}
+          >
+            <option value="profile">Mi perfil</option>
+            <option value="admin">Administrador</option>
+          </select>
+        )}
+        {modeError && <span role="alert">{modeError}</span>}
         <Link
           className={styles.mobileSearch}
           to="/library?search=1"
@@ -121,13 +130,10 @@ export function LibraryTopbar({
         >
           <Icon name="search" />
         </Link>
-        {(!family || (status?.role && status.role !== 'reader')) && (
-          <ButtonLink to="/library/manage#upload" aria-label="Subir contenido">
-            <Icon name="plus" />{' '}
-            <span className={styles.uploadLabel}>Subir</span>
-            <span className={styles.uploadAssist}>Subir archivos</span>
-          </ButtonLink>
-        )}
+        <ButtonLink to="/library/manage#upload" aria-label="Subir contenido">
+          <Icon name="plus" /> <span className={styles.uploadLabel}>Subir</span>
+          <span className={styles.uploadAssist}>Subir archivos</span>
+        </ButtonLink>
         <details
           className={styles.account}
           key={pathname + search}
@@ -145,9 +151,6 @@ export function LibraryTopbar({
             <div className={styles.accountName}>{name}</div>
             <Link to="/profile">Perfil</Link>
             <Link to="/profile#sessions">Sesiones</Link>
-            <Link to="/library/family">
-              Biblioteca familiar{status?.invited && ' · Invitación'}
-            </Link>
             <Appearance />
             <Button
               type="button"

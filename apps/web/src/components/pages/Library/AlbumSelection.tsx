@@ -19,11 +19,13 @@ export function AlbumSelection({
   onAdded,
   onBusy,
   mediaId,
+  readOnly = false,
 }: {
   ids: string[];
   onAdded?(message: string, added: string[], complete: boolean): void;
   onBusy?(busy: boolean): void;
   mediaId?: string;
+  readOnly?: boolean;
 }) {
   const [selected, setSelected] = useState<string[]>([]);
   const [memberships, setMemberships] = useState<FolderReference[]>([]);
@@ -38,6 +40,7 @@ export function AlbumSelection({
   const [recents, setRecents] = useState<Album[]>([]);
   const stop = useRef(false);
   useEffect(() => {
+    if (readOnly) return;
     const request = new AbortController();
     void Promise.allSettled(
       recentDestinations(account, 'albums').map(({ id }) =>
@@ -52,7 +55,7 @@ export function AlbumSelection({
         );
     });
     return () => request.abort();
-  }, [account]);
+  }, [account, readOnly]);
   const membershipRequest = useRef<AbortController>(null);
   useEffect(() => {
     if (!mediaId) return;
@@ -137,6 +140,18 @@ export function AlbumSelection({
           : current,
     );
   }
+  if (readOnly)
+    return error ? (
+      <Feedback error>{error}</Feedback>
+    ) : memberships.length ? (
+      <ul>
+        {memberships.map(({ id, name }) => (
+          <li key={id}>
+            <Link to={`/library?album=${id}`}>{name}</Link>
+          </li>
+        ))}
+      </ul>
+    ) : null;
   return (
     <div className={styles.albumForm}>
       {memberships.length > 0 && (
@@ -151,6 +166,7 @@ export function AlbumSelection({
           </ul>
         </div>
       )}
+      <p>Añadir a un álbum puede ampliar quién ve las fotografías.</p>
       {recents.length > 0 && (
         <div className={styles.actions}>
           <strong>Álbumes recientes</strong>

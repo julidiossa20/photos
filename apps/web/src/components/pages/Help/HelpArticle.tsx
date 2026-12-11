@@ -1,6 +1,7 @@
 import { images } from 'virtual:photos-help';
 import { createElement, type ReactNode, useEffect } from 'react';
 import { Link } from 'react-router-dom';
+import { libraryRouteAllowed } from '../../../services/api';
 import { ButtonLink } from '../../core/Button';
 import { Icon } from '../../core/Icon';
 import { PageHeading } from '../../core/PageHeading';
@@ -21,7 +22,7 @@ const destinations: Partial<Record<HelpArticleId, [string, string]>> = {
   organize: ['/library/organize', 'Ir a Organizar'],
   imports: ['/library/manage', 'Abrir Importaciones'],
   storage: ['/library/storage', 'Abrir Almacenamiento'],
-  family: ['/library/family', 'Abrir Biblioteca familiar'],
+  family: ['/library/family', 'Ver mis aportaciones y solicitudes'],
   account: ['/profile', 'Ir a Perfil'],
   examples: ['/library', 'Ir a Fotografías'],
 };
@@ -162,7 +163,7 @@ export function HelpArticle({
           article.nodes,
           article.id === 'examples' ? article : undefined,
         )}
-        {destination && (
+        {destination && libraryRouteAllowed(destination[0], '') && (
           <footer>
             <ButtonLink to={destination[0]}>
               {destination[1]} <Icon name="next" />

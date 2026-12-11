@@ -63,7 +63,6 @@ export function takeoutRoutes(
   config: Config,
   storage?: StorageSettings,
   familyDb?: DataSource,
-  forceFamily = false,
 ) {
   const router = Router();
   const protectWeb = csrf(config);
@@ -71,9 +70,9 @@ export function takeoutRoutes(
     res.set('Cache-Control', 'private, no-store');
     next();
   });
-  if (familyDb) router.use(familyContext(familyDb, { forceFamily }));
+  if (familyDb) router.use(familyContext(familyDb));
   const inboxFor = (email: string) =>
-    !currentFamily() &&
+    (!currentFamily() || currentFamily()?.role === 'administrator') &&
     storage &&
     config.TAKEOUT_INBOX_OWNER === email.toLowerCase()
       ? config.TAKEOUT_INBOX
@@ -350,19 +349,6 @@ export function takeoutRoutes(
     },
   ) {
     const { albumIds, tagIds } = options;
-    if (
-      currentFamily()?.role === 'collaborator' &&
-      (albumIds?.length ||
-        tagIds?.length ||
-        options.newAlbumName ||
-        options.preserveFolders ||
-        (options.groupAlbums && Object.keys(options.groupAlbums).length))
-    )
-      throw new HttpError(
-        403,
-        'FAMILY_ACCESS_DENIED',
-        'La administración organiza las aportaciones antes de publicarlas.',
-      );
     if (albumIds?.length) {
       const albums: { count: number }[] = await db.query(
         'SELECT count(*)::integer AS count FROM albums WHERE owner_id = $1 AND id = ANY($2::uuid[]) AND rules IS NULL',

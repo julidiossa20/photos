@@ -22,6 +22,11 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 beforeEach(() => {
+  vi.spyOn(api, 'familyStatus').mockResolvedValue({
+    role: 'administrator',
+    admin: true,
+    epoch: '0',
+  });
   vi.spyOn(api, 'mediaTimeline').mockResolvedValue({ months: [], undated: 0 });
 });
 function show(path: string, session: Session) {
@@ -119,7 +124,7 @@ describe('Rutas iniciales', () => {
       },
     });
     fireEvent.click(
-      screen.getByRole('link', { name: 'Ayuda sobre Organizar' }),
+      await screen.findByRole('link', { name: 'Ayuda sobre Organizar' }),
     );
     expect(
       await screen.findByRole('heading', { name: 'Organizar tu biblioteca' }),
@@ -739,7 +744,7 @@ describe('Rutas iniciales', () => {
     expect(screen.getByRole('button', { name: 'Crear cuenta' })).toBeTruthy();
   });
 
-  it('presenta el perfil de la cuenta autenticada', () => {
+  it('presenta el perfil de la cuenta autenticada', async () => {
     vi.spyOn(api, 'listSessions').mockResolvedValue([]);
     show('/profile', {
       state: 'authenticated',
@@ -751,7 +756,7 @@ describe('Rutas iniciales', () => {
         createdAt: '2025-01-01T00:00:00Z',
       },
     });
-    expect(screen.getByRole('heading', { name: 'Perfil' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'Perfil' })).toBeTruthy();
     expect(screen.getByText('ada@example.test')).toBeTruthy();
     expect(screen.getByText('Miembro de la familia')).toBeTruthy();
     expect(
@@ -770,17 +775,21 @@ describe('Rutas iniciales', () => {
     ]);
     vi.spyOn(api, 'familyStatus').mockResolvedValue({
       role: 'administrator',
-      invited: false,
+      admin: true,
+      epoch: '0',
     });
     vi.spyOn(api, 'familyAccounts').mockResolvedValue({
       registrationEnabled: false,
       registrationAllowed: true,
+      counts: { contributions: 0, removals: 0, unorganized: 0 },
       accounts: [
         {
           id: 'family',
           name: 'Mariana',
           email: 'mariana@example.test',
-          role: 'collaborator',
+          role: 'reader',
+          installationRole: 'USER',
+          protected: false,
           accepted: true,
           state: 'active',
           lastAccess: null,
@@ -811,7 +820,7 @@ describe('Rutas iniciales', () => {
         createdAt: '2025-01-01T00:00:00Z',
       },
     });
-    expect(screen.getByText('Administrador', { exact: true })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'Perfil' })).toBeTruthy();
     expect(
       screen.queryByLabelText('Contraseña actual', { exact: true }),
     ).toBeNull();
@@ -821,8 +830,16 @@ describe('Rutas iniciales', () => {
       screen.getByRole('button', { name: 'Cerrar sesión remota' }),
     );
     await waitFor(() => expect(revoke).toHaveBeenCalledWith('remote'));
-    await screen.findByRole('heading', { name: 'Cuentas familiares' });
-    fireEvent.click(screen.getByText('Mariana · Activa · Colaborador'));
+    const control = screen.getAllByRole('link', {
+      name: 'Centro de control',
+    })[0];
+    if (!control) throw new Error('Falta el Centro de control');
+    fireEvent.click(control);
+    await screen.findByRole('heading', { name: 'Centro de control' });
+    fireEvent.change(await screen.findByLabelText('Usuario', { exact: true }), {
+      target: { value: 'family' },
+    });
+    fireEvent.click(screen.getByRole('tab', { name: 'Seguridad' }));
     fireEvent.click(
       screen.getByRole('button', { name: 'Restablecer contraseña' }),
     );
@@ -895,7 +912,9 @@ describe('Rutas iniciales', () => {
         createdAt: '2025-01-01T00:00:00Z',
       },
     });
-    expect(screen.getByRole('heading', { name: 'Fotografías' })).toBeTruthy();
+    expect(
+      await screen.findByRole('heading', { name: 'Fotografías' }),
+    ).toBeTruthy();
     fireEvent.click(screen.getByRole('link', { name: 'Subir contenido' }));
     const file = new File(['bytes'], 'synthetic.png', { type: 'image/png' });
     fireEvent.change(await screen.findByLabelText('Seleccionar archivos'), {

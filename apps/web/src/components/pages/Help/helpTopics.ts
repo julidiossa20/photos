@@ -5,13 +5,19 @@ export const helpGoals = [
     title: 'Administrar cuentas familiares',
     icon: 'settings',
     article: 'family',
-    anchor: 'administrar-cuentas-familiares',
+    anchor: 'administrar-recuerdos-y-cuentas',
   },
   {
-    title: 'Compartir fotos con mi familia',
+    title: 'Enviar una aportación',
     icon: 'photos',
     article: 'family',
-    anchor: 'compartir-fotografías-existentes',
+    anchor: 'enviar-una-aportación',
+  },
+  {
+    title: 'Solicitar que retiren una fotografía',
+    icon: 'trash',
+    article: 'family',
+    anchor: 'solicitar-que-retiren-una-fotografía',
   },
   {
     title: 'Revisar el almacenamiento',

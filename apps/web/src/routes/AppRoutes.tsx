@@ -1,9 +1,8 @@
 import { lazy, Suspense } from 'react';
-import { Route, Routes } from 'react-router-dom';
+import { Navigate, Route, Routes } from 'react-router-dom';
 import { Feedback } from '../components/core/Feedback';
 import { LoginPage } from '../components/pages/Auth/LoginPage';
 import { RegisterPage } from '../components/pages/Auth/RegisterPage';
-import { DashboardPage } from '../components/pages/DashboardPage';
 import { HomePage } from '../components/pages/HomePage';
 import { AlbumsPage } from '../components/pages/Library/AlbumsPage';
 import { LibraryManagement } from '../components/pages/Library/LibraryManagement';
@@ -16,9 +15,15 @@ import { ProfilePage } from '../components/pages/ProfilePage';
 import { AuthLayout } from '../components/views/AuthLayout';
 import { LibraryLayout } from '../components/views/LibraryLayout';
 import { SiteLayout } from '../components/views/SiteLayout';
+import { LibraryAccess } from './LibraryAccess';
 import { RequireSession } from './RequireSession';
 
 const HelpPage = lazy(() => import('../components/pages/Help/HelpPage'));
+const FamilyAccounts = lazy(() =>
+  import('../components/pages/FamilyAccounts').then(({ FamilyAccounts }) => ({
+    default: FamilyAccounts,
+  })),
+);
 const FamilyLibraryPage = lazy(
   () => import('../components/pages/Library/FamilyLibraryPage'),
 );
@@ -39,56 +44,71 @@ export function AppRoutes() {
         <Route path="register" element={<RegisterPage />} />
       </Route>
       <Route element={<RequireSession />}>
-        <Route element={<LibraryLayout />}>
-          <Route path="dashboard" element={<DashboardPage />} />
-          <Route path="library" element={<LibraryPage />} />
-          <Route path="library/manage" element={<LibraryManagement />} />
-          <Route
-            path="library/family"
-            element={
-              <Suspense
-                fallback={<Feedback>Cargando biblioteca familiar…</Feedback>}
-              >
-                <FamilyLibraryPage />
-              </Suspense>
-            }
-          />
-          <Route
-            path="library/storage"
-            element={
-              <Suspense
-                fallback={<Feedback>Cargando Almacenamiento…</Feedback>}
-              >
-                <StoragePage />
-              </Suspense>
-            }
-          />
-          <Route path="library/organize" element={<ReviewCenter />} />
-          <Route path="library/albums" element={<AlbumsPage />} />
-          <Route path="library/tags" element={<TagsPage />} />
-          <Route
-            path="library/places"
-            element={
-              <Suspense fallback={<Feedback>Cargando mapa…</Feedback>}>
-                <PlacesPage />
-              </Suspense>
-            }
-          />
-          <Route
-            path="library/albums/folders/:folderId"
-            element={<AlbumsPage />}
-          />
-          <Route path="profile" element={<ProfilePage />} />
-          <Route
-            path="help/:article?"
-            element={
-              <Suspense fallback={<Feedback>Cargando Ayuda…</Feedback>}>
-                <HelpPage />
-              </Suspense>
-            }
-          />
+        <Route element={<LibraryAccess />}>
+          <Route element={<LibraryLayout />}>
+            <Route
+              path="dashboard"
+              element={<Navigate to="/library" replace />}
+            />
+            <Route path="library" element={<LibraryPage />} />
+            <Route
+              path="library/control"
+              element={
+                <Suspense
+                  fallback={<Feedback>Cargando Centro de control…</Feedback>}
+                >
+                  <FamilyAccounts />
+                </Suspense>
+              }
+            />
+            <Route path="library/manage" element={<LibraryManagement />} />
+            <Route
+              path="library/family"
+              element={
+                <Suspense
+                  fallback={<Feedback>Cargando biblioteca familiar…</Feedback>}
+                >
+                  <FamilyLibraryPage />
+                </Suspense>
+              }
+            />
+            <Route
+              path="library/storage"
+              element={
+                <Suspense
+                  fallback={<Feedback>Cargando Almacenamiento…</Feedback>}
+                >
+                  <StoragePage />
+                </Suspense>
+              }
+            />
+            <Route path="library/organize" element={<ReviewCenter />} />
+            <Route path="library/albums" element={<AlbumsPage />} />
+            <Route path="library/tags" element={<TagsPage />} />
+            <Route
+              path="library/places"
+              element={
+                <Suspense fallback={<Feedback>Cargando mapa…</Feedback>}>
+                  <PlacesPage />
+                </Suspense>
+              }
+            />
+            <Route
+              path="library/albums/folders/:folderId"
+              element={<AlbumsPage />}
+            />
+            <Route path="profile" element={<ProfilePage />} />
+            <Route
+              path="help/:article?"
+              element={
+                <Suspense fallback={<Feedback>Cargando Ayuda…</Feedback>}>
+                  <HelpPage />
+                </Suspense>
+              }
+            />
+          </Route>
+          <Route path="library/:id" element={<MediaViewerPage />} />
         </Route>
-        <Route path="library/:id" element={<MediaViewerPage />} />
       </Route>
     </Routes>
   );

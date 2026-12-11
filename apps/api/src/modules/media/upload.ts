@@ -77,6 +77,15 @@ export function uploadOriginal(
         'INVALID_CONTENT_TYPE',
         'Envía los bytes del archivo sin compresión HTTP.',
       );
+    const { folder: folders } = parseInput(
+      z.strictObject({
+        folder: z.union([z.uuid(), z.array(z.uuid()).max(50)]).optional(),
+      }),
+      req.query,
+    );
+    const suggestedFolders = [
+      ...new Set(typeof folders === 'string' ? [folders] : (folders ?? [])),
+    ];
     const originalName = fileName(req);
     const idempotencyKey = parseInput(z.uuid(), req.get('x-photos-upload-id'));
     const length = req.get('content-length');
@@ -109,11 +118,12 @@ export function uploadOriginal(
         ownerId: libraryOwner(res.locals),
         sourceKey: `upload:${idempotencyKey}`,
         originalName,
+        suggestedFolders,
         input: req,
         expectedBytes,
         signal: controller.signal,
       });
-      if (currentFamily()?.role === 'collaborator')
+      if (currentFamily()?.role === 'reader')
         res.status(202).json({ pending: true });
       else res.status(201).json(result);
     } catch (error) {

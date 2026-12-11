@@ -10,6 +10,8 @@ type FamilyScope = {
   actor: string;
   role: FamilyRole;
   epoch: string;
+  session: string;
+  intake: boolean;
   write: boolean;
   adminOnly: boolean;
 };
@@ -32,45 +34,57 @@ export function requireFamilyAdministrator() {
   scope.adminOnly = true;
 }
 
-export function familyContext(
-  db: DataSource,
-  { forceFamily = false } = {},
-): RequestHandler {
+const effectiveMember = `SELECT membership.library_id AS owner,
+  CASE WHEN membership.role = 'administrator' AND session.family_admin_mode THEN 'administrator' ELSE 'reader' END AS role,
+  account.authorization_epoch::text AS epoch
+  FROM public.family_members membership JOIN public.libraries library ON library.id = membership.library_id
+  JOIN public.users account ON account.id = membership.user_id
+  JOIN public.sessions session ON session.user_id = account.id
+  WHERE library.personal_owner IS NULL AND membership.user_id = $1 AND session.id = $2
+    AND session.revoked_at IS NULL AND session.expires_at > now() AND membership.accepted
+    AND account.state = 'active' AND NOT account.password_temporary`;
+
+export function familyContext(db: DataSource): RequestHandler {
   return async (req, res, next) => {
-    const requested = req.get('x-photos-library');
-    if (!forceFamily && requested === undefined) {
-      next();
-      return;
-    }
-    if (!forceFamily && requested !== 'family')
-      throw new HttpError(
-        400,
-        'INVALID_LIBRARY',
-        'No se reconoció la biblioteca activa.',
-      );
     const actor = currentUser(res.locals).id;
-    const [member]: { owner: string; role: FamilyRole; epoch: string }[] =
-      await db.query(
-        `SELECT membership.library_id AS owner, membership.role, account.authorization_epoch::text AS epoch
-        FROM family_members membership JOIN libraries library ON library.id = membership.library_id
-        JOIN users account ON account.id = membership.user_id
-        WHERE library.personal_owner IS NULL AND membership.user_id = $1 AND membership.accepted AND account.state = 'active' AND NOT account.password_temporary`,
-        [actor],
-      );
+    const session = String(res.locals.sessionId);
+    const [member]: Pick<FamilyScope, 'owner' | 'role' | 'epoch'>[] =
+      await db.query(effectiveMember, [actor, session]);
+    if (!member) throw forbidden();
     const write = req.method !== 'GET' && req.method !== 'HEAD';
-    const intake =
-      req.method === 'POST' &&
-      (/\/takeout$/.test(req.baseUrl) ||
-        (/\/media$/.test(req.baseUrl) && req.path === '/upload'));
-    if (
-      !member ||
-      (write &&
-        member.role !== 'administrator' &&
-        !(intake && member.role === 'collaborator'))
-    )
-      throw forbidden();
+    const base = req.baseUrl.toLowerCase();
+    const path = req.path.toLowerCase().replace(/\/$/, '') || '/';
+    const media = base.endsWith('/media');
+    const albums = base.endsWith('/albums');
+    const intake = media && req.method === 'POST' && path === '/upload';
+    const personal =
+      media &&
+      ((req.method === 'PATCH' && /^\/[^/]+$/.test(path)) ||
+        (req.method === 'POST' && /^\/[^/]+\/request-removal$/.test(path)));
+    const organization =
+      albums &&
+      ((req.method === 'POST' &&
+        /^\/(?:folders|organization\/(?:move|memberships)|[^/]+\/items)?$/.test(
+          path,
+        )) ||
+        (req.method === 'PATCH' && /^\/(?:folders\/)?[^/]+$/.test(path)));
+    const managementRead =
+      !write &&
+      (base.endsWith('/takeout') ||
+        (media &&
+          (/^\/(review|management|storage)(\/|$)/.test(path) ||
+            (path === '/' &&
+              typeof req.query.view === 'string' &&
+              !['library', 'favorites'].includes(req.query.view)) ||
+            req.query.review !== undefined ||
+            req.query.need !== undefined ||
+            req.query.import !== undefined)) ||
+        (albums && path === '/origins'));
+    const adminOnly =
+      managementRead || (write && !intake && !personal && !organization);
+    if (adminOnly && member.role !== 'administrator') throw forbidden();
     requestScope.run(
-      { ...member, actor, write, adminOnly: write && !intake },
+      { ...member, actor, session, write, intake, adminOnly },
       next,
     );
   };
@@ -88,25 +102,31 @@ export async function lockFamily(
 
 async function setScope(query: QueryRunner['query'], scope: FamilyScope) {
   if (scope.write) await lockFamily({ query }, scope.owner);
-  const [member]: { role: FamilyRole; epoch: string }[] = await query(
-    `SELECT member.role, account.authorization_epoch::text AS epoch FROM public.family_members member JOIN public.users account ON account.id = member.user_id
-      WHERE library_id = $1 AND user_id = $2 AND accepted AND account.state = 'active' AND NOT account.password_temporary`,
-    [scope.owner, scope.actor],
+  const [member]: Pick<FamilyScope, 'owner' | 'role' | 'epoch'>[] = await query(
+    effectiveMember,
+    [scope.actor, scope.session],
   );
   if (
     !member ||
+    member.owner !== scope.owner ||
     member.role !== scope.role ||
-    member.epoch !== scope.epoch ||
-    (scope.write && member.role === 'reader') ||
-    (scope.adminOnly && member.role !== 'administrator')
+    member.epoch !== scope.epoch
   )
     throw forbidden();
   await query(
     `SELECT set_config('search_path', 'family_scope, public', true),
         set_config('photos.family_owner', $1, true),
         set_config('photos.family_actor', $2, true),
-        set_config('photos.family_write', $3, true)`,
-    [scope.owner, scope.actor, scope.write ? 'on' : 'off'],
+        set_config('photos.family_write', $3, true),
+        set_config('photos.family_admin', $4, true),
+        set_config('photos.family_intake', $5, true)`,
+    [
+      scope.owner,
+      scope.actor,
+      scope.write ? 'on' : 'off',
+      scope.role === 'administrator' ? 'on' : 'off',
+      scope.intake ? 'on' : 'off',
+    ],
   );
 }
 

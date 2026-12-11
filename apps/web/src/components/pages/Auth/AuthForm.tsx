@@ -80,8 +80,8 @@ export function AuthForm({
       <h1>{registering ? 'Crea tu cuenta' : 'Inicia sesión'}</h1>
       <p>
         {registering
-          ? 'Accede a tu espacio personal desde la web o Android.'
-          : 'Entra para ver tu panel y consultar tu perfil.'}
+          ? 'Solicita una cuenta para acceder a las fotografías familiares.'
+          : 'Entra para ver tus fotografías.'}
       </p>
       {!registering && registered && (
         <p role="status">

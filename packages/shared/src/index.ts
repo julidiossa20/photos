@@ -9,15 +9,14 @@ export {
   albumUpdateSchema,
 } from './albums.js';
 export {
-  type FamilyMember,
+  type FamilyPermissionChange,
+  type FamilyPermissionPage,
+  type FamilyPermissionRow,
   type FamilyRole,
   type FamilyStatus,
-  familyAccessSchema,
-  familyInvitationSchema,
   familyMemberRoleSchema,
   familyRoleSchema,
   familyRoles,
-  familyShareSchema,
 } from './family.js';
 export type {
   FileIntegrity,

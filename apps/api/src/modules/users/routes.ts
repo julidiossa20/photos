@@ -14,6 +14,7 @@ import {
   currentUser,
   requireRole,
 } from '../auth/session-middleware.js';
+import { familyContext, requireFamilyAdministrator } from '../family/scope.js';
 import { getAdminAccess, getProfile } from './controller.js';
 
 export function usersRoutes(
@@ -26,10 +27,23 @@ export function usersRoutes(
   const session = authenticate(service);
   const limit = createRateLimiter({ windowMs: 15 * 60_000, limit: 15 });
   const protectWeb = csrf(config);
-  const admin = requireRole('ADMIN');
+  const principal = requireRole('ADMIN');
+  const family = familyContext(db);
+  const admin: import('express').RequestHandler = (_req, _res, next) => {
+    requireFamilyAdministrator();
+    next();
+  };
 
   router.get('/me', https, authenticate(service, true), getProfile);
-  router.get('/admin', https, session, admin, getAdminAccess);
+  router.get(
+    '/admin',
+    https,
+    session,
+    principal,
+    family,
+    admin,
+    getAdminAccess,
+  );
   router.get('/admin/accounts', https, session, admin, async (req, res) => {
     validateRoute(req);
     res.set('Cache-Control', 'private, no-store');
@@ -80,6 +94,8 @@ export function usersRoutes(
       else next();
     },
     session,
+    principal,
+    family,
     admin,
     async (req, res) => {
       parseInput(z.strictObject({}), req.query);

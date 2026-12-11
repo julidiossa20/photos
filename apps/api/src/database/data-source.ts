@@ -24,8 +24,10 @@ import { Phase05ImportRecovery1760000017000 } from './migrations/1760000017000-p
 import { Phase05ImportReport1760000018000 } from './migrations/1760000018000-phase05-import-report.js';
 import { PhotoGroups1760000019000 } from './migrations/1760000019000-photo-groups.js';
 import { SmartAlbums1760000020000 } from './migrations/1760000020000-smart-albums.js';
-import { FamilyAccess1760000022000 } from './migrations/1760000022000-family-access.js';
 import { FamilyLibrary1760000021000 } from './migrations/1760000021000-family-library.js';
+import { FamilyAccess1760000022000 } from './migrations/1760000022000-family-access.js';
+import { FamilyAccountPermissions1760000023000 } from './migrations/1760000023000-family-account-permissions.js';
+import { FamilyConsolidation1760000024000 } from './migrations/1760000024000-family-consolidation.js';
 
 export function makeDataSource(
   config: Pick<Config, 'DATABASE_URL' | 'DB_POOL_MAX'>,
@@ -63,6 +65,8 @@ export function makeDataSource(
       SmartAlbums1760000020000,
       FamilyLibrary1760000021000,
       FamilyAccess1760000022000,
+      FamilyAccountPermissions1760000023000,
+      FamilyConsolidation1760000024000,
     ],
   });
 }

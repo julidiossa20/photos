@@ -1,0 +1,490 @@
+import { execFileSync } from 'node:child_process';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { Readable } from 'node:stream';
+import request from 'supertest';
+import { expect, it } from 'vitest';
+import { createApp } from '../src/app.js';
+import { readConfig } from '../src/config/env.js';
+import { makeDataSource } from '../src/database/data-source.js';
+import { registerOriginal } from '../src/modules/media/catalog.js';
+import { recoverLegacyCatalog } from '../src/modules/media/recover-legacy.js';
+import { processNext } from '../src/modules/processing/worker.js';
+import { initializeVolume } from '../src/modules/storage/volume.js';
+import { migrateTestDatabase } from './migrate-test-db.js';
+
+const url = process.env.TEST_DATABASE_URL;
+const prefix = '/api/v1';
+const origin = 'http://localhost:5173';
+const csrf = { Origin: origin, 'X-CSRF-Protection': '1' };
+const image = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAAXNSR0IArs4c6QAAAARnQU1BAACxjwv8YQUAAAAJcEhZcwAADsMAAA7DAcdvqGQAAAANSURBVBhXY2Bg+P8fAAMCAf/Jsq3uAAAAAElFTkSuQmCC',
+  'base64',
+);
+
+it.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
+  'consolida la galería familiar y modera aportaciones y solicitudes',
+  async () => {
+    if (!url || new URL(url).pathname !== '/photos_test')
+      throw new Error('Se requiere photos_test.');
+    const adminDb = await makeDataSource({
+      DATABASE_URL: url,
+      DB_POOL_MAX: 3,
+    }).initialize();
+    const testDatabase = `photos_family_http_${randomUUID().replaceAll('-', '')}`;
+    const testUrl = new URL(url);
+    testUrl.pathname = `/${testDatabase}`;
+    await adminDb.query(`CREATE DATABASE "${testDatabase}"`);
+    const root = await mkdtemp(join(tmpdir(), 'photos-family-'));
+    const storage = { root, volumeId: randomUUID(), maxBytes: 1024 * 1024 };
+    const config = readConfig({
+      NODE_ENV: 'test',
+      DATABASE_URL: testUrl.href,
+      WEB_ORIGINS: origin,
+      LOG_LEVEL: 'silent',
+      JWT_SECRET: randomBytes(32).toString('base64url'),
+      MEDIA_ROOT: root,
+      MEDIA_VOLUME_ID: storage.volumeId,
+      MEDIA_MAX_BYTES: String(storage.maxBytes),
+    });
+    const db = await makeDataSource(config).initialize();
+    try {
+      await initializeVolume(storage);
+      await migrateTestDatabase(db);
+      const { app } = createApp(config, db);
+      const create = async (name: string) => {
+        const agent = request.agent(app);
+        const credentials = {
+          email: `${randomUUID()}@example.test`,
+          password: 'passphrase-test-only',
+        };
+        await agent
+          .post(prefix + '/auth/web/register')
+          .set(csrf)
+          .send({ ...credentials, name })
+          .expect(204);
+        const [user] = await db.query('SELECT id FROM users WHERE email = $1', [
+          credentials.email,
+        ]);
+        const login = () =>
+          agent
+            .post(prefix + '/auth/web/login')
+            .set(csrf)
+            .send(credentials)
+            .expect(204);
+        return { agent, id: user.id as string, login, credentials };
+      };
+      const admin = await create('Administración');
+      const first = await create('Primer miembro');
+      const second = await create('Segundo miembro');
+      const withoutFolders = await create('Miembro sin carpeta');
+      await db.query(
+        "UPDATE users SET state = 'active',role = 'ADMIN' WHERE id = $1",
+        [admin.id],
+      );
+      await admin.login();
+      await admin.agent.get(prefix + '/family/accounts').expect(403);
+      await admin.agent
+        .patch(prefix + '/family/mode')
+        .set(csrf)
+        .send({ admin: true })
+        .expect(204);
+      for (const member of [first, second, withoutFolders]) {
+        await admin.agent
+          .post(prefix + '/family/accounts/' + member.id)
+          .set(csrf)
+          .send({ action: 'approve' })
+          .expect(204);
+        await member.login();
+      }
+      await first.agent
+        .patch(prefix + '/family/mode')
+        .set(csrf)
+        .send({ admin: true })
+        .expect(403);
+      await admin.agent
+        .patch(prefix + '/family/members/' + admin.id)
+        .set(csrf)
+        .send({ role: 'reader' })
+        .expect(409);
+      const folder = async (name: string) =>
+        (
+          await admin.agent
+            .post(prefix + '/albums/folders')
+            .set(csrf)
+            .send({ name })
+            .expect(201)
+        ).body.id as string;
+      const left = await folder('Primera carpeta');
+      const right = await folder('Segunda carpeta');
+      const invisible = await folder('Carpeta sin acceso');
+      const grant = (
+        user: string,
+        changes: { id: string; level: 'view' | 'organize' | null }[],
+      ) =>
+        admin.agent
+          .patch(prefix + '/family/accounts/' + user + '/access')
+          .set(csrf)
+          .send({ changes, confirm: true })
+          .expect(204);
+      await grant(first.id, [
+        { id: left, level: 'organize' },
+        { id: right, level: 'view' },
+      ]);
+      await grant(second.id, [{ id: right, level: 'view' }]);
+      const child = (
+        await first.agent
+          .post(prefix + '/albums/folders')
+          .set(csrf)
+          .send({ name: 'Carpeta interna', folderId: left })
+          .expect(201)
+      ).body.id as string;
+      const album = (
+        await first.agent
+          .post(prefix + '/albums')
+          .set(csrf)
+          .send({ name: 'Álbum interno', folderId: child })
+          .expect(201)
+      ).body.id as string;
+      await first.agent
+        .get(prefix + '/albums/organization?folderId=' + child)
+        .expect(200);
+      await first.agent.get(prefix + '/albums/' + album).expect(200);
+      await second.agent.get(prefix + '/albums/' + album).expect(404);
+      await first.agent
+        .get(prefix + '/albums/organization?folderId=' + invisible)
+        .expect(404);
+      await second.agent
+        .post(prefix + '/albums/folders')
+        .set(csrf)
+        .send({ name: 'Intento', folderId: right })
+        .expect(403);
+      for (const member of [first, second, withoutFolders]) {
+        await member.agent
+          .post(prefix + '/media/upload')
+          .set(csrf)
+          .set('Content-Type', 'application/octet-stream')
+          .set('X-Photos-Filename', 'recuerdo.png')
+          .set('X-Photos-Upload-Id', randomUUID())
+          .send(image)
+          .expect(202);
+        const own = await member.agent
+          .get(prefix + '/family/my-contributions')
+          .expect(200);
+        expect(own.body.items).toHaveLength(1);
+        expect(own.body.items[0].state).toBe('pending');
+        expect(
+          (await member.agent.get(prefix + '/media').expect(200)).body.items,
+        ).toEqual([]);
+      }
+      const pending = (
+        await admin.agent.get(prefix + '/family/contributions').expect(200)
+      ).body.items as { id: string }[];
+      expect(pending).toHaveLength(3);
+      await admin.agent
+        .post(prefix + '/family/contributions/review')
+        .set(csrf)
+        .send({
+          ids: pending.map(({ id }) => id),
+          action: 'approve',
+          folders: [left, right],
+          confirm: true,
+        })
+        .expect(204);
+      const gallery = async (member: typeof first, length: number) => {
+        const response = await member.agent.get(prefix + '/media').expect(200);
+        expect(response.body.items).toHaveLength(length);
+        return response.body.items[0]?.id as string;
+      };
+      const photo = await gallery(first, 1);
+      expect(await processNext(db, storage)).toBe('ready');
+      await first.agent
+        .get(`${prefix}/media/${photo}/derivatives/thumbnail`)
+        .expect('Cache-Control', 'private, no-store')
+        .expect(200);
+      await admin.agent.get(`${prefix}/media/${photo}/original`).expect(200);
+      const effective = await admin.agent
+        .get(`${prefix}/family/accounts/${second.id}/access`)
+        .expect(200);
+      expect(effective.body.visibleCount).toBe(1);
+      expect(effective.body.photos).toEqual([
+        { id: photo, name: 'recuerdo.png' },
+      ]);
+      expect(
+        (
+          await first.agent.get(`${prefix}/media?timeline=all`).expect(200)
+        ).body.items.map(({ id }: { id: string }) => id),
+      ).toEqual([photo]);
+      expect(
+        (await first.agent.get(`${prefix}/media?q=recuerdo`).expect(200)).body
+          .items,
+      ).toHaveLength(1);
+      expect(
+        (await second.agent.get(`${prefix}/media?folder=${left}`).expect(200))
+          .body.items,
+      ).toEqual([]);
+      await second.agent.get(`${prefix}/MEDIA/Management/`).expect(403);
+      expect(await gallery(second, 1)).toBe(photo);
+      await gallery(withoutFolders, 0);
+      await first.agent
+        .post(prefix + '/albums/' + album + '/items')
+        .set(csrf)
+        .send({ action: 'add', ids: [photo] })
+        .expect(204);
+      await first.agent
+        .get(prefix + '/media/' + photo + '/original')
+        .expect(403);
+      await first.agent
+        .patch(prefix + '/media/' + photo)
+        .set(csrf)
+        .send({ title: 'Global', revision: 1 })
+        .expect(403);
+      await first.agent
+        .patch(prefix + '/media/' + photo)
+        .set(csrf)
+        .send({ favorite: true })
+        .expect(200);
+      expect(
+        (await second.agent.get(prefix + '/media?view=favorites').expect(200))
+          .body.items,
+      ).toEqual([]);
+      const removal = () =>
+        first.agent
+          .post(prefix + '/media/' + photo + '/request-removal')
+          .set(csrf)
+          .send({})
+          .expect(204);
+      const decision = async (body: { action: string; folders?: string[] }) => {
+        const [pending] = (
+          await admin.agent.get(prefix + '/family/removals').expect(200)
+        ).body;
+        const { body: references } = await admin.agent
+          .get(prefix + '/family/removals/' + pending.id + '/references')
+          .expect(200);
+        await admin.agent
+          .post(prefix + '/family/removals/' + pending.id)
+          .set(csrf)
+          .send({
+            ...body,
+            ...(body.action === 'trash' && {
+              folders: references.folders.map(({ id }: { id: string }) => id),
+              albums: references.albums.map(({ id }: { id: string }) => id),
+            }),
+            confirm: true,
+          })
+          .expect(204);
+      };
+      await removal();
+      await gallery(first, 0);
+      await first.agent.get(prefix + '/media/' + photo).expect(404);
+      await gallery(second, 1);
+      await decision({ action: 'reject' });
+      await gallery(first, 1);
+      await removal();
+      await decision({ action: 'resolve', folders: [left] });
+      await gallery(first, 1);
+      await grant(first.id, [
+        { id: left, level: null },
+        { id: right, level: null },
+      ]);
+      await first.agent
+        .get(prefix + '/media/' + photo + '/derivatives/thumbnail')
+        .expect(404);
+      await admin.agent
+        .patch(prefix + '/family/mode')
+        .set(csrf)
+        .send({ admin: false })
+        .expect(204);
+      await gallery(admin, 0);
+      await admin.agent
+        .get(prefix + '/media/' + photo + '/original')
+        .expect(403);
+      await admin.agent
+        .patch(prefix + '/family/mode')
+        .set(csrf)
+        .send({ admin: true })
+        .expect(204);
+      await second.agent
+        .post(prefix + '/media/' + photo + '/request-removal')
+        .set(csrf)
+        .send({})
+        .expect(204);
+      await decision({ action: 'trash' });
+      await gallery(second, 0);
+      expect(
+        (
+          await admin.agent.get(prefix + '/media?view=trash').expect(200)
+        ).body.items.map(({ id }: { id: string }) => id),
+      ).toContain(photo);
+      const [objects] = await db.query(
+        'SELECT count(*)::integer AS count FROM media_objects WHERE sha256 = $1',
+        [createHash('sha256').update(image).digest('hex')],
+      );
+      expect(objects.count).toBe(1);
+      const clip = join(root, 'clip.mp4');
+      execFileSync('ffmpeg', [
+        '-v',
+        'error',
+        '-f',
+        'lavfi',
+        '-i',
+        'color=blue:s=32x32:d=0.4',
+        '-vf',
+        'format=yuv420p',
+        '-c:v',
+        'libx264',
+        '-y',
+        clip,
+      ]);
+      const upload = await admin.agent
+        .post(`${prefix}/media/upload`)
+        .set(csrf)
+        .set('Content-Type', 'application/octet-stream')
+        .set('X-Photos-Filename', 'recuerdo.mp4')
+        .set('X-Photos-Upload-Id', randomUUID())
+        .send(await readFile(clip))
+        .expect(201);
+      const video = upload.body.id;
+      expect(await processNext(db, storage)).toBe('ready');
+      await admin.agent
+        .post(`${prefix}/family/references`)
+        .set(csrf)
+        .send({ photos: [video], folders: [right], confirm: true })
+        .expect(204);
+      await second.agent
+        .get(`${prefix}/media/${video}/derivatives/video`)
+        .set('Range', 'bytes=0-63')
+        .expect('Content-Type', /^video\/mp4/)
+        .expect(206);
+      await second.agent.get(`${prefix}/media/${video}/original`).expect(403);
+      await db.query('INSERT INTO libraries(id,personal_owner) VALUES($1,$1)', [
+        first.id,
+      ]);
+      const legacyPhoto = Buffer.from(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jR1sAAAAASUVORK5CYII=',
+        'base64',
+      );
+      await registerOriginal(db, storage, {
+        ownerId: first.id,
+        sourceKey: 'history',
+        originalName: 'legado.png',
+        input: Readable.from([legacyPhoto]),
+      });
+      expect(
+        await recoverLegacyCatalog(db, storage, admin.id, first.id),
+      ).toEqual({ recovered: 1 });
+      expect(
+        await recoverLegacyCatalog(db, storage, admin.id, first.id),
+      ).toEqual({ recovered: 0 });
+      expect(
+        (await admin.agent.get(`${prefix}/media?q=legado`).expect(200)).body
+          .items,
+      ).toHaveLength(1);
+      expect(
+        (await first.agent.get(`${prefix}/media?q=legado`).expect(200)).body
+          .items,
+      ).toEqual([]);
+      for (const member of [first, second]) {
+        await admin.agent
+          .patch(`${prefix}/family/members/${member.id}`)
+          .set(csrf)
+          .send({ role: 'administrator' })
+          .expect(204);
+        await member.agent
+          .patch(`${prefix}/family/mode`)
+          .set(csrf)
+          .send({ admin: true })
+          .expect(204);
+      }
+      await db.query("UPDATE users SET state = 'suspended' WHERE id = $1", [
+        admin.id,
+      ]);
+      const outcomes = await Promise.all(
+        [first, second].map((member) =>
+          member.agent
+            .patch(`${prefix}/family/members/${member.id}`)
+            .set(csrf)
+            .send({ role: 'reader' }),
+        ),
+      );
+      expect(outcomes.map(({ status }) => status).sort()).toEqual([204, 409]);
+      await db.query("UPDATE users SET state = 'active' WHERE id = $1", [
+        admin.id,
+      ]);
+    } finally {
+      await db.destroy();
+      await adminDb.query(`DROP DATABASE "${testDatabase}"`);
+      await adminDb.destroy();
+      await rm(root, { recursive: true, force: true });
+    }
+  },
+  60_000,
+);
+
+it.skipIf(!url)(
+  'reutiliza el catálogo histórico único al actualizar desde la fase 11',
+  async () => {
+    if (!url || new URL(url).pathname !== '/photos_test')
+      throw new Error('Se requiere photos_test.');
+    const db = await makeDataSource({
+      DATABASE_URL: url,
+      DB_POOL_MAX: 4,
+    }).initialize();
+    const database = `photos_family_upgrade_${randomUUID().replaceAll('-', '')}`;
+    const location = new URL(url);
+    location.pathname = `/${database}`;
+    const config = { DATABASE_URL: location.href, DB_POOL_MAX: 4 };
+    const omitted = new Set([
+      'FamilyAccountPermissions1760000023000',
+      'FamilyConsolidation1760000024000',
+    ]);
+    const before = makeDataSource(config).setOptions({
+      migrations: db.migrations
+        .filter((migration) => !omitted.has(migration.constructor.name))
+        .map((migration) => migration.constructor),
+    });
+    const after = makeDataSource(config);
+    await db.query(`CREATE DATABASE "${database}"`);
+    try {
+      await before.initialize();
+      await before.runMigrations();
+      const admin = randomUUID();
+      const media = randomUUID();
+      const hash = createHash('sha256').update(image).digest('hex');
+      await before.query(
+        "INSERT INTO users (id,email,name,password_hash,role) VALUES ($1,'migrate@example.test','Admin histórico','fixture','ADMIN')",
+        [admin],
+      );
+      await before.query(
+        "INSERT INTO media_objects (owner_id,sha256,size_bytes,mime) VALUES ($1,$2,$3,'image/png')",
+        [admin, hash, image.length],
+      );
+      await before.query(
+        'INSERT INTO media (id,owner_id,sha256,sort_at,metadata) VALUES ($1,$2,$3,now(),\'{"originalName":"histórico.png"}\')',
+        [media, admin, hash],
+      );
+      await before.destroy();
+      await after.initialize();
+      await after.runMigrations();
+      expect(
+        await after.query(
+          'SELECT id FROM libraries WHERE personal_owner IS NULL',
+        ),
+      ).toEqual([{ id: admin }]);
+      expect(await after.query('SELECT id,owner_id,sha256 FROM media')).toEqual(
+        [{ id: media, owner_id: admin, sha256: hash }],
+      );
+      expect(
+        await after.query('SELECT * FROM family_root_permissions'),
+      ).toEqual([]);
+    } finally {
+      if (before.isInitialized) await before.destroy();
+      if (after.isInitialized) await after.destroy();
+      await db.query(`DROP DATABASE "${database}"`);
+      await db.destroy();
+    }
+  },
+  30_000,
+);

@@ -53,6 +53,11 @@ export const portableRow = z.discriminatedUnion('kind', [
   }),
   z.object({ kind: z.literal('membership'), album_id: uuid, media_id: uuid }),
   z.object({
+    kind: z.literal('folder_membership'),
+    folder_id: uuid,
+    media_id: uuid,
+  }),
+  z.object({
     kind: z.literal('tag'),
     id: uuid,
     name: z.string().min(1).max(80),

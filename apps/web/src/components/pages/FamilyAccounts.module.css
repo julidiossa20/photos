@@ -1,0 +1,115 @@
+.management,
+.permissions,
+.security,
+.requests {
+  display: grid;
+  gap: var(--space-3);
+}
+
+.management h2,
+.management h3,
+.management h4,
+.management p {
+  margin-block: 0;
+}
+
+.tabs,
+.inline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--space-2);
+}
+
+.tabs button {
+  background: transparent;
+  color: var(--text-secondary);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid transparent;
+  border-radius: var(--radius-small);
+}
+
+.tabs button[aria-selected='true'] {
+  background: var(--primary-subtle);
+  color: var(--on-primary-subtle);
+}
+
+.selector,
+.facts,
+.permission {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(12rem, 100%), 1fr));
+  gap: var(--space-3);
+}
+
+.management label:not(.check) {
+  display: grid;
+  gap: var(--space-1);
+  min-inline-size: 0;
+}
+
+.management input:not([type='checkbox']),
+.management select {
+  inline-size: 100%;
+}
+
+.management [role='tabpanel'] > h3 {
+  margin-block: var(--space-3) var(--space-2);
+}
+
+.facts div,
+.permission,
+.requests li,
+.security section,
+.tree details > summary {
+  border-block-start: 1px solid var(--border);
+  padding-block: var(--space-2);
+  overflow-wrap: anywhere;
+}
+
+.facts dt,
+.permission small,
+.requests time {
+  color: var(--text-secondary);
+}
+
+.facts dd {
+  margin-inline-start: 0;
+}
+
+.security section,
+.requests li {
+  display: grid;
+  gap: var(--space-2);
+  justify-items: start;
+}
+
+.permission[data-focused='true'] {
+  background: var(--primary-subtle);
+  color: var(--on-primary-subtle);
+  padding-inline: var(--space-2);
+}
+
+.permission small {
+  display: block;
+}
+
+.requests,
+.tree {
+  list-style: none;
+  padding-inline-start: 0;
+  margin: 0;
+}
+
+.tree .tree {
+  margin-inline-start: var(--space-3);
+}
+
+.srOnly {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  clip-path: inset(50%);
+  overflow: hidden;
+  white-space: nowrap;
+}

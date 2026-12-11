@@ -24,7 +24,8 @@ export function OrganizationCard({
   onToggle(): void;
   onAction(action: OrganizationAction): void;
 }) {
-  const manage = canManageLibrary();
+  const admin = canManageLibrary();
+  const manage = admin || item.canOrganize;
   const folder = item.kind === 'folder';
   const menu = useRef<HTMLDetailsElement>(null);
   const target = folder
@@ -94,7 +95,7 @@ export function OrganizationCard({
             <Icon name="more" />
           </summary>
           <div className={styles.menu}>
-            {!folder && (
+            {!folder && !item.smart && (
               <Link to={`${target}&add=1`}>Añadir fotos y vídeos</Link>
             )}
             <Button
@@ -111,13 +112,15 @@ export function OrganizationCard({
             >
               Mover
             </Button>
-            <Button
-              type="button"
-              variant="danger"
-              onClick={() => choose({ action: 'remove', item })}
-            >
-              Eliminar {folder ? 'carpeta' : 'álbum'}
-            </Button>
+            {admin && (
+              <Button
+                type="button"
+                variant="danger"
+                onClick={() => choose({ action: 'remove', item })}
+              >
+                Eliminar {folder ? 'carpeta' : 'álbum'}
+              </Button>
+            )}
           </div>
         </details>
       )}

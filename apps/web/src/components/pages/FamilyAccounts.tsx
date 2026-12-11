@@ -1,35 +1,37 @@
 import { familyRoleSchema, familyRoles } from '@photos/shared';
-import { useEffect, useState } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import { api, errorMessage } from '../../services/api';
 import { Button } from '../core/Button';
 import { Dialog } from '../core/Dialog';
 import { Feedback } from '../core/Feedback';
 import { Panel } from '../core/Panel';
-import { FamilyAccessControl } from './Library/FamilyAccessControl';
+import styles from './FamilyAccounts.module.css';
 import { FamilyContributions } from './Library/FamilyContributions';
+import { FamilyPermissions } from './Library/FamilyMemberPermissions';
+import { FamilyRemovals } from './Library/FamilyRemovals';
 import { familyRoleLabels } from './Library/familyState';
 import { PasswordChangeForm } from './PasswordChangeForm';
-import styles from './ProfilePage.module.css';
 
 type Accounts = Awaited<ReturnType<typeof api.familyAccounts>>;
-type Tree = Awaited<ReturnType<typeof api.familyTree>>;
-type Resource = { kind: 'folders' | 'albums'; id: string };
-const statuses = {
+type Account = Accounts['accounts'][number];
+type Change = (action: () => Promise<void>, message?: string) => Promise<void>;
+const status = {
   pending: 'Pendiente',
   active: 'Activa',
   suspended: 'Suspendida',
   rejected: 'Rechazada',
 };
-const actions: Record<string, string> = {
+const historyLabels: Record<string, string> = {
   approve: 'Cuenta aprobada',
   reject: 'Solicitud rechazada',
   suspend: 'Cuenta suspendida',
   reactivate: 'Cuenta reactivada',
   close_sessions: 'Sesiones cerradas',
   reset_password: 'Contraseña restablecida',
-  role_changed: 'Rol cambiado',
+  role_changed: 'Rol familiar guardado',
   access_changed: 'Permisos actualizados',
-  membership_revoked: 'Acceso revocado',
+  membership_revoked: 'Membresía revocada',
   member_invited: 'Invitación enviada',
   registration_opened: 'Registro abierto',
   registration_closed: 'Registro cerrado',
@@ -40,80 +42,530 @@ const date = new Intl.DateTimeFormat('es', {
   dateStyle: 'medium',
   timeStyle: 'short',
 });
+const sections = [
+  'Usuarios',
+  'Solicitudes',
+  'Aportaciones',
+  'Eliminaciones',
+  'Historial',
+] as const;
+const accountTabs = ['General', 'Permisos', 'Seguridad'] as const;
 
-function AccessTree({ tree }: { tree: Tree }) {
-  const [selected, select] = useState<Resource>();
-  function branch(parent: string | null) {
-    return (
-      <ul>
-        {tree.folders
-          .filter((folder) => folder.parentId === parent)
-          .map((folder) => (
-            <li key={folder.id}>
+function Tabs<T extends string>({
+  items,
+  selected,
+  onChange,
+  id,
+}: {
+  items: readonly T[];
+  selected: T;
+  onChange(value: T): void;
+  id: string;
+}) {
+  return (
+    <div
+      role="tablist"
+      aria-label={
+        id === 'family' ? 'Administración familiar' : 'Usuario seleccionado'
+      }
+      className={styles.tabs}
+    >
+      {items.map((item, index) => (
+        <button
+          key={item}
+          type="button"
+          role="tab"
+          id={id + '-' + index}
+          aria-controls={id + '-panel'}
+          aria-selected={selected === item}
+          tabIndex={selected === item ? 0 : -1}
+          onClick={() => onChange(item)}
+          onKeyDown={(event) => {
+            const step =
+              event.key === 'ArrowLeft'
+                ? -1
+                : event.key === 'ArrowRight'
+                  ? 1
+                  : 0;
+            if (!step && event.key !== 'Home' && event.key !== 'End') return;
+            event.preventDefault();
+            const next =
+              event.key === 'Home'
+                ? 0
+                : event.key === 'End'
+                  ? items.length - 1
+                  : (index + step + items.length) % items.length;
+            const item = items[next];
+            if (item) onChange(item);
+            document.getElementById(id + '-' + next)?.focus();
+          }}
+        >
+          {item}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function RoleOptions({
+  protectedAccount = false,
+}: {
+  protectedAccount?: boolean;
+}) {
+  return familyRoles.map((role) => (
+    <option
+      key={role}
+      value={role}
+      disabled={protectedAccount && role !== 'administrator'}
+    >
+      {familyRoleLabels[role]}
+    </option>
+  ));
+}
+
+function AccountGeneral({
+  account,
+  busy,
+  change,
+}: {
+  account: Account;
+  busy: boolean;
+  change: Change;
+}) {
+  const [role, setRole] = useState(
+    account.protected ? 'administrator' : (account.role ?? 'reader'),
+  );
+  return (
+    <>
+      <dl className={styles.facts}>
+        <div>
+          <dt>Nombre</dt>
+          <dd>{account.name}</dd>
+        </div>
+        <div>
+          <dt>Correo</dt>
+          <dd>{account.email}</dd>
+        </div>
+        <div>
+          <dt>Estado</dt>
+          <dd>{status[account.state]}</dd>
+        </div>
+        <div>
+          <dt>Último acceso</dt>
+          <dd>
+            {account.lastAccess
+              ? date.format(new Date(account.lastAccess))
+              : 'Sin registrar'}
+          </dd>
+        </div>
+        <div>
+          <dt>Rol de instalación</dt>
+          <dd>
+            {account.installationRole === 'ADMIN'
+              ? 'Administrador principal'
+              : 'Cuenta de usuario'}
+          </dd>
+        </div>
+        <div>
+          <dt>Rol familiar</dt>
+          <dd>
+            {account.role && account.accepted
+              ? familyRoleLabels[account.role]
+              : account.role
+                ? 'Invitación pendiente'
+                : 'Sin rol'}
+          </dd>
+        </div>
+      </dl>
+      {account.state === 'active' && (
+        <form
+          className={styles.inline}
+          onSubmit={(event) => {
+            event.preventDefault();
+            void change(
+              () => api.changeFamilyRole(account.id, role),
+              'Membresía familiar guardada.',
+            );
+          }}
+        >
+          <label>
+            Rol familiar
+            <select
+              value={role}
+              onChange={(event) =>
+                setRole(familyRoleSchema.parse(event.target.value))
+              }
+              disabled={
+                busy || (account.protected && account.role === 'administrator')
+              }
+            >
+              <RoleOptions protectedAccount={account.protected} />
+            </select>
+          </label>
+          <Button
+            type="submit"
+            disabled={busy || (account.accepted && account.role === role)}
+          >
+            {account.accepted ? 'Guardar rol' : 'Asignar rol'}
+          </Button>
+        </form>
+      )}
+      {account.protected && (
+        <p>
+          La administración principal y el último administrador activo tienen
+          protección de cuenta.
+        </p>
+      )}
+    </>
+  );
+}
+
+function AccountSecurity({
+  account,
+  busy,
+  change,
+  reload,
+}: {
+  account: Account;
+  busy: boolean;
+  change: Change;
+  reload(): Promise<void>;
+}) {
+  const [confirmation, setConfirmation] = useState<{
+    label: string;
+    action(): Promise<void>;
+  }>();
+  const [reset, setReset] = useState(false);
+  return (
+    <div className={styles.security}>
+      {account.state === 'active' && (
+        <>
+          <section>
+            <h4>Contraseña</h4>
+            {account.installationRole === 'ADMIN' ? (
+              <p>
+                La contraseña principal se administra desde la configuración de
+                instalación.
+              </p>
+            ) : account.protected ? (
+              <p>La cuenta administradora está protegida.</p>
+            ) : (
+              <>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  disabled={busy}
+                  aria-expanded={reset}
+                  onClick={() => setReset(!reset)}
+                >
+                  Restablecer contraseña
+                </Button>
+                {reset && (
+                  <PasswordChangeForm
+                    managed
+                    onChange={async ({ currentPassword, newPassword }) => {
+                      await api.updateFamilyAccount(account.id, {
+                        action: 'reset_password',
+                        password: newPassword,
+                        currentPassword,
+                      });
+                      await reload();
+                    }}
+                  />
+                )}
+              </>
+            )}
+          </section>
+          <section>
+            <h4>Sesiones</h4>
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={busy}
+              onClick={() =>
+                setConfirmation({
+                  label: 'Cerrar sesiones',
+                  action: () =>
+                    api.updateFamilyAccount(account.id, {
+                      action: 'close_sessions',
+                    }),
+                })
+              }
+            >
+              Cerrar sesiones
+            </Button>
+          </section>
+          <section>
+            <h4>Estado de la cuenta</h4>
+            {!account.protected && (
               <Button
-                variant="subtle"
-                aria-pressed={selected?.id === folder.id}
-                onClick={() => select({ kind: 'folders', id: folder.id })}
+                type="button"
+                variant="secondary"
+                disabled={busy}
+                onClick={() =>
+                  setConfirmation({
+                    label: 'Suspender cuenta',
+                    action: () =>
+                      api.updateFamilyAccount(account.id, {
+                        action: 'suspend',
+                      }),
+                  })
+                }
               >
-                {folder.name}
+                Suspender cuenta
               </Button>
-              {branch(folder.id)}
-            </li>
-          ))}
-        {tree.albums
-          .filter((album) => album.folderId === parent)
-          .map((album) => (
-            <li key={album.id}>
-              <Button
-                variant="subtle"
-                aria-pressed={selected?.id === album.id}
-                onClick={() => select({ kind: 'albums', id: album.id })}
-              >
-                {album.name}
-                {album.smart ? ' (inteligente)' : ''}
-              </Button>
-            </li>
-          ))}
-      </ul>
-    );
+            )}
+          </section>
+        </>
+      )}
+      {account.state === 'suspended' && (
+        <Button
+          type="button"
+          disabled={busy}
+          onClick={() =>
+            void change(
+              () =>
+                api.updateFamilyAccount(account.id, { action: 'reactivate' }),
+              'Cuenta reactivada.',
+            )
+          }
+        >
+          Reactivar cuenta
+        </Button>
+      )}
+      {confirmation && (
+        <Dialog
+          title={confirmation.label}
+          onClose={() => setConfirmation(undefined)}
+        >
+          <p>Cuenta seleccionada: {account.name}</p>
+          <Button
+            type="button"
+            disabled={busy}
+            onClick={() =>
+              void change(async () => {
+                await confirmation.action();
+                setConfirmation(undefined);
+              })
+            }
+          >
+            Confirmar
+          </Button>
+        </Dialog>
+      )}
+    </div>
+  );
+}
+
+function AccountsSection({
+  accounts,
+  busy,
+  change,
+  reload,
+}: {
+  accounts: Account[];
+  busy: boolean;
+  change: Change;
+  reload(): Promise<void>;
+}) {
+  const [params, setParams] = useSearchParams();
+  const [name, setName] = useState('');
+  const [tab, setTab] = useState<(typeof accountTabs)[number]>('General');
+  const filtered = accounts.filter(
+    (entry) =>
+      entry.state !== 'pending' &&
+      (entry.name + ' ' + entry.email)
+        .toLocaleLowerCase()
+        .includes(name.trim().toLocaleLowerCase()),
+  );
+  const selected = filtered.find(({ id }) => id === params.get('member'));
+  let panel: ReactNode;
+  if (selected) {
+    if (tab === 'General')
+      panel = (
+        <AccountGeneral
+          key={selected.id + selected.role}
+          account={selected}
+          busy={busy}
+          change={change}
+        />
+      );
+    else if (tab === 'Seguridad')
+      panel = (
+        <AccountSecurity
+          key={selected.id}
+          account={selected}
+          busy={busy}
+          change={change}
+          reload={reload}
+        />
+      );
+    else if (
+      selected.state !== 'active' ||
+      !selected.accepted ||
+      !selected.role
+    )
+      panel = (
+        <Feedback>
+          Activa la cuenta y asigna una membresía familiar en General.
+        </Feedback>
+      );
+    else panel = <FamilyPermissions key={selected.id} member={selected.id} />;
   }
   return (
     <Panel>
-      <h2>Permisos de carpetas y álbumes</h2>
-      <p>
-        Selecciona una carpeta o álbum para asignar el acceso de cada miembro.
-        Desde el visor puedes ajustar el acceso de una fotografía.
-      </p>
-      {tree.folders.length || tree.albums.length ? (
-        branch(null)
-      ) : (
-        <p>Aún no hay carpetas ni álbumes familiares.</p>
-      )}
+      <h3>Usuarios</h3>
+      <div className={styles.selector}>
+        <label>
+          Buscar por nombre o correo
+          <input
+            type="search"
+            value={name}
+            onChange={(event) => setName(event.currentTarget.value)}
+          />
+        </label>
+        <div>
+          <label htmlFor="family-user">Usuario</label>
+          <select
+            id="family-user"
+            value={selected?.id ?? ''}
+            onChange={(event) => {
+              const id = event.currentTarget.value;
+              setParams(
+                (previous) => {
+                  if (id) previous.set('member', id);
+                  else previous.delete('member');
+                  return previous;
+                },
+                { replace: true },
+              );
+            }}
+          >
+            <option value="">Selecciona un usuario</option>
+            {filtered.map((entry) => (
+              <option value={entry.id} key={entry.id}>
+                {entry.name} · {entry.email}
+              </option>
+            ))}
+          </select>
+        </div>
+      </div>
+      {filtered.length === 0 && <p>No hay usuarios que coincidan.</p>}
       {selected && (
-        <FamilyAccessControl kind={selected.kind} id={selected.id} management />
+        <>
+          <h3>{selected.name}</h3>
+          <Tabs<(typeof accountTabs)[number]>
+            items={accountTabs}
+            selected={tab}
+            onChange={(value) => setTab(value)}
+            id="account"
+          />
+          <div
+            id="account-panel"
+            role="tabpanel"
+            aria-labelledby={'account-' + accountTabs.indexOf(tab)}
+          >
+            {panel}
+          </div>
+        </>
       )}
     </Panel>
   );
 }
 
-export function FamilyAccounts() {
-  const [data, setData] = useState<Accounts>();
-  const [tree, setTree] = useState<Tree>();
+function Requests({
+  data,
+  busy,
+  change,
+}: {
+  data: Accounts;
+  busy: boolean;
+  change: Change;
+}) {
+  const pending = data.accounts.filter(
+    (account) => account.state === 'pending',
+  );
+  return (
+    <Panel>
+      <h3>Solicitudes pendientes ({pending.length})</h3>
+      <label className={styles.check}>
+        <input
+          type="checkbox"
+          checked={data.registrationAllowed && data.registrationEnabled}
+          disabled={busy || !data.registrationAllowed}
+          onChange={(event) => {
+            const enabled = event.currentTarget.checked;
+            void change(() => api.setFamilyRegistration(enabled));
+          }}
+        />{' '}
+        Permitir solicitudes de registro
+      </label>
+      {!data.registrationAllowed && (
+        <p>La instalación mantiene cerrado el registro.</p>
+      )}
+      {pending.length === 0 && <p>No hay solicitudes pendientes.</p>}
+      <ul className={styles.requests}>
+        {pending.map((account) => (
+          <li key={account.id}>
+            <strong>{account.name}</strong>
+            <span>{account.email}</span>
+            <form
+              className={styles.inline}
+              onSubmit={(event) => {
+                event.preventDefault();
+                const role = familyRoleSchema.parse(
+                  new FormData(event.currentTarget).get('role'),
+                );
+                void change(
+                  () =>
+                    api.updateFamilyAccount(account.id, {
+                      action: 'approve',
+                      role,
+                    }),
+                  'Solicitud aprobada.',
+                );
+              }}
+            >
+              <label>
+                Rol inicial
+                <select name="role" defaultValue="reader">
+                  <RoleOptions />
+                </select>
+              </label>
+              <Button type="submit" disabled={busy}>
+                Aprobar
+              </Button>
+              <Button
+                type="button"
+                variant="secondary"
+                disabled={busy}
+                onClick={() =>
+                  void change(
+                    () =>
+                      api.updateFamilyAccount(account.id, { action: 'reject' }),
+                    'Solicitud rechazada.',
+                  )
+                }
+              >
+                Rechazar
+              </Button>
+            </form>
+          </li>
+        ))}
+      </ul>
+    </Panel>
+  );
+}
+
+function Moderation({ reload }: { reload(): Promise<void> }) {
+  const [tree, setTree] =
+    useState<Awaited<ReturnType<typeof api.familyTree>>>();
   const [error, setError] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [reset, setReset] = useState('');
-  const [revoke, setRevoke] = useState<{ id: string; name: string }>();
   useEffect(() => {
     const active = new AbortController();
-    void Promise.all([
-      api.familyAccounts(active.signal),
-      api.familyTree(active.signal),
-    ]).then(
-      ([accounts, folders]) => {
-        if (!active.signal.aborted) {
-          setData(accounts);
-          setTree(folders);
-        }
+    void api.familyTree(active.signal).then(
+      (value) => {
+        if (!active.signal.aborted) setTree(value);
       },
       (failure) => {
         if (!active.signal.aborted) setError(errorMessage(failure));
@@ -121,12 +573,53 @@ export function FamilyAccounts() {
     );
     return () => active.abort();
   }, []);
-  async function save(change: () => Promise<void>) {
+  if (!tree)
+    return error ? (
+      <Feedback error>{error}</Feedback>
+    ) : (
+      <Feedback>Cargando aportaciones…</Feedback>
+    );
+  return (
+    <FamilyContributions
+      albums={tree.albums.filter((album) => !album.smart)}
+      folders={tree.folders.filter(({ parentId }) => parentId === null)}
+      onReviewed={reload}
+    />
+  );
+}
+
+export function FamilyAccounts() {
+  const [data, setData] = useState<Accounts>();
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [section, setSection] = useState<(typeof sections)[number]>('Usuarios');
+  async function reload() {
+    setData(await api.familyAccounts());
+  }
+  useEffect(() => {
+    const active = new AbortController();
+    void api.familyAccounts(active.signal).then(
+      (value) => {
+        if (!active.signal.aborted) setData(value);
+      },
+      (failure) => {
+        if (!active.signal.aborted) setError(errorMessage(failure));
+      },
+    );
+    return () => active.abort();
+  }, []);
+  async function change(
+    action: () => Promise<void>,
+    message = 'Cambio guardado.',
+  ) {
     setBusy(true);
     setError('');
+    setNotice('');
     try {
-      await change();
-      setData(await api.familyAccounts());
+      await action();
+      await reload();
+      setNotice(message);
     } catch (failure) {
       setError(errorMessage(failure));
     } finally {
@@ -134,287 +627,89 @@ export function FamilyAccounts() {
     }
   }
   return (
-    <>
-      <Panel>
-        <h2>Cuentas familiares</h2>
-        {error && <Feedback error>{error}</Feedback>}
-        {!data && !error && <Feedback>Cargando cuentas…</Feedback>}
+    <section className={styles.management} aria-labelledby="family-management">
+      <header>
+        <h1 id="family-management">Centro de control</h1>
         {data && (
-          <>
-            <p role="status">
-              Solicitudes pendientes:{' '}
+          <ul>
+            <li>
               {
-                data.accounts.filter((account) => account.state === 'pending')
+                data.accounts.filter((entry) => entry.state === 'pending')
                   .length
-              }
-            </p>
-            <label>
-              <input
-                type="checkbox"
-                checked={data.registrationAllowed && data.registrationEnabled}
-                disabled={busy || !data.registrationAllowed}
-                onChange={(event) => {
-                  const enabled = event.currentTarget.checked;
-                  void save(() => api.setFamilyRegistration(enabled));
-                }}
-              />{' '}
-              Permitir solicitudes de registro
-            </label>
-            {!data.registrationAllowed && (
-              <p>El entorno mantiene cerrado el registro.</p>
-            )}
-            <details>
-              <summary>Invitar a una cuenta existente</summary>
-              <form
-                onSubmit={(event) => {
-                  event.preventDefault();
-                  const form = event.currentTarget;
-                  const fields = new FormData(form);
-                  const role = familyRoleSchema.parse(fields.get('role'));
-                  void save(async () => {
-                    await api.inviteFamilyMember(
-                      String(fields.get('email')),
-                      role,
-                    );
-                    form.reset();
-                  });
-                }}
-              >
-                <label>
-                  Correo <input name="email" type="email" required />
-                </label>
-                <label>
-                  Rol de la invitación{' '}
-                  <select name="role" defaultValue="reader">
-                    {familyRoles.map((role) => (
-                      <option key={role} value={role}>
-                        {familyRoleLabels[role]}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <Button type="submit" disabled={busy}>
-                  Invitar
-                </Button>
-              </form>
-            </details>
-            {data.accounts.map((account) => (
-              <details key={account.id}>
-                <summary>
-                  {account.name} · {statuses[account.state]}
-                  {account.role ? ' · ' + familyRoleLabels[account.role] : ''}
-                  {account.role && !account.accepted
-                    ? ' · Invitación pendiente'
-                    : ''}
-                </summary>
-                <p>
-                  {account.email} · Último acceso{' '}
-                  {account.lastAccess
-                    ? date.format(new Date(account.lastAccess))
-                    : 'sin registrar'}
-                </p>
-                {account.state === 'pending' && (
-                  <form
-                    onSubmit={(event) => {
-                      event.preventDefault();
-                      const role = familyRoleSchema.parse(
-                        new FormData(event.currentTarget).get('role'),
-                      );
-                      void save(() =>
-                        api.updateFamilyAccount(account.id, {
-                          action: 'approve',
-                          role,
-                        }),
-                      );
-                    }}
-                  >
-                    <label>
-                      Rol inicial de {account.name}{' '}
-                      <select name="role" defaultValue="reader" disabled={busy}>
-                        {familyRoles.map((role) => (
-                          <option key={role} value={role}>
-                            {familyRoleLabels[role]}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                    <Button type="submit" disabled={busy}>
-                      Aprobar
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      disabled={busy}
-                      onClick={() =>
-                        void save(() =>
-                          api.updateFamilyAccount(account.id, {
-                            action: 'reject',
-                          }),
-                        )
-                      }
-                    >
-                      Rechazar
-                    </Button>
-                  </form>
-                )}
-                {account.state === 'active' && (
-                  <>
-                    {account.role && (
-                      <Button
-                        type="button"
-                        variant="secondary"
-                        disabled={busy}
-                        onClick={() => setRevoke(account)}
-                      >
-                        Revocar acceso familiar
-                      </Button>
-                    )}
-                    {account.role && (
-                      <label>
-                        Rol familiar de {account.name}{' '}
-                        <select
-                          value={account.role}
-                          disabled={busy}
-                          onChange={(event) => {
-                            const role = familyRoleSchema.parse(
-                              event.currentTarget.value,
-                            );
-                            void save(() =>
-                              api.changeFamilyRole(account.id, role),
-                            );
-                          }}
-                        >
-                          {familyRoles.map((role) => (
-                            <option key={role} value={role}>
-                              {familyRoleLabels[role]}
-                            </option>
-                          ))}
-                        </select>
-                      </label>
-                    )}
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      disabled={busy}
-                      onClick={() =>
-                        void save(() =>
-                          api.updateFamilyAccount(account.id, {
-                            action: 'suspend',
-                          }),
-                        )
-                      }
-                    >
-                      Suspender
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      disabled={busy}
-                      onClick={() =>
-                        void save(() =>
-                          api.updateFamilyAccount(account.id, {
-                            action: 'close_sessions',
-                          }),
-                        )
-                      }
-                    >
-                      Cerrar sesiones
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      disabled={busy}
-                      onClick={() =>
-                        setReset(reset === account.id ? '' : account.id)
-                      }
-                    >
-                      Restablecer contraseña
-                    </Button>
-                    {reset === account.id && (
-                      <PasswordChangeForm
-                        managed
-                        onChange={({ currentPassword, newPassword }) =>
-                          api.updateFamilyAccount(account.id, {
-                            action: 'reset_password',
-                            password: newPassword,
-                            currentPassword,
-                          })
-                        }
-                        onSuccess={() =>
-                          void api
-                            .familyAccounts()
-                            .then(setData, (failure) =>
-                              setError(errorMessage(failure)),
-                            )
-                        }
-                      />
-                    )}
-                  </>
-                )}
-                {account.state === 'suspended' && (
-                  <Button
-                    disabled={busy}
-                    onClick={() =>
-                      void save(() =>
-                        api.updateFamilyAccount(account.id, {
-                          action: 'reactivate',
-                        }),
-                      )
-                    }
-                  >
-                    Reactivar
-                  </Button>
-                )}
-              </details>
-            ))}
-            <details className={styles.accountRecovery}>
-              <summary>Historial de administración</summary>
-              <ul>
-                {data.history.map((entry) => (
-                  <li key={entry.id}>
-                    {date.format(new Date(entry.createdAt))} ·{' '}
-                    {actions[entry.action] ?? entry.action} ·{' '}
-                    {entry.actor ?? 'Cuenta'}
-                    {entry.target ? ' → ' + entry.target : ''}
-                  </li>
-                ))}
-              </ul>
-            </details>
-          </>
+              }{' '}
+              solicitudes de cuenta
+            </li>
+            <li>{data.counts.contributions} aportaciones pendientes</li>
+            <li>{data.counts.removals} eliminaciones pendientes</li>
+            <li>
+              <Link to="/library?unorganized=1">
+                {data.counts.unorganized} fotos y vídeos sin organizar
+              </Link>
+            </li>
+            <li>
+              <Link to="/library/storage">Almacenamiento</Link>
+            </li>
+          </ul>
         )}
-      </Panel>
-      {revoke && (
-        <Dialog
-          title="Revocar acceso familiar"
-          onClose={() => setRevoke(undefined)}
-        >
-          <p>¿Revocar el acceso familiar de {revoke.name}?</p>
-          <Button
-            type="button"
-            disabled={busy}
-            onClick={() =>
-              void save(async () => {
-                await api.revokeFamilyMember(revoke.id);
-                setRevoke(undefined);
-              })
-            }
+      </header>
+      {error && <Feedback error>{error}</Feedback>}
+      {notice && <Feedback>{notice}</Feedback>}
+      {!data && !error && (
+        <Feedback>Cargando administración familiar…</Feedback>
+      )}
+      {data && (
+        <>
+          <Tabs<(typeof sections)[number]>
+            id="family"
+            items={sections}
+            selected={section}
+            onChange={(value) => setSection(value)}
+          />
+          <div
+            id="family-panel"
+            role="tabpanel"
+            aria-labelledby={'family-' + sections.indexOf(section)}
           >
-            Confirmar revocación
-          </Button>
-        </Dialog>
+            {section === 'Usuarios' && (
+              <AccountsSection
+                accounts={data.accounts}
+                busy={busy}
+                change={change}
+                reload={reload}
+              />
+            )}
+            {section === 'Solicitudes' && (
+              <Requests data={data} busy={busy} change={change} />
+            )}
+            {section === 'Aportaciones' && <Moderation reload={reload} />}
+            {section === 'Eliminaciones' && (
+              <FamilyRemovals onReviewed={reload} />
+            )}
+            {section === 'Historial' && (
+              <Panel>
+                <h3>Historial administrativo</h3>
+                {data.history.length === 0 && (
+                  <p>Aún no hay acciones registradas.</p>
+                )}
+                <ul className={styles.requests}>
+                  {data.history.map((entry) => (
+                    <li key={entry.id}>
+                      <time dateTime={entry.createdAt}>
+                        {date.format(new Date(entry.createdAt))}
+                      </time>
+                      <span>
+                        {historyLabels[entry.action] ?? entry.action} ·{' '}
+                        {entry.actor ?? 'Cuenta'}
+                        {entry.target ? ' → ' + entry.target : ''}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </Panel>
+            )}
+          </div>
+        </>
       )}
-      {tree && <AccessTree tree={tree} />}
-      {tree && data && (
-        <FamilyContributions
-          albums={tree.albums.filter((album) => !album.smart)}
-          members={data.accounts.filter(
-            (account) =>
-              account.state === 'active' &&
-              account.accepted &&
-              account.role !== 'administrator',
-          )}
-        />
-      )}
-    </>
+    </section>
   );
 }

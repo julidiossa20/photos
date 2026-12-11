@@ -2,34 +2,40 @@
 
 [Volver a la guía](README.md)
 
-## Elegir una biblioteca
+## Encontrar tus fotografías
 
-Usa **Biblioteca activa** para cambiar entre **Privada** y **Familiar**. Comprueba el destino antes de importar. Tu biblioteca privada es accesible desde tu cuenta.
+Al iniciar sesión se abre **Fotografías**. Allí verás los recuerdos de las carpetas principales a las que tienes acceso. Si una foto está en varias carpetas autorizadas, aparece una sola vez. Puedes buscar, abrir **Álbumes** o **Lugares** y marcar tus propios favoritos con el corazón.
 
-| Rol familiar  | Qué puedes hacer                                                                           |
-| ------------- | ------------------------------------------------------------------------------------------ |
-| Administrador | Publicar, editar, organizar, descargar originales, exportar y gestionar cuentas y accesos. |
-| Colaborador   | Ver contenido autorizado y enviar fotos o vídeos para revisión.                            |
-| Lector        | Ver contenido autorizado.                                                                  |
+Dentro de **Álbumes**, abre una carpeta y pulsa **Ver fotografías** para consultar las fotos publicadas directamente en ella. Sus subcarpetas y álbumes usan los permisos de la carpeta principal. Si tienes permiso **Organizar**, desde esa carpeta puedes crear subcarpetas y álbumes y añadir fotos ya publicadas en esa misma carpeta principal. Para quitar una referencia, abre un álbum interno, pulsa **Seleccionar**, marca las fotos y pulsa **Retirar del álbum**.
 
-Los colaboradores y lectores usan vistas previas y versiones de reproducción de los vídeos.
+## Enviar una aportación
 
-## Compartir fotografías existentes
+1. Pulsa **Subir** y elige las fotos o los vídeos.
+2. Si aparecen carpetas de destino, puedes sugerir una o varias. También puedes enviar los archivos sin elegir carpeta.
+3. Pulsa **Subir archivos**. Cuando termine la carga, abre **Mis aportaciones y solicitudes** para seguir cada decisión.
 
-1. En tu biblioteca privada, selecciona hasta 100 fotos o vídeos.
-2. Pulsa **Compartir con la familia** y confirma. Si eres colaborador, la aportación queda pendiente.
-3. La administración puede abrir **Perfil → Cuentas familiares → Aportaciones pendientes**, revisar la vista previa y elegir un álbum y los permisos antes de aprobar. El original privado se conserva al aprobar o rechazar.
+Una aportación pendiente aparece en tu historial. Cuando la administración la aprueba y la publica en una carpeta que puedes consultar, aparece también en **Fotografías**.
 
-También puedes aportar desde **Importaciones** con **Biblioteca familiar** como destino.
+## Solicitar que retiren una fotografía
 
-## Administrar cuentas familiares
+1. Abre la fotografía o el vídeo en el visor.
+2. Abre **Más acciones**, pulsa **Solicitar eliminación** y confirma.
+3. Consulta el estado en **Mis aportaciones y solicitudes**.
 
-Abre **Perfil → Cuentas familiares** para ver solicitudes, roles, último acceso e historial. Puedes aprobar una cuenta como lectora, rechazar la solicitud o ajustar su rol y sus sesiones. El registro depende del permiso de la instalación y del selector **Permitir solicitudes de registro**.
+La foto se oculta de inmediato para ti. Las demás personas autorizadas pueden seguir viéndola mientras se revisa. Si se rechaza la solicitud, recuperas la visibilidad siempre que conserves acceso a alguna carpeta donde esté publicada.
 
-Una cuenta suspendida pierde sus sesiones. Tras reactivarla, la persona vuelve a iniciar sesión. Si se restablece una contraseña, comunícala en privado. Photos pedirá cambiarla antes de abrir cualquier biblioteca.
+## Administrar recuerdos y cuentas
 
-## Asignar acceso a carpetas, álbumes y fotos
+El selector **Modo de acceso** aparece en las cuentas administradoras. **Mi perfil** usa sus permisos personales y es el modo inicial de una sesión nueva. Elige **Administrador** para abrir el **Centro de control**, descargar originales o usar las herramientas de organización y conservación.
 
-Desde **Cuentas familiares**, selecciona una carpeta o álbum del árbol. Para una foto, abre **Más acciones → Acceso familiar** en el visor. Marca **Asignar acceso a miembros elegidos**, elige las cuentas y guarda.
+Desde **Centro de control**, abre **Usuarios**, busca por nombre o correo y elige una cuenta. En **General** puedes ver el estado y el último acceso o cambiar el rol de una cuenta elegible. En **Permisos** puedes editar las carpetas principales y ver una muestra y el total de fotos y vídeos disponibles en **Mi perfil** para esa persona. **Seguridad** reúne contraseñas temporales, cierre de sesiones y suspensión.
 
-Los permisos de una carpeta se heredan. La foto debe cumplir todas las restricciones de sus carpetas, álbumes manuales y permiso propio. Asignarla a otro álbum conserva las restricciones existentes. El acceso a un álbum inteligente abre la colección con las fotos que la persona ya puede ver. Los archivos sin organizar quedan en administración.
+![Permisos de una cuenta seleccionada en el Centro de control](../evidence/phase-11/administracion.png)
+
+También puedes gestionar los mismos permisos desde **Álbumes** al crear o editar una carpeta principal. En **Personas autorizadas**, asigna **Sin acceso**, **Consultar** u **Organizar** y guarda. Conceder acceso a una carpeta puede ampliar la audiencia de su contenido.
+
+En **Aportaciones**, marca los archivos que quieres decidir juntos. Revisa las vistas previas disponibles, elige los destinos y pulsa **Aprobar selección** o **Rechazar selección**. Puedes aprobar sin destino para organizar los archivos después.
+
+En **Eliminaciones**, abre una solicitud y revisa todas las referencias antes de decidir. Puedes rechazarla, conservar o retirar referencias concretas, publicar en otra carpeta o retirar todas las referencias y enviar la foto a **Papelera**. Elige si seguirá oculta para quien la solicitó. Comprueba los destinos y la visibilidad antes de confirmar.
+
+Para publicar recuerdos existentes, selecciónalos en **Fotografías** y pulsa **Publicar en carpetas**. Antes de confirmar, comprueba quién tiene acceso a los destinos. Para aportar tus propios archivos a revisión, cambia a **Mi perfil** y usa **Subir**.

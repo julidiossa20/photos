@@ -1,7 +1,7 @@
 import type { Album, FolderReference } from '@photos/shared';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { api, errorMessage } from '../../../services/api';
+import { api, canManageLibrary, errorMessage } from '../../../services/api';
 import { Button } from '../../core/Button';
 import { Feedback } from '../../core/Feedback';
 import { Icon } from '../../core/Icon';
@@ -63,13 +63,15 @@ export function AlbumActions({
           >
             Mover
           </Button>
-          <Button
-            type="button"
-            variant="danger"
-            onClick={() => setOperation({ action: 'remove', item })}
-          >
-            Eliminar álbum
-          </Button>
+          {canManageLibrary() && (
+            <Button
+              type="button"
+              variant="danger"
+              onClick={() => setOperation({ action: 'remove', item })}
+            >
+              Eliminar álbum
+            </Button>
+          )}{' '}
         </div>
       </details>
       {error && <Feedback error>{error}</Feedback>}

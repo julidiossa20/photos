@@ -75,6 +75,8 @@ const listQuery = z
     cursorId: z.uuid().optional(),
     view: z.enum(mediaViews).default('library'),
     album: z.uuid().optional(),
+    folder: z.uuid().optional(),
+    unorganized: z.literal('1').optional(),
     excludeAlbum: z.uuid().optional(),
     timeline: mediaTimelineScopeSchema.optional(),
     import: z.uuid().optional(),
@@ -113,14 +115,13 @@ export function mediaRoutes(
   config: Config,
   storage: StorageSettings,
   familyDb?: DataSource,
-  forceFamily = false,
 ) {
   const router = Router();
   router.use(secureTransport(config), authenticate(auth), (_req, res, next) => {
     res.set('Cache-Control', 'private, no-store');
     next();
   });
-  if (familyDb) router.use(familyContext(familyDb, { forceFamily }));
+  if (familyDb) router.use(familyContext(familyDb));
   const protectWebMutation = csrf(config);
   router.use((req, res, next) => {
     if (
@@ -140,12 +141,15 @@ export function mediaRoutes(
       cursorCapture,
       view,
       album,
+      folder,
+      unorganized,
       excludeAlbum,
       timeline,
       only,
       import: importId,
       ...search
     } = parseInput(listQuery, req.query);
+    if (unorganized) requireFamilyAdministrator();
     const cursor =
       sortAt && cursorId
         ? parseInput(mediaCursorSchema, {
@@ -168,6 +172,8 @@ export function mediaRoutes(
         timeline,
         only,
         importId,
+        folder,
+        unorganized === '1',
       ),
     );
   });
@@ -350,6 +356,45 @@ export function mediaRoutes(
     res.json(publicMedia(await findMedia(db, libraryOwner(res.locals), id)));
   });
 
+  router.post('/:id/request-removal', async (req, res) => {
+    const { id } = parseInput(params, req.params);
+    parseInput(empty, req.query);
+    parseInput(empty, req.body ?? {});
+    const scope = currentFamily();
+    if (!scope || scope.role === 'administrator')
+      throw new HttpError(
+        403,
+        'FAMILY_ACCESS_DENIED',
+        'Solicita la eliminación desde Mi perfil.',
+      );
+    await db.transaction(async (manager) => {
+      const [existing] = await manager.query(
+        "SELECT id FROM public.family_removals WHERE owner_id = $1 AND media_id = $2 AND user_id = $3 AND state = 'pending'",
+        [scope.owner, id, scope.actor],
+      );
+      if (existing) return;
+      const [item] = await manager.query(
+        "SELECT COALESCE(metadata->>'title',metadata->>'originalName','Archivo') AS title FROM media WHERE owner_id = $1 AND id = $2",
+        [scope.owner, id],
+      );
+      if (!item)
+        throw new HttpError(
+          404,
+          'MEDIA_NOT_FOUND',
+          'No se encontró el archivo.',
+        );
+      await manager.query(
+        `INSERT INTO public.family_removals(owner_id,media_id,user_id,title,references_at_request)
+         VALUES ($1,$2,$3,$4,ARRAY(
+           SELECT album_id FROM album_media WHERE owner_id = $1 AND media_id = $2
+           UNION SELECT folder_id FROM family_folder_media WHERE owner_id = $1 AND media_id = $2
+         ))`,
+        [scope.owner, id, scope.actor, item.title],
+      );
+    });
+    res.sendStatus(204);
+  });
+
   router.get('/:id/albums', async (req, res) => {
     const { id } = parseInput(params, req.params);
     const { details } = parseInput(
@@ -372,7 +417,12 @@ export function mediaRoutes(
     '/:id',
     (req, res, next) => {
       const changes = parseInput(mediaUpdateSchema, req.body);
-      if (changes.trashed !== undefined) requireFamilyAdministrator();
+      if (
+        Object.keys(changes).some(
+          (field) => field !== 'favorite' && field !== 'revision',
+        )
+      )
+        requireFamilyAdministrator();
       const metadataFields = [
         changes.title,
         changes.description,
@@ -396,9 +446,36 @@ export function mediaRoutes(
       const { id } = parseInput(params, req.params);
       parseInput(empty, req.query);
       const changes = parseInput(mediaUpdateSchema, req.body);
-      res.json(
-        await editMedia(db, storage, libraryOwner(res.locals), id, changes),
-      );
+      const scope = currentFamily();
+      const owner = libraryOwner(res.locals);
+      if (scope && changes.favorite !== undefined) {
+        const { favorite, ...globalChanges } = changes;
+        await db.transaction(async (manager) => {
+          const [photo] = await manager.query(
+            'SELECT id FROM media WHERE owner_id = $1 AND id = $2',
+            [owner, id],
+          );
+          if (!photo)
+            throw new HttpError(
+              404,
+              'MEDIA_NOT_FOUND',
+              'No se encontró el archivo.',
+            );
+          await manager.query(
+            favorite
+              ? 'INSERT INTO public.family_favorites(owner_id,media_id,user_id) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING'
+              : 'DELETE FROM public.family_favorites WHERE owner_id = $1 AND media_id = $2 AND user_id = $3',
+            [owner, id, scope.actor],
+          );
+        });
+        res.json(
+          Object.keys(globalChanges).some((field) => field !== 'revision')
+            ? await editMedia(db, storage, owner, id, globalChanges)
+            : publicMedia(await findMedia(db, owner, id)),
+        );
+        return;
+      }
+      res.json(await editMedia(db, storage, owner, id, changes));
     },
   );
 

@@ -2,6 +2,8 @@
 
 [Volver a la guía](README.md)
 
+Las importaciones de carpetas y ZIP están disponibles en modo Administrador. En Mi perfil puedes enviar fotos y vídeos para revisión desde **Subir**. [Aportaciones familiares](family.md#enviar-una-aportación)
+
 Guarda recuerdos desde tu equipo o desde una exportación de Google Fotos.
 
 > **Importante.** Conserva tus archivos de origen hasta comprobar el resultado en Photos. Un archivo pendiente, incompatible o con error aún necesita su copia de origen.

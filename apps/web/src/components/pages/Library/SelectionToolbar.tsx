@@ -15,6 +15,7 @@ import styles from './LibraryPage.module.css';
 
 export function SelectionToolbar({
   ids,
+  albumOnly = false,
   view,
   busy,
   onClose,
@@ -31,6 +32,7 @@ export function SelectionToolbar({
   onStopBatch,
 }: {
   ids: string[];
+  albumOnly?: boolean;
   view: MediaView;
   busy: boolean;
   onClose(): void;
@@ -108,82 +110,83 @@ export function SelectionToolbar({
               </Button>
             </>
           )}
-          {view === 'trash' ? (
-            <Button
-              variant="secondary"
-              disabled={busy}
-              onClick={() => onChange({ trashed: false })}
-            >
-              Restaurar selección
-            </Button>
-          ) : (
-            <>
+          {!albumOnly &&
+            (view === 'trash' ? (
               <Button
                 variant="secondary"
                 disabled={busy}
-                onClick={() => setDialog('album')}
+                onClick={() => onChange({ trashed: false })}
               >
-                Añadir al álbum
+                Restaurar selección
               </Button>
-              <Button
-                variant="secondary"
-                disabled={busy || ids.length > protectedLimit}
-                onClick={() => {
-                  setTagsOnly(false);
-                  setMetadataIds([...ids]);
-                }}
-              >
-                Editar información
-              </Button>
-              {onReview && ids.length > protectedLimit && (
+            ) : (
+              <>
                 <Button
                   variant="secondary"
                   disabled={busy}
+                  onClick={() => setDialog('album')}
+                >
+                  Añadir al álbum
+                </Button>
+                <Button
+                  variant="secondary"
+                  disabled={busy || ids.length > protectedLimit}
                   onClick={() => {
-                    setTagsOnly(true);
+                    setTagsOnly(false);
                     setMetadataIds([...ids]);
                   }}
                 >
-                  Asignar etiquetas
+                  Editar información
                 </Button>
-              )}
-              {ids.length > protectedLimit && (
-                <p>
-                  Selecciona hasta {protectedLimit} archivos para editar su
-                  información o moverlos.
-                </p>
-              )}
-              <Button
-                variant="subtle"
-                disabled={
-                  busy || Boolean(onReview && ids.length > protectedLimit)
-                }
-                onClick={() => onChange({ favorite: view !== 'favorites' })}
-              >
-                {view === 'favorites'
-                  ? 'Quitar de favoritos'
-                  : 'Marcar favoritos'}
-              </Button>
-              <Button
-                variant="subtle"
-                disabled={
-                  busy || Boolean(onReview && ids.length > protectedLimit)
-                }
-                onClick={() => onChange({ archived: view !== 'archive' })}
-              >
-                {view === 'archive' ? 'Desarchivar' : 'Archivar'}
-              </Button>
-              <Button
-                variant="subtle"
-                disabled={
-                  busy || Boolean(onReview && ids.length > protectedLimit)
-                }
-                onClick={() => setDialog('trash')}
-              >
-                Mover a papelera
-              </Button>
-            </>
-          )}
+                {onReview && ids.length > protectedLimit && (
+                  <Button
+                    variant="secondary"
+                    disabled={busy}
+                    onClick={() => {
+                      setTagsOnly(true);
+                      setMetadataIds([...ids]);
+                    }}
+                  >
+                    Asignar etiquetas
+                  </Button>
+                )}
+                {ids.length > protectedLimit && (
+                  <p>
+                    Selecciona hasta {protectedLimit} archivos para editar su
+                    información o moverlos.
+                  </p>
+                )}
+                <Button
+                  variant="subtle"
+                  disabled={
+                    busy || Boolean(onReview && ids.length > protectedLimit)
+                  }
+                  onClick={() => onChange({ favorite: view !== 'favorites' })}
+                >
+                  {view === 'favorites'
+                    ? 'Quitar de favoritos'
+                    : 'Marcar favoritos'}
+                </Button>
+                <Button
+                  variant="subtle"
+                  disabled={
+                    busy || Boolean(onReview && ids.length > protectedLimit)
+                  }
+                  onClick={() => onChange({ archived: view !== 'archive' })}
+                >
+                  {view === 'archive' ? 'Desarchivar' : 'Archivar'}
+                </Button>
+                <Button
+                  variant="subtle"
+                  disabled={
+                    busy || Boolean(onReview && ids.length > protectedLimit)
+                  }
+                  onClick={() => setDialog('trash')}
+                >
+                  Mover a papelera
+                </Button>
+              </>
+            ))}
           {onDownload && (
             <Button variant="subtle" disabled={busy} onClick={onDownload}>
               Descargar

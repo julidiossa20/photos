@@ -1,5 +1,5 @@
 import { Link, useLocation } from 'react-router-dom';
-import { canManageLibrary, selectedFamilyRole } from '../../services/api';
+import { libraryCapabilities, libraryRouteAllowed } from '../../services/api';
 import { Icon, type IconName } from '../core/Icon';
 import styles from './LibraryLayout.module.css';
 
@@ -27,7 +27,7 @@ const groups = [
     links: [
       { label: 'Importaciones', href: '/library/manage', icon: 'upload' },
       { label: 'Almacenamiento', href: '/library/storage', icon: 'archive' },
-      { label: 'Configuración', href: '/profile', icon: 'settings' },
+      { label: 'Perfil', href: '/profile', icon: 'settings' },
       { label: 'Ayuda', href: '/help', icon: 'help' },
     ],
   },
@@ -64,15 +64,12 @@ export function LibraryNavigation({
               ? ''
               : pathname;
   function link(label: string, href: string, icon: IconName) {
-    if (
-      !canManageLibrary() &&
-      ['/library/organize', '/library/storage', '/library?view=trash'].includes(
-        href,
-      )
-    )
-      return null;
-    if (selectedFamilyRole() === 'reader' && href === '/library/manage')
-      return null;
+    const [path = '', query] = href.split('?');
+    if (!libraryRouteAllowed(path, query ?? '')) return null;
+    if (href === '/library/manage' && libraryCapabilities().ownContributions) {
+      label = 'Mis aportaciones y solicitudes';
+      href = '/library/family';
+    }
     return (
       <Link
         key={href}
@@ -97,8 +94,7 @@ export function LibraryNavigation({
               {links.map(({ label, href, icon }) => link(label, href, icon))}
             </div>
           ))}
-          {admin &&
-            link('Cuentas familiares', '/profile#family-accounts', 'settings')}
+          {admin && link('Centro de control', '/library/control', 'settings')}
         </nav>
         {bytes !== undefined && (
           <div className={styles.storage} title="Espacio de los originales">
@@ -151,12 +147,7 @@ export function LibraryNavigation({
               .flatMap(({ links }) =>
                 links.map(({ label, href, icon }) => link(label, href, icon)),
               )}
-            {admin &&
-              link(
-                'Cuentas familiares',
-                '/profile#family-accounts',
-                'settings',
-              )}
+            {admin && link('Centro de control', '/library/control', 'settings')}
           </div>
         </details>
       </nav>

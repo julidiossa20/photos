@@ -240,64 +240,172 @@ export const openApi = {
     '/family': {
       get: {
         ...mediaSecurity,
-        summary: 'Consultar rol e invitación de la biblioteca familiar',
-        responses: { '200': response('Estado de la membresía'), '401': error },
-      },
-    },
-    '/family/accept': {
-      post: {
-        ...mediaSecurity,
-        summary: 'Aceptar la invitación de la cuenta autenticada',
+        summary: 'Consultar rol, modo efectivo y revisión de acceso',
         responses: {
-          '204': response('Invitación aceptada'),
+          '200': response('Acceso familiar'),
           '401': error,
           '403': error,
-          '404': error,
         },
       },
     },
-    '/family/members': {
+    '/family/mode': {
+      patch: {
+        ...mediaSecurity,
+        summary: 'Cambiar el modo efectivo de esta sesión administrativa',
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                required: ['admin'],
+                properties: { admin: { type: 'boolean' } },
+                additionalProperties: false,
+              },
+            },
+          },
+        },
+        responses: { '204': response('Modo guardado'), '403': error },
+      },
+    },
+    '/family/accounts': {
       get: {
         ...mediaSecurity,
-        summary: 'Listar miembros e invitaciones (administración familiar)',
-        responses: {
-          '200': response('Miembros de la biblioteca familiar'),
-          '403': error,
-        },
-      },
-      post: {
-        ...mediaSecurity,
-        summary: 'Invitar a una cuenta existente (administración familiar)',
-        responses: {
-          '204': response('Invitación creada'),
-          '403': error,
-          '404': error,
-          '409': error,
-        },
+        summary: 'Consultar cuentas, tareas pendientes e historial',
+        responses: { '200': response('Centro de control'), '403': error },
       },
     },
-    '/family/share': {
-      post: {
+    '/family/accounts/{id}/access': {
+      parameters: [collectionId],
+      get: {
         ...mediaSecurity,
-        summary:
-          'Compartir con confirmación fotos de la biblioteca privada propia',
+        summary: 'Consultar permisos y visibilidad efectiva en Mi perfil',
         responses: {
-          '204': response('Selección procesada'),
+          '200': response('Permisos por carpeta y total visible'),
+          '403': error,
+        },
+      },
+      patch: {
+        ...mediaSecurity,
+        summary: 'Cambiar permisos de un usuario por carpeta principal',
+        responses: {
+          '204': response('Permisos guardados'),
           '400': error,
           '403': error,
           '404': error,
         },
       },
     },
-    '/family/media': {
+    '/family/folders/{id}/access': {
+      parameters: [collectionId],
       get: {
         ...mediaSecurity,
-        summary: 'Listar fotos autorizadas de la biblioteca familiar',
-        description:
-          'El prefijo /family también selecciona el ámbito familiar en las rutas de media, albums y takeout. Se aplican membresía, rol y restricciones acumulativas.',
+        summary: 'Consultar las personas autorizadas de una carpeta principal',
         responses: {
-          '200': response('Página y cursor siguiente'),
+          '200': response('Personas y niveles'),
           '403': error,
+          '404': error,
+        },
+      },
+      patch: {
+        ...mediaSecurity,
+        summary: 'Guardar los niveles de las personas de una carpeta principal',
+        responses: {
+          '204': response('Permisos guardados'),
+          '400': error,
+          '403': error,
+          '404': error,
+        },
+      },
+    },
+    '/family/contributions': {
+      get: {
+        ...mediaSecurity,
+        summary: 'Listar las aportaciones pendientes de revisión',
+        responses: { '200': response('Página de aportaciones'), '403': error },
+      },
+    },
+    '/family/contributions/review': {
+      post: {
+        ...mediaSecurity,
+        summary: 'Aprobar o rechazar un lote de aportaciones',
+        responses: {
+          '204': response('Decisiones guardadas'),
+          '403': error,
+          '404': error,
+          '409': error,
+        },
+      },
+    },
+    '/family/my-contributions': {
+      get: {
+        ...mediaSecurity,
+        summary: 'Consultar el estado de las aportaciones propias',
+        responses: {
+          '200': response('Página de aportaciones propias'),
+          '401': error,
+        },
+      },
+    },
+    '/family/my-removals': {
+      get: {
+        ...mediaSecurity,
+        summary: 'Consultar las solicitudes de eliminación propias',
+        responses: { '200': response('Solicitudes propias'), '401': error },
+      },
+    },
+    '/family/removals': {
+      get: {
+        ...mediaSecurity,
+        summary: 'Listar solicitudes de eliminación pendientes',
+        responses: { '200': response('Solicitudes pendientes'), '403': error },
+      },
+    },
+    '/family/removals/{id}/references': {
+      parameters: [collectionId],
+      get: {
+        ...mediaSecurity,
+        summary: 'Consultar todas las referencias antes de decidir',
+        responses: {
+          '200': response('Carpetas y álbumes con la foto'),
+          '403': error,
+          '404': error,
+        },
+      },
+    },
+    '/family/removals/{id}': {
+      parameters: [collectionId],
+      post: {
+        ...mediaSecurity,
+        summary: 'Rechazar, retirar referencias elegidas o enviar a Papelera',
+        responses: {
+          '204': response('Decisión guardada'),
+          '403': error,
+          '404': error,
+          '409': error,
+        },
+      },
+    },
+    '/family/references': {
+      post: {
+        ...mediaSecurity,
+        summary: 'Publicar recuerdos en una o varias carpetas principales',
+        responses: {
+          '204': response('Referencias publicadas'),
+          '403': error,
+          '404': error,
+        },
+      },
+    },
+    '/media/{id}/request-removal': {
+      parameters: [collectionId],
+      post: {
+        ...mediaSecurity,
+        summary: 'Solicitar eliminación y ocultar la foto para el solicitante',
+        responses: {
+          '204': response('Solicitud guardada'),
+          '403': error,
+          '404': error,
         },
       },
     },

@@ -2,10 +2,10 @@
 
 ## Unreleased
 
-- Cuentas familiares incorpora solicitudes de registro, suspensión, roles, sesiones, contraseñas temporales e historial. Los permisos se heredan por carpeta y se acumulan con las restricciones de álbumes manuales y fotos.
-- Las aportaciones familiares esperan revisión. Colaboradores y lectores consultan vistas previas y vídeo derivado. La administración gestiona originales, exportación y publicación.
-
-- Biblioteca familiar con selector de ámbito, invitaciones, roles y restricciones acumulativas de fotos y álbumes. Las cuentas conservan sus bibliotecas privadas y pueden compartir fotos por selección y confirmación.
+- Consolidada la biblioteca familiar en un catálogo con acceso heredado por carpeta principal y unión de referencias. Cada sesión administrativa empieza en Mi perfil.
+- El Centro de control reúne cuentas, permisos, aportaciones, solicitudes de eliminación, contenido sin organizar, almacenamiento e historial.
+- Las aportaciones conservan procedencias independientes para archivos idénticos y admiten aprobación por lotes. Las solicitudes de eliminación ocultan el recuerdo para quien las envía y permiten retirar referencias concretas.
+- La migración conserva originales e incorpora un catálogo histórico único cuando el familiar está vacío. Los nuevos permisos se conceden explícitamente.
 
 - Almacenamiento muestra el espacio de originales y derivados, los archivos más grandes y el acceso a Papelera. Permite comprobar el SHA-256 de originales propios.
 - La exportación portable v1 conserva jerarquías, etiquetas, historial, grupos y álbumes inteligentes. La CLI verifica y restaura la biblioteca en un volumen distinto, conservando los originales.
@@ -16,7 +16,7 @@
 
 - El visor permite comparar fotos similares lado a lado con su resolución, tamaño y metadatos. Desde Organizar puedes volver a grupos de ráfagas, versiones o similares, elegir la representante y deshacer agrupaciones conservando los originales.
 
-- La recuperación del administrador se confirma en Crear cuenta con el correo y la contraseña del entorno. El restablecimiento de cuentas familiares sigue disponible desde Perfil.
+- La recuperación del administrador se confirma en Crear cuenta con el correo y la contraseña del entorno. El restablecimiento de cuentas familiares sigue disponible desde Centro de control.
 - En el navegador, los archivos, carpetas y ZIP pasan por revisión antes de incorporarse. Los ZIP se reciben por partes y se pueden retomar desde otra sesión. Los destinos opcionales y el historial de informes están disponibles en Importaciones.
 
 - Importaciones de Takeout muestran el recorrido completo en cinco estados, destinos confirmados, el resultado por entrada paginado, la descarga privada del informe JSON y el filtro para organizar su lote.

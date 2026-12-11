@@ -1,7 +1,7 @@
 import type {
   MediaTag,
-  TakeoutEntries,
   TakeoutDestinations,
+  TakeoutEntries,
   TakeoutInbox,
   TakeoutJob,
   TakeoutPreview,
@@ -11,11 +11,11 @@ import { api, canManageLibrary, errorMessage } from '../../../services/api';
 import { Button, ButtonLink } from '../../core/Button';
 import { Feedback } from '../../core/Feedback';
 import { Panel } from '../../core/Panel';
+import { CollectionPicker } from './CollectionPicker';
 import styles from './LibraryUpload.module.css';
+import { TagPicker } from './TagPicker';
 import { TakeoutFolderPicker } from './TakeoutFolderPicker';
 import { appendFolderFile } from './takeoutFolderForm';
-import { CollectionPicker } from './CollectionPicker';
-import { TagPicker } from './TagPicker';
 
 const jobStatus = {
   running: 'Importando',
@@ -925,6 +925,11 @@ export function TakeoutImport({
                 existe, elige otro destino.
               </p>
             </details>
+          )}
+          {destination === 'album' && (
+            <p>
+              Añadir archivos a un álbum existente puede ampliar quién los ve.
+            </p>
           )}
           <TagPicker selected={tags} onChange={setTags} />
         </fieldset>

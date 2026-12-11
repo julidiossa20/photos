@@ -91,6 +91,12 @@ async function verifyCatalog(library: PortableLibrary, index: DatabaseSync) {
         );
         remember(row.kind, `${row.album_id}:${row.media_id}`);
         break;
+      case 'folder_membership':
+        requireReference(
+          has('folder', row.folder_id) && has('media', row.media_id),
+        );
+        remember(row.kind, `${row.folder_id}:${row.media_id}`);
+        break;
       case 'tag':
       case 'import':
         remember(row.kind, row.id);

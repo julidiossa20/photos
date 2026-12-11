@@ -2,14 +2,13 @@
 
 ## Fase actual
 
-| Punto             | Estado                                                                                                                                           |
-| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Fase              | 11.1 · Administración familiar y control de acceso                                                                                               |
-| Objetivo del plan | `v1.1.0`                                                                                                                                         |
-| Desarrollo        | Registro y administración de cuentas, permisos heredados, aportaciones y reproducción con derivados. [Ficha de fase](phase-11-family-library.md) |
-| Pruebas           | Verificación focalizada de las fases 11 y 11.1. [Validación focalizada](phase-11-family-library.md#validación-focalizada)                        |
-| Pendiente         | Revisión de fase 11.1 y validación integral aplazada de fase 10. [Correcciones diferidas](pending-fixes.md)                                      |
-| Siguiente tarea   | Revisar la entrega y esperar autorización antes de continuar.                                                                                    |
+| Punto             | Estado                                                                                                                      |
+| ----------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| Fase              | 11.1 · Consolidación definitiva de la biblioteca familiar                                                                   |
+| Objetivo del plan | `v1.1.0`                                                                                                                    |
+| Desarrollo        | Catálogo central, permisos de carpeta principal, modos de sesión y moderación. [Modelo definitivo](phase-11-final-model.md) |
+| Pruebas           | [Validación focalizada de la fase](phase-11-family-library.md#validación-focalizada)                                        |
+| Pendiente         | Revisión independiente y aprobación del propietario. [Correcciones diferidas](pending-fixes.md)                             |
 
 ## Fases anteriores
 

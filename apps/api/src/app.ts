@@ -35,7 +35,7 @@ export function createApp(config: Config, db: DataSource) {
   );
   app.use(
     `${API_PREFIX}/family/takeout`,
-    takeoutRoutes(familyDb, auth, config, storage, db, true),
+    takeoutRoutes(familyDb, auth, config, storage, db),
   );
   app.use(API_PREFIX, healthRoutes(db, storage));
   if (storage) {
@@ -46,11 +46,11 @@ export function createApp(config: Config, db: DataSource) {
     app.use(`${API_PREFIX}/albums`, albumRoutes(familyDb, auth, config, db));
     app.use(
       `${API_PREFIX}/family/media`,
-      mediaRoutes(familyDb, auth, config, storage, db, true),
+      mediaRoutes(familyDb, auth, config, storage, db),
     );
     app.use(
       `${API_PREFIX}/family/albums`,
-      albumRoutes(familyDb, auth, config, db, true),
+      albumRoutes(familyDb, auth, config, db),
     );
   } else {
     app.use([`${API_PREFIX}/media`, `${API_PREFIX}/albums`], () => {

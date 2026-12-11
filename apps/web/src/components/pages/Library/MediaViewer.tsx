@@ -375,7 +375,7 @@ function Viewer({ id }: { id: string }) {
         {!media.trashedAt && (
           <Panel>
             <h2>Álbumes</h2>
-            <AlbumSelection ids={[id]} mediaId={id} />
+            <AlbumSelection ids={[id]} mediaId={id} readOnly={!manage} />
           </Panel>
         )}
         {media.kind === 'photo' && !media.trashedAt && (
@@ -492,7 +492,7 @@ function Viewer({ id }: { id: string }) {
         </h1>
         {media && (
           <div className={styles.viewerActions}>
-            {manage && !media.trashedAt && (
+            {!media.trashedAt && (
               <IconButton
                 icon="favorite"
                 label={
@@ -520,7 +520,7 @@ function Viewer({ id }: { id: string }) {
               aria-expanded={panel === 'info'}
               onClick={() => setPanel(panel === 'info' ? undefined : 'info')}
             />
-            {manage && (
+            {(!media.trashedAt || manage) && (
               <IconButton
                 icon="more"
                 label="Más acciones"

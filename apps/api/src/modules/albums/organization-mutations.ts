@@ -6,6 +6,12 @@ import type {
 } from '@photos/shared';
 import type { DataSource, EntityManager } from 'typeorm';
 import { HttpError } from '../../common/errors.js';
+import {
+  requireOrganizeAlbum,
+  requireOrganizeFolder,
+  setFolderPermission,
+} from '../family/permissions.js';
+import { currentFamily, requireFamilyAdministrator } from '../family/scope.js';
 import { noAlbum } from './album-summary.js';
 import { folderMissing, folderPaths } from './organization-query.js';
 
@@ -70,12 +76,14 @@ export async function createFolder(
   input: FolderInput,
 ) {
   return organizationMutation(db, owner, async (manager) => {
+    await requireOrganizeFolder(manager, input.folderId);
+    if (input.permissions?.length) requireFamilyAdministrator();
     checkDepth(
       (await requireFolder(manager, owner, input.folderId)).length + 1,
     );
     const id = randomUUID();
     await manager.query(
-      'INSERT INTO album_folders (id, owner_id, parent_id, name, description) VALUES ($1, $2, $3, $4, $5)',
+      'INSERT INTO public.album_folders (id, owner_id, parent_id, name, description) VALUES ($1, $2, $3, $4, $5)',
       [
         id,
         owner,
@@ -84,6 +92,8 @@ export async function createFolder(
         input.description ?? null,
       ],
     );
+    for (const grant of input.permissions ?? [])
+      await setFolderPermission(manager, owner, grant.id, id, grant.level);
     return id;
   });
 }
@@ -95,6 +105,11 @@ export async function editFolder(
   input: FolderUpdate,
 ) {
   await organizationMutation(db, owner, async (manager) => {
+    await requireOrganizeFolder(manager, id);
+    if (currentFamily()?.role === 'reader') {
+      const path = await requireFolder(manager, owner, id);
+      if (path.length === 1) requireFamilyAdministrator();
+    }
     const rows: unknown[] = await manager.query(
       `WITH updated AS (
         UPDATE album_folders SET name = COALESCE($3, name),
@@ -125,6 +140,15 @@ async function moveItems(
   const albumIds = input.items
     .filter(({ kind }) => kind === 'album')
     .map(({ id }) => id);
+  if (currentFamily()?.role === 'reader') {
+    const root = await requireOrganizeFolder(manager, input.folderId);
+    for (const id of folderIds)
+      if (id === root || (await requireOrganizeFolder(manager, id)) !== root)
+        requireFamilyAdministrator();
+    for (const id of albumIds)
+      if ((await requireOrganizeAlbum(manager, owner, id)) !== root)
+        requireFamilyAdministrator();
+  }
   const selected = new Set(folderIds);
   if (destination.some(({ id }) => selected.has(id)))
     throw new HttpError(
@@ -157,6 +181,11 @@ async function moveItems(
       [owner, folderIds],
     );
     checkDepth(destination.length + (branch?.depth ?? 0));
+    if (currentFamily()?.role === 'administrator' && input.folderId)
+      await manager.query(
+        'DELETE FROM public.family_root_permissions WHERE owner_id = $1 AND folder_id = ANY($2::uuid[])',
+        [owner, folderIds],
+      );
     await manager.query(
       'UPDATE album_folders SET parent_id = $3, updated_at = now() WHERE owner_id = $1 AND id = ANY($2::uuid[])',
       [owner, folderIds, input.folderId],
@@ -217,7 +246,13 @@ export async function removeFolder(
        UNION ALL SELECT id, 'album' FROM albums WHERE owner_id = $1 AND folder_id = $2`,
       [owner, id],
     );
-    if (items.length) {
+    const [direct] = currentFamily()
+      ? await manager.query(
+          'SELECT EXISTS (SELECT 1 FROM public.family_folder_media WHERE owner_id = $1 AND folder_id = $2) AS present',
+          [owner, id],
+        )
+      : [];
+    if (items.length || direct?.present) {
       if (destination === undefined)
         throw new HttpError(
           409,
@@ -231,7 +266,14 @@ export async function removeFolder(
           'FOLDER_CYCLE',
           'Elige un destino fuera de esta carpeta.',
         );
-      await moveItems(manager, owner, { folderId: destination, items });
+      if (items.length)
+        await moveItems(manager, owner, { folderId: destination, items });
+      if (direct?.present && destination)
+        await manager.query(
+          `INSERT INTO public.family_folder_media(owner_id,folder_id,media_id)
+           SELECT owner_id,$3,media_id FROM public.family_folder_media WHERE owner_id = $1 AND folder_id = $2 ON CONFLICT DO NOTHING`,
+          [owner, id, destination],
+        );
     }
     await manager.query(
       'DELETE FROM album_folders WHERE owner_id = $1 AND id = $2',

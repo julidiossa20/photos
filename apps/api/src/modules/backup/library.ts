@@ -70,6 +70,10 @@ const rows = [
     'SELECT album_id, media_id FROM album_media WHERE owner_id = $1 ORDER BY album_id, media_id',
   ],
   [
+    'folder_membership',
+    'SELECT folder_id, media_id FROM family_folder_media WHERE owner_id = $1 ORDER BY folder_id, media_id',
+  ],
+  [
     'source',
     'SELECT id, media_id, source_key, metadata, private_tags FROM media_sources WHERE owner_id = $1 ORDER BY id',
   ],
@@ -96,7 +100,9 @@ export async function exportLibrary(
     (library.personal_owner IS NOT NULL AND $2::uuid IS NULL) OR
     (library.personal_owner IS NULL AND EXISTS (SELECT 1 FROM family_members member JOIN users account ON account.id = user_id
       WHERE library_id = library.id AND user_id = $2 AND accepted AND member.role = 'administrator'
-        AND account.state = 'active' AND NOT account.password_temporary))
+        AND account.state = 'active' AND NOT account.password_temporary
+        AND EXISTS (SELECT 1 FROM sessions session WHERE session.user_id = account.id
+          AND session.family_admin_mode AND session.revoked_at IS NULL AND session.expires_at > now())))
   )`;
   if (!(await db.query(authorization, [owner, actor])).length)
     throw new Error('La exportación requiere una biblioteca autorizada.');

@@ -405,46 +405,9 @@ Utilizar una cantidad representativa de archivos físicos sin generar cientos de
 
 ### Fase 11 — Biblioteca familiar compartida
 
-Objetivo: disponer de una biblioteca común para la familia.
+Objetivo: operar un único catálogo familiar con cuentas individuales, autorización por carpeta principal, aportaciones revisadas y solicitudes de eliminación. El administrador comienza en Mi perfil y activa el modo Administrador para gestionar toda la biblioteca.
 
-Requisito de producto aprobado:
-
-Todos los miembros autorizados tendrán cuentas individuales y podrán consultar la biblioteca familiar común.
-
-El administrador podrá restringir álbumes y autorizar su acceso a determinados usuarios.
-
-Antes de implementar esta fase, definir expresamente:
-
-- Roles.
-- Permisos.
-- Visualización.
-- Descarga.
-- Incorporación de fotografías.
-- Edición.
-- Organización.
-- Eliminación.
-- Administración.
-- Visibilidad de fotografías presentes en varios álbumes.
-- Reglas de acceso al contenido restringido.
-
-Ocultar un álbum no será suficiente si sus fotografías continúan siendo accesibles desde otros lugares.
-
-La autorización deberá aplicarse a:
-
-- Galería.
-- Cronología.
-- Búsqueda.
-- Álbumes.
-- Mapas.
-- Miniaturas.
-- Originales.
-- Exportaciones.
-- Enlaces directos.
-- Conteos y metadatos.
-
-No implementar todavía este nuevo modelo.
-
-Mantener el aislamiento actual entre usuarios hasta que esta fase sea aprobada.
+La [ficha de fase](phase-11-family-library.md) conserva los antecedentes. Las decisiones aprobadas de la fase 11.1 se detallan en el [modelo definitivo](phase-11-final-model.md). La revisión de esta fase precede a la autorización de Android.
 
 ### Fase 12 — Android
 

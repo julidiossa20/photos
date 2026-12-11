@@ -26,5 +26,6 @@ export type Album = {
   folderId?: string | null;
   customCoverId?: string | null;
   rules?: MediaSearch | null;
+  canOrganize?: boolean;
 };
 export type AlbumOrigin = { jobId: string; folder: string; count: number };

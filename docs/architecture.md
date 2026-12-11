@@ -26,7 +26,7 @@ flowchart LR
 
 La ruta autenticada `/help` carga los artículos y el índice generados desde la guía Markdown. La búsqueda se ejecuta en el cliente y las imágenes se sirven con la aplicación. [ADR 022](adr/022-centro-de-ayuda.md)
 
-La galería usa paginación por cursor, grupos mensuales y miniaturas. El visor usa el MP4 original por rangos en web y presenta un panel de datos. La ubicación se pide solo al abrirla y requiere propiedad. Android consume los derivados con Bearer. La reproducción y las descargas nativas corresponden a su fase de sincronización.
+La galería usa paginación por cursor, grupos mensuales y miniaturas. El visor usa una versión de reproducción autorizada en Mi perfil. El original por rangos está disponible en modo Administrador. La ubicación se pide solo al abrirla y requiere propiedad. Android consume los derivados con Bearer. La reproducción y las descargas nativas corresponden a su fase de sincronización.
 
 `apps/api` es un monolito modular. `server.ts` inicializa el pool y controla el ciclo de vida HTTP, mientras `app.ts` conecta middleware, rutas y documentación. Cada módulo declara sus rutas. El controlador valida y adapta HTTP cuando esa tarea merece un archivo propio, y el servicio concentra reglas y persistencia cuando corresponde. `auth` gestiona credenciales y sesiones, `users` expone el perfil y el acceso administrativo, y `health` expone liveness y readiness. El middleware HTTP común vive en `middlewares` y OpenAPI en `docs`.
 
@@ -42,7 +42,9 @@ Consulta los ADR de [npm Workspaces](adr/001-npm-workspaces.md) y [organización
 
 ## Diseño de la biblioteca multimedia
 
-La [visión del producto](product.md) amplía la base de cuentas a una biblioteca personal. La API incorporará las responsabilidades multimedia por fase dentro del monolito. El [ADR 013](adr/013-almacenamiento-multimedia.md) propone un volumen privado para originales y PostgreSQL como fuente operativa del catálogo. El cliente seguirá consumiendo contratos portables mediante Fetch. La API conservará el control de acceso y la persistencia.
+La autorización de catálogo se aplica en vistas PostgreSQL con contexto de sesión. Cada rama de carpetas hereda sus concesiones desde la carpeta principal. [ADR 024](adr/024-biblioteca-familiar-central.md)
+
+La [visión del producto](product.md) amplía la base de cuentas a un catálogo familiar común. La API incorporará las responsabilidades multimedia por fase dentro del monolito. El [ADR 013](adr/013-almacenamiento-multimedia.md) propone un volumen privado para originales y PostgreSQL como fuente operativa del catálogo. El cliente seguirá consumiendo contratos portables mediante Fetch. La API conservará el control de acceso y la persistencia.
 
 El motor interno de [almacenamiento](storage.md) prepara, verifica, publica y abre originales. La API verifica el volumen configurado en readiness. Consulta el diseño de [metadatos](metadata.md) e [importación](imports.md) y los criterios pendientes en el [roadmap](roadmap.md).
 

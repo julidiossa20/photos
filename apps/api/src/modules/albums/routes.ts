@@ -15,6 +15,11 @@ import { parseInput } from '../../middlewares/validation.js';
 import type { AuthService } from '../auth/service.js';
 import { authenticate } from '../auth/session-middleware.js';
 import {
+  requireOrganizeAlbum,
+  requireOrganizeFolder,
+} from '../family/permissions.js';
+import {
+  currentFamily,
   familyContext,
   libraryOwner,
   requireFamilyAdministrator,
@@ -78,7 +83,6 @@ export function albumRoutes(
   auth: AuthService,
   config: Config,
   familyDb?: DataSource,
-  forceFamily = false,
 ) {
   const router = Router();
   const csrfCheck = csrf(config);
@@ -92,7 +96,7 @@ export function albumRoutes(
       csrfCheck(req, res, next);
     else next();
   });
-  if (familyDb) router.use(familyContext(familyDb, { forceFamily }));
+  if (familyDb) router.use(familyContext(familyDb));
 
   mountOrganizationRoutes(router, db);
 
@@ -114,10 +118,13 @@ export function albumRoutes(
     const id = randomUUID();
     const owner = libraryOwner(res.locals);
     await organizationMutation(db, owner, async (manager) => {
+      await requireOrganizeFolder(manager, data.folderId);
+      if (data.rules && currentFamily()?.role === 'reader')
+        requireFamilyAdministrator();
       await requireFolder(manager, owner, data.folderId);
       await validateRules(manager, owner, data.rules);
       await manager.query(
-        'INSERT INTO albums (id, owner_id, name, description, folder_id, rules) VALUES ($1, $2, $3, $4, $5, $6)',
+        'INSERT INTO public.albums (id, owner_id, name, description, folder_id, rules) VALUES ($1, $2, $3, $4, $5, $6)',
         [
           id,
           owner,
@@ -220,6 +227,14 @@ export function albumRoutes(
       if (!item) throw noAlbum();
       if ((!item.rules && changes.rules) || (item.rules && changes.coverId))
         throw smartAlbumMembership();
+      const root = await requireOrganizeAlbum(manager, owner, id);
+      if (
+        currentFamily()?.role === 'reader' &&
+        (changes.rules ||
+          (changes.folderId !== undefined &&
+            (await requireOrganizeFolder(manager, changes.folderId)) !== root))
+      )
+        requireFamilyAdministrator();
       await requireFolder(manager, owner, changes.folderId);
       await validateRules(manager, owner, changes.rules);
       if (changes.coverId) {
@@ -266,6 +281,7 @@ export function albumRoutes(
         await addAlbumItems(manager, owner, [id], changes.ids);
         return;
       }
+      await requireOrganizeAlbum(manager, owner, id);
       const [album]: { smart: boolean }[] = await manager.query(
         'SELECT rules IS NOT NULL AS smart FROM albums WHERE owner_id = $1 AND id = $2 FOR UPDATE',
         [owner, id],

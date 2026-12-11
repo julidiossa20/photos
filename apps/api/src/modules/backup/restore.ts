@@ -24,6 +24,7 @@ const tables = {
   folder: 'album_folders',
   album: 'albums',
   membership: 'album_media',
+  folder_membership: 'family_folder_media',
   tag: 'media_tags',
   tag_membership: 'media_tag_memberships',
   photo_group_member: 'photo_group_members',
@@ -50,10 +51,10 @@ async function insert(
 
 async function emptyDestination(manager: EntityManager, owner: string) {
   const [account] = await manager.query(
-    'SELECT id FROM users WHERE id = $1 FOR UPDATE',
+    'SELECT id FROM libraries WHERE id = $1 FOR UPDATE',
     [owner],
   );
-  if (!account) throw new Error('La cuenta de destino no existe.');
+  if (!account) throw new Error('El catálogo de destino no existe.');
   const [contents]: { occupied: boolean }[] = await manager.query(
     `SELECT EXISTS (SELECT 1 FROM media_objects WHERE owner_id = $1)
       OR EXISTS (SELECT 1 FROM albums WHERE owner_id = $1)
@@ -64,7 +65,7 @@ async function emptyDestination(manager: EntityManager, owner: string) {
     [owner],
   );
   if (contents?.occupied)
-    throw new Error('La cuenta de destino debe estar vacía.');
+    throw new Error('El catálogo de destino debe estar vacío.');
 }
 
 function within(parent: string, child: string) {

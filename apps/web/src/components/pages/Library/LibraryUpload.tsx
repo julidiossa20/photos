@@ -4,8 +4,8 @@ import { useSession } from '../../../hooks/useSession';
 import {
   android,
   api,
+  canManageLibrary,
   errorMessage,
-  selectedLibrary,
 } from '../../../services/api';
 import {
   clearPendingUploads,
@@ -43,7 +43,9 @@ function UploadQueue({
   owner: string;
   onImported?: () => void;
 }) {
-  const offlineQueue = android && selectedLibrary() === 'private';
+  const offlineQueue = android;
+  const manage = canManageLibrary();
+  const [folders, setFolders] = useState<{ id: string; name: string }[]>([]);
   const [files, setFiles] = useState<UploadItem[]>([]);
   const [uploading, setUploading] = useState(false);
   const [restoring, setRestoring] = useState(offlineQueue);
@@ -53,6 +55,19 @@ function UploadQueue({
   const saved = useRef(new Set<string>());
   const pending = useRef<AbortController | null>(null);
   useEffect(() => () => pending.current?.abort(), []);
+  useEffect(() => {
+    if (manage) return;
+    const active = new AbortController();
+    void api.listOrganization({ kind: 'folder' }, active.signal).then(
+      ({ items }) => {
+        if (!active.signal.aborted) setFolders(items);
+      },
+      (failure) => {
+        if (!active.signal.aborted) setQueueError(errorMessage(failure));
+      },
+    );
+    return () => active.abort();
+  }, [manage]);
   useEffect(() => {
     if (!offlineQueue) return;
     let active = true;
@@ -72,7 +87,7 @@ function UploadQueue({
     return () => {
       active = false;
     };
-  }, [owner, offlineQueue]);
+  }, [owner]);
   useEffect(() => {
     const update = () => setOnline(navigator.onLine);
     window.addEventListener('online', update);
@@ -100,6 +115,9 @@ function UploadQueue({
   async function upload(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (pending.current) return;
+    const suggested = new FormData(event.currentTarget)
+      .getAll('folder')
+      .map(String);
     const request = new AbortController();
     pending.current = request;
     setUploading(true);
@@ -124,7 +142,7 @@ function UploadQueue({
         if (request.signal.aborted || !navigator.onLine) break;
         if (item.state === 'done') continue;
         try {
-          await api.uploadFile(item.file, item.id, request.signal);
+          await api.uploadFile(item.file, item.id, request.signal, suggested);
           imported = true;
           if (saved.current.has(item.id)) {
             try {
@@ -167,6 +185,23 @@ function UploadQueue({
     <Panel className={styles.panel}>
       <form className={styles.form} onSubmit={(event) => void upload(event)}>
         <h2>Subir archivos</h2>
+        {!manage && (
+          <p>
+            La administración revisará tus aportaciones antes de publicarlas.
+          </p>
+        )}
+        {!manage && folders.length > 0 && (
+          <fieldset disabled={uploading}>
+            <legend>Sugerir carpetas de destino (opcional)</legend>
+            {folders.map(({ id, name }) => (
+              <div key={id}>
+                <label>
+                  <input type="checkbox" name="folder" value={id} /> {name}
+                </label>
+              </div>
+            ))}
+          </fieldset>
+        )}
         <p>
           Para conservar las fechas y los JSON de una exportación completa, usa{' '}
           <Link to="/library/manage">Importar desde Google Fotos</Link>.

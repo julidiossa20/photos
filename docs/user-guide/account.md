@@ -10,7 +10,7 @@ Entra a tu biblioteca, elige cómo ver Photos y controla dónde se ha iniciado t
 2. Escribe tu correo y contraseña en **Inicia sesión** y pulsa **Entrar**.
 3. Si necesitas una cuenta, pulsa **Crea una cuenta** cuando el registro esté habilitado. Elige un nombre, tu correo y una contraseña de al menos 12 caracteres. Espera la aprobación de la administración antes de iniciar sesión.
 
-La biblioteca de una cuenta es privada. Cada integrante usa su propia cuenta. Si el registro está cerrado, pide a la persona administradora que lo habilite para tu alta.
+Cada integrante usa su propia cuenta para consultar las fotos autorizadas de la biblioteca familiar. Si el registro está cerrado, pide a la persona administradora que lo habilite para tu alta.
 
 ## Encontrar cada sección
 
@@ -22,7 +22,7 @@ La biblioteca de una cuenta es privada. Cada integrante usa su propia cuenta. Si
 
 Desde tus iniciales elige **Perfil** o abre **Configuración**. Verás tu nombre, correo, rol y fecha de registro. En **Sesiones activas**, busca **Esta sesión** para identificar la que estás usando. Usa **Cerrar sesión remota** para cerrar otra sesión de tu cuenta. Para cerrar la actual, usa **Cerrar sesión** en el menú de tus iniciales.
 
-Si puedes iniciar sesión como miembro de la familia, abre **Cambiar mi contraseña**, escribe la actual y confirma la nueva. Después tendrás que iniciar sesión de nuevo. Si olvidaste la contraseña, la persona administradora puede asignarte una temporal en **Perfil → Cuentas familiares**. La recuperación cierra las sesiones anteriores de la cuenta afectada. Photos pide cambiar la contraseña temporal antes de abrir la biblioteca.
+Si puedes iniciar sesión como miembro de la familia, abre **Cambiar mi contraseña**, escribe la actual y confirma la nueva. Después tendrás que iniciar sesión de nuevo. Si olvidaste la contraseña, la persona administradora puede asignarte una temporal en **Centro de control → Usuarios → Seguridad**. La recuperación cierra las sesiones anteriores de la cuenta afectada. Photos pide cambiar la contraseña temporal antes de abrir Fotografías.
 
 Si administras Photos y perdiste el acceso, cambia la contraseña en el entorno del servidor, aplica el cambio y confírmala con el mismo correo en **Crear cuenta**. Las cuentas familiares eligen su propia contraseña al registrarse. [Guía técnica del administrador](../security.md#administrador-inicial)
 
