@@ -3,7 +3,7 @@ import type { DataSource } from 'typeorm';
 import { z } from 'zod';
 import { HttpError } from '../../common/errors.js';
 import { parseInput } from '../../middlewares/validation.js';
-import { currentUser } from '../auth/session-middleware.js';
+import { libraryOwner } from '../family/scope.js';
 import { MetadataError } from '../metadata/extract.js';
 import { StorageError } from '../storage/errors.js';
 import type { StorageSettings } from '../storage/volume.js';
@@ -106,7 +106,7 @@ export function uploadOriginal(
     active++;
     try {
       const result = await registerOriginal(db, storage, {
-        ownerId: currentUser(res.locals).id,
+        ownerId: libraryOwner(res.locals),
         sourceKey: `upload:${idempotencyKey}`,
         originalName,
         input: req,

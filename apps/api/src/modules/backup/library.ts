@@ -88,8 +88,17 @@ export async function exportLibrary(
   storage: StorageSettings,
   ownerId: string,
   location: string,
+  familyActor?: string,
 ) {
   const owner = uuid.parse(ownerId);
+  const actor = familyActor ? uuid.parse(familyActor) : null;
+  const authorization = `SELECT library.id FROM libraries library WHERE library.id = $1 AND (
+    (library.personal_owner IS NOT NULL AND $2::uuid IS NULL) OR
+    (library.personal_owner IS NULL AND EXISTS (SELECT 1 FROM family_members
+      WHERE library_id = library.id AND user_id = $2 AND accepted AND role = 'administrator'))
+  )`;
+  if (!(await db.query(authorization, [owner, actor])).length)
+    throw new Error('La exportación requiere una biblioteca autorizada.');
   const requested = resolve(location);
   const root = resolve(
     await realpath(dirname(requested)),
@@ -134,10 +143,10 @@ export async function exportLibrary(
     try {
       await db.transaction('REPEATABLE READ', async (manager) => {
         await manager.query('SET TRANSACTION READ ONLY');
-        const accounts: unknown[] = await manager.query(
-          'SELECT id FROM users WHERE id = $1',
-          [owner],
-        );
+        const accounts: unknown[] = await manager.query(authorization, [
+          owner,
+          actor,
+        ]);
         if (!accounts.length) throw new Error('La biblioteca no existe.');
         for (const [kind, query] of rows) {
           await manager.query(

@@ -6,6 +6,9 @@ import type {
   AlbumUpdate,
   AndroidTokens,
   ApiFailure,
+  FamilyMember,
+  FamilyRole,
+  FamilyStatus,
   FileIntegrity,
   FolderInput,
   FolderReference,
@@ -73,6 +76,7 @@ export type Authentication =
 interface ClientOptions {
   baseUrl: string;
   auth: Authentication;
+  library?: () => 'private' | 'family';
   timeoutMs?: number;
   fetch?: typeof fetch;
 }
@@ -80,6 +84,7 @@ interface ClientOptions {
 export function createApi({
   baseUrl,
   auth,
+  library,
   timeoutMs = 8000,
   fetch: fetcher = globalThis.fetch,
 }: ClientOptions) {
@@ -88,6 +93,11 @@ export function createApi({
   let sessionVersion = 0;
   let changes: Promise<void> = Promise.resolve();
   const base = baseUrl.replace(/\/+$/, '');
+  const scopedPath = (path: string) =>
+    library?.() === 'family' &&
+    /^\/(?:media|albums|takeout)(?:[/?]|$)/.test(path)
+      ? `/family${path}`
+      : path;
   const webSession =
     auth.kind === 'web' ? createWebSession(base, timeoutMs) : undefined;
 
@@ -114,10 +124,13 @@ export function createApi({
     if (
       auth.kind === 'android' &&
       accessToken &&
-      /^\/(?:users|media|albums|takeout|auth\/sessions)(?:[/?]|$)/.test(path)
+      /^\/(?:users|media|albums|takeout|family|auth\/sessions)(?:[/?]|$)/.test(
+        path,
+      )
     ) {
       headers.set('Authorization', `Bearer ${accessToken}`);
     }
+    if (scopedPath(path) !== path) headers.set('X-Photos-Library', 'family');
     const response = await fetcher(base + path, {
       ...options,
       headers,
@@ -266,6 +279,52 @@ export function createApi({
   }
 
   return {
+    familyStatus: (signal?: AbortSignal) =>
+      authenticated<FamilyStatus>('/family', {}, signal),
+    acceptFamily: () =>
+      authenticated<void>('/family/accept', { method: 'POST' }),
+    familyMembers: (signal?: AbortSignal) =>
+      authenticated<FamilyMember[]>('/family/members', {}, signal),
+    inviteFamilyMember: (email: string, role: FamilyRole) =>
+      authenticated<void>('/family/members', {
+        method: 'POST',
+        body: JSON.stringify({ email, role }),
+      }),
+    changeFamilyRole: (id: string, role: FamilyRole) =>
+      authenticated<void>(`/family/members/${encodeURIComponent(id)}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ role }),
+      }),
+    revokeFamilyMember: (id: string) =>
+      authenticated<void>(`/family/members/${encodeURIComponent(id)}/revoke`, {
+        method: 'POST',
+      }),
+    familyAccess: (
+      kind: 'photos' | 'albums',
+      id: string,
+      signal?: AbortSignal,
+    ) =>
+      authenticated<{ members: string[] | null }>(
+        `/family/access/${kind}/${encodeURIComponent(id)}`,
+        {},
+        signal,
+      ),
+    setFamilyAccess: (
+      kind: 'photos' | 'albums',
+      id: string,
+      members: string[] | null,
+    ) =>
+      authenticated<void>(`/family/access/${kind}/${encodeURIComponent(id)}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ members }),
+      }),
+    shareFamilyPhotos: (ids: string[]) =>
+      authenticated<void>(
+        '/family/share',
+        { method: 'POST', body: JSON.stringify({ ids, confirm: true }) },
+        undefined,
+        180_000,
+      ),
     register: (body: Registration) => post<void>('register', body),
     login: (body: Login) =>
       exclusive(async () => {
@@ -663,7 +722,10 @@ export function createApi({
         signal,
       ),
     mediaUrl: (id: string, variant: 'original' | MediaDerivative) =>
-      `${base}/media/${encodeURIComponent(id)}/${variant === 'original' ? variant : `derivatives/${variant}`}`,
+      base +
+      scopedPath(
+        `/media/${encodeURIComponent(id)}/${variant === 'original' ? variant : `derivatives/${variant}`}`,
+      ),
     async getDerivative(
       id: string,
       kind: MediaDerivative,

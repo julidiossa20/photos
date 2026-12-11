@@ -17,6 +17,8 @@ La exportación contiene datos privados, incluidas las coordenadas e informació
 
 ### Restaurar una biblioteca portable
 
+Para una exportación completa de la biblioteca familiar, la persona operadora usa `backup export-family UUID_ADMINISTRADOR_FAMILIAR /respaldo/exportacion-001`. La cuenta indicada necesita una membresía administrativa activa. Protege esa copia, que incluye las fotos restringidas. Usa la copia coordinada de PostgreSQL y del volumen para restaurar el ámbito familiar con sus cuentas, membresías y restricciones. Una restauración portable es una biblioteca privada en una cuenta vacía.
+
 Prepara una instancia aislada con esquema actualizado, un volumen inicializado y una cuenta vacía. Monta la copia en un volumen independiente, preferiblemente en solo lectura. Mantén detenidos la API, el worker y los importadores del destino durante la recuperación.
 
 ```sh

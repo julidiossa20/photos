@@ -7,6 +7,7 @@ export const helpArticleIds = [
   'organize',
   'imports',
   'storage',
+  'family',
   'examples',
   'shortcuts',
   'faq',

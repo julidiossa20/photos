@@ -32,7 +32,9 @@ export const albumStatistics = `
   ) album_cover ON true`;
 
 export const albumQuery = `
-  SELECT item.id, item.name, item.description, item.rules, item.cover_id AS "customCoverId",
+  SELECT item.id, item.name, item.description, item.rules,
+    CASE WHEN EXISTS (SELECT 1 FROM media photo WHERE photo.owner_id = item.owner_id AND photo.id = item.cover_id)
+      THEN item.cover_id END AS "customCoverId",
     item.folder_id AS "folderId", album_cover.id AS "coverId", album_count.count
   FROM albums item ${albumStatistics}
   WHERE item.owner_id = $1`;

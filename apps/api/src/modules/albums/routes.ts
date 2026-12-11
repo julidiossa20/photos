@@ -13,7 +13,12 @@ import type { Config } from '../../config/env.js';
 import { csrf, secureTransport } from '../../middlewares/security.js';
 import { parseInput } from '../../middlewares/validation.js';
 import type { AuthService } from '../auth/service.js';
-import { authenticate, currentUser } from '../auth/session-middleware.js';
+import { authenticate } from '../auth/session-middleware.js';
+import {
+  familyContext,
+  libraryOwner,
+  requireFamilyAdministrator,
+} from '../family/scope.js';
 import {
   albumQuery,
   noAlbum,
@@ -68,7 +73,13 @@ async function validateRules(
     );
 }
 
-export function albumRoutes(db: DataSource, auth: AuthService, config: Config) {
+export function albumRoutes(
+  db: DataSource,
+  auth: AuthService,
+  config: Config,
+  familyDb?: DataSource,
+  forceFamily = false,
+) {
   const router = Router();
   const csrfCheck = csrf(config);
   router.use(secureTransport(config), authenticate(auth), (req, res, next) => {
@@ -81,12 +92,13 @@ export function albumRoutes(db: DataSource, auth: AuthService, config: Config) {
       csrfCheck(req, res, next);
     else next();
   });
+  if (familyDb) router.use(familyContext(familyDb, { forceFamily }));
 
   mountOrganizationRoutes(router, db);
 
   router.get('/', async (req, res) => {
     const { manual, offset } = parseInput(albumList, req.query);
-    const owner = currentUser(res.locals).id;
+    const owner = libraryOwner(res.locals);
     res.json(
       await db.query(
         `${albumQuery} AND ($2::text IS NULL OR item.rules IS NULL)
@@ -100,7 +112,7 @@ export function albumRoutes(db: DataSource, auth: AuthService, config: Config) {
     parseInput(empty, req.query);
     const data = parseInput(albumInputSchema, req.body);
     const id = randomUUID();
-    const owner = currentUser(res.locals).id;
+    const owner = libraryOwner(res.locals);
     await organizationMutation(db, owner, async (manager) => {
       await requireFolder(manager, owner, data.folderId);
       await validateRules(manager, owner, data.rules);
@@ -139,7 +151,7 @@ export function albumRoutes(db: DataSource, auth: AuthService, config: Config) {
       count(DISTINCT source.media_id)::integer AS count FROM (${originsQuery}) source
       WHERE source.folder IS NOT NULL AND source.folder !~* $2
       GROUP BY source.job_id, source.folder ORDER BY source.folder, source.job_id LIMIT 100`,
-        [currentUser(res.locals).id, annual],
+        [libraryOwner(res.locals), annual],
       ),
     );
   });
@@ -154,7 +166,7 @@ export function albumRoutes(db: DataSource, auth: AuthService, config: Config) {
       }),
       req.body,
     );
-    const owner = currentUser(res.locals).id;
+    const owner = libraryOwner(res.locals);
     const id = randomUUID();
     const count = await db.transaction(async (manager) => {
       const members: { media_id: string }[] = await manager.query(
@@ -185,14 +197,14 @@ export function albumRoutes(db: DataSource, auth: AuthService, config: Config) {
   router.get('/:id', async (req, res) => {
     const { id } = parseInput(params, req.params);
     parseInput(empty, req.query);
-    res.json(await readAlbum(db, currentUser(res.locals).id, id));
+    res.json(await readAlbum(db, libraryOwner(res.locals), id));
   });
 
   router.patch('/:id', async (req, res) => {
     const { id } = parseInput(params, req.params);
     parseInput(empty, req.query);
     const changes = parseInput(albumUpdateSchema, req.body);
-    const owner = currentUser(res.locals).id;
+    const owner = libraryOwner(res.locals);
     await organizationMutation(db, owner, async (manager) => {
       const current: {
         name: string;
@@ -248,7 +260,7 @@ export function albumRoutes(db: DataSource, auth: AuthService, config: Config) {
     const { id } = parseInput(params, req.params);
     parseInput(empty, req.query);
     const changes = parseInput(membership, req.body);
-    const owner = currentUser(res.locals).id;
+    const owner = libraryOwner(res.locals);
     await db.transaction(async (manager) => {
       if (changes.action === 'add') {
         await addAlbumItems(manager, owner, [id], changes.ids);
@@ -273,10 +285,11 @@ export function albumRoutes(db: DataSource, auth: AuthService, config: Config) {
   });
 
   router.post('/:id/remove', async (req, res) => {
+    requireFamilyAdministrator();
     const { id } = parseInput(params, req.params);
     parseInput(empty, req.query);
     parseInput(z.strictObject({ confirm: z.literal(id) }), req.body);
-    const owner = currentUser(res.locals).id;
+    const owner = libraryOwner(res.locals);
     await organizationMutation(db, owner, async (manager) => {
       const removed: { id: string }[] = await manager.query(
         'WITH removed AS (DELETE FROM albums WHERE owner_id = $1 AND id = $2 RETURNING id) SELECT id FROM removed',

@@ -8,6 +8,17 @@ export {
   albumInputSchema,
   albumUpdateSchema,
 } from './albums.js';
+export {
+  type FamilyMember,
+  type FamilyRole,
+  type FamilyStatus,
+  familyAccessSchema,
+  familyInvitationSchema,
+  familyMemberRoleSchema,
+  familyRoleSchema,
+  familyRoles,
+  familyShareSchema,
+} from './family.js';
 export type {
   FileIntegrity,
   MediaCursor,

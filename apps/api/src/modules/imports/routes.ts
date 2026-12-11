@@ -8,6 +8,7 @@ import { csrf, secureTransport } from '../../middlewares/security.js';
 import { parseInput, validateRoute } from '../../middlewares/validation.js';
 import type { AuthService } from '../auth/service.js';
 import { authenticate, currentUser } from '../auth/session-middleware.js';
+import { currentFamily, familyContext, libraryOwner } from '../family/scope.js';
 import { StorageError } from '../storage/errors.js';
 import type { StorageSettings } from '../storage/volume.js';
 import {
@@ -61,6 +62,8 @@ export function takeoutRoutes(
   auth: AuthService,
   config: Config,
   storage?: StorageSettings,
+  familyDb?: DataSource,
+  forceFamily = false,
 ) {
   const router = Router();
   const protectWeb = csrf(config);
@@ -68,8 +71,11 @@ export function takeoutRoutes(
     res.set('Cache-Control', 'private, no-store');
     next();
   });
+  if (familyDb) router.use(familyContext(familyDb, { forceFamily }));
   const inboxFor = (email: string) =>
-    storage && config.TAKEOUT_INBOX_OWNER === email.toLowerCase()
+    !currentFamily() &&
+    storage &&
+    config.TAKEOUT_INBOX_OWNER === email.toLowerCase()
       ? config.TAKEOUT_INBOX
       : undefined;
   const disabledInbox = () =>
@@ -171,7 +177,7 @@ export function takeoutRoutes(
     validateRoute(req);
     const user = currentUser(res.locals);
     const root = inboxFor(user.email);
-    const jobs = await listWebImports(db, user.id);
+    const jobs = await listWebImports(db, libraryOwner(res.locals));
     const preparations: {
       id: string;
       expiresAt: string;
@@ -182,14 +188,14 @@ export function takeoutRoutes(
        FROM import_jobs
        WHERE owner_id = $1 AND web_source->'preparation'->>'phase' = 'preparing'
        ORDER BY updated_at DESC LIMIT 20`,
-      [user.id],
+      [libraryOwner(res.locals)],
     );
     const folders = await db.query(
       `SELECT id, CASE WHEN summary ? 'scanned' THEN summary ELSE NULL END AS preview,
          preparation_expires_at AS "expiresAt"
        FROM import_jobs WHERE owner_id = $1 AND web_source->>'staging' = 'true'
          ORDER BY updated_at DESC LIMIT 20`,
-      [user.id],
+      [libraryOwner(res.locals)],
     );
     const latest = jobs[0];
     const active = latest
@@ -224,12 +230,7 @@ export function takeoutRoutes(
       }),
       req.query,
     );
-    const rows = await listWebImports(
-      db,
-      currentUser(res.locals).id,
-      offset,
-      21,
-    );
+    const rows = await listWebImports(db, libraryOwner(res.locals), offset, 21);
     res.json({
       items: rows.slice(0, 20),
       nextOffset: rows.length > 20 ? offset + 20 : null,
@@ -244,7 +245,7 @@ export function takeoutRoutes(
       }),
       req.query,
     );
-    const owner = currentUser(res.locals).id;
+    const owner = libraryOwner(res.locals);
     const [job] = await db.query(
       `SELECT id FROM import_jobs WHERE owner_id = $1 AND id = $2 AND web_source IS NOT NULL
         AND web_source->'preparation'->>'phase' IS DISTINCT FROM 'preparing'
@@ -293,20 +294,20 @@ export function takeoutRoutes(
     const user = currentUser(res.locals);
     const root = inboxFor(user.email);
     if (!root) throw disabledInbox();
-    await validateDestinations(user.id, options);
+    await validateDestinations(libraryOwner(res.locals), options);
     if (!revision)
       throw new HttpError(
         409,
         'IMPORT_PREPARATION_REQUIRED',
         'Revisa el contenido antes de iniciar la importación.',
       );
-    const id = await launch(user.id, async (runner) => {
+    const id = await launch(libraryOwner(res.locals), async (runner) => {
       const parts = await resolveTakeoutSources(root, sources);
       const report = await inspectedRevision(parts, revision);
       return runner.manager.transaction(async (manager) => {
         const selected = await resolveImportDestinations(
           manager,
-          user.id,
+          libraryOwner(res.locals),
           options,
           report.groups.map(([path]) => path),
         );
@@ -316,7 +317,11 @@ export function takeoutRoutes(
           revision,
           ...selected,
         } as const;
-        const id = await openWebImport(runner, user.id, source);
+        const id = await openWebImport(
+          runner,
+          libraryOwner(res.locals),
+          source,
+        );
         return { id, parts, ...source };
       });
     });
@@ -370,7 +375,7 @@ export function takeoutRoutes(
       z.strictObject({ parts: archiveManifest }),
       req.body,
     );
-    const owner = currentUser(res.locals).id;
+    const owner = libraryOwner(res.locals);
     const id = await withVolume((runner) =>
       beginArchivePreparation(runner, owner, parts),
     );
@@ -382,7 +387,7 @@ export function takeoutRoutes(
       jobParams.extend({ part: z.coerce.number().int().min(0).max(127) }),
       req.params,
     );
-    const owner = currentUser(res.locals).id;
+    const owner = libraryOwner(res.locals);
     await withVolume((runner, volume) =>
       receivePreparedPart(req, volume, runner, owner, id, part),
     );
@@ -391,7 +396,7 @@ export function takeoutRoutes(
   router.post('/archive/:id/analyze', async (req, res) => {
     const { id } = parseInput(jobParams, req.params);
     parseInput(z.strictObject({}), req.query);
-    const owner = currentUser(res.locals).id;
+    const owner = libraryOwner(res.locals);
     const report = await withVolume(async (runner, volume) => {
       const preparation = await pendingArchive(runner, owner, id);
       const result = await inspect(
@@ -410,7 +415,7 @@ export function takeoutRoutes(
       z.strictObject(importDestinationFields),
       req.body,
     );
-    const owner = currentUser(res.locals).id;
+    const owner = libraryOwner(res.locals);
     await validateDestinations(owner, options);
     await launch(owner, async (runner, volume) => {
       const preparation = await pendingArchive(runner, owner, id);
@@ -449,7 +454,7 @@ export function takeoutRoutes(
   });
   router.post('/folder', async (req, res) => {
     validateRoute(req);
-    const owner = currentUser(res.locals).id;
+    const owner = libraryOwner(res.locals);
     const length = req.get('content-length') ?? '';
     if (!/^\d+$/.test(length))
       throw new HttpError(
@@ -491,7 +496,7 @@ export function takeoutRoutes(
       z.strictObject(importDestinationFields),
       req.body,
     );
-    const owner = currentUser(res.locals).id;
+    const owner = libraryOwner(res.locals);
     await validateDestinations(owner, options);
     await launch(owner, async (runner, volume) => {
       const [folder] = await runner.query(
@@ -531,15 +536,15 @@ export function takeoutRoutes(
     const { id } = parseInput(jobParams, req.params);
     parseInput(z.strictObject({}), req.query);
     const user = currentUser(res.locals);
-    await launch(user.id, async (runner, volume) => {
-      const source = await retryWebSource(runner, user.id, id);
+    await launch(libraryOwner(res.locals), async (runner, volume) => {
+      const source = await retryWebSource(runner, libraryOwner(res.locals), id);
       const parts = await webSourceParts(
         volume,
         id,
         source,
         inboxFor(user.email),
       );
-      await openWebImport(runner, user.id, source, id);
+      await openWebImport(runner, libraryOwner(res.locals), source, id);
       return {
         id,
         parts,
@@ -551,7 +556,7 @@ export function takeoutRoutes(
   router.post('/:id/cancel', async (req, res) => {
     const { id } = parseInput(jobParams, req.params);
     parseInput(z.strictObject({}), req.query);
-    await cancelWebImport(db, currentUser(res.locals).id, id);
+    await cancelWebImport(db, libraryOwner(res.locals), id);
     res.status(204).end();
   });
   return router;

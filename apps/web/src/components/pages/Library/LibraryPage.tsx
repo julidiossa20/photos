@@ -13,7 +13,13 @@ import {
 } from '@photos/shared';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
-import { android, api, errorMessage } from '../../../services/api';
+import {
+  android,
+  api,
+  errorMessage,
+  selectedFamilyRole,
+  selectedLibrary,
+} from '../../../services/api';
 import { Button, ButtonLink } from '../../core/Button';
 import { Feedback } from '../../core/Feedback';
 import { Icon } from '../../core/Icon';
@@ -21,6 +27,7 @@ import { PageHeading } from '../../core/PageHeading';
 import { HelpLink } from '../Help/HelpLink';
 import { AlbumActions } from './AlbumActions';
 import { AlbumMediaPicker } from './AlbumMediaPicker';
+import { FamilyAccessControl } from './FamilyAccessControl';
 import styles from './LibraryPage.module.css';
 import { groupByMonth, MediaGrid } from './MediaGrid';
 import { MediaSearchForm } from './MediaSearchForm';
@@ -34,6 +41,7 @@ import {
 } from './reviewSelection';
 import { SelectionPeriod } from './SelectionPeriod';
 import { SelectionToolbar } from './SelectionToolbar';
+import { ShareFamilySelection } from './ShareFamilySelection';
 import { SmartAlbumDialog } from './SmartAlbumDialog';
 import {
   periodLabel,
@@ -721,14 +729,18 @@ function LibraryContent({
                           : 'Fotografías'
                     }
                   />
-                  {albumId && album && !album.rules && !adding && (
-                    <ButtonLink
-                      to={`/library?album=${encodeURIComponent(albumId)}&add=1`}
-                    >
-                      <Icon name="plus" /> Añadir fotos y vídeos
-                    </ButtonLink>
-                  )}
-                  {album?.rules && (
+                  {albumId &&
+                    album &&
+                    !album.rules &&
+                    !adding &&
+                    selectedFamilyRole() !== 'reader' && (
+                      <ButtonLink
+                        to={`/library?album=${encodeURIComponent(albumId)}&add=1`}
+                      >
+                        <Icon name="plus" /> Añadir fotos y vídeos
+                      </ButtonLink>
+                    )}
+                  {album?.rules && selectedFamilyRole() !== 'reader' && (
                     <Button
                       variant="secondary"
                       onClick={() => setShowRules(true)}
@@ -745,7 +757,7 @@ function LibraryContent({
                       Usar portada automática
                     </Button>
                   )}
-                  {album && !adding && (
+                  {album && !adding && selectedFamilyRole() !== 'reader' && (
                     <AlbumActions
                       album={album}
                       path={albumPath}
@@ -848,6 +860,7 @@ function LibraryContent({
             {album.count} {album.count === 1 ? 'elemento' : 'elementos'}
           </p>
         )}
+        {album && <FamilyAccessControl kind="albums" id={album.id} />}
         {view === 'archive' && (
           <p className={styles.albumDetails}>
             El contenido archivado se conserva fuera de la vista principal.
@@ -1050,6 +1063,10 @@ function LibraryContent({
             }
           />
         )}
+        {selecting &&
+          selected.length > 0 &&
+          selectedLibrary() === 'private' &&
+          view !== 'trash' && <ShareFamilySelection ids={selected} />}
         {selectionError && <Feedback error>{selectionError}</Feedback>}
         {revalidationError && (
           <Feedback error>

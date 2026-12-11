@@ -194,3 +194,32 @@ export async function openOriginal(
     throw storageFailure(error);
   }
 }
+
+export async function shareOriginal(
+  storage: StorageSettings,
+  sourceOwner: string,
+  destinationOwner: string,
+  sha256: string,
+  size: number,
+) {
+  if (!hashPattern.test(sha256)) throw new StorageError('INVALID_STORAGE_KEY');
+  const source = libraryDirectory(storage, sourceOwner);
+  const destination = libraryDirectory(storage, destinationOwner);
+  const prefix = sha256.slice(0, 2);
+  const device = await checkVolume(storage);
+  await inspectDirectory(source, device);
+  await inspectDirectory(join(source, prefix), device);
+  const original = join(source, prefix, sha256);
+  await verifyExisting(original, device, size, sha256);
+  await ensureDirectory(destination, device);
+  const folder = join(destination, prefix);
+  await ensureDirectory(folder, device);
+  const shared = join(folder, sha256);
+  try {
+    await link(original, shared);
+  } catch (failure) {
+    if (!hasCode(failure, 'EEXIST')) throw failure;
+    await verifyExisting(shared, device, size, sha256);
+  }
+  await syncDirectory(folder);
+}

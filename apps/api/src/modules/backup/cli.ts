@@ -11,7 +11,7 @@ try {
   } else if (
     first &&
     second &&
-    ((command === 'export' && !extra.length) ||
+    (((command === 'export' || command === 'export-family') && !extra.length) ||
       (command === 'restore' && extra.length === 1 && extra[0] === '--offline'))
   ) {
     const config = readConfig();
@@ -19,8 +19,22 @@ try {
     if (!storage) throw new Error('Configura el volumen multimedia.');
     const db = await makeDataSource(config).initialize();
     try {
-      if (command === 'export') {
-        await exportLibrary(db, storage, first, second);
+      if (command === 'export' || command === 'export-family') {
+        const [family]: { id: string }[] =
+          command === 'export-family'
+            ? await db.query(
+                'SELECT id FROM libraries WHERE personal_owner IS NULL',
+              )
+            : [];
+        if (command === 'export-family' && !family)
+          throw new Error('No existe una biblioteca familiar.');
+        await exportLibrary(
+          db,
+          storage,
+          family?.id ?? first,
+          second,
+          family ? first : undefined,
+        );
         console.log(JSON.stringify(await verifyLibraryExport(second)));
       } else {
         const result = await restoreLibrary(db, storage, first, second);
@@ -35,7 +49,7 @@ try {
   }
 } catch {
   console.error(
-    'Uso: backup export <propietario> <directorio-nuevo>, backup verify <directorio> o backup restore <propietario-destino> <directorio> --offline.',
+    'Uso: backup export <propietario> <directorio-nuevo>, backup export-family <administrador-familiar> <directorio-nuevo>, backup verify <directorio> o backup restore <propietario-destino> <directorio> --offline.',
   );
   process.exitCode = 1;
 }

@@ -2,10 +2,11 @@ import { ApiError } from '@photos/api-client';
 import type { MediaItem, MediaTag, MediaUpdate } from '@photos/shared';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { api, errorMessage } from '../../../services/api';
+import { api, errorMessage, selectedFamilyRole } from '../../../services/api';
 import { Button } from '../../core/Button';
 import { Feedback } from '../../core/Feedback';
 import { Panel } from '../../core/Panel';
+import { FamilyAccessControl } from './FamilyAccessControl';
 import styles from './MediaViewer.module.css';
 import { MetadataEditor } from './MetadataEditor';
 import {
@@ -27,6 +28,7 @@ export function MediaActions({
   const [confirming, setConfirming] = useState(false);
   const navigate = useNavigate();
   const account = useDestinationAccount();
+  const role = selectedFamilyRole();
 
   async function change(changes: MediaUpdate, tags: MediaTag[] = []) {
     setBusy(true);
@@ -89,9 +91,16 @@ export function MediaActions({
     }
   }
 
+  if (role === 'reader')
+    return (
+      <Panel>
+        <p>Tu cuenta tiene permiso de consulta y descarga.</p>
+      </Panel>
+    );
   return (
     <Panel>
       <h2>Administrar archivo</h2>
+      <FamilyAccessControl kind="photos" id={item.id} />
       <div className={styles.controls}>
         {item.trashedAt ? (
           <>
@@ -127,13 +136,15 @@ export function MediaActions({
             >
               {item.archived ? 'Desarchivar' : 'Archivar'}
             </Button>
-            <Button
-              variant="secondary"
-              disabled={busy}
-              onClick={() => void change({ trashed: true })}
-            >
-              Mover a la papelera
-            </Button>
+            {role !== 'collaborator' && (
+              <Button
+                variant="secondary"
+                disabled={busy}
+                onClick={() => void change({ trashed: true })}
+              >
+                Mover a la papelera
+              </Button>
+            )}
             <Button
               variant="secondary"
               disabled={busy}

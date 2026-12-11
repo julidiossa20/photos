@@ -14,6 +14,7 @@ import { mediaPeriodSchema, mediaTimelineTimeSchema } from '@photos/shared';
 import type { DataSource } from 'typeorm';
 import { z } from 'zod';
 import { HttpError } from '../../common/errors.js';
+import { currentFamily } from '../family/scope.js';
 import { extractMetadata } from '../metadata/extract.js';
 import { withStagedOriginal } from '../storage/originals.js';
 import type { StorageSettings } from '../storage/volume.js';
@@ -87,7 +88,7 @@ export async function registerOriginal(
       return db.transaction(async (manager) => {
         if (storage.quotaBytes !== undefined) {
           await manager.query(
-            'SELECT id FROM users WHERE id = $1 FOR NO KEY UPDATE',
+            'SELECT id FROM libraries WHERE id = $1 FOR NO KEY UPDATE',
             [ownerId],
           );
           const [quota]: { allowed: boolean }[] = await manager.query(
@@ -137,12 +138,18 @@ export async function registerOriginal(
           [ownerId, original.sha256],
         );
         const entry = entries[0];
+        if (!entry && currentFamily())
+          throw new HttpError(
+            409,
+            'IMPORT_UNAVAILABLE',
+            'No se pudo incorporar este archivo.',
+          );
         if (!entry)
           throw new Error('El catálogo no pudo confirmar el original.');
         await manager.query(
           `
-      INSERT INTO media_sources (id, owner_id, media_id, source_key, metadata, private_tags)
-      VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (owner_id, source_key) DO NOTHING
+      INSERT INTO media_sources (id, owner_id, media_id, source_key, metadata, private_tags, imported_by)
+      VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT (owner_id, source_key) DO NOTHING
     `,
           [
             randomUUID(),
@@ -151,6 +158,7 @@ export async function registerOriginal(
             sourceKey,
             { ...metadata, id: entry.id },
             extracted.privateTags,
+            currentFamily()?.actor ?? ownerId,
           ],
         );
         const sources: { media_id: string }[] = await manager.query(

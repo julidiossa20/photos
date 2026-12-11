@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { MediaMetadata, MediaUpdate } from '@photos/shared';
 import type { DataSource, EntityManager } from 'typeorm';
 import { HttpError } from '../../common/errors.js';
+import { currentFamily } from '../family/scope.js';
 import { selectCapture } from '../metadata/normalize.js';
 import type { StorageSettings } from '../storage/volume.js';
 import { findMedia, publicMedia } from './catalog.js';
@@ -150,8 +151,15 @@ export async function editMediaRecord(
   if (Object.keys(history).length)
     await manager.query(
       `INSERT INTO media_metadata_history(id, owner_id, media_id, actor_id, operation_id, changes)
-        VALUES ($1, $2, $3, $2, $4, $5)`,
-      [randomUUID(), owner, id, operationId ?? null, history],
+        VALUES ($1, $2, $3, $4, $5, $6)`,
+      [
+        randomUUID(),
+        owner,
+        id,
+        currentFamily()?.actor ?? owner,
+        operationId ?? null,
+        history,
+      ],
     );
   await manager.query(
     `UPDATE media SET metadata = $3, favorite = $4, trashed_at = $5,

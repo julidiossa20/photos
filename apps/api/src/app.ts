@@ -11,6 +11,8 @@ import { requestLog } from './middlewares/request-log.js';
 import { albumRoutes } from './modules/albums/routes.js';
 import { authRoutes } from './modules/auth/routes.js';
 import { authService } from './modules/auth/service.js';
+import { familyRoutes } from './modules/family/routes.js';
+import { scopedDatabase } from './modules/family/scope.js';
 import { healthRoutes } from './modules/health/routes.js';
 import { takeoutRoutes } from './modules/imports/routes.js';
 import { mediaRoutes } from './modules/media/routes.js';
@@ -26,11 +28,30 @@ export function createApp(config: Config, db: DataSource) {
   configureHttp(app, config);
 
   const storage = storageSettings(config);
-  app.use(`${API_PREFIX}/takeout`, takeoutRoutes(db, auth, config, storage));
+  const familyDb = scopedDatabase(db);
+  app.use(
+    `${API_PREFIX}/takeout`,
+    takeoutRoutes(familyDb, auth, config, storage, db),
+  );
+  app.use(
+    `${API_PREFIX}/family/takeout`,
+    takeoutRoutes(familyDb, auth, config, storage, db, true),
+  );
   app.use(API_PREFIX, healthRoutes(db, storage));
   if (storage) {
-    app.use(`${API_PREFIX}/media`, mediaRoutes(db, auth, config, storage));
-    app.use(`${API_PREFIX}/albums`, albumRoutes(db, auth, config));
+    app.use(
+      `${API_PREFIX}/media`,
+      mediaRoutes(familyDb, auth, config, storage, db),
+    );
+    app.use(`${API_PREFIX}/albums`, albumRoutes(familyDb, auth, config, db));
+    app.use(
+      `${API_PREFIX}/family/media`,
+      mediaRoutes(familyDb, auth, config, storage, db, true),
+    );
+    app.use(
+      `${API_PREFIX}/family/albums`,
+      albumRoutes(familyDb, auth, config, db, true),
+    );
   } else {
     app.use([`${API_PREFIX}/media`, `${API_PREFIX}/albums`], () => {
       throw new HttpError(
@@ -40,6 +61,7 @@ export function createApp(config: Config, db: DataSource) {
       );
     });
   }
+  app.use(`${API_PREFIX}/family`, familyRoutes(db, auth, config, storage));
   app.use(`${API_PREFIX}/auth`, authRoutes(auth, config));
   app.use(`${API_PREFIX}/users`, usersRoutes(db, auth, config));
   mountApiDocs(app, config);

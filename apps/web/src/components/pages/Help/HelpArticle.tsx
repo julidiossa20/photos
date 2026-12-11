@@ -21,6 +21,7 @@ const destinations: Partial<Record<HelpArticleId, [string, string]>> = {
   organize: ['/library/organize', 'Ir a Organizar'],
   imports: ['/library/manage', 'Abrir Importaciones'],
   storage: ['/library/storage', 'Abrir Almacenamiento'],
+  family: ['/library/family', 'Abrir Biblioteca familiar'],
   account: ['/profile', 'Ir a Perfil'],
   examples: ['/library', 'Ir a Fotografías'],
 };

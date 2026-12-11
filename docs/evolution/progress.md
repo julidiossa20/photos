@@ -2,13 +2,14 @@
 
 ## Fase actual
 
-| Punto             | Estado                                                                                |
-| ----------------- | ------------------------------------------------------------------------------------- |
-| Fase              | 10 · Validación web mínima                                                            |
-| Objetivo del plan | `v1.0.0`, con estabilidad pendiente de la validación integral                         |
-| Pruebas           | [Comprobación de integración y evidencia reutilizada](phase-10-web-validation.md)     |
-| Pendiente         | Validación integral después de la fase 11. [Correcciones diferidas](pending-fixes.md) |
-| Siguiente tarea   | Revisar el cierre mínimo y esperar autorización antes de iniciar la fase 11.          |
+| Punto             | Estado                                                                                                                                 |
+| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| Fase              | 11 · Biblioteca familiar compartida                                                                                                    |
+| Objetivo del plan | `v1.1.0`                                                                                                                               |
+| Desarrollo        | Selector de biblioteca, invitaciones, roles, permisos acumulativos y compartición expresa. [Ficha de fase](phase-11-family-library.md) |
+| Pruebas           | PostgreSQL, Chromium, formato, tipos y compilación. [Validación focalizada](phase-11-family-library.md#validación-focalizada)          |
+| Pendiente         | Revisión de fase 11 y validación integral aplazada de fase 10. [Correcciones diferidas](pending-fixes.md)                              |
+| Siguiente tarea   | Revisar la entrega y esperar autorización antes de continuar.                                                                          |
 
 ## Fases anteriores
 
@@ -27,5 +28,7 @@ La **fase 07** (Búsqueda y exploración, objetivo `v0.8.0`) está **aprobada pa
 La **fase 08** (Lugares y mapas, objetivo `v0.9.0`) está **aprobada para continuar**. [Validación focalizada](phase-08-places.md#validación-focalizada)
 
 La **fase 09** (Almacenamiento y conservación, objetivo `v0.10.0`) está **aprobada para continuar**. [Validación focalizada](phase-09-storage.md#validación-focalizada)
+
+La **fase 10** está **aprobada en su validación web mínima**. La validación integral y la declaración de estabilidad siguen diferidas. [Comprobación de integración](phase-10-web-validation.md)
 
 El [plan maestro](master-plan.md#5-plan-maestro-aprobado) conserva el orden y las versiones objetivo. El [índice de fichas](README.md#índice) enlaza el alcance y las evidencias de cada fase.

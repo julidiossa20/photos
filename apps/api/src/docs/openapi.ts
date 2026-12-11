@@ -237,6 +237,70 @@ export const openApi = {
   info: { title: 'Photos API', version: '1.0.0' },
   servers: [{ url: API_PREFIX }],
   paths: {
+    '/family': {
+      get: {
+        ...mediaSecurity,
+        summary: 'Consultar rol e invitación de la biblioteca familiar',
+        responses: { '200': response('Estado de la membresía'), '401': error },
+      },
+    },
+    '/family/accept': {
+      post: {
+        ...mediaSecurity,
+        summary: 'Aceptar la invitación de la cuenta autenticada',
+        responses: {
+          '204': response('Invitación aceptada'),
+          '401': error,
+          '403': error,
+          '404': error,
+        },
+      },
+    },
+    '/family/members': {
+      get: {
+        ...mediaSecurity,
+        summary: 'Listar miembros e invitaciones (administración familiar)',
+        responses: {
+          '200': response('Miembros de la biblioteca familiar'),
+          '403': error,
+        },
+      },
+      post: {
+        ...mediaSecurity,
+        summary: 'Invitar a una cuenta existente (administración familiar)',
+        responses: {
+          '204': response('Invitación creada'),
+          '403': error,
+          '404': error,
+          '409': error,
+        },
+      },
+    },
+    '/family/share': {
+      post: {
+        ...mediaSecurity,
+        summary:
+          'Compartir con confirmación fotos de la biblioteca privada propia',
+        responses: {
+          '204': response('Selección procesada'),
+          '400': error,
+          '403': error,
+          '404': error,
+        },
+      },
+    },
+    '/family/media': {
+      get: {
+        ...mediaSecurity,
+        summary: 'Listar fotos autorizadas de la biblioteca familiar',
+        description:
+          'El prefijo /family también selecciona el ámbito familiar en las rutas de media, albums y takeout. Se aplican membresía, rol y restricciones acumulativas.',
+        responses: {
+          '200': response('Página y cursor siguiente'),
+          '403': error,
+        },
+      },
+    },
     ...authPaths,
     '/takeout/folder': {
       post: {

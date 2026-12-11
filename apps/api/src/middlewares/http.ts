@@ -9,7 +9,7 @@ import type { Config } from '../config/env.js';
 import { createRateLimiter } from './rate-limit.js';
 
 const derivativePath = new RegExp(
-  `^${API_PREFIX}/media/[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}/derivatives/(?:thumbnail|preview)/?$`,
+  `^${API_PREFIX}/(?:family/)?media/[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}/derivatives/(?:thumbnail|preview)/?$`,
   'i',
 );
 
@@ -49,6 +49,7 @@ export function configureHttp(app: Express, config: Config) {
         'X-Photos-Filename',
         'X-Photos-Upload-Id',
         'X-Photos-Size',
+        'X-Photos-Library',
       ],
     }),
   );
@@ -61,7 +62,9 @@ export function configureHttp(app: Express, config: Config) {
   const archiveManifestJson = express.json({ limit: '208kb' });
   app.use((req, res, next) => {
     if (req.method === 'POST') {
-      const path = req.path.replace(/\/$/, '');
+      const path = req.path
+        .replace(/\/$/, '')
+        .replace(`${API_PREFIX}/family/`, `${API_PREFIX}/`);
       if (path === `${API_PREFIX}/takeout/archive/prepare`)
         return archiveManifestJson(req, res, next);
       if (path === `${API_PREFIX}/media/metadata/batch`)

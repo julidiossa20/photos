@@ -2,6 +2,12 @@ import type { HelpArticle, HelpElement, HelpNode } from './helpTypes.ts';
 
 export const helpGoals = [
   {
+    title: 'Compartir fotos con mi familia',
+    icon: 'photos',
+    article: 'family',
+    anchor: 'compartir-fotografías-existentes',
+  },
+  {
     title: 'Revisar el almacenamiento',
     icon: 'archive',
     article: 'storage',

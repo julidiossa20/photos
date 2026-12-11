@@ -76,7 +76,9 @@ export async function listOrganization(
       )
       SELECT item.id, item.kind, item.name, item.description, item.smart, item.parent_id AS "folderId",
         item.created_at AS "createdAt", item.updated_at AS "updatedAt",
-        album_cover.id AS "coverId", item.cover_id AS "customCoverId",
+        album_cover.id AS "coverId",
+        CASE WHEN EXISTS (SELECT 1 FROM media photo WHERE photo.owner_id = item.owner_id AND photo.id = item.cover_id)
+          THEN item.cover_id END AS "customCoverId",
         COALESCE(album_count.count, 0) AS count,
         CASE WHEN item.kind = 'folder' THEN (
           SELECT count(*)::integer FROM album_folders

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Biblioteca familiar con selector de ámbito, invitaciones, roles y restricciones acumulativas de fotos y álbumes. Las cuentas conservan sus bibliotecas privadas y pueden compartir fotos por selección y confirmación.
+
 - Almacenamiento muestra el espacio de originales y derivados, los archivos más grandes y el acceso a Papelera. Permite comprobar el SHA-256 de originales propios.
 - La exportación portable v1 conserva jerarquías, etiquetas, historial, grupos y álbumes inteligentes. La CLI verifica y restaura la biblioteca en un volumen distinto, conservando los originales.
 
