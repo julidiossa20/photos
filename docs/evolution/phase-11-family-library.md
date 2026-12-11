@@ -58,6 +58,10 @@ Las aportaciones se revisan antes de publicarse. Se conserva la autoría y SHA-2
 - Dos casos con PostgreSQL 18 comprobaron la migración conservadora, registro y contraseña temporal, roles, aislamiento, herencia, restricciones acumulativas, moderación, revocación y reproducción MP4 derivada con peticiones parciales.
 - La prueba de interfaz confirmó que el historial sigue disponible al colaborador con las opciones de descarga y organización ocultas. Compilación, tipos y formato verificados. Vite mantiene el aviso F05-004.
 
+### Pulido web
+
+El recorrido de [consolidación web](consolidation-00-11.md#pulido-web-posterior-a-be3cc55) reúne los cambios de experiencia, las evidencias de Chromium y la validación del pre-commit. La actividad reutiliza el historial de metadatos exportable para registrar acciones de organización y agrupación. La fase sigue a la espera de revisión y aprobación.
+
 ### Seguimiento
 
 Consulta la [guía de Biblioteca familiar](../user-guide/family.md) y el [seguimiento de la fase](progress.md).

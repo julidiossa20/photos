@@ -5,6 +5,7 @@ import { Feedback } from '../../core/Feedback';
 import { PageHeading } from '../../core/PageHeading';
 import { Panel } from '../../core/Panel';
 import { HelpLink } from '../Help/HelpLink';
+import { FamilyPreview } from './FamilyPreview';
 import styles from './LibraryUpload.module.css';
 
 const label = {
@@ -19,6 +20,10 @@ type Removals = Awaited<ReturnType<typeof api.myRemovals>>;
 export default function FamilyLibraryPage() {
   const [contributions, setContributions] = useState<Contributions>();
   const [removals, setRemovals] = useState<Removals>();
+  const [section, setSection] = useState<'contributions' | 'removals'>(
+    'contributions',
+  );
+  const [filter, setFilter] = useState<'all' | 'pending' | 'resolved'>('all');
   const [error, setError] = useState('');
   useEffect(() => {
     const active = new AbortController();
@@ -37,6 +42,8 @@ export default function FamilyLibraryPage() {
     );
     return () => active.abort();
   }, []);
+  const matches = (state: string) =>
+    filter === 'all' || (state === 'pending') === (filter === 'pending');
   return (
     <div className={styles.management}>
       <PageHeading
@@ -45,19 +52,68 @@ export default function FamilyLibraryPage() {
       />
       {error && <Feedback error>{error}</Feedback>}
       {!contributions && !error && <Feedback>Cargando actividad…</Feedback>}
-      {contributions && (
+      <div className={styles.actions}>
+        <Button
+          variant="secondary"
+          aria-pressed={section === 'contributions'}
+          onClick={() => setSection('contributions')}
+        >
+          Mis aportaciones
+        </Button>
+        <Button
+          variant="secondary"
+          aria-pressed={section === 'removals'}
+          onClick={() => setSection('removals')}
+        >
+          Mis solicitudes de eliminación
+        </Button>
+      </div>
+      <label className={styles.statusFilter}>
+        Estado
+        <select
+          value={filter}
+          onChange={(event) => {
+            const value = event.currentTarget.value;
+            setFilter(
+              value === 'pending' || value === 'resolved' ? value : 'all',
+            );
+          }}
+        >
+          <option value="all">Todos</option>
+          <option value="pending">Pendientes</option>
+          <option value="resolved">Resueltas</option>
+        </select>
+      </label>
+      {section === 'contributions' && contributions && (
         <Panel>
           <h2>Mis aportaciones</h2>
-          {!contributions.items.length && (
-            <p>Todavía no has enviado aportaciones.</p>
+          {!contributions.items.some(({ state }) => matches(state)) && (
+            <p>No hay aportaciones con este estado.</p>
           )}
-          <ul className={styles.history}>
-            {contributions.items.map(({ id, title, state }) => (
-              <li key={id}>
-                <strong>{title}</strong>
-                <span>{label[state]}</span>
-              </li>
-            ))}
+          <ul className={styles.photoCards}>
+            {contributions.items
+              .filter(({ state }) => matches(state))
+              .map(({ id, title, state, kind, ready, submittedAt }) => (
+                <li key={id}>
+                  {kind && ready && (
+                    <FamilyPreview
+                      title={title}
+                      kind={kind}
+                      thumbnail={api.familyPreview(
+                        'my-contributions',
+                        id,
+                        'thumbnail',
+                      )}
+                      preview={api.familyPreview('my-contributions', id, kind)}
+                    />
+                  )}
+                  <strong>{title}</strong>
+                  <time dateTime={submittedAt}>
+                    {new Date(submittedAt).toLocaleDateString('es')}
+                  </time>
+                  <span>{label[state]}</span>
+                </li>
+              ))}
           </ul>
           {contributions.next && (
             <Button
@@ -81,20 +137,43 @@ export default function FamilyLibraryPage() {
           )}
         </Panel>
       )}
-      {removals && (
+      {section === 'removals' && removals && (
         <Panel>
           <h2>Mis solicitudes de eliminación</h2>
-          {!removals.length && <p>Todavía no has solicitado eliminaciones.</p>}
-          <ul className={styles.history}>
-            {removals.map(({ id, title, state, hidden }) => (
-              <li key={id}>
-                <strong>{title}</strong>
-                <span>
-                  {label[state]}
-                  {hidden && ' · Oculta para ti'}
-                </span>
-              </li>
-            ))}
+          <p>
+            Mientras se revisa una solicitud, el recuerdo queda oculto para ti
+            en la galería.
+          </p>
+          {!removals.some(({ state }) => matches(state)) && (
+            <p>No hay solicitudes con este estado.</p>
+          )}
+          <ul className={styles.photoCards}>
+            {removals
+              .filter(({ state }) => matches(state))
+              .map(({ id, title, state, hidden, kind, requestedAt }) => (
+                <li key={id}>
+                  {kind && (
+                    <FamilyPreview
+                      title={title}
+                      kind={kind}
+                      thumbnail={api.familyPreview(
+                        'my-removals',
+                        id,
+                        'thumbnail',
+                      )}
+                      preview={api.familyPreview('my-removals', id, kind)}
+                    />
+                  )}
+                  <strong>{title}</strong>
+                  <time dateTime={requestedAt}>
+                    {new Date(requestedAt).toLocaleDateString('es')}
+                  </time>
+                  <span>
+                    {label[state]}
+                    {hidden && ' · Oculta para ti'}
+                  </span>
+                </li>
+              ))}
           </ul>
         </Panel>
       )}

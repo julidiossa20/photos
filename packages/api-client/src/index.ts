@@ -320,9 +320,9 @@ export function createApi({
         method: 'POST',
         body: JSON.stringify(action),
       }),
-    familyMemberPermissions: (id: string, signal?: AbortSignal) =>
+    familyMemberPermissions: (id: string, signal?: AbortSignal, offset = 0) =>
       authenticated<FamilyPermissionPage>(
-        '/family/accounts/' + encodeURIComponent(id) + '/access',
+        `/family/accounts/${encodeURIComponent(id)}/access${offset ? `?offset=${offset}` : ''}`,
         {},
         signal,
       ),
@@ -365,6 +365,9 @@ export function createApi({
           id: string;
           title: string;
           state: 'pending' | 'published' | 'rejected';
+          kind: 'photo' | 'video' | null;
+          ready: boolean;
+          submittedAt: string;
         }[];
         next: string | null;
       }>(
@@ -384,7 +387,11 @@ export function createApi({
           smart: boolean;
         }[];
       }>('/family/tree', {}, signal),
-    familyContributions: (before?: string, signal?: AbortSignal) =>
+    familyContributions: (
+      before?: string,
+      signal?: AbortSignal,
+      filters?: { person?: string; from?: string; processing?: string },
+    ) =>
       authenticated<{
         items: {
           id: string;
@@ -392,22 +399,40 @@ export function createApi({
           kind: 'photo' | 'video';
           author: string | null;
           ready: boolean;
+          submittedAt: string;
           suggestedFolders: string[];
           processingStatus: string | null;
         }[];
         next: string | null;
       }>(
-        '/family/contributions' +
-          (before ? '?before=' + encodeURIComponent(before) : ''),
+        '/family/contributions?' +
+          new URLSearchParams(
+            Object.entries({ ...filters, before }).filter(
+              (entry): entry is [string, string] => Boolean(entry[1]),
+            ),
+          ),
         {},
         signal,
       ),
-    contributionPreview: (id: string, video = false) =>
+    contributionPreview: (id: string, video = false, thumbnail = false) =>
       base +
       '/family/contributions/' +
       encodeURIComponent(id) +
       '/preview' +
-      (video ? '?video=1' : ''),
+      (thumbnail ? '?thumbnail=1' : video ? '?video=1' : ''),
+    destinationAudience: (
+      folders: string[],
+      albums: string[],
+      signal?: AbortSignal,
+    ) =>
+      authenticated<{ viewers: number; organizers: number }>(
+        '/family/destinations/audience',
+        {
+          method: 'POST',
+          body: JSON.stringify({ folders, albums }),
+        },
+        signal,
+      ),
     resolveContributions: (action: {
       ids: string[];
       action: 'approve' | 'reject';
@@ -424,6 +449,22 @@ export function createApi({
       authenticated<void>(`/media/${encodeURIComponent(id)}/request-removal`, {
         method: 'POST',
       }),
+    familyPreview: (
+      collection: 'my-removals' | 'my-contributions' | 'removals',
+      id: string,
+      kind: 'thumbnail' | 'photo' | 'video',
+    ) =>
+      base +
+      '/family/' +
+      collection +
+      '/' +
+      encodeURIComponent(id) +
+      '/preview' +
+      (kind === 'thumbnail'
+        ? '?thumbnail=1'
+        : kind === 'video'
+          ? '?video=1'
+          : ''),
     myRemovals: (signal?: AbortSignal) =>
       authenticated<
         {
@@ -431,6 +472,8 @@ export function createApi({
           title: string;
           state: 'pending' | 'rejected' | 'resolved';
           hidden: boolean;
+          kind: 'photo' | 'video' | null;
+          requestedAt: string;
         }[]
       >('/family/my-removals', {}, signal),
     familyRemovals: (signal?: AbortSignal) =>
@@ -439,6 +482,9 @@ export function createApi({
           id: string;
           title: string;
           requester: string | null;
+          kind: 'photo' | 'video' | null;
+          hidden: boolean;
+          referenceCount: number;
           requestedAt: string;
         }[]
       >('/family/removals', {}, signal),
@@ -597,6 +643,62 @@ export function createApi({
         undefined,
         60_000,
       ),
+    mediaReferences: (id: string, signal?: AbortSignal) =>
+      authenticated<
+        {
+          id: string;
+          kind: 'folder' | 'album';
+          path: { id: string; name: string }[];
+          smart: boolean;
+          canRemove: boolean;
+        }[]
+      >(`/media/${encodeURIComponent(id)}/references`, {}, signal),
+    mediaOrigin: (id: string, signal?: AbortSignal) =>
+      authenticated<{
+        importedAt: string | null;
+        sources: {
+          id: string;
+          originalName: string | null;
+          relativePath: string | null;
+          importedAt: string | null;
+          captureSource: string | null;
+          actor: string | null;
+          approver: string | null;
+          approvedAt: string | null;
+          mime: string | null;
+          sha256: string | null;
+          method: string;
+          importId: string | null;
+        }[];
+      }>(`/media/${encodeURIComponent(id)}/origin`, {}, signal),
+    mediaActivity: (id: string, offset: number, signal?: AbortSignal) =>
+      authenticated<{
+        items: {
+          id: string;
+          at: string;
+          actor: string | null;
+          action: string;
+          fields: string[];
+          changes: Record<string, { before: unknown; after: unknown }> | null;
+        }[];
+        next: number | null;
+      }>(
+        `/media/${encodeURIComponent(id)}/activity?offset=${offset}`,
+        {},
+        signal,
+      ),
+    mediaAccess: (id: string, signal?: AbortSignal) =>
+      authenticated<
+        {
+          id: string;
+          name: string;
+          administrator: boolean;
+          visible: boolean;
+          hidden: boolean;
+          pending: boolean;
+          folders: { id: string; name: string; level: 'view' | 'organize' }[];
+        }[]
+      >(`/media/${encodeURIComponent(id)}/access`, {}, signal),
     mediaOrganization: (id: string, signal?: AbortSignal) =>
       authenticated<MediaOrganization>(
         `/media/${encodeURIComponent(id)}/metadata`,
@@ -693,11 +795,20 @@ export function createApi({
         method: 'PATCH',
         body: JSON.stringify(data),
       }),
-    changeAlbumItems: (id: string, action: 'add' | 'remove', ids: string[]) =>
-      authenticated<void>(`/albums/${encodeURIComponent(id)}/items`, {
-        method: 'POST',
-        body: JSON.stringify({ action, ids }),
-      }),
+    changeAlbumItems: (
+      id: string,
+      action: 'add' | 'remove',
+      ids: string[],
+      signal?: AbortSignal,
+    ) =>
+      authenticated<void>(
+        `/albums/${encodeURIComponent(id)}/items`,
+        {
+          method: 'POST',
+          body: JSON.stringify({ action, ids }),
+        },
+        signal,
+      ),
     removeAlbum: (id: string) =>
       authenticated<void>(`/albums/${encodeURIComponent(id)}/remove`, {
         method: 'POST',
@@ -762,6 +873,12 @@ export function createApi({
         { method: 'POST' },
         signal,
         180_000,
+      ),
+    takeoutJob: (id: string, signal?: AbortSignal) =>
+      authenticated<TakeoutJob>(
+        `/takeout/history/${encodeURIComponent(id)}`,
+        {},
+        signal,
       ),
     takeoutInbox: (signal?: AbortSignal) =>
       authenticated<TakeoutInbox>('/takeout', {}, signal),

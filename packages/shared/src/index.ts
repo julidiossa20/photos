@@ -91,7 +91,15 @@ export const roles = ['USER', 'ADMIN'] as const;
 export type Role = (typeof roles)[number];
 
 const email = z.string().trim().toLowerCase().pipe(z.email().max(254));
-export const accountPasswordSchema = z.string().min(12).max(128);
+export const memberPasswordMinimum = 4;
+export const administratorPasswordMinimum = 12;
+export const accountPasswordSchema = z
+  .string()
+  .min(memberPasswordMinimum)
+  .max(128);
+export const administratorPasswordSchema = accountPasswordSchema.min(
+  administratorPasswordMinimum,
+);
 export const changePasswordSchema = z.strictObject({
   currentPassword: z.string().min(1).max(128),
   newPassword: accountPasswordSchema,
@@ -115,6 +123,7 @@ export type Registration = z.infer<typeof registerSchema>;
 
 export interface UserProfile {
   passwordTemporary?: boolean;
+  administratorPasswordRequired?: boolean;
   id: string;
   email: string;
   name: string;

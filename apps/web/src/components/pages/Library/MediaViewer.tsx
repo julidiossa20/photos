@@ -13,11 +13,8 @@ import { Dialog } from '../../core/Dialog';
 import { Feedback } from '../../core/Feedback';
 import { Icon } from '../../core/Icon';
 import { IconButton } from '../../core/IconButton';
-import { Panel } from '../../core/Panel';
-import { AlbumSelection } from './AlbumSelection';
 import { MediaActions } from './MediaActions';
 import { MediaImage } from './MediaImage';
-import { MediaInfo } from './MediaInfo';
 import styles from './MediaViewer.module.css';
 import { reviewLabels } from './ReviewCenter';
 import {
@@ -25,11 +22,25 @@ import {
   type ReviewNavigation,
   saveQueuePosition,
 } from './reviewNavigation';
-import { SimilarPhotos } from './SimilarPhotos';
+import { ViewerInfo, type ViewerTab } from './ViewerInfo';
+
+type ViewerPanel = 'info' | 'actions' | undefined;
 
 const compactQuery = '(max-width: 1023px)';
 
-function Viewer({ id }: { id: string }) {
+function Viewer({
+  id,
+  panel,
+  setPanel,
+  tab,
+  setTab,
+}: {
+  id: string;
+  panel: ViewerPanel;
+  setPanel: (panel: ViewerPanel) => void;
+  tab: ViewerTab;
+  setTab: (tab: ViewerTab) => void;
+}) {
   const [media, setMedia] = useState<MediaItem>();
   const [error, setError] = useState('');
   const [zoom, setZoom] = useState(false);
@@ -40,9 +51,6 @@ function Viewer({ id }: { id: string }) {
   const location = useLocation();
   const { state } = location;
   const compare = new URLSearchParams(location.search).get('compare') === '1';
-  const [panel, setPanel] = useState<'info' | 'actions' | undefined>(
-    compare ? 'info' : state?.reviewPanel,
-  );
   const [undo, setUndo] = useState<ReviewNavigation['undo']>(
     state?.reviewNavigation?.undo,
   );
@@ -370,18 +378,14 @@ function Viewer({ id }: { id: string }) {
   const details =
     media &&
     (panel === 'info' ? (
-      <>
-        <MediaInfo item={media} key={`${media.id}:${media.modifiedAt}`} />
-        {!media.trashedAt && (
-          <Panel>
-            <h2>Álbumes</h2>
-            <AlbumSelection ids={[id]} mediaId={id} readOnly={!manage} />
-          </Panel>
-        )}
-        {media.kind === 'photo' && !media.trashedAt && (
-          <SimilarPhotos item={media} startOpen={compare} />
-        )}
-      </>
+      <ViewerInfo
+        key={`${id}:${media.modifiedAt}`}
+        item={media}
+        manage={manage}
+        compare={compare}
+        active={tab}
+        onTab={setTab}
+      />
     ) : (
       <MediaActions item={media} onChange={acceptMedia} />
     ));
@@ -643,5 +647,20 @@ function Viewer({ id }: { id: string }) {
 
 export function MediaViewerPage() {
   const { id } = useParams();
-  return id ? <Viewer key={id} id={id} /> : null;
+  const { state, search } = useLocation();
+  const compare = new URLSearchParams(search).get('compare') === '1';
+  const [panel, setPanel] = useState<ViewerPanel>(
+    compare ? 'info' : state?.reviewPanel,
+  );
+  const [tab, setTab] = useState<ViewerTab>('Información');
+  return id ? (
+    <Viewer
+      key={id}
+      id={id}
+      panel={panel}
+      setPanel={setPanel}
+      tab={tab}
+      setTab={setTab}
+    />
+  ) : null;
 }

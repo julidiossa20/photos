@@ -113,10 +113,14 @@ export function AuthForm({
           name="password"
           type={showPassword ? 'text' : 'password'}
           required
-          minLength={registering ? 12 : 1}
+          minLength={registering ? 4 : 1}
           maxLength={128}
           autoComplete={registering ? 'new-password' : 'current-password'}
-          hint={registering ? 'Usa al menos 12 caracteres.' : undefined}
+          hint={
+            registering
+              ? 'Usa al menos 4 caracteres. La cuenta administradora requiere 12.'
+              : undefined
+          }
         />
         <label className={styles.togglePassword}>
           <input

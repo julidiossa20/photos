@@ -236,6 +236,14 @@ export function takeoutRoutes(
     });
   });
 
+  router.get('/history/:id', async (req, res) => {
+    const { id } = parseInput(jobParams, req.params);
+    parseInput(z.strictObject({}), req.query);
+    const [job] = await listWebImports(db, libraryOwner(res.locals), 0, 1, id);
+    if (!job) throw importNotFound();
+    res.json(job);
+  });
+
   router.get('/:id/entries', async (req, res) => {
     const { id } = parseInput(jobParams, req.params);
     const { offset } = parseInput(

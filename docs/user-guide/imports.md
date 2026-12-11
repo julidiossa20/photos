@@ -4,14 +4,16 @@
 
 Las importaciones de carpetas y ZIP están disponibles en modo Administrador. En Mi perfil puedes enviar fotos y vídeos para revisión desde **Subir**. [Aportaciones familiares](family.md#enviar-una-aportación)
 
-Guarda recuerdos desde tu equipo o desde una exportación de Google Fotos.
+Guarda recuerdos desde tu equipo o desde una exportación de Google Fotos. En **Importar fotografías y vídeos** verás cinco pasos. Empieza por **Origen**, espera al análisis, revisa el contenido, confirma la importación y consulta el resultado para organizarlo.
 
 > **Importante.** Conserva tus archivos de origen hasta comprobar el resultado en Photos. Un archivo pendiente, incompatible o con error aún necesita su copia de origen.
+
+![El asistente de importación muestra las tres opciones de origen y el selector de ZIP](../evidence/phase-11/pulido-importaciones.png)
 
 ## Subir archivos sueltos
 
 1. Pulsa **Subir** o abre **Importaciones → Archivos individuales**.
-2. Elige tus archivos. Photos recibe los JPEG, PNG y MP4 para preparar la revisión.
+2. Elige tus archivos. Pulsa **Analizar archivos** para preparar la revisión de JPEG, PNG y MP4.
 3. Revisa el recuento y el destino. Pulsa **Iniciar importación** cuando esté listo.
 4. Comprueba el informe y abre **Fotografías**. Una miniatura puede tardar después de que ya tengas guardado el original.
 
@@ -21,7 +23,7 @@ En Android, **Archivos individuales** envía los archivos al pulsar **Subir arch
 
 ## Incorporar Google Takeout desde una carpeta
 
-1. Abre **Importaciones → Carpetas y ZIP** y elige **Seleccionar carpeta de Takeout**.
+1. Abre **Importaciones → Carpetas y ZIP** y marca **Google Fotos — Carpeta exportada**. Pulsa **Seleccionar carpeta de Takeout**.
 2. Selecciona la carpeta completa **Takeout** o **Google Fotos**, con sus fotos, vídeos y fichas JSON.
 3. Pulsa **Preparar carpeta**. Espera al recuento, elige el destino y confirma con **Iniciar importación**.
 
@@ -31,13 +33,13 @@ El selector depende del navegador. La preparación admite hasta 50.000 archivos 
 
 ## Importar una carpeta normal
 
-1. Abre **Importaciones → Carpetas y ZIP** y usa **Seleccionar una carpeta normal**.
+1. Abre **Importaciones → Carpetas y ZIP** y marca **Una carpeta de mi ordenador**. Selecciónala y pulsa **Analizar archivos**.
 2. Mantén abierta la pestaña mientras se recibe y analiza. Abre **Carpetas preparadas** si vuelves en otra sesión después de completarse la recepción.
 3. Revisa el recuento y elige si quieres conservar la estructura como carpetas virtuales y álbumes. Pulsa **Iniciar importación**.
 
 ## Importar ZIP desde el navegador
 
-1. En **Carpetas y ZIP**, elige los ZIP de la misma exportación. Photos muestra el estado de cada parte.
+1. En **Carpetas y ZIP**, marca **Google Fotos — Archivos ZIP**, selecciona las partes de la misma exportación y pulsa **Preparar archivos ZIP**. Photos muestra el estado de cada parte.
 2. Si se interrumpe el envío, abre **Preparaciones ZIP**, elige tu trabajo y vuelve a seleccionar las partes pendientes. Las partes recibidas se conservan y se comprueban antes del análisis.
 3. Cuando estén todas, pulsa **Revisar contenido de los ZIP**. Elige el destino y pulsa **Iniciar importación**.
 
@@ -62,7 +64,7 @@ Si no ves la bandeja, usa el selector de carpeta o ZIP del navegador. [Guía té
 
 - **Solo en Fotografías** es el destino inicial. Puedes elegir álbumes existentes, crear un álbum o conservar los grupos de origen cuando Photos ofrezca la estructura. Los años de Takeout se usan como referencia y las fotos sin grupo quedan en Fotografías.
 - Antes de crear destinos, revisa el nombre o la estructura propuesta. Si un nombre ya existe, elige un álbum existente, cambia el nombre del nuevo álbum o conserva el destino **Solo en Fotografías**. Las etiquetas existentes son opcionales.
-- Abre **Historial de importaciones** y elige un trabajo. Distingue los originales conservados, los existentes verificados y las entradas que necesitan atención. Usa **Mostrar más entradas** para avanzar y **Descargar informe JSON** para guardar una copia privada.
+- Abre **Historial de importaciones** y elige un trabajo para consultar su progreso o su informe. Distingue los originales conservados, los existentes verificados y las entradas que necesitan atención. Usa **Mostrar más entradas** para avanzar y **Descargar informe JSON** para guardar una copia privada.
 - Pulsa **Organizar esta importación** para abrir las fotos y vídeos de ese trabajo. [Cómo continuar en Organizar](organize.md)
 
 ![Informe de un lote de prueba con descarga y acceso a Organizar](../evidence/phase-05/importaciones-resultados.jpg)

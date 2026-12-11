@@ -428,6 +428,21 @@ export async function findMedia(db: DataSource, ownerId: string, id: string) {
   return item;
 }
 
+export function mediaDetail(item: CatalogRow): MediaItem {
+  const { capturedAt, orientation, camera, video } = item.metadata;
+  return {
+    ...publicMedia(item),
+    captureOffsetMinutes: capturedAt?.offsetMinutes ?? null,
+    orientation,
+    technical: {
+      iso: camera?.iso ?? null,
+      exposureSeconds: camera?.exposureSeconds ?? null,
+      aperture: camera?.aperture ?? null,
+      codec: video?.codec ?? null,
+    },
+  };
+}
+
 export function publicMedia(item: CatalogRow): MediaItem {
   const {
     kind,

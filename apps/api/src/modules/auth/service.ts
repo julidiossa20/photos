@@ -17,6 +17,7 @@ import { insertUserIfAbsent } from '../users/repository.js';
 import { revokeSession } from './account-management.js';
 import { bootstrapAdmin, readAdminPassword } from './bootstrap-admin.js';
 import { refreshTokens, sessions } from './entities.js';
+import { createLoginThrottle } from './login-throttle.js';
 import { hashPassword } from './password.js';
 
 export type Channel = 'web' | 'android';
@@ -38,6 +39,7 @@ async function issueRefresh(manager: EntityManager, sessionId: string) {
 
 export function authService(db: DataSource, config: Config) {
   const jwtKey = Buffer.from(config.JWT_SECRET, 'base64url');
+  const throttle = createLoginThrottle();
   let dummyHash: Promise<string> | undefined;
   function accessToken(
     userId: string,
@@ -124,53 +126,63 @@ export function authService(db: DataSource, config: Config) {
       });
     },
     async login({ email, password }: Login, channel: Channel) {
-      const user = await db
-        .getRepository(users)
-        .createQueryBuilder('account')
-        .addSelect('account.passwordHash')
-        .where('account.email = :email', { email })
-        .getOne();
-      dummyHash ??= hashPassword(randomBytes(32).toString('base64url'));
-      const fallback = await dummyHash;
-      const valid = await argon2.verify(
-        user?.passwordHash ?? fallback,
-        password,
-      );
-      if (!user || !valid) throw unauthorized();
-      return db.transaction(async (manager) => {
-        const [current]: { password_hash: string; state: string }[] =
+      const attempt = throttle.begin(digest(email));
+      try {
+        const user = await db
+          .getRepository(users)
+          .createQueryBuilder('account')
+          .addSelect('account.passwordHash')
+          .where('account.email = :email', { email })
+          .getOne();
+        dummyHash ??= hashPassword(randomBytes(32).toString('base64url'));
+        const fallback = await dummyHash;
+        const valid = await argon2.verify(
+          user?.passwordHash ?? fallback,
+          password,
+        );
+        if (!user || !valid) {
+          attempt.fail();
+          throw unauthorized();
+        }
+        attempt.clear();
+        return await db.transaction(async (manager) => {
+          const [current]: { password_hash: string; state: string }[] =
+            await manager.query(
+              'SELECT password_hash, state FROM users WHERE id = $1 FOR UPDATE',
+              [user.id],
+            );
+          if (current?.password_hash !== user.passwordHash)
+            throw unauthorized();
+          if (current.state !== 'active')
+            throw new HttpError(
+              403,
+              'ACCOUNT_INACTIVE',
+              'Tu cuenta necesita aprobación o reactivación.',
+            );
           await manager.query(
-            'SELECT password_hash, state FROM users WHERE id = $1 FOR UPDATE',
+            'UPDATE users SET last_access = now() WHERE id = $1',
             [user.id],
           );
-        if (current?.password_hash !== user.passwordHash) throw unauthorized();
-        if (current.state !== 'active')
-          throw new HttpError(
-            403,
-            'ACCOUNT_INACTIVE',
-            'Tu cuenta necesita aprobación o reactivación.',
+          const id = randomUUID();
+          const expiresAt = new Date(
+            Date.now() + config.REFRESH_TTL_SECONDS * 1000,
           );
-        await manager.query(
-          'UPDATE users SET last_access = now() WHERE id = $1',
-          [user.id],
-        );
-        const id = randomUUID();
-        const expiresAt = new Date(
-          Date.now() + config.REFRESH_TTL_SECONDS * 1000,
-        );
-        await manager.insert(sessions, {
-          id,
-          userId: user.id,
-          channel,
-          expiresAt,
+          await manager.insert(sessions, {
+            id,
+            userId: user.id,
+            channel,
+            expiresAt,
+          });
+          const refreshToken = await issueRefresh(manager, id);
+          return {
+            accessToken: accessToken(user.id, id, channel, expiresAt),
+            refreshToken,
+            expiresAt,
+          };
         });
-        const refreshToken = await issueRefresh(manager, id);
-        return {
-          accessToken: accessToken(user.id, id, channel, expiresAt),
-          refreshToken,
-          expiresAt,
-        };
-      });
+      } finally {
+        attempt.release();
+      }
     },
     async refresh(token: string, channel: Channel) {
       const hash = digest(token);

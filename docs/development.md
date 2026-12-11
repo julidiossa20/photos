@@ -18,7 +18,13 @@ El lockfile fuerza `tar` 8.0.2 o posterior para corregir los avisos del extracto
 
 Ejecuta `npm ci` y `npm run hooks:install` una vez por clon. El instalador configura Git en el repositorio y conserva las configuraciones personalizadas de hooks. En Windows se ejecuta con el shell de Git. Puedes probarlo sin crear un commit con `sh .githooks/pre-commit` desde la raíz.
 
-El hook ejecuta Biome sobre una copia de los archivos del índice, que permite comprobar la versión preparada aunque el archivo tenga ediciones posteriores. TypeScript y las pruebas rápidas usan el directorio de trabajo. Los resultados del hook son de solo lectura para el índice. Si falla el formato, ejecuta `npm run format`, revisa los cambios y prepara lo que corresponda.
+El hook ejecuta formato, lint, TypeScript y pruebas rápidas sobre una copia aislada de todo el índice. Instala las dependencias de esa copia con `npm ci` y reutiliza la caché de npm. Las ediciones sin preparar y los archivos sin seguimiento quedan fuera. Si falla una comprobación, corrige el archivo, prepara la corrección y vuelve a intentar el commit.
+
+Consulta `git config --show-origin --get core.hooksPath` para comprobar dónde busca Git el hook. En Git for Windows, abre Git Bash para ejecutar `sh .githooks/pre-commit` y revisar la primera comprobación que falla. El cliente gráfico necesita Node y npm en su entorno. Los clientes que omiten hooks, y `git commit --no-verify`, pueden saltarse este control local. La integración con PostgreSQL, la compilación completa y Chromium se verifican por separado.
+
+## Convenciones de interfaz web
+
+Usa `Tabs` para paneles con navegación de teclado y `Dialog` para confirmaciones y vistas previas. En las cuadrículas de moderación, la miniatura abre el derivado y el control de selección permanece independiente. Las cargas del visor se vinculan al identificador del archivo y se cancelan al cambiarlo. Conserva los indicadores de error y los nombres accesibles de cada acción.
 
 GitHub Actions ejecuta instalación reproducible, formato, lint, tipos, pruebas y compilación en los pushes a `main` y en pull requests. Arranca un PostgreSQL efímero con la base `photos_test`. La integración falla en CI si falta `TEST_DATABASE_URL`. Para ejecutar la misma suite en local usa `docker compose --profile test run -T --build --rm tools`.
 

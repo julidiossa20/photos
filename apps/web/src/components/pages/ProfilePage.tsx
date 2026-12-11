@@ -66,6 +66,7 @@ export function ProfilePage() {
           </p>
         ) : (
           <PasswordChangeForm
+            minimum={session.user.administratorPasswordRequired ? 12 : 4}
             onChange={api.changePassword}
             onSuccess={() => {
               clear();

@@ -2164,16 +2164,26 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
           }),
         ]);
         expect(
-          (
-            await restored.query(
-              'SELECT actor_id, changes FROM media_metadata_history WHERE owner_id = $1 AND media_id = $2',
-              [target.id, first.id],
-            )
-          )[0],
-        ).toMatchObject({
-          actor_id: owner.id,
-          changes: { title: { after: 'Salida' } },
-        });
+          await restored.query(
+            'SELECT actor_id, changes FROM media_metadata_history WHERE owner_id = $1 AND media_id = $2',
+            [target.id, first.id],
+          ),
+        ).toEqual(
+          expect.arrayContaining([
+            expect.objectContaining({
+              actor_id: owner.id,
+              changes: expect.objectContaining({
+                title: expect.objectContaining({ after: 'Salida' }),
+              }),
+            }),
+            expect.objectContaining({
+              actor_id: owner.id,
+              changes: {
+                groupCreated: { before: null, after: expect.any(String) },
+              },
+            }),
+          ]),
+        );
         expect(
           (await browser.get(`${original}/original`).expect(200)).body,
         ).toEqual(image);

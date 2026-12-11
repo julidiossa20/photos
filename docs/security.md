@@ -22,7 +22,15 @@ Consulta la [retención de sesiones](database.md#retención-de-sesiones) y las t
 
 ## Registro, sesiones y recuperación
 
-### Administrador inicial
+### Contraseñas familiares
+
+Las cuentas sin administración usan de 4 a 128 caracteres. Las cuentas administradoras requieren de 12 a 128. Una promoción revoca las sesiones y exige cambiar la contraseña antes de habilitar los privilegios. El cambio usa la política del rol vigente y vuelve a cerrar las sesiones de la cuenta.
+
+Argon2id sigue verificando las credenciales. Al límite existente por IP se suma una espera progresiva por identidad, con una sola verificación simultánea por identidad. La espera comienza en el tercer fallo y crece de un segundo a cinco minutos. El contador reside en el proceso de la API y vence tras 15 minutos sin nuevos fallos. Si se usan varias réplicas, cada una conserva su propio contador.
+
+Las vistas previas de solicitudes sirven derivados privados con `Cache-Control: private, no-store`. En Mi perfil el servidor vuelve a validar la sesión, la propiedad de la solicitud, los permisos de carpeta y el estado del original. Una vista previa de eliminación ignora únicamente la ocultación de esa solicitud.
+
+## Administrador inicial
 
 1. Define `PHOTOS_ADMIN_EMAIL` y `PHOTOS_ADMIN_PASSWORD` en el archivo de entorno de la API. Elige una contraseña nueva de 12 a 128 caracteres y ponla entre comillas simples si contiene caracteres como `$`. Para el servidor privado, consulta [qué archivo usa cada instancia](deployment.md#servidor-privado-en-windows).
 2. Aplica la configuración al mismo entorno donde vas a entrar. En desarrollo del portátil, vuelve a ejecutar `npm run dev` para aplicar el `.env` de la raíz. En producción, recrea el servicio API con el archivo de entorno de esa instancia. Con la sesión cerrada, abre **Crear cuenta** y usa el correo y la contraseña de ese archivo.

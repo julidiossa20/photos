@@ -31,3 +31,15 @@ Chromium verificó el tema oscuro en escritorio y el claro en móvil. El recorri
 El ensayo coordinado pausó una API sintética, copió su volumen y restauró un `pg_dump` en otra base aislada. Conservó cuentas, concesiones, una aportación pendiente y una solicitud que seguía ocultando el original al solicitante. Se comprobaron los dos originales restaurados por tamaño y SHA-256, además del acceso mediante sesiones nuevas. El ensayo cubre una restauración lógica y los bytes del volumen en un entorno de prueba. La pérdida de energía requiere un ensayo físico separado.
 
 El [registro de correcciones](pending-fixes.md) reúne la trazabilidad y los límites de las mediciones. La actualización del esquema conserva los datos y puede aplicarse sin reiniciarlos.
+
+## Pulido web posterior a be3cc55
+
+El asistente de importación ofrece un origen cada vez y abre informes mediante un enlace directo. El Centro de control enlaza las tareas por URL. El visor mantiene la pestaña durante la navegación y cancela las solicitudes de la foto anterior. La actividad reúne únicamente información registrada. Las vistas previas familiares se sirven desde rutas específicas de aportación o solicitud.
+
+El hook anterior comprobaba formato y lint sobre el índice, y ejecutaba TypeScript y las pruebas sobre el directorio de trabajo. El hook nuevo usa exclusivamente una copia del índice. En un repositorio temporal de Git for Windows bloqueó fallos de formato, lint, tipos, pruebas, instalación y terminación anómala. También permitió una preparación válida con cambios ajenos en el directorio de trabajo y una eliminación.
+
+Chromium recorrió la biblioteca con datos sintéticos en modo Administrador, Mi perfil y miembro. Se comprobó el tema oscuro en escritorio y el claro en móvil. El recorrido incluyó los tres orígenes hasta el informe final, las pestañas bajo demanda, los destinos de permisos y los diálogos de moderación. La cabecera administrativa quedó sin desbordamiento en 320 y 390 píxeles. [Importaciones](../evidence/phase-11/pulido-importaciones.png) · [Permisos](../evidence/phase-11/pulido-permisos.png) · [Visor](../evidence/phase-11/pulido-visor.png) · [Eliminación en móvil](../evidence/phase-11/pulido-eliminacion-movil.png)
+
+La suite focalizada de autenticación, familia y catálogo pasó 54 pruebas con PostgreSQL 18. El caso familiar usa las concesiones publicadas de `photos_app` y comprueba el rechazo de una contraseña corta en la promoción, la revocación de una vista previa y la autorización de las pestañas. La restauración portable recuperó tanto el historial previo de metadatos como el evento de agrupación añadido en este pulido.
+
+Los criterios que requieren seguimiento se mantienen en el [registro único](pending-fixes.md). La revisión de la fase 11 precede a la autorización de Android.

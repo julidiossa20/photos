@@ -35,6 +35,14 @@ export type MediaItem = {
   processingStatus: 'pending' | 'running' | 'ready' | 'failed';
   camera: { make: string | null; model: string | null } | null;
   captureSource: string | null;
+  captureOffsetMinutes?: number | null;
+  orientation?: number | null;
+  technical?: {
+    iso: number | null;
+    exposureSeconds: number | null;
+    aperture: number | null;
+    codec: string | null;
+  };
   hasLocation: boolean;
   favorite: boolean;
   trashedAt: string | null;

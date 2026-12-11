@@ -6,6 +6,7 @@ import type {
 } from '@photos/shared';
 import type { DataSource } from 'typeorm';
 import { HttpError } from '../../common/errors.js';
+import { recordMediaActivity } from './activity.js';
 
 const activeGroups = `
   SELECT grp.id, grp.kind,
@@ -82,6 +83,14 @@ export async function createPhotoGroup(
         'PHOTO_ALREADY_GROUPED',
         'Una de las fotos ya pertenece a un grupo. Actualiza la comparación.',
       );
+    await recordMediaActivity(
+      manager,
+      owner,
+      memberIds,
+      'groupCreated',
+      null,
+      id,
+    );
   });
 }
 
@@ -100,6 +109,12 @@ export async function changePhotoRepresentative(
       [owner, id, representativeId],
     );
     if (!photos.length) throw photoNotFound();
+    const [previous]: { representative_id: string }[] = await manager.query(
+      'SELECT representative_id FROM photo_groups WHERE owner_id = $1 AND id = $2 FOR UPDATE',
+      [owner, id],
+    );
+    if (!previous) throw groupNotFound();
+    if (previous.representative_id === representativeId) return;
     const rows: unknown[] = await manager.query(
       `WITH changed AS (
          UPDATE photo_groups SET representative_id = $3
@@ -108,6 +123,18 @@ export async function changePhotoRepresentative(
       [owner, id, representativeId],
     );
     if (!rows.length) throw groupNotFound();
+    const members: { media_id: string }[] = await manager.query(
+      'SELECT media_id FROM photo_group_members WHERE owner_id = $1 AND group_id = $2',
+      [owner, id],
+    );
+    await recordMediaActivity(
+      manager,
+      owner,
+      members.map(({ media_id }) => media_id),
+      'groupRepresentative',
+      previous.representative_id,
+      representativeId,
+    );
   });
 }
 
@@ -116,11 +143,27 @@ export async function removePhotoGroup(
   owner: string,
   id: string,
 ) {
-  const rows: unknown[] = await db.query(
-    `WITH removed AS (
-       DELETE FROM photo_groups WHERE owner_id = $1 AND id = $2 RETURNING id
-     ) SELECT id FROM removed`,
-    [owner, id],
-  );
-  if (!rows.length) throw groupNotFound();
+  await db.transaction(async (manager) => {
+    const [group] = await manager.query(
+      'SELECT id FROM photo_groups WHERE owner_id = $1 AND id = $2 FOR UPDATE',
+      [owner, id],
+    );
+    if (!group) throw groupNotFound();
+    const members: { media_id: string }[] = await manager.query(
+      'SELECT media_id FROM photo_group_members WHERE owner_id = $1 AND group_id = $2',
+      [owner, id],
+    );
+    await manager.query(
+      'DELETE FROM photo_groups WHERE owner_id = $1 AND id = $2',
+      [owner, id],
+    );
+    await recordMediaActivity(
+      manager,
+      owner,
+      members.map(({ media_id }) => media_id),
+      'groupRemoved',
+      id,
+      null,
+    );
+  });
 }

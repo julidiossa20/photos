@@ -3,6 +3,8 @@ import { api, errorMessage } from '../../../services/api';
 import { Button } from '../../core/Button';
 import { Feedback } from '../../core/Feedback';
 import { Panel } from '../../core/Panel';
+import { DestinationAudience } from './DestinationAudience';
+import { FamilyPreview } from './FamilyPreview';
 import styles from './LibraryUpload.module.css';
 
 type Page = Awaited<ReturnType<typeof api.familyContributions>>;
@@ -16,13 +18,24 @@ export function FamilyContributions({
   albums: Option[];
   onReviewed(): Promise<void>;
 }) {
+  const [filters, setFilters] = useState<{
+    person?: string;
+    from?: string;
+    processing?: string;
+  }>({});
+  const [cursor, setCursor] = useState<string>();
+  const [previous, setPrevious] = useState<(string | undefined)[]>([]);
+  const [audience, setAudience] = useState({
+    folders: [] as string[],
+    albums: [] as string[],
+  });
   const [page, setPage] = useState<Page>();
   const [selected, setSelected] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   useEffect(() => {
     const active = new AbortController();
-    void api.familyContributions(undefined, active.signal).then(
+    void api.familyContributions(cursor, active.signal, filters).then(
       (value) => {
         if (!active.signal.aborted) setPage(value);
       },
@@ -31,7 +44,7 @@ export function FamilyContributions({
       },
     );
     return () => active.abort();
-  }, []);
+  }, [cursor, filters]);
   async function review(action: 'approve' | 'reject', fields?: FormData) {
     setBusy(true);
     setError('');
@@ -43,7 +56,10 @@ export function FamilyContributions({
         albums: fields?.getAll('album').map(String),
       });
       setSelected([]);
-      setPage(await api.familyContributions());
+      setAudience({ folders: [], albums: [] });
+      setPrevious([]);
+      setCursor(undefined);
+      setPage(await api.familyContributions(undefined, undefined, filters));
       await onReviewed();
     } catch (failure) {
       setError(errorMessage(failure));
@@ -57,10 +73,83 @@ export function FamilyContributions({
       {error && <Feedback error>{error}</Feedback>}
       {!page && !error && <Feedback>Buscando aportaciones…</Feedback>}
       {page?.items.length === 0 && <p>No hay aportaciones por revisar.</p>}
-      <ul className={styles.history}>
+      <form
+        className={styles.moderationFilters}
+        onSubmit={(event) => {
+          event.preventDefault();
+          const fields = new FormData(event.currentTarget);
+          setError('');
+          setPage(undefined);
+          setSelected([]);
+          setPrevious([]);
+          setCursor(undefined);
+          setFilters({
+            person: String(fields.get('person') ?? ''),
+            from: String(fields.get('from') ?? ''),
+            processing: String(fields.get('processing') ?? ''),
+          });
+        }}
+      >
+        <label>
+          Persona
+          <input type="search" name="person" maxLength={80} />
+        </label>
+        <label>
+          Desde el día
+          <input type="date" name="from" />
+        </label>
+        <label>
+          Procesamiento
+          <select name="processing">
+            <option value="">Todos</option>
+            <option value="ready">Lista</option>
+            <option value="pending">Pendiente</option>
+            <option value="running">En proceso</option>
+            <option value="failed">Con errores</option>
+          </select>
+        </label>
+        <Button type="submit" variant="secondary">
+          Filtrar
+        </Button>
+      </form>
+      {!!page?.items.length && (
+        <div className={styles.actions}>
+          <Button
+            variant="secondary"
+            disabled={busy}
+            onClick={() => setSelected(page.items.map(({ id }) => id))}
+          >
+            Seleccionar esta página
+          </Button>
+          {!!selected.length && (
+            <Button
+              variant="subtle"
+              disabled={busy}
+              onClick={() => {
+                setSelected([]);
+                setAudience({ folders: [], albums: [] });
+              }}
+            >
+              Limpiar selección
+            </Button>
+          )}
+        </div>
+      )}
+      <ul className={styles.photoCards}>
         {page?.items.map((item) => (
           <li key={item.id}>
-            <label>
+            {item.ready && (
+              <FamilyPreview
+                title={item.title ?? 'Archivo aportado'}
+                kind={item.kind}
+                thumbnail={api.contributionPreview(item.id, false, true)}
+                preview={api.contributionPreview(
+                  item.id,
+                  item.kind === 'video',
+                )}
+              />
+            )}
+            <label className={styles.checkLine}>
               <input
                 type="checkbox"
                 checked={selected.includes(item.id)}
@@ -76,15 +165,10 @@ export function FamilyContributions({
               {item.title ?? 'Archivo aportado'}
             </label>
             <span>{item.author ?? 'Cuenta familiar'}</span>
-            {item.ready ? (
-              <a
-                href={api.contributionPreview(item.id, item.kind === 'video')}
-                target="_blank"
-                rel="noreferrer"
-              >
-                Abrir vista previa
-              </a>
-            ) : (
+            <time dateTime={item.submittedAt}>
+              {new Date(item.submittedAt).toLocaleDateString('es')}
+            </time>
+            {!item.ready && (
               <span>
                 {item.processingStatus === 'failed'
                   ? 'Falló el procesamiento'
@@ -105,6 +189,13 @@ export function FamilyContributions({
       </ul>
       {selected.length > 0 && (
         <form
+          onChange={(event) => {
+            const fields = new FormData(event.currentTarget);
+            setAudience({
+              folders: fields.getAll('folder').map(String),
+              albums: fields.getAll('album').map(String),
+            });
+          }}
           onSubmit={(event) => {
             event.preventDefault();
             void review('approve', new FormData(event.currentTarget));
@@ -132,13 +223,17 @@ export function FamilyContributions({
               <summary>También añadir a álbumes</summary>
               {albums.map(({ id, name }) => (
                 <div key={id}>
-                  <label>
+                  <label className={styles.checkLine}>
                     <input type="checkbox" name="album" value={id} /> {name}
                   </label>
                 </div>
               ))}
             </details>
           )}
+          <DestinationAudience
+            folders={audience.folders}
+            albums={audience.albums}
+          />
           <p>
             Si dejas los destinos vacíos, quedarán disponibles para organizar en
             Administración.
@@ -156,20 +251,38 @@ export function FamilyContributions({
           </Button>
         </form>
       )}
-      {page?.next && (
-        <Button
-          variant="secondary"
-          disabled={busy}
-          onClick={() => {
-            setSelected([]);
-            void api
-              .familyContributions(page.next ?? undefined)
-              .then(setPage, (failure) => setError(errorMessage(failure)));
-          }}
-        >
-          Más aportaciones
-        </Button>
-      )}
+      <div className={styles.actions}>
+        {!!previous.length && (
+          <Button
+            variant="secondary"
+            disabled={busy}
+            onClick={() => {
+              setSelected([]);
+              setPage(undefined);
+              setError('');
+              setCursor(previous.at(-1));
+              setPrevious(previous.slice(0, -1));
+            }}
+          >
+            Página anterior
+          </Button>
+        )}
+        {page?.next && (
+          <Button
+            variant="secondary"
+            disabled={busy}
+            onClick={() => {
+              setSelected([]);
+              setPage(undefined);
+              setError('');
+              setPrevious([...previous, cursor]);
+              setCursor(page.next ?? undefined);
+            }}
+          >
+            Más aportaciones
+          </Button>
+        )}
+      </div>
     </Panel>
   );
 }

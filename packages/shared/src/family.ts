@@ -15,5 +15,6 @@ export type FamilyPermissionRow = FamilyPermissionChange & { name: string };
 export type FamilyPermissionPage = {
   folders: FamilyPermissionRow[];
   visibleCount: number;
+  nextOffset?: number | null;
   photos: { id: string; name: string }[];
 };

@@ -71,6 +71,11 @@ it('permite elegir el informe de un trabajo anterior sin convertirlo en una impo
   );
   const { rerender } = render(view());
 
+  fireEvent.click(
+    await screen.findByText('Historial de importaciones', {
+      selector: 'summary',
+    }),
+  );
   const history = await screen.findByRole('combobox', {
     name: 'Historial de importaciones',
   });
@@ -78,9 +83,7 @@ it('permite elegir el informe de un trabajo anterior sin convertirlo en una impo
     screen.queryByRole('heading', { name: 'Resultado de la importación' }),
   ).toBeNull();
   expect(
-    screen
-      .getByText('Seleccionar', { selector: 'li' })
-      .getAttribute('aria-current'),
+    screen.getByText('Origen', { selector: 'li' }).getAttribute('aria-current'),
   ).toBe('step');
   fireEvent.change(history, { target: { value: earlier } });
   expect(

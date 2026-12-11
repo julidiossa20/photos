@@ -219,6 +219,17 @@
   gap: 4px;
   padding: 8px;
 }
+.modeError {
+  position: absolute;
+  inset: calc(100% + var(--space-1)) var(--space-2) auto auto;
+  max-inline-size: calc(100% - 2 * var(--space-2));
+  overflow-wrap: anywhere;
+  padding: var(--space-2);
+  border: 1px solid var(--danger);
+  border-radius: var(--radius-small);
+  background: var(--surface);
+  color: var(--danger);
+}
 .mobileSearch,
 .bottom {
   display: none;
@@ -276,6 +287,11 @@
   .topEnd {
     gap: 4px;
   }
+  .topEnd > a:not(:where(.mobileSearch)) {
+    inline-size: 44px;
+    min-block-size: 44px;
+    padding-inline: 0;
+  }
   .main {
     padding: 14px 12px calc(88px + env(safe-area-inset-bottom));
   }
@@ -307,6 +323,15 @@
   }
   .mobileMenu .menuPanel {
     inset: auto 8px calc(100% + 8px) auto;
+  }
+}
+@media (max-width: 430px) {
+  .topbar .brand span {
+    display: none;
+  }
+  .accessMode {
+    max-inline-size: 8rem;
+    font-size: 0.875rem;
   }
 }
 .uploadAssist {

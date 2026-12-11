@@ -104,6 +104,7 @@ export function LibraryTopbar({
       <div className={styles.topEnd}>
         {status?.role === 'administrator' && (
           <select
+            className={styles.accessMode}
             aria-label="Modo de acceso"
             value={status.admin ? 'admin' : 'profile'}
             disabled={changingMode}
@@ -122,7 +123,11 @@ export function LibraryTopbar({
             <option value="admin">Administrador</option>
           </select>
         )}
-        {modeError && <span role="alert">{modeError}</span>}
+        {modeError && (
+          <span className={styles.modeError} role="alert">
+            {modeError}
+          </span>
+        )}
         <Link
           className={styles.mobileSearch}
           to="/library?search=1"
@@ -130,7 +135,11 @@ export function LibraryTopbar({
         >
           <Icon name="search" />
         </Link>
-        <ButtonLink to="/library/manage#upload" aria-label="Subir contenido">
+        <ButtonLink
+          variant="compact"
+          to="/library/manage#upload"
+          aria-label="Subir contenido"
+        >
           <Icon name="plus" /> <span className={styles.uploadLabel}>Subir</span>
           <span className={styles.uploadAssist}>Subir archivos</span>
         </ButtonLink>

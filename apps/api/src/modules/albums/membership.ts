@@ -41,10 +41,14 @@ export async function addAlbumItems(
        INSERT INTO public.album_media (owner_id, album_id, media_id)
        SELECT $1, album_id, media_id FROM unnest($2::uuid[]) album_id
        CROSS JOIN unnest($3::uuid[]) media_id ON CONFLICT DO NOTHING
-       RETURNING album_id
-     )
-     UPDATE albums SET updated_at = now()
-     WHERE owner_id = $1 AND id IN (SELECT album_id FROM inserted)`,
-    [owner, albumIds, mediaIds],
+       RETURNING album_id, media_id
+     ), logged AS (
+       INSERT INTO public.media_metadata_history (id, owner_id, media_id, actor_id, changes)
+       SELECT gen_random_uuid(), $1, media_id, $4,
+         jsonb_build_object('referenceAdded', jsonb_build_object('before', NULL, 'after', album_id))
+       FROM inserted RETURNING id
+     ) UPDATE albums SET updated_at = now()
+       WHERE owner_id = $1 AND id IN (SELECT album_id FROM inserted)`,
+    [owner, albumIds, mediaIds, currentFamily()?.actor ?? owner],
   );
 }

@@ -7,7 +7,10 @@ import type { Config } from '../../config/env.js';
 import { createRateLimiter } from '../../middlewares/rate-limit.js';
 import { csrf, secureTransport } from '../../middlewares/security.js';
 import { parseInput, validateRoute } from '../../middlewares/validation.js';
-import { changeAccountPassword } from '../auth/account-management.js';
+import {
+  changeAccountPassword,
+  isFamilyAdministrator,
+} from '../auth/account-management.js';
 import type { AuthService } from '../auth/service.js';
 import {
   authenticate,
@@ -15,7 +18,7 @@ import {
   requireRole,
 } from '../auth/session-middleware.js';
 import { familyContext, requireFamilyAdministrator } from '../family/scope.js';
-import { getAdminAccess, getProfile } from './controller.js';
+import { getAdminAccess } from './controller.js';
 
 export function usersRoutes(
   db: DataSource,
@@ -34,7 +37,17 @@ export function usersRoutes(
     next();
   };
 
-  router.get('/me', https, authenticate(service, true), getProfile);
+  router.get('/me', https, authenticate(service, true), async (req, res) => {
+    validateRoute(req);
+    res.set('Cache-Control', 'private, no-store');
+    const user = currentUser(res.locals);
+    const administrator =
+      user.role !== 'ADMIN' &&
+      (await isFamilyAdministrator(db.manager, user.id));
+    res.json(
+      administrator ? { ...user, administratorPasswordRequired: true } : user,
+    );
+  });
   router.get(
     '/admin',
     https,

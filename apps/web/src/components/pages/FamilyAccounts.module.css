@@ -13,25 +13,11 @@
   margin-block: 0;
 }
 
-.tabs,
 .inline {
   display: flex;
   flex-wrap: wrap;
   align-items: end;
   gap: var(--space-2);
-}
-
-.tabs button {
-  background: transparent;
-  color: var(--text-secondary);
-  padding: var(--space-2) var(--space-3);
-  border: 1px solid transparent;
-  border-radius: var(--radius-small);
-}
-
-.tabs button[aria-selected='true'] {
-  background: var(--primary-subtle);
-  color: var(--on-primary-subtle);
 }
 
 .selector,
@@ -42,13 +28,14 @@
   gap: var(--space-3);
 }
 
-.management label:not(.check) {
+.selector label,
+.inline label {
   display: grid;
   gap: var(--space-1);
   min-inline-size: 0;
 }
 
-.management input:not([type='checkbox']),
+.management input:not([type='checkbox'], [type='radio']),
 .management select {
   inline-size: 100%;
 }
@@ -112,4 +99,93 @@
   clip-path: inset(50%);
   overflow: hidden;
   white-space: nowrap;
+}
+.taskCards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: var(--space-3);
+}
+.taskCard {
+  display: grid;
+  align-content: start;
+  gap: var(--space-2);
+  text-decoration: none;
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text-primary);
+}
+.taskCard:hover {
+  border-color: var(--accent);
+  background: var(--surface-hover);
+}
+.taskCard span {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--accent);
+  font-size: 1.35rem;
+}
+.taskCard small {
+  color: var(--text-secondary);
+}
+.taskLinks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  padding-block: var(--space-3);
+}
+.permissionRows {
+  display: grid;
+  gap: var(--space-2);
+}
+.permissionRow {
+  min-inline-size: 0;
+  padding: var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.permissionRow legend {
+  overflow-wrap: anywhere;
+}
+.permissionRow legend svg {
+  vertical-align: middle;
+}
+.permissionChoices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.permissionChoices > :where(label) {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-small);
+}
+.permissionChoices label:has(:checked) {
+  color: var(--on-primary-subtle);
+  background: var(--primary-subtle);
+  border-color: var(--accent);
+}
+.permissionChoices input[type='radio'] {
+  inline-size: auto;
+  margin: 0;
+}
+.effectivePhotos {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 8rem), 1fr));
+  gap: var(--space-2);
+  padding: 0;
+  list-style: none;
+  overflow-wrap: anywhere;
+}
+.effectivePhotos img {
+  display: block;
+  inline-size: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  border-radius: var(--radius-small);
 }

@@ -24,6 +24,7 @@ import {
   libraryOwner,
   requireFamilyAdministrator,
 } from '../family/scope.js';
+import { recordMediaActivity } from '../media/activity.js';
 import {
   albumQuery,
   noAlbum,
@@ -292,9 +293,17 @@ export function albumRoutes(
         'UPDATE albums SET updated_at = now(), cover_id = CASE WHEN cover_id = ANY($3::uuid[]) THEN NULL ELSE cover_id END WHERE owner_id = $1 AND id = $2',
         [owner, id, changes.ids],
       );
-      await manager.query(
-        'DELETE FROM album_media WHERE owner_id = $1 AND album_id = $2 AND media_id = ANY($3::uuid[])',
+      const removed: { media_id: string }[] = await manager.query(
+        'WITH removed AS (DELETE FROM album_media WHERE owner_id = $1 AND album_id = $2 AND media_id = ANY($3::uuid[]) RETURNING media_id) SELECT media_id FROM removed',
         [owner, id, changes.ids],
+      );
+      await recordMediaActivity(
+        manager,
+        owner,
+        removed.map(({ media_id }) => media_id),
+        'referenceRemoved',
+        id,
+        null,
       );
     });
     res.status(204).end();

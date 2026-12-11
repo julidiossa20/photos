@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- La importación web ofrece tarjetas de origen, un paso de revisión y acceso a los informes históricos. El visor conserva el panel abierto al recorrer recuerdos y separa los datos de organización, acceso, origen y actividad.
+- El Centro de control enlaza directamente las tareas y muestra tarjetas de moderación con vistas previas privadas. Los permisos usan controles de tres opciones y una muestra paginada.
+- Las contraseñas familiares admiten cuatro caracteres. La promoción a Administrador exige una nueva contraseña de doce caracteres. El hook valida formato, lint, tipos y pruebas rápidas sobre una copia del índice.
+
 - Corregidos Etiquetas y Similitudes al consultar las vistas familiares. Los conteos de etiquetas se calculan sobre la página solicitada y las referencias autorizadas se resuelven como conjunto.
 - El listado anterior de cuentas exige modo Administrador. La activación inicial habilita una cuenta pendiente con el mismo correo y la restauración conserva la atribución de los cambios de metadatos.
 - Visor, Etiquetas e Importaciones se cargan al entrar en sus rutas.

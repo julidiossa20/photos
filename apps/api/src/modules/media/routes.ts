@@ -38,7 +38,7 @@ import {
   findMedia,
   listMedia,
   mediaCursorSchema,
-  publicMedia,
+  mediaDetail,
 } from './catalog.js';
 import { sendDerivative, sendMedia } from './delivery.js';
 import { editMedia, removeFromCatalog } from './manage.js';
@@ -353,7 +353,7 @@ export function mediaRoutes(
   router.get('/:id', async (req, res) => {
     const { id } = parseInput(params, req.params);
     parseInput(empty, req.query);
-    res.json(publicMedia(await findMedia(db, libraryOwner(res.locals), id)));
+    res.json(mediaDetail(await findMedia(db, libraryOwner(res.locals), id)));
   });
 
   router.post('/:id/request-removal', async (req, res) => {
@@ -471,7 +471,7 @@ export function mediaRoutes(
         res.json(
           Object.keys(globalChanges).some((field) => field !== 'revision')
             ? await editMedia(db, storage, owner, id, globalChanges)
-            : publicMedia(await findMedia(db, owner, id)),
+            : mediaDetail(await findMedia(db, owner, id)),
         );
         return;
       }

@@ -5,7 +5,9 @@ import { api, errorMessage } from '../../services/api';
 import { Button } from '../core/Button';
 import { Dialog } from '../core/Dialog';
 import { Feedback } from '../core/Feedback';
+import { Icon, type IconName } from '../core/Icon';
 import { Panel } from '../core/Panel';
+import { Tabs } from '../core/Tabs';
 import styles from './FamilyAccounts.module.css';
 import { FamilyContributions } from './Library/FamilyContributions';
 import { FamilyPermissions } from './Library/FamilyMemberPermissions';
@@ -50,62 +52,6 @@ const sections = [
   'Historial',
 ] as const;
 const accountTabs = ['General', 'Permisos', 'Seguridad'] as const;
-
-function Tabs<T extends string>({
-  items,
-  selected,
-  onChange,
-  id,
-}: {
-  items: readonly T[];
-  selected: T;
-  onChange(value: T): void;
-  id: string;
-}) {
-  return (
-    <div
-      role="tablist"
-      aria-label={
-        id === 'family' ? 'Administración familiar' : 'Usuario seleccionado'
-      }
-      className={styles.tabs}
-    >
-      {items.map((item, index) => (
-        <button
-          key={item}
-          type="button"
-          role="tab"
-          id={id + '-' + index}
-          aria-controls={id + '-panel'}
-          aria-selected={selected === item}
-          tabIndex={selected === item ? 0 : -1}
-          onClick={() => onChange(item)}
-          onKeyDown={(event) => {
-            const step =
-              event.key === 'ArrowLeft'
-                ? -1
-                : event.key === 'ArrowRight'
-                  ? 1
-                  : 0;
-            if (!step && event.key !== 'Home' && event.key !== 'End') return;
-            event.preventDefault();
-            const next =
-              event.key === 'Home'
-                ? 0
-                : event.key === 'End'
-                  ? items.length - 1
-                  : (index + step + items.length) % items.length;
-            const item = items[next];
-            if (item) onChange(item);
-            document.getElementById(id + '-' + next)?.focus();
-          }}
-        >
-          {item}
-        </button>
-      ))}
-    </div>
-  );
-}
 
 function RoleOptions({
   protectedAccount = false,
@@ -262,6 +208,7 @@ function AccountSecurity({
                 </Button>
                 {reset && (
                   <PasswordChangeForm
+                    minimum={account.role === 'administrator' ? 12 : 4}
                     managed
                     onChange={async ({ currentPassword, newPassword }) => {
                       await api.updateFamilyAccount(account.id, {
@@ -362,8 +309,12 @@ function AccountsSection({
   busy,
   change,
   reload,
+  dirty,
+  onDirty,
 }: {
   accounts: Account[];
+  dirty: boolean;
+  onDirty: (dirty: boolean) => void;
   busy: boolean;
   change: Change;
   reload(): Promise<void>;
@@ -378,7 +329,7 @@ function AccountsSection({
         .toLocaleLowerCase()
         .includes(name.trim().toLocaleLowerCase()),
   );
-  const selected = filtered.find(({ id }) => id === params.get('member'));
+  const selected = accounts.find(({ id }) => id === params.get('member'));
   let panel: ReactNode;
   if (selected) {
     if (tab === 'General')
@@ -410,7 +361,14 @@ function AccountsSection({
           Activa la cuenta y asigna una membresía familiar en General.
         </Feedback>
       );
-    else panel = <FamilyPermissions key={selected.id} member={selected.id} />;
+    else
+      panel = (
+        <FamilyPermissions
+          key={selected.id}
+          member={selected.id}
+          onDirty={onDirty}
+        />
+      );
   }
   return (
     <Panel>
@@ -430,6 +388,13 @@ function AccountsSection({
             id="family-user"
             value={selected?.id ?? ''}
             onChange={(event) => {
+              if (
+                dirty &&
+                !window.confirm(
+                  'Tienes permisos sin guardar. ¿Quieres cambiar de usuario?',
+                )
+              )
+                return;
               const id = event.currentTarget.value;
               setParams(
                 (previous) => {
@@ -457,8 +422,18 @@ function AccountsSection({
           <Tabs<(typeof accountTabs)[number]>
             items={accountTabs}
             selected={tab}
-            onChange={(value) => setTab(value)}
+            onChange={(value) => {
+              if (
+                !dirty ||
+                value === tab ||
+                window.confirm(
+                  'Tienes permisos sin guardar. ¿Quieres cambiar de sección?',
+                )
+              )
+                setTab(value);
+            }}
             id="account"
+            label="Usuario seleccionado"
           />
           <div
             id="account-panel"
@@ -579,12 +554,50 @@ function Moderation({ reload }: { reload(): Promise<void> }) {
     ) : (
       <Feedback>Cargando aportaciones…</Feedback>
     );
+  function label(name: string, folderId: string | null) {
+    const parts = [name];
+    let cursor = folderId;
+    while (cursor && parts.length < 14) {
+      const folder = tree?.folders.find(({ id }) => id === cursor);
+      if (!folder) break;
+      parts.unshift(folder.name);
+      cursor = folder.parentId;
+    }
+    return parts.join(' / ');
+  }
   return (
     <FamilyContributions
-      albums={tree.albums.filter((album) => !album.smart)}
+      albums={tree.albums
+        .filter((album) => !album.smart)
+        .map(({ id, name, folderId }) => ({ id, name: label(name, folderId) }))}
       folders={tree.folders.filter(({ parentId }) => parentId === null)}
       onReviewed={reload}
     />
+  );
+}
+
+function ControlTask({
+  icon,
+  title,
+  count,
+  description,
+  to,
+}: {
+  icon: IconName;
+  title: string;
+  count: number;
+  description: string;
+  to: string;
+}) {
+  return (
+    <Link className={styles.taskCard} to={to}>
+      <span>
+        <Icon name={icon} />
+        <strong>{count}</strong>
+      </span>
+      <b>{title}</b>
+      <small>{description}</small>
+    </Link>
   );
 }
 
@@ -593,7 +606,26 @@ export function FamilyAccounts() {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
-  const [section, setSection] = useState<(typeof sections)[number]>('Usuarios');
+  const [query, setQuery] = useSearchParams();
+  const [dirty, setDirty] = useState(false);
+  const sectionKeys = [
+    'usuarios',
+    'solicitudes',
+    'aportaciones',
+    'eliminaciones',
+    'historial',
+  ] as const;
+  const section =
+    sections[sectionKeys.findIndex((key) => key === query.get('tarea'))] ??
+    'Usuarios';
+  function setSection(value: (typeof sections)[number]) {
+    const key = sectionKeys[sections.indexOf(value)];
+    if (
+      key &&
+      (!dirty || window.confirm('Tienes permisos sin guardar. ¿Quieres salir?'))
+    )
+      setQuery({ tarea: key });
+  }
   async function reload() {
     setData(await api.familyAccounts());
   }
@@ -631,25 +663,50 @@ export function FamilyAccounts() {
       <header>
         <h1 id="family-management">Centro de control</h1>
         {data && (
-          <ul>
-            <li>
-              {
-                data.accounts.filter((entry) => entry.state === 'pending')
-                  .length
-              }{' '}
-              solicitudes de cuenta
-            </li>
-            <li>{data.counts.contributions} aportaciones pendientes</li>
-            <li>{data.counts.removals} eliminaciones pendientes</li>
-            <li>
-              <Link to="/library?unorganized=1">
-                {data.counts.unorganized} fotos y vídeos sin organizar
-              </Link>
-            </li>
-            <li>
+          <>
+            <div className={styles.taskCards}>
+              <ControlTask
+                icon="upload"
+                title="Aportaciones pendientes"
+                count={data.counts.contributions}
+                description="Revisa y publica lo que envió la familia."
+                to="?tarea=aportaciones"
+              />
+              <ControlTask
+                icon="trash"
+                title="Eliminaciones pendientes"
+                count={data.counts.removals}
+                description="Revisa las solicitudes sobre recuerdos compartidos."
+                to="?tarea=eliminaciones"
+              />
+              <ControlTask
+                icon="plus"
+                title="Solicitudes de registro"
+                count={
+                  data.accounts.filter(({ state }) => state === 'pending')
+                    .length
+                }
+                description="Aprueba a las personas que quieren entrar."
+                to="?tarea=solicitudes"
+              />
+              <ControlTask
+                icon="photos"
+                title="Fotografías y vídeos sin organizar"
+                count={data.counts.unorganized}
+                description="Asigna un destino a los recuerdos."
+                to="/library?unorganized=1"
+              />
+            </div>
+            <nav
+              className={styles.taskLinks}
+              aria-label="Administrar la biblioteca"
+            >
+              <Link to="?tarea=usuarios">Usuarios y permisos</Link>
+              <Link to="/library/albums">Carpetas principales</Link>
               <Link to="/library/storage">Almacenamiento</Link>
-            </li>
-          </ul>
+              <Link to="?tarea=historial">Historial</Link>
+            </nav>
+          </>
         )}
       </header>
       {error && <Feedback error>{error}</Feedback>}
@@ -661,6 +718,7 @@ export function FamilyAccounts() {
         <>
           <Tabs<(typeof sections)[number]>
             id="family"
+            label="Administración familiar"
             items={sections}
             selected={section}
             onChange={(value) => setSection(value)}
@@ -673,6 +731,8 @@ export function FamilyAccounts() {
             {section === 'Usuarios' && (
               <AccountsSection
                 accounts={data.accounts}
+                dirty={dirty}
+                onDirty={setDirty}
                 busy={busy}
                 change={change}
                 reload={reload}

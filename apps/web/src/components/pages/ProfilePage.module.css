@@ -143,3 +143,9 @@
     justify-self: start;
   }
 }
+
+.togglePassword {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}

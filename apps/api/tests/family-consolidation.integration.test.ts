@@ -303,6 +303,26 @@ it.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
         .set(csrf)
         .send({ action: 'add', ids: [photo] })
         .expect(204);
+      const activity = await admin.agent
+        .get(prefix + '/media/' + photo + '/activity')
+        .expect(200);
+      expect(activity.body.items).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ action: 'referenceAdded' }),
+        ]),
+      );
+      await first.agent
+        .get(prefix + '/media/' + photo + '/references')
+        .expect(200);
+      await first.agent.get(prefix + '/media/' + photo + '/access').expect(403);
+      await admin.agent.get(prefix + '/media/' + photo + '/origin').expect(200);
+      await admin.agent.get(prefix + '/media/' + photo + '/access').expect(200);
+      const audience = await admin.agent
+        .post(prefix + '/family/destinations/audience')
+        .set(csrf)
+        .send({ folders: [left, right] })
+        .expect(200);
+      expect(audience.body.viewers).toBeGreaterThan(0);
       await first.agent
         .get(prefix + '/media/' + photo + '/original')
         .expect(403);
@@ -349,6 +369,19 @@ it.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
       await removal();
       await gallery(first, 0);
       await first.agent.get(prefix + '/media/' + photo).expect(404);
+      const [ownRemoval] = (
+        await first.agent.get(prefix + '/family/my-removals').expect(200)
+      ).body;
+      const ownPreview =
+        prefix +
+        '/family/my-removals/' +
+        ownRemoval.id +
+        '/preview?thumbnail=1';
+      await first.agent
+        .get(ownPreview)
+        .expect('Cache-Control', 'private, no-store')
+        .expect(200);
+      await second.agent.get(ownPreview).expect(404);
       await gallery(second, 1);
       await decision({ action: 'reject' });
       await gallery(first, 1);
@@ -362,6 +395,7 @@ it.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
       await first.agent
         .get(prefix + '/media/' + photo + '/derivatives/thumbnail')
         .expect(404);
+      await first.agent.get(ownPreview).expect(404);
       await admin.agent
         .patch(prefix + '/family/mode')
         .set(csrf)
@@ -465,12 +499,47 @@ it.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
         (await first.agent.get(`${prefix}/media?q=legado`).expect(200)).body
           .items,
       ).toEqual([]);
+      await first.agent
+        .post(prefix + '/users/me/password')
+        .set(csrf)
+        .send({
+          currentPassword: first.credentials.password,
+          newPassword: '2048',
+        })
+        .expect(204);
+      first.credentials.password = '2048';
+      await first.login();
       for (const member of [first, second]) {
         await admin.agent
           .patch(`${prefix}/family/members/${member.id}`)
           .set(csrf)
           .send({ role: 'administrator' })
           .expect(204);
+        await member.agent
+          .patch(`${prefix}/family/mode`)
+          .set(csrf)
+          .send({ admin: true })
+          .expect(401);
+        await member.login();
+        const password = 'new-admin-passphrase';
+        await member.agent
+          .post(prefix + '/users/me/password')
+          .set(csrf)
+          .send({
+            currentPassword: member.credentials.password,
+            newPassword: '1234',
+          })
+          .expect(400);
+        await member.agent
+          .post(prefix + '/users/me/password')
+          .set(csrf)
+          .send({
+            currentPassword: member.credentials.password,
+            newPassword: password,
+          })
+          .expect(204);
+        member.credentials.password = password;
+        await member.login();
         await member.agent
           .patch(`${prefix}/family/mode`)
           .set(csrf)

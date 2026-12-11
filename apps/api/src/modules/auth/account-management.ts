@@ -1,8 +1,12 @@
-import { accountPasswordSchema } from '@photos/shared';
+import {
+  accountPasswordSchema,
+  administratorPasswordSchema,
+} from '@photos/shared';
 import argon2 from 'argon2';
 import type { DataSource, EntityManager } from 'typeorm';
 import { z } from 'zod';
 import { HttpError } from '../../common/errors.js';
+import { parseInput } from '../../middlewares/validation.js';
 import { lockFamily } from '../family/scope.js';
 import { hashPassword } from './password.js';
 
@@ -13,12 +17,19 @@ async function lockFamilyRecovery(manager: EntityManager) {
   if (family) await lockFamily(manager, family.id);
 }
 
-async function keepFamilyAdministrator(manager: EntityManager, target: string) {
+export async function isFamilyAdministrator(
+  manager: EntityManager,
+  target: string,
+) {
   const [administrator] = await manager.query(
     "SELECT 1 FROM family_members WHERE user_id = $1 AND accepted AND role = 'administrator'",
     [target],
   );
-  if (administrator)
+  return Boolean(administrator);
+}
+
+async function keepFamilyAdministrator(manager: EntityManager, target: string) {
+  if (await isFamilyAdministrator(manager, target))
     throw new HttpError(
       403,
       'FAMILY_ACCESS_DENIED',
@@ -87,7 +98,7 @@ export async function changeAccountPassword(
 ) {
   const self = actor === target;
   await db.transaction(async (manager) => {
-    if (!self) await lockFamilyRecovery(manager);
+    await lockFamilyRecovery(manager);
     const [account]: { password_hash: string; role: string }[] =
       await manager.query(
         'SELECT password_hash, role FROM users WHERE id = $1 FOR UPDATE',
@@ -105,12 +116,27 @@ export async function changeAccountPassword(
     if (!self && account.role !== 'ADMIN')
       throw new HttpError(403, 'FORBIDDEN', 'Acceso denegado.');
     if (!self) await keepFamilyAdministrator(manager, target);
+    const policy =
+      self &&
+      (account.role === 'ADMIN' ||
+        (await isFamilyAdministrator(manager, target)))
+        ? administratorPasswordSchema
+        : accountPasswordSchema;
+    if (
+      !policy.safeParse(password).success &&
+      policy === administratorPasswordSchema
+    )
+      throw new HttpError(
+        400,
+        'ADMIN_PASSWORD_LENGTH',
+        'Usa al menos 12 caracteres para la contraseña de administrador.',
+      );
     const updated: unknown[] = await manager.query(
       `WITH changed AS (
         UPDATE users SET password_hash = $2, password_temporary = NOT $3::boolean, updated_at = now()
         WHERE id = $1 AND ($3::boolean OR role = 'USER') RETURNING id
       ) SELECT id FROM changed`,
-      [target, await hashPassword(accountPasswordSchema.parse(password)), self],
+      [target, await hashPassword(parseInput(policy, password)), self],
     );
     if (!updated.length)
       throw new HttpError(

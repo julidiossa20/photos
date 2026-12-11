@@ -13,6 +13,12 @@ export function RequireSession() {
       <main>
         <h1>Cambia tu contraseña temporal</h1>
         <PasswordChangeForm
+          minimum={
+            session.user.administratorPasswordRequired ||
+            session.user.role === 'ADMIN'
+              ? 12
+              : 4
+          }
           onChange={api.changePassword}
           onSuccess={() => {
             clear();

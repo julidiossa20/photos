@@ -12,6 +12,8 @@
 
 La [consolidación 00–11](consolidation-00-11.md) registra las correcciones transversales, las mediciones y la restauración coordinada. La revisión de la fase precede a la autorización de Android.
 
+El pulido web sobre `be3cc55` se registra en [Consolidación 00–11](consolidation-00-11.md#pulido-web-posterior-a-be3cc55). La fase 11 sigue abierta para revisión y aprobación.
+
 ## Fases anteriores
 
 La base funcional y el diseño se aprobaron en **v0.1.0**. Las fases **00** (consolidación técnica), **01** (navegación cronológica) y **02** (carpetas virtuales y álbumes) están completas. [Publicación de referencia v0.3.0](https://github.com/julidiossa20/photos/releases/tag/v0.3.0)

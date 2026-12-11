@@ -10,8 +10,13 @@ import { z } from 'zod';
 import { createRateLimiter } from '../../middlewares/rate-limit.js';
 import { parseInput } from '../../middlewares/validation.js';
 import { currentUser } from '../auth/session-middleware.js';
-import { libraryOwner, requireFamilyAdministrator } from '../family/scope.js';
+import {
+  currentFamily,
+  libraryOwner,
+  requireFamilyAdministrator,
+} from '../family/scope.js';
 import type { StorageSettings } from '../storage/volume.js';
+import { findMedia } from './catalog.js';
 import {
   applyMetadataBatch,
   readMediaOrganization,
@@ -77,6 +82,163 @@ export function mountMediaOrganization(
     const batch = parseInput(metadataBatchSchema, req.body);
     res.json(
       await applyMetadataBatch(db, storage, libraryOwner(res.locals), batch),
+    );
+  });
+  router.get('/:id/references', async (req, res) => {
+    const { id } = parseInput(params, req.params);
+    parseInput(empty, req.query);
+    const owner = libraryOwner(res.locals);
+    await findMedia(db, owner, id);
+    res.json(
+      await db.query(
+        `WITH RECURSIVE tree AS (
+        SELECT id, ARRAY[jsonb_build_object('id',id,'name',name)] AS path FROM album_folders
+        WHERE owner_id = $1 AND parent_id IS NULL
+        UNION ALL
+        SELECT child.id, parent.path || jsonb_build_object('id',child.id,'name',child.name)
+        FROM album_folders child JOIN tree parent ON child.parent_id = parent.id WHERE child.owner_id = $1
+      )
+      SELECT tree.id, 'folder' AS kind, tree.path, false AS smart, false AS "canRemove" FROM family_folder_media direct JOIN tree ON tree.id = direct.folder_id
+      WHERE direct.owner_id = $1 AND direct.media_id = $2
+      UNION ALL
+      SELECT album.id, 'album', COALESCE(tree.path, '{}') || jsonb_build_object('id',album.id,'name',album.name), album.rules IS NOT NULL, album.rules IS NULL AND family_scope.album_writable(album.id)
+      FROM album_media link JOIN albums album ON (album.owner_id,album.id) = (link.owner_id,link.album_id)
+      LEFT JOIN tree ON tree.id = album.folder_id WHERE link.owner_id = $1 AND link.media_id = $2
+      ORDER BY kind, id`,
+        [owner, id],
+      ),
+    );
+  });
+  router.get('/:id/origin', async (req, res) => {
+    const { id } = parseInput(params, req.params);
+    parseInput(empty, req.query);
+    const owner = libraryOwner(res.locals);
+    await findMedia(db, owner, id);
+    const [item] = await db.query(
+      `SELECT metadata->>'importedAt' AS "importedAt" FROM media WHERE owner_id = $1 AND id = $2`,
+      [owner, id],
+    );
+    if (currentFamily()?.role !== 'administrator') {
+      res.json({ importedAt: item?.importedAt ?? null, sources: [] });
+      return;
+    }
+    const sources = await db.query(
+      `SELECT source.id, source.metadata->>'originalName' AS "originalName",
+        source.metadata->>'importedAt' AS "importedAt", source.metadata->'capturedAt'->>'source' AS "captureSource",
+        source.metadata->>'mime' AS mime, source.metadata->>'sha256' AS sha256,
+        entry.source_path AS "relativePath", COALESCE(author.name, contributor.name) AS actor, approver.name AS approver, contribution.decided_at AS "approvedAt",
+        CASE WHEN source.source_key LIKE 'member:%' THEN 'contribution' ELSE split_part(source.source_key, ':', 1) END AS method,
+        CASE WHEN source.source_key LIKE 'takeout:%' THEN split_part(source.source_key, ':', 2) END AS "importId"
+      FROM media_sources source LEFT JOIN users author ON author.id = source.imported_by
+      LEFT JOIN LATERAL (
+        SELECT item.source_path FROM import_entries item
+        WHERE item.owner_id = source.owner_id AND item.media_id = source.media_id
+          AND item.job_id = CASE WHEN source.source_key ~ '^takeout:[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}:[0-9a-f]{64}$'
+            THEN split_part(source.source_key, ':', 2)::uuid END
+          AND encode(sha256(convert_to(item.part::text || ':' || item.source_path, 'UTF8')), 'hex') = split_part(source.source_key, ':', 3)
+          AND left(item.source_path, 1) NOT IN ('/', chr(92))
+          AND item.source_path !~ '^[A-Za-z]:'
+        LIMIT 1
+      ) entry ON true
+      LEFT JOIN family_contributions contribution ON contribution.owner_id = source.owner_id
+        AND contribution.media_id = source.media_id AND contribution.state = 'published'
+        AND source.source_key = 'member:' || contribution.user_id::text || ':' || contribution.source_key
+      LEFT JOIN users contributor ON contributor.id = contribution.user_id
+      LEFT JOIN users approver ON approver.id = contribution.decided_by
+      WHERE source.owner_id = $1 AND source.media_id = $2
+      ORDER BY source.metadata->>'importedAt' DESC NULLS LAST, source.id LIMIT 50`,
+      [owner, id],
+    );
+    res.json({ importedAt: item?.importedAt ?? null, sources });
+  });
+  router.get('/:id/activity', async (req, res) => {
+    const { id } = parseInput(params, req.params);
+    const { offset } = parseInput(
+      z.strictObject({ offset: tagQuery.shape.offset }),
+      req.query,
+    );
+    const owner = libraryOwner(res.locals);
+    const admin = currentFamily()?.role === 'administrator';
+    await findMedia(db, owner, id);
+    const rows = await db.query(
+      `WITH events AS (
+        SELECT history.id::text, history.changed_at AS at,
+          CASE WHEN history.changes ? 'trash' THEN CASE WHEN history.changes->'trash'->'after' = 'null'::jsonb THEN 'restored' ELSE 'trashed' END
+            WHEN history.changes ? 'referenceAdded' THEN 'referenceAdded'
+            WHEN history.changes ? 'referenceRemoved' THEN 'referenceRemoved'
+            WHEN history.changes ? 'groupCreated' THEN 'groupCreated'
+            WHEN history.changes ? 'groupRepresentative' THEN 'groupRepresentative'
+            WHEN history.changes ? 'groupRemoved' THEN 'groupRemoved'
+            ELSE 'metadata' END AS action,
+          CASE WHEN $3 THEN account.name END AS actor, ARRAY(SELECT jsonb_object_keys(history.changes - ARRAY['trash','referenceAdded','referenceRemoved','groupCreated','groupRepresentative','groupRemoved'])) AS fields,
+          CASE WHEN $3 THEN (SELECT jsonb_object_agg(field, change) FROM jsonb_each(history.changes) AS edit(field, change)
+            WHERE field IN ('title', 'description', 'tags', 'captureDate')) END AS changes
+        FROM media_metadata_history history LEFT JOIN users account ON account.id = history.actor_id
+        WHERE history.owner_id = $1 AND history.media_id = $2 AND ($3 OR NOT (history.changes ?| ARRAY['referenceAdded','referenceRemoved','groupCreated','groupRepresentative','groupRemoved']))
+        UNION ALL
+        SELECT source.id::text, (source.metadata->>'importedAt')::timestamptz, 'incorporated', account.name, '{}', NULL
+        FROM media_sources source LEFT JOIN users account ON account.id = source.imported_by
+        WHERE $3 AND source.owner_id = $1 AND source.media_id = $2 AND source.metadata->>'importedAt' IS NOT NULL
+        UNION ALL
+        SELECT 'approval-' || intake.id::text, intake.decided_at, 'approved', account.name, '{}', NULL
+        FROM family_contributions intake LEFT JOIN users account ON account.id = intake.decided_by
+        WHERE $3 AND intake.owner_id = $1 AND intake.media_id = $2 AND intake.state = 'published' AND intake.decided_at IS NOT NULL
+        UNION ALL
+        SELECT 'removal-' || removal.id::text, removal.requested_at, 'removal_requested', account.name, '{}', NULL
+        FROM family_removals removal LEFT JOIN users account ON account.id = removal.user_id
+        WHERE $3 AND removal.owner_id = $1 AND removal.media_id = $2
+        UNION ALL
+        SELECT 'decision-' || removal.id::text, removal.decided_at, 'removal_decided', account.name, '{}', NULL
+        FROM family_removals removal LEFT JOIN users account ON account.id = removal.decided_by
+        WHERE $3 AND removal.owner_id = $1 AND removal.media_id = $2 AND removal.decided_at IS NOT NULL
+      )
+      SELECT * FROM events ORDER BY at DESC, id LIMIT 21 OFFSET $4`,
+      [owner, id, admin, offset],
+    );
+    res.json({
+      items: rows.slice(0, 20),
+      next: rows.length > 20 ? offset + 20 : null,
+    });
+  });
+  router.get('/:id/access', async (req, res) => {
+    requireFamilyAdministrator();
+    const { id } = parseInput(params, req.params);
+    parseInput(empty, req.query);
+    const owner = libraryOwner(res.locals);
+    await findMedia(db, owner, id);
+    res.json(
+      await db.query(
+        `WITH RECURSIVE tree AS (
+        SELECT id, id AS root, name AS "rootName" FROM album_folders WHERE owner_id = $1 AND parent_id IS NULL
+        UNION ALL SELECT child.id, parent.root, parent."rootName" FROM album_folders child JOIN tree parent
+          ON child.parent_id = parent.id WHERE child.owner_id = $1
+      ), roots AS (
+        SELECT tree.root, tree."rootName" FROM family_folder_media direct JOIN tree ON direct.folder_id = tree.id
+        WHERE direct.owner_id = $1 AND direct.media_id = $2
+        UNION SELECT tree.root, tree."rootName" FROM album_media link JOIN albums album
+          ON (album.owner_id,album.id) = (link.owner_id,link.album_id) AND album.rules IS NULL
+          JOIN tree ON tree.id = album.folder_id WHERE link.owner_id = $1 AND link.media_id = $2
+      ), audience AS (
+        SELECT permission.user_id, jsonb_agg(jsonb_build_object('id',roots.root,'name',roots."rootName",'level',permission.level)
+          ORDER BY roots."rootName",roots.root) AS folders
+        FROM roots JOIN family_root_permissions permission ON permission.folder_id = roots.root AND permission.owner_id = $1
+        GROUP BY permission.user_id
+      ), hidden AS (
+        SELECT user_id,bool_or(hidden) AS hidden,bool_or(state = 'pending') AS pending FROM family_removals
+        WHERE owner_id = $1 AND media_id = $2 GROUP BY user_id
+      )
+      SELECT account.id, account.name, membership.role = 'administrator' AS administrator,
+        COALESCE(audience.folders, '[]'::jsonb) AS folders, COALESCE(hidden.hidden, false) AS hidden,
+        COALESCE(hidden.pending, false) AS pending, item.trashed_at IS NULL AND audience.folders IS NOT NULL
+          AND NOT COALESCE(hidden.hidden, false) AS visible
+      FROM family_members membership JOIN users account ON account.id = membership.user_id
+      JOIN media item ON item.owner_id = membership.library_id AND item.id = $2
+      LEFT JOIN audience ON audience.user_id = account.id LEFT JOIN hidden ON hidden.user_id = account.id
+      WHERE membership.library_id = $1 AND membership.accepted AND account.state = 'active' AND NOT account.password_temporary
+        AND (membership.role = 'administrator' OR audience.folders IS NOT NULL OR hidden.hidden OR hidden.pending)
+      ORDER BY account.name,account.id`,
+        [owner, id],
+      ),
     );
   });
   router.get('/:id/metadata', async (req, res) => {

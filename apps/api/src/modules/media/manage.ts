@@ -139,6 +139,7 @@ export async function editMediaRecord(
       : changes.trashed
         ? (row.trashed_at ?? now)
         : null;
+  if (trashed !== row.trashed_at) record('trash', row.trashed_at, trashed);
   const favorite = changes.favorite ?? row.favorite;
   if (
     !Object.keys(history).length &&

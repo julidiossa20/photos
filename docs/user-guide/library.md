@@ -38,6 +38,10 @@ Para explorar fotografías por su ubicación o volver al mapa desde el visor, ab
 
 [Ver captura del visor con el panel Información](../evidence/prototype/visor-escritorio-claro.png)
 
+En el visor, abre **Información** para ver la fecha de captura, la cámara, el formato y las etiquetas. **Organización** enlaza las carpetas y los álbumes del recuerdo. **Origen** muestra cuándo se incorporó a Photos y **Actividad** permite avanzar por los cambios registrados. En modo Administrador aparece **Acceso**, con las carpetas que permiten consultar el archivo y las solicitudes de eliminación.
+
+En escritorio puedes dejar abierto **Información** o **Más acciones** mientras avanzas o retrocedes con los botones o las flechas del teclado. En móvil se abre un panel desde la parte inferior.
+
 ## Acciones sobre un archivo o una selección
 
 En el visor, usa el corazón para marcar o quitar un favorito o abre **Más acciones**. En la galería, pulsa **Seleccionar** y marca las miniaturas. La barra indica el número elegido y las acciones disponibles.

@@ -591,6 +591,12 @@ describe('Rutas iniciales', () => {
         createdAt: '2025-01-01T00:00:00Z',
       },
     });
+    const selected = await screen.findByRole('radio', {
+      name: /Google Fotos — Carpeta exportada/,
+    });
+    expect(document.querySelectorAll('input[type="file"]')).toHaveLength(0);
+    fireEvent.click(selected);
+    expect(document.querySelectorAll('input[type="file"]')).toHaveLength(1);
     const directory = await screen.findByLabelText(
       'Seleccionar carpeta de Takeout',
     );
@@ -609,7 +615,9 @@ describe('Rutas iniciales', () => {
         `file:${encodeURIComponent('Takeout/Google\u00a0Fotos/Viaje/foto.png')}`,
       ),
     ).toEqual(file);
-    await screen.findByRole('heading', { name: 'Importar desde Google Fotos' });
+    await screen.findByRole('heading', {
+      name: 'Importar fotografías y vídeos',
+    });
   });
   it('reanuda la última importación interrumpida y solicita su cancelación', async () => {
     vi.spyOn(api, 'mediaManagement').mockResolvedValue({
@@ -726,10 +734,10 @@ describe('Rutas iniciales', () => {
     const name = screen.getByLabelText('Nombre');
     const email = screen.getByLabelText('Correo electrónico');
     const password = screen.getByLabelText('Contraseña');
-    const hint = screen.getByText('Usa al menos 12 caracteres.');
+    const hint = screen.getByText(/Usa al menos 4 caracteres/);
     expect(password.getAttribute('aria-describedby')).toBe(hint.id);
     expect(password.getAttribute('autocomplete')).toBe('new-password');
-    expect(password.getAttribute('minlength')).toBe('12');
+    expect(password.getAttribute('minlength')).toBe('4');
 
     fireEvent.change(name, { target: { value: 'Ada' } });
     fireEvent.change(email, { target: { value: 'ada@example.test' } });
@@ -854,7 +862,7 @@ describe('Rutas iniciales', () => {
     fireEvent.submit(form);
     expect(
       await screen.findByText(
-        'Comprueba que la nueva contraseña tenga al menos 12 caracteres y que coincida con la confirmación.',
+        'Comprueba que la nueva contraseña tenga al menos 4 caracteres y que coincida con la confirmación.',
       ),
     ).toBeTruthy();
     expect(reset).not.toHaveBeenCalled();
@@ -920,6 +928,7 @@ describe('Rutas iniciales', () => {
     fireEvent.change(await screen.findByLabelText('Seleccionar archivos'), {
       target: { files: [file] },
     });
+    fireEvent.click(screen.getByRole('button', { name: 'Analizar archivos' }));
     expect(
       await screen.findByText(/1 fotos y 0 vídeos compatibles/),
     ).toBeTruthy();
@@ -1013,6 +1022,7 @@ describe('Rutas iniciales', () => {
         },
       ],
     });
+    vi.spyOn(api, 'mediaReferences').mockResolvedValue([]);
     const membership = vi.spyOn(api, 'mediaAlbumDetails').mockResolvedValue([]);
     const add = vi.spyOn(api, 'addToAlbums').mockImplementation(async () => {
       membership.mockResolvedValue([{ id: 'travel', name: 'Viaje' }]);
@@ -1051,19 +1061,25 @@ describe('Rutas iniciales', () => {
     expect(
       await screen.findByRole('heading', { name: 'Foto sintética' }),
     ).toBeTruthy();
+
     fireEvent.click(screen.getByRole('button', { name: 'Información' }));
     expect(screen.getByText('64 × 48')).toBeTruthy();
+    fireEvent.click(screen.getByRole('tab', { name: 'Organización' }));
     fireEvent.click(await screen.findByRole('checkbox', { name: 'Viaje' }));
     fireEvent.click(screen.getByRole('button', { name: 'Añadir a 1 álbum' }));
     expect(await screen.findByRole('link', { name: 'Viaje' })).toBeTruthy();
     expect(add).toHaveBeenCalledWith(['travel'], [first.id]);
+    membership.mockResolvedValue([]);
     fireEvent.keyDown(window, { key: 'ArrowRight' });
     expect(
       await screen.findByRole('heading', { name: 'Otra foto' }),
     ).toBeTruthy();
 
-    membership.mockResolvedValue([]);
-    fireEvent.click(screen.getByRole('button', { name: 'Información' }));
+    expect(
+      screen
+        .getByRole('tab', { name: 'Organización' })
+        .getAttribute('aria-selected'),
+    ).toBe('true');
     const unchecked = await screen.findByRole<HTMLInputElement>('checkbox', {
       name: 'Viaje',
     });
@@ -1075,10 +1091,11 @@ describe('Rutas iniciales', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Añadir a 1 álbum' }));
     expect(add).toHaveBeenLastCalledWith(['travel'], [second.id]);
 
+    membership.mockResolvedValue([{ id: 'travel', name: 'Viaje' }]);
     fireEvent.keyDown(window, { key: 'ArrowLeft' });
     await screen.findByRole('heading', { name: 'Foto sintética' });
     membership.mockResolvedValue([{ id: 'travel', name: 'Viaje' }]);
-    fireEvent.click(screen.getByRole('button', { name: 'Información' }));
+
     await screen.findByRole('link', { name: 'Viaje' });
     membership.mockClear();
     await act(async () => pending.resolve());
@@ -1089,7 +1106,7 @@ describe('Rutas iniciales', () => {
     membership.mockReturnValueOnce(lateRead.promise);
     fireEvent.keyDown(window, { key: 'ArrowRight' });
     await screen.findByRole('heading', { name: 'Otra foto' });
-    fireEvent.click(screen.getByRole('button', { name: 'Información' }));
+
     await waitFor(() =>
       expect(membership).toHaveBeenCalledWith(
         second.id,
@@ -1099,7 +1116,7 @@ describe('Rutas iniciales', () => {
     const signal = membership.mock.lastCall?.[1];
     fireEvent.keyDown(window, { key: 'ArrowLeft' });
     await screen.findByRole('heading', { name: 'Foto sintética' });
-    fireEvent.click(screen.getByRole('button', { name: 'Información' }));
+
     await screen.findByRole('link', { name: 'Viaje' });
     await act(async () =>
       lateRead.resolve([{ id: 'old', name: 'Álbum de otra foto' }]),

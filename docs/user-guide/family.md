@@ -14,13 +14,13 @@ Dentro de **Álbumes**, abre una carpeta y pulsa **Ver fotografías** para consu
 2. Si aparecen carpetas de destino, puedes sugerir una o varias. También puedes enviar los archivos sin elegir carpeta.
 3. Pulsa **Subir archivos**. Cuando termine la carga, abre **Mis aportaciones y solicitudes** para seguir cada decisión.
 
-Una aportación pendiente aparece en tu historial. Cuando la administración la aprueba y la publica en una carpeta que puedes consultar, aparece también en **Fotografías**.
+Abre **Mis aportaciones** para ver el estado y, si está lista, la miniatura. Usa **Estado** para buscar pendientes o resueltas. Cuando la administración la aprueba y la publica en una carpeta que puedes consultar, aparece también en **Fotografías**.
 
 ## Solicitar que retiren una fotografía
 
 1. Abre la fotografía o el vídeo en el visor.
 2. Abre **Más acciones**, pulsa **Solicitar eliminación** y confirma.
-3. Consulta el estado en **Mis aportaciones y solicitudes**.
+3. Abre **Mis aportaciones y solicitudes → Mis solicitudes de eliminación**. Pulsa la miniatura para consultar la vista previa si aún tienes acceso mediante una carpeta.
 
 La foto se oculta de inmediato para ti. Las demás personas autorizadas pueden seguir viéndola mientras se revisa. Si se rechaza la solicitud, recuperas la visibilidad siempre que conserves acceso a alguna carpeta donde esté publicada.
 
@@ -30,14 +30,14 @@ El selector **Modo de acceso** aparece en las cuentas administradoras. **Mi perf
 
 Desde **Centro de control**, abre **Usuarios**, busca por nombre o correo y elige una cuenta. En **General** puedes ver el estado y el último acceso o cambiar el rol de una cuenta elegible. En **Permisos** puedes editar las carpetas principales y ver una muestra y el total de fotos y vídeos disponibles en **Mi perfil** para esa persona. **Seguridad** reúne contraseñas temporales, cierre de sesiones y suspensión.
 
-![Permisos de una cuenta seleccionada en el Centro de control](../evidence/phase-11/administracion.png)
+![Permisos de una cuenta seleccionada en el Centro de control](../evidence/phase-11/pulido-permisos.png)
 
 También puedes gestionar los mismos permisos desde **Álbumes** al crear o editar una carpeta principal. En **Personas autorizadas**, asigna **Sin acceso**, **Consultar** u **Organizar** y guarda. Conceder acceso a una carpeta puede ampliar la audiencia de su contenido.
 
-En **Aportaciones**, marca los archivos que quieres decidir juntos. Revisa las vistas previas disponibles, elige los destinos y pulsa **Aprobar selección** o **Rechazar selección**. Puedes aprobar sin destino para organizar los archivos después.
+En **Aportaciones pendientes**, filtra por persona, fecha o procesamiento. Pulsa una miniatura para verla en el panel o usa **Seleccionar esta página** para revisar el lote visible. Revisa las vistas previas disponibles, elige los destinos y pulsa **Aprobar selección** o **Rechazar selección**. Puedes aprobar sin destino para organizar los archivos después.
 
 En modo **Administrador**, **Etiquetas** muestra el número de fotos y vídeos activos por etiqueta. Antes de borrar una etiqueta, revisa el total de archivos asociados. **Organizar → Similitudes y grupos** permite revisar y deshacer grupos conservando las fotografías.
 
-En **Eliminaciones**, abre una solicitud y revisa todas las referencias antes de decidir. Puedes rechazarla, conservar o retirar referencias concretas, publicar en otra carpeta o retirar todas las referencias y enviar la foto a **Papelera**. Elige si seguirá oculta para quien la solicitó. Comprueba los destinos y la visibilidad antes de confirmar.
+En **Eliminaciones pendientes**, abre una solicitud y pulsa la miniatura para identificar el recuerdo. Elige una decisión y consulta el resumen de referencias, destinos y visibilidad. Puedes rechazarla, conservar o retirar referencias concretas, publicar en otra carpeta o retirar todas las referencias y enviar la foto a **Papelera**. Elige si seguirá oculta para quien la solicitó. Comprueba los destinos y la visibilidad antes de confirmar.
 
 Para publicar recuerdos existentes, selecciónalos en **Fotografías** y pulsa **Publicar en carpetas**. Antes de confirmar, comprueba quién tiene acceso a los destinos. Para aportar tus propios archivos a revisión, cambia a **Mi perfil** y usa **Subir**.

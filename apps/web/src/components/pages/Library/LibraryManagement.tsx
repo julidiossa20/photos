@@ -32,6 +32,8 @@ const date = new Intl.DateTimeFormat('es', {
 export function LibraryManagement() {
   const manage = canManageLibrary();
   const location = useLocation();
+  const importId =
+    new URLSearchParams(location.search).get('importacion') ?? undefined;
   const [data, setData] = useState<MediaManagement>();
   const [error, setError] = useState('');
   const [source, setSource] = useState<'files' | 'takeout'>(
@@ -55,8 +57,9 @@ export function LibraryManagement() {
     return () => request.abort();
   }, [load, manage]);
   useEffect(() => {
-    if (location.hash === '#upload') setSource('files');
-  }, [location.hash]);
+    if (importId) setSource('takeout');
+    else if (location.hash === '#upload') setSource('files');
+  }, [importId, location.hash]);
 
   if (!manage)
     return (
@@ -88,30 +91,29 @@ export function LibraryManagement() {
         }
       />
       <div className={styles.sections}>
-        <Panel>
-          <h2>Nueva importación</h2>
-          <fieldset className={styles.importSource}>
-            <legend>Tipo de importación</legend>
-            <div className={styles.actions}>
-              <Button
-                type="button"
-                variant={source === 'files' ? undefined : 'secondary'}
-                aria-pressed={source === 'files'}
-                onClick={() => setSource('files')}
-              >
-                Archivos individuales
-              </Button>
-              <Button
-                type="button"
-                variant={source === 'takeout' ? undefined : 'secondary'}
-                aria-pressed={source === 'takeout'}
-                onClick={() => setSource('takeout')}
-              >
-                Carpetas y ZIP
-              </Button>
-            </div>
-          </fieldset>
-        </Panel>
+        <fieldset
+          className={styles.importSource}
+          aria-label="Tipo de importación"
+        >
+          <div className={styles.actions}>
+            <Button
+              type="button"
+              variant={source === 'files' ? undefined : 'secondary'}
+              aria-pressed={source === 'files'}
+              onClick={() => setSource('files')}
+            >
+              Archivos individuales
+            </Button>
+            <Button
+              type="button"
+              variant={source === 'takeout' ? undefined : 'secondary'}
+              aria-pressed={source === 'takeout'}
+              onClick={() => setSource('takeout')}
+            >
+              Carpetas y ZIP
+            </Button>
+          </div>
+        </fieldset>
         {source === 'files' ? (
           <div id="upload">
             {android ? (
@@ -121,7 +123,11 @@ export function LibraryManagement() {
             )}
           </div>
         ) : (
-          <TakeoutImport onImported={refresh} />
+          <TakeoutImport
+            key={importId}
+            onImported={refresh}
+            importId={importId}
+          />
         )}
         {error && <Feedback error>{error}</Feedback>}
         {!data && !error && <Feedback>Cargando información…</Feedback>}

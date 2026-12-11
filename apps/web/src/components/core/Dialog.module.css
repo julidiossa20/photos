@@ -2,6 +2,7 @@
   width: min(33rem, calc(100% - 24px));
   max-height: calc(100dvh - 24px);
   padding: var(--space-4);
+  overflow: auto;
   border: 1px solid var(--border-strong);
   border-radius: var(--radius);
   background: var(--surface);
@@ -15,6 +16,10 @@
   width: min(58rem, calc(100% - 24px));
 }
 .heading {
+  position: sticky;
+  inset-block-start: calc(-1 * var(--space-4));
+  z-index: 1;
+  background: var(--surface);
   display: flex;
   justify-content: space-between;
   gap: 12px;
@@ -34,7 +39,9 @@
   display: grid;
   gap: var(--space-3);
 }
-.dialog > form > label {
+.dialog
+  > form
+  > label:has(input:not([type='checkbox'], [type='radio']), select, textarea) {
   display: grid;
   gap: var(--space-2);
 }

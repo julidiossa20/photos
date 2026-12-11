@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { open } from 'node:fs/promises';
-import { accountPasswordSchema } from '@photos/shared';
+import { administratorPasswordSchema } from '@photos/shared';
 import argon2 from 'argon2';
 import type { DataSource, EntityManager } from 'typeorm';
 import { hashPassword } from './password.js';
@@ -36,7 +36,7 @@ export async function bootstrapAdmin(
       );
     if (admin) {
       if (!allowPasswordChange || admin.email !== email) return false;
-      const validated = accountPasswordSchema.parse(await password());
+      const validated = administratorPasswordSchema.parse(await password());
       if (await argon2.verify(admin.password_hash, validated)) return true;
       await manager.query(
         'UPDATE users SET password_hash = $2, updated_at = now() WHERE id = $1',
@@ -51,7 +51,7 @@ export async function bootstrapAdmin(
     );
     if (initialized.length) return false;
     const hash = await hashPassword(
-      accountPasswordSchema.parse(await password()),
+      administratorPasswordSchema.parse(await password()),
     );
     const [account]: { id: string }[] = await manager.query(
       `INSERT INTO users (id, name, email, password_hash, role)

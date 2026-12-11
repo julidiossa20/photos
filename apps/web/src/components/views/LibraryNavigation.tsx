@@ -45,7 +45,7 @@ export function LibraryNavigation({
 }) {
   const { pathname, search } = useLocation();
   const params = new URLSearchParams(search);
-  const album = pathname === '/library/albums' || params.has('album');
+  const album = pathname.startsWith('/library/albums') || params.has('album');
   const place =
     pathname === '/library/places' ||
     (pathname === '/library' && params.has('area'));
@@ -92,9 +92,11 @@ export function LibraryNavigation({
             <div key={title} className={styles.navGroup}>
               {title && <div className={styles.navLabel}>{title}</div>}
               {links.map(({ label, href, icon }) => link(label, href, icon))}
+              {!title &&
+                admin &&
+                link('Centro de control', '/library/control', 'settings')}
             </div>
           ))}
-          {admin && link('Centro de control', '/library/control', 'settings')}
         </nav>
         {bytes !== undefined && (
           <div className={styles.storage} title="Espacio de los originales">
