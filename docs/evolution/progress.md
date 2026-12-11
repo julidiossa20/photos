@@ -2,14 +2,14 @@
 
 ## Fase actual
 
-| Punto            | Estado                                                                                                                          |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| Fase             | 08 · Lugares y mapas                                                                                                            |
-| Versión objetivo | `v0.9.0`                                                                                                                        |
-| Desarrollo       | Mapa local, buscador de lugares, grupos de fotos y corrección de coordenadas. [Ficha de la fase](phase-08-places.md)            |
-| Pruebas          | PostgreSQL, interfaz, Chromium, formato, tipos y compilación. [Validación focalizada](phase-08-places.md#validación-focalizada) |
-| Pendiente        | Revisión y aprobación de la fase 08. [Correcciones diferidas](pending-fixes.md)                                                 |
-| Siguiente tarea  | Revisar la entrega y esperar autorización antes de iniciar la fase 09.                                                          |
+| Punto            | Estado                                                                                                                                         |
+| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| Fase             | 09 · Almacenamiento y conservación                                                                                                             |
+| Versión objetivo | `v0.10.0`                                                                                                                                      |
+| Desarrollo       | Uso del espacio, integridad, inventario y exportación y restauración portable. [Ficha de la fase](phase-09-storage.md)                         |
+| Pruebas          | PostgreSQL, restauración sintética, interfaz, formato, tipos y compilación. [Validación focalizada](phase-09-storage.md#validación-focalizada) |
+| Pendiente        | Revisión y aprobación de la fase 09. [Correcciones diferidas](pending-fixes.md)                                                                |
+| Siguiente tarea  | Revisar la entrega y esperar autorización antes de iniciar la fase 10.                                                                         |
 
 ## Fases anteriores
 
@@ -24,5 +24,7 @@ La **fase 05** (Importaciones inteligentes y centro de ayuda, objetivo `v0.6.0`)
 La **fase 06** (Duplicados y agrupaciones, objetivo `v0.7.0`) está **aprobada para continuar**. [Validación focalizada](phase-06-duplicates.md#validación-focalizada)
 
 La **fase 07** (Búsqueda y exploración, objetivo `v0.8.0`) está **aprobada para continuar**. [Validación focalizada](phase-07-search-explore.md#validación-focalizada)
+
+La **fase 08** (Lugares y mapas, objetivo `v0.9.0`) está **aprobada para continuar**. [Validación focalizada](phase-08-places.md#validación-focalizada)
 
 El [plan maestro](master-plan.md#5-plan-maestro-aprobado) conserva el orden y las versiones objetivo. El [índice de fichas](README.md#índice) enlaza el alcance y las evidencias de cada fase.

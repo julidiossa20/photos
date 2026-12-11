@@ -6,6 +6,7 @@ import type {
   AlbumUpdate,
   AndroidTokens,
   ApiFailure,
+  FileIntegrity,
   FolderInput,
   FolderReference,
   FolderUpdate,
@@ -40,6 +41,7 @@ import type {
   ReviewResult,
   ReviewSummary,
   ReviewUpdate,
+  StorageOverview,
   TagRemovalPreview,
   TakeoutDestinations,
   TakeoutEntries,
@@ -539,6 +541,15 @@ export function createApi({
       ),
     mediaManagement: (signal?: AbortSignal) =>
       authenticated<MediaManagement>('/media/management', {}, signal),
+    storageOverview: (signal?: AbortSignal) =>
+      authenticated<StorageOverview>('/media/storage', {}, signal),
+    verifyOriginal: (id: string, signal?: AbortSignal) =>
+      authenticated<{ status: FileIntegrity }>(
+        `/media/${encodeURIComponent(id)}/integrity`,
+        { method: 'POST' },
+        signal,
+        180_000,
+      ),
     takeoutInbox: (signal?: AbortSignal) =>
       authenticated<TakeoutInbox>('/takeout', {}, signal),
     takeoutHistory: (offset: number) =>

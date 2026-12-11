@@ -20,6 +20,7 @@ const destinations: Partial<Record<HelpArticleId, [string, string]>> = {
   metadata: ['/library/tags', 'Ir a Etiquetas'],
   organize: ['/library/organize', 'Ir a Organizar'],
   imports: ['/library/manage', 'Abrir Importaciones'],
+  storage: ['/library/storage', 'Abrir Almacenamiento'],
   account: ['/profile', 'Ir a Perfil'],
   examples: ['/library', 'Ir a Fotografías'],
 };

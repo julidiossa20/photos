@@ -25,6 +25,7 @@ const groups = [
     title: 'Gestionar',
     links: [
       { label: 'Importaciones', href: '/library/manage', icon: 'upload' },
+      { label: 'Almacenamiento', href: '/library/storage', icon: 'archive' },
       { label: 'Configuración', href: '/profile', icon: 'settings' },
       { label: 'Ayuda', href: '/help', icon: 'help' },
     ],

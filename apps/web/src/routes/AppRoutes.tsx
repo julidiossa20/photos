@@ -19,6 +19,9 @@ import { SiteLayout } from '../components/views/SiteLayout';
 import { RequireSession } from './RequireSession';
 
 const HelpPage = lazy(() => import('../components/pages/Help/HelpPage'));
+const StoragePage = lazy(
+  () => import('../components/pages/Library/StoragePage'),
+);
 const PlacesPage = lazy(() => import('../components/pages/Library/PlacesPage'));
 
 export function AppRoutes() {
@@ -37,6 +40,16 @@ export function AppRoutes() {
           <Route path="dashboard" element={<DashboardPage />} />
           <Route path="library" element={<LibraryPage />} />
           <Route path="library/manage" element={<LibraryManagement />} />
+          <Route
+            path="library/storage"
+            element={
+              <Suspense
+                fallback={<Feedback>Cargando Almacenamiento…</Feedback>}
+              >
+                <StoragePage />
+              </Suspense>
+            }
+          />
           <Route path="library/organize" element={<ReviewCenter />} />
           <Route path="library/albums" element={<AlbumsPage />} />
           <Route path="library/tags" element={<TagsPage />} />

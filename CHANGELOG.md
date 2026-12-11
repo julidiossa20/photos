@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Almacenamiento muestra el espacio de originales y derivados, los archivos más grandes y el acceso a Papelera. Permite comprobar el SHA-256 de originales propios.
+- La exportación portable v1 conserva jerarquías, etiquetas, historial, grupos y álbumes inteligentes. La CLI verifica y restaura la biblioteca en un volumen distinto, conservando los originales.
+
 - Lugares muestra un mapa privado con búsqueda local de ciudades y países, grupos de fotografías y enlaces a la galería. Desde el visor se puede abrir el mapa y corregir las coordenadas del catálogo conservando el original.
 
 - Buscar combina texto, etiquetas, álbumes, fechas, procedencia, datos técnicos y estado de organización. Las búsquedas se pueden guardar como álbumes inteligentes que se actualizan con la biblioteca.

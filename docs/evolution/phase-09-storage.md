@@ -1,17 +1,21 @@
 # Fase 09 · Almacenamiento y conservación
 
-## Alcance
+Versión objetivo `v0.10.0`. **Almacenamiento → Archivos más grandes → Verificar SHA-256**. La sección muestra el espacio de fotografías, vídeos, originales y derivados. Papelera conserva su flujo de restauración. El inventario de mantenimiento comprueba por flujo los originales y registra los huérfanos en modo de lectura.
 
-Consulta la fase 09 en el [plan maestro](master-plan.md#5-plan-maestro-aprobado). Sus requisitos se detallarán en esta ficha cuando se autorice su diseño.
+## Exportación y recuperación
 
-## Exportación portable de la jerarquía
+El portable v1 amplía el catálogo con carpetas, jerarquía, álbumes, etiquetas, asociaciones, historial, agrupaciones y reglas inteligentes. El verificador admite el v1 anterior. La restauración requiere una cuenta vacía en una instancia aislada y un respaldo fuera del volumen principal. Los bytes se copian por flujo y los derivados vuelven a generarse. La recuperación de cuentas y de la instalación completa sigue usando PostgreSQL y el volumen coordinados. [Guía técnica](../backup.md).
 
-El formato portable v1 conserva álbumes y sus membresías como una colección plana. La recuperación de carpetas virtuales requiere la [copia coordinada de PostgreSQL y el volumen](../backup.md).
+## Evaluación de la descarga de álbumes
 
-En esta fase se resolverá la exportación de carpetas, relaciones padre-hijo y ubicación de álbumes. El diseño deberá preservar la lectura del formato v1, validar las referencias del manifiesto y comprobar una restauración con una jerarquía sintética y un original asociado a varios álbumes. La descarga de álbumes completos también se evaluará aquí.
+La selección de la galería permite descargar originales. Queda diferido un ZIP por álbum. Para bibliotecas grandes se debe comprobar ZIP64, nombres repetidos, autorización de cada archivo y la finalización de la descarga con un conjunto paginado de coincidencias. [Correcciones diferidas](pending-fixes.md).
 
-La exportación v1 conserva las fechas parciales en el JSON de metadatos. Las etiquetas, sus asociaciones y el historial de edición requieren la copia coordinada. El formato portable de estas relaciones se resolverá en esta fase.
+## Validación focalizada
+
+- Dos casos con PostgreSQL 18 verificaron SHA-256, aislamiento de la cuenta, Papelera, inventario de huérfanos y restauración en otra base y otro volumen.
+- La restauración sintética comprobó dos originales, un JSON de procedencia, la jerarquía, un original en dos álbumes, etiquetas e historial, un grupo y un álbum inteligente. El verificador también aceptó una exportación con los registros v1 anteriores.
+- Vitest comprobó el enlace a Papelera y el resultado de integridad. Pasaron Biome, la comprobación de tipos y la compilación. Vite mantiene el aviso registrado en F05-004.
 
 ## Seguimiento
 
-Pendiente. La [tabla de progreso](progress.md) registra el inicio, las evidencias, las aprobaciones y la publicación cuando existan.
+Consulta la [guía de Almacenamiento](../user-guide/storage.md) y el [seguimiento de la fase](progress.md).

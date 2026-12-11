@@ -159,6 +159,19 @@ export type MediaManagement = {
     completed: number;
   }[];
 };
+export type StorageOverview = {
+  photographs: { count: number; bytes: number };
+  videos: { count: number; bytes: number };
+  derivatives: { count: number; bytes: number } | null;
+  trash: { count: number; bytes: number };
+  unlinked: { count: number; bytes: number };
+  largest: { id: string; name: string; bytes: number; trashed: boolean }[];
+};
+export type FileIntegrity =
+  | 'ok'
+  | 'missing'
+  | 'size-mismatch'
+  | 'hash-mismatch';
 export const mediaUpdateSchema = z
   .strictObject({
     ...metadataFields,

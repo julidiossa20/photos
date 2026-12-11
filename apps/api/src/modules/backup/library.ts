@@ -1,5 +1,3 @@
-import { createHash } from 'node:crypto';
-import { createWriteStream } from 'node:fs';
 import {
   lstat,
   mkdir,
@@ -9,9 +7,7 @@ import {
   rename,
 } from 'node:fs/promises';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
-import { createInterface } from 'node:readline';
-import { Readable, Transform } from 'node:stream';
-import { pipeline } from 'node:stream/promises';
+import { Readable } from 'node:stream';
 import type { DataSource } from 'typeorm';
 import { z } from 'zod';
 import { openOriginal } from '../storage/originals.js';
@@ -19,31 +15,55 @@ import {
   checkVolume,
   ensureDirectory,
   inspectDirectory,
-  openRegularFile,
   type StorageSettings,
   syncDirectory,
 } from '../storage/volume.js';
+import { artifact, digest, hash, readArtifact } from './portable-files.js';
+
+export { verifyLibraryExport } from './verify.js';
 
 const uuid = z.uuid();
-const hash = z.string().regex(/^[0-9a-f]{64}$/);
-const artifact = z.strictObject({
-  path: z
-    .string()
-    .regex(
-      /^(?:catalog\.ndjson|originals\/[0-9a-f]{64}|metadata\/[0-9a-f-]{36}\.json|sources\/[0-9a-f-]{36}\/[0-9a-f]{64}\.json)$/,
-    ),
-  bytes: z.number().int().nonnegative(),
-  sha256: hash,
-});
-const header = z.strictObject({ version: z.literal(1), ownerId: uuid });
 const rows = [
   [
     'media',
-    'SELECT id, sha256, metadata, sort_at, favorite, trashed_at, mime, size_bytes FROM media JOIN media_objects USING (owner_id, sha256) WHERE owner_id = $1 ORDER BY id',
+    `SELECT id, sha256, metadata, sort_at, favorite, trashed_at, mime, size_bytes,
+      metadata_revision, review_state, review_revision, reviewed_at
+      FROM media JOIN media_objects USING (owner_id, sha256) WHERE owner_id = $1 ORDER BY id`,
+  ],
+  [
+    'folder',
+    `WITH RECURSIVE tree AS (
+      SELECT id, parent_id, name, description, created_at, updated_at, 0 AS depth
+      FROM album_folders WHERE owner_id = $1 AND parent_id IS NULL
+      UNION ALL
+      SELECT folder.id, folder.parent_id, folder.name, folder.description,
+        folder.created_at, folder.updated_at, tree.depth + 1
+      FROM tree JOIN album_folders folder ON folder.owner_id = $1 AND folder.parent_id = tree.id
+    ) SELECT id, parent_id, name, description, created_at, updated_at FROM tree ORDER BY depth, id`,
   ],
   [
     'album',
-    'SELECT id, name, description, cover_id FROM albums WHERE owner_id = $1 ORDER BY id',
+    'SELECT id, name, description, cover_id, folder_id, rules, created_at, updated_at FROM albums WHERE owner_id = $1 ORDER BY id',
+  ],
+  [
+    'tag',
+    'SELECT id, name, normalized_name, revision, created_at, updated_at FROM media_tags WHERE owner_id = $1 ORDER BY id',
+  ],
+  [
+    'tag_membership',
+    'SELECT tag_id, media_id FROM media_tag_memberships WHERE owner_id = $1 ORDER BY tag_id, media_id',
+  ],
+  [
+    'history',
+    'SELECT id, media_id, actor_id, operation_id, changes, changed_at FROM media_metadata_history WHERE owner_id = $1 ORDER BY changed_at, id',
+  ],
+  [
+    'photo_group',
+    'SELECT id, kind AS group_kind, representative_id FROM photo_groups WHERE owner_id = $1 ORDER BY id',
+  ],
+  [
+    'photo_group_member',
+    'SELECT group_id, media_id FROM photo_group_members WHERE owner_id = $1 ORDER BY group_id, media_id',
   ],
   [
     'membership',
@@ -62,43 +82,6 @@ const rows = [
     'SELECT job_id, part, source_path, sidecar_key, media_id, status, entry_kind, result, error_code FROM import_entries WHERE owner_id = $1 ORDER BY job_id, part, source_path',
   ],
 ] as const;
-
-async function digest(input: Readable, destination?: string) {
-  const checksum = createHash('sha256');
-  let bytes = 0;
-  if (destination) {
-    const meter = new Transform({
-      transform(chunk: Buffer, _encoding, done) {
-        checksum.update(chunk);
-        bytes += chunk.length;
-        done(null, chunk);
-      },
-    });
-    await pipeline(
-      input,
-      meter,
-      createWriteStream(destination, { flags: 'wx', mode: 0o600, flush: true }),
-    );
-  } else {
-    for await (const chunk of input) {
-      checksum.update(chunk);
-      bytes += chunk.length;
-    }
-  }
-  return { bytes, sha256: checksum.digest('hex') };
-}
-
-async function readArtifact(root: string, key: string, dev: number) {
-  const segments = key.split('/');
-  let folder = root;
-  for (const segment of segments.slice(0, -1)) {
-    folder = join(folder, segment);
-    await inspectDirectory(folder, dev);
-  }
-  return (
-    await openRegularFile(join(root, ...segments), dev)
-  ).handle.createReadStream();
-}
 
 export async function exportLibrary(
   db: DataSource,
@@ -235,141 +218,4 @@ export async function exportLibrary(
   await rename(staging, join(root, 'manifest.ndjson'));
   await syncDirectory(root);
   return { files: count };
-}
-
-export async function verifyLibraryExport(location: string) {
-  const root = resolve(location);
-  const { dev } = await inspectDirectory(root);
-  const input = (
-    await openRegularFile(join(root, 'manifest.ndjson'), dev)
-  ).handle.createReadStream();
-  const lines = createInterface({ input, crlfDelay: Infinity });
-  const seen = new Map<string, number>();
-  let ownerId: string | undefined;
-  let complete = false;
-  try {
-    for await (const line of lines) {
-      if (line.length > 1024 || complete)
-        throw new Error('Manifiesto inválido.');
-      const value: unknown = JSON.parse(line);
-      if (!ownerId) {
-        ownerId = header.parse(value).ownerId;
-        continue;
-      }
-      const footer = z
-        .strictObject({ complete: z.number().int().nonnegative() })
-        .safeParse(value);
-      if (footer.success) {
-        complete =
-          footer.data.complete === seen.size && seen.has('catalog.ndjson');
-        if (!complete) throw new Error('La exportación está incompleta.');
-        continue;
-      }
-      const entry = artifact.parse(value);
-      if (seen.has(entry.path))
-        throw new Error('Artefacto duplicado en el manifiesto.');
-      const result = await digest(await readArtifact(root, entry.path, dev));
-      if (
-        result.bytes !== entry.bytes ||
-        result.sha256 !== entry.sha256 ||
-        (entry.path.startsWith('originals/') &&
-          entry.path.slice(10) !== result.sha256)
-      )
-        throw new Error('La exportación contiene un archivo dañado.');
-      seen.set(entry.path, entry.bytes);
-    }
-    if (!complete || !ownerId)
-      throw new Error('La exportación está incompleta.');
-    await verifyCatalog(root, dev, ownerId, seen);
-    return { files: seen.size };
-  } finally {
-    lines.close();
-    input.destroy();
-  }
-}
-
-const catalogEntry = z.discriminatedUnion('kind', [
-  z.object({
-    kind: z.literal('media'),
-    id: uuid,
-    sha256: hash,
-    size_bytes: z.string().regex(/^\d+$/),
-  }),
-  z.object({ kind: z.literal('album'), id: uuid, cover_id: uuid.nullable() }),
-  z.object({ kind: z.literal('membership'), album_id: uuid, media_id: uuid }),
-  z.object({ kind: z.literal('source'), media_id: uuid }),
-  z.object({ kind: z.literal('import'), id: uuid }),
-  z.object({
-    kind: z.literal('entry'),
-    job_id: uuid,
-    media_id: uuid.nullable(),
-    sidecar_key: z.string().nullable(),
-  }),
-]);
-
-async function verifyCatalog(
-  root: string,
-  dev: number,
-  owner: string,
-  files: Map<string, number>,
-) {
-  const input = await readArtifact(root, 'catalog.ndjson', dev);
-  const lines = createInterface({ input, crlfDelay: Infinity });
-  const media = new Set<string>();
-  const albums = new Set<string>();
-  const jobs = new Set<string>();
-  const requireReference = (valid: boolean) => {
-    if (!valid) throw new Error('El catálogo tiene referencias incompletas.');
-  };
-  try {
-    for await (const line of lines) {
-      if (line.length > 16 * 1024 ** 2)
-        throw new Error('Registro demasiado largo.');
-      const row = catalogEntry.parse(JSON.parse(line));
-      switch (row.kind) {
-        case 'media':
-          requireReference(
-            !media.has(row.id) &&
-              files.get(`originals/${row.sha256}`) === Number(row.size_bytes) &&
-              files.has(`metadata/${row.id}.json`),
-          );
-          media.add(row.id);
-          break;
-        case 'album':
-          requireReference(
-            !albums.has(row.id) && (!row.cover_id || media.has(row.cover_id)),
-          );
-          albums.add(row.id);
-          break;
-        case 'membership':
-          requireReference(albums.has(row.album_id) && media.has(row.media_id));
-          break;
-        case 'source':
-          requireReference(media.has(row.media_id));
-          break;
-        case 'import':
-          requireReference(!jobs.has(row.id));
-          jobs.add(row.id);
-          break;
-        case 'entry': {
-          const prefix = `sources/${owner}/${row.job_id}/`;
-          const hasSidecar =
-            !row.sidecar_key ||
-            (row.sidecar_key.startsWith(prefix) &&
-              files.has(
-                `sources/${row.job_id}/${row.sidecar_key.slice(prefix.length)}`,
-              ));
-          requireReference(
-            jobs.has(row.job_id) &&
-              (!row.media_id || media.has(row.media_id)) &&
-              hasSidecar,
-          );
-          break;
-        }
-      }
-    }
-  } finally {
-    lines.close();
-    input.destroy();
-  }
 }

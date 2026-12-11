@@ -9,6 +9,7 @@ export {
   albumUpdateSchema,
 } from './albums.js';
 export type {
+  FileIntegrity,
   MediaCursor,
   MediaDerivative,
   MediaItem,
@@ -21,6 +22,7 @@ export type {
   MediaTimelineScope,
   MediaUpdate,
   MediaView,
+  StorageOverview,
 } from './media-catalog.js';
 export {
   mediaFormats,

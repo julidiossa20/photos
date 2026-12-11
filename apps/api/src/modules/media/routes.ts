@@ -26,7 +26,9 @@ import { authenticate, currentUser } from '../auth/session-middleware.js';
 import { importJobStatusSql } from '../imports/web-jobs.js';
 import { derivativeKinds, readDerivative } from '../processing/derivatives.js';
 import { StorageError } from '../storage/errors.js';
+import { verifyOriginalBytes } from '../storage/integrity.js';
 import { openOriginal } from '../storage/originals.js';
+import { storageOverview } from '../storage/overview.js';
 import type { StorageSettings } from '../storage/volume.js';
 import {
   findMedia,
@@ -227,6 +229,71 @@ export function mediaRoutes(
     parseInput(z.strictObject({ confirm: z.literal(id) }), req.body);
     await removePhotoGroup(db, currentUser(res.locals).id, id);
     res.status(204).end();
+  });
+
+  router.get('/storage', mediaRequestLimit(12), async (req, res) => {
+    parseInput(empty, req.query);
+    const request = new AbortController();
+    const abort = () => request.abort();
+    res.once('close', abort);
+    try {
+      const overview = await storageOverview(
+        db,
+        storage,
+        currentUser(res.locals).id,
+        request.signal,
+      );
+      if (!request.signal.aborted) res.json(overview);
+    } finally {
+      res.off('close', abort);
+    }
+  });
+
+  const checkingOriginals = new Set<string>();
+  router.post('/:id/integrity', mediaRequestLimit(12), async (req, res) => {
+    const { id } = parseInput(params, req.params);
+    parseInput(empty, req.query);
+    parseInput(empty, req.body ?? {});
+    const owner = currentUser(res.locals).id;
+    const item = await findMedia(db, owner, id);
+    if (res.destroyed) return;
+    if (checkingOriginals.has(owner))
+      throw new HttpError(
+        409,
+        'INTEGRITY_BUSY',
+        'Ya hay una comprobación en curso.',
+      );
+    checkingOriginals.add(owner);
+    const request = new AbortController();
+    const abort = () => request.abort();
+    res.once('close', abort);
+    try {
+      const original = await openOriginal(storage, owner, item.sha256);
+      const status = await verifyOriginalBytes(
+        original,
+        item.size_bytes,
+        item.sha256,
+        request.signal,
+      );
+      if (!request.signal.aborted) res.json({ status });
+    } catch (failure) {
+      if (request.signal.aborted) return;
+      if (
+        failure instanceof StorageError &&
+        failure.code === 'ORIGINAL_NOT_FOUND'
+      ) {
+        res.json({ status: 'missing' });
+        return;
+      }
+      throw new HttpError(
+        503,
+        'MEDIA_UNAVAILABLE',
+        'No se pudo leer el almacenamiento.',
+      );
+    } finally {
+      res.off('close', abort);
+      checkingOriginals.delete(owner);
+    }
   });
 
   router.get('/management', async (req, res) => {

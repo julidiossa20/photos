@@ -1,0 +1,104 @@
+import { opendir } from 'node:fs/promises';
+import { join } from 'node:path';
+import type { StorageOverview } from '@photos/shared';
+import type { DataSource } from 'typeorm';
+import { hasCode } from './errors.js';
+import {
+  checkVolume,
+  inspectDirectory,
+  openRegularFile,
+  type StorageSettings,
+} from './volume.js';
+
+type Usage = { count: number; bytes: string };
+const mediaDirectory = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/;
+const derivativeNames = ['thumbnail.jpg', 'preview.jpg'];
+
+async function derivativeUsage(
+  storage: StorageSettings,
+  owner: string,
+  signal?: AbortSignal,
+) {
+  const device = await checkVolume(storage);
+  const root = join(storage.root, 'derivatives');
+  const directory = join(root, owner);
+  const usage = { count: 0, bytes: 0 };
+  try {
+    await inspectDirectory(root, device);
+    await inspectDirectory(directory, device);
+    for await (const entry of await opendir(directory)) {
+      signal?.throwIfAborted();
+      if (!entry.isDirectory() || !mediaDirectory.test(entry.name)) continue;
+      const folder = join(directory, entry.name);
+      try {
+        await inspectDirectory(folder, device);
+        for (const name of derivativeNames) {
+          try {
+            const file = await openRegularFile(join(folder, name), device);
+            await file.handle.close();
+            usage.count++;
+            usage.bytes += file.size;
+          } catch (failure) {
+            if (!hasCode(failure, 'ENOENT')) throw failure;
+          }
+        }
+      } catch (failure) {
+        if (!hasCode(failure, 'ENOENT')) throw failure;
+      }
+    }
+  } catch (failure) {
+    if (!hasCode(failure, 'ENOENT')) throw failure;
+  }
+  return usage;
+}
+
+export async function storageOverview(
+  db: DataSource,
+  storage: StorageSettings,
+  owner: string,
+  signal?: AbortSignal,
+): Promise<StorageOverview> {
+  const [results, largest, derivatives] = await Promise.all([
+    db.query<
+      {
+        kind: 'photographs' | 'videos' | 'trash' | 'unlinked';
+        count: number;
+        bytes: string;
+      }[]
+    >(
+      `SELECT usage.kind, count(*)::integer AS count, sum(object.size_bytes)::text AS bytes
+        FROM media_objects object LEFT JOIN media item
+          ON item.owner_id = object.owner_id AND item.sha256 = object.sha256
+        CROSS JOIN LATERAL (VALUES
+          (CASE WHEN object.mime LIKE 'image/%' THEN 'photographs' ELSE 'videos' END),
+          (CASE WHEN item.trashed_at IS NOT NULL THEN 'trash' END),
+          (CASE WHEN item.id IS NULL THEN 'unlinked' END)
+        ) usage(kind)
+        WHERE object.owner_id = $1 AND usage.kind IS NOT NULL GROUP BY usage.kind`,
+      [owner],
+    ),
+    db.query<
+      (Omit<StorageOverview['largest'][number], 'bytes'> & { bytes: string })[]
+    >(
+      `SELECT item.id, COALESCE(item.metadata->>'title', item.metadata->>'originalName') AS name,
+        object.size_bytes AS bytes, item.trashed_at IS NOT NULL AS trashed
+        FROM media item JOIN media_objects object USING (owner_id, sha256)
+        WHERE item.owner_id = $1 ORDER BY object.size_bytes DESC, item.id LIMIT 20`,
+      [owner],
+    ),
+    derivativeUsage(storage, owner, signal).catch(() => null),
+  ]);
+  const usage = (row?: Usage) => ({
+    count: row?.count ?? 0,
+    bytes: Number(row?.bytes ?? 0),
+  });
+  const totals = new Map(results.map((row) => [row.kind, row]));
+  return {
+    photographs: usage(totals.get('photographs')),
+    videos: usage(totals.get('videos')),
+    trash: usage(totals.get('trash')),
+    unlinked: usage(totals.get('unlinked')),
+    derivatives,
+    largest: largest.map((row) => ({ ...row, bytes: Number(row.bytes) })),
+  };
+}

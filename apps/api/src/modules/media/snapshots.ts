@@ -56,14 +56,15 @@ export async function syncMetadataSnapshot(
 export async function reconcileMetadataSnapshots(
   db: DataSource,
   storage: StorageSettings,
+  owner?: string,
 ) {
   let repaired = 0;
   let failed = 0;
   let after: string | null = null;
   for (;;) {
     const rows: { id: string; owner_id: string }[] = await db.query(
-      'SELECT id, owner_id FROM media WHERE snapshot_pending AND ($1::uuid IS NULL OR id > $1) ORDER BY id LIMIT 100',
-      [after],
+      'SELECT id, owner_id FROM media WHERE snapshot_pending AND ($1::uuid IS NULL OR id > $1) AND ($2::uuid IS NULL OR owner_id = $2) ORDER BY id LIMIT 100',
+      [after, owner ?? null],
     );
     if (!rows.length) return { repaired, failed };
     for (const row of rows) {

@@ -1158,6 +1158,44 @@ export const openApi = {
         },
       },
     },
+    '/media/storage': {
+      get: {
+        ...mediaSecurity,
+        summary:
+          'Consultar uso del espacio y originales de mayor tamaño de la cuenta',
+        responses: {
+          '200': response(
+            'Originales por tipo, derivados, papelera, originales sin vínculo y archivos grandes',
+          ),
+          '401': error,
+          '429': error,
+        },
+      },
+    },
+    '/media/{id}/integrity': {
+      post: {
+        ...mediaSecurity,
+        summary: 'Comprobar el SHA-256 de un original propio por flujo',
+        parameters: [collectionId],
+        responses: {
+          '200': response('Resultado de la comprobación', {
+            type: 'object',
+            required: ['status'],
+            properties: {
+              status: {
+                enum: ['ok', 'missing', 'size-mismatch', 'hash-mismatch'],
+              },
+            },
+          }),
+          '401': error,
+          '403': error,
+          '404': error,
+          '409': error,
+          '429': error,
+          '503': error,
+        },
+      },
+    },
     '/media/management': protectedEndpoint(
       'Consultar el resumen privado de almacenamiento e importaciones',
       response('Almacenamiento e importaciones de la cuenta actual', {

@@ -2,6 +2,12 @@ import type { HelpArticle, HelpElement, HelpNode } from './helpTypes.ts';
 
 export const helpGoals = [
   {
+    title: 'Revisar el almacenamiento',
+    icon: 'archive',
+    article: 'storage',
+    anchor: 'consultar-el-espacio-y-verificar-un-original',
+  },
+  {
     title: 'Guardar mis recuerdos',
     icon: 'upload',
     article: 'imports',

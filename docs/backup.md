@@ -9,9 +9,24 @@ node apps/api/dist/modules/backup/cli.js export UUID_DEL_PROPIETARIO /respaldo/e
 node apps/api/dist/modules/backup/cli.js verify /respaldo/exportacion-001
 ```
 
-La exportación contiene originales en `originals/<sha256>`, JSON normalizados en `metadata/<id>.json` y JSON originales de Takeout en `sources/<import-id>/`. `catalog.ndjson` conserva los nombres originales, MIME, metadatos de origen, relaciones de álbumes y estado de importación en orden de referencia. El manifiesto de versión 1 lista tamaño y SHA-256 por artefacto. `verify` comprueba cada archivo y las referencias del catálogo sin acceso a PostgreSQL. `manifest.partial` indica una exportación interrumpida. El comando requiere un directorio nuevo para cada intento.
+La exportación contiene originales en `originals/<sha256>`, metadatos en `metadata/<id>.json` y JSON originales de Takeout en `sources/<import-id>/`. El catálogo incluye carpetas y jerarquía, álbumes, etiquetas y asociaciones, historial de edición, agrupaciones, reglas de álbumes inteligentes y Papelera. También conserva las fechas parciales y el historial de importación.
+
+El manifiesto sigue siendo v1. El verificador actual lee las exportaciones v1 anteriores y las ampliadas. Comprueba los SHA-256 y las referencias sin PostgreSQL, usando un índice temporal privado en disco. `manifest.partial` indica una exportación interrumpida. Usa un directorio nuevo para cada exportación.
 
 La exportación contiene datos privados, incluidas las coordenadas e información original de Takeout cuando existen. Cifra el destino de respaldo y restringe su acceso. La exportación es portable por biblioteca. Una recuperación completa de la instalación usa también el dump de PostgreSQL, que conserva usuarios y relaciones de autenticación.
+
+### Restaurar una biblioteca portable
+
+Prepara una instancia aislada con esquema actualizado, un volumen inicializado y una cuenta vacía. Monta la copia en un volumen independiente, preferiblemente en solo lectura. Mantén detenidos la API, el worker y los importadores del destino durante la recuperación.
+
+```sh
+node apps/api/dist/modules/backup/cli.js restore UUID_CUENTA_VACIA /respaldo/exportacion-001 --offline
+node apps/api/dist/modules/media/cli.js inspect
+```
+
+La restauración verifica la exportación antes de escribir y vuelve a comprobar cada original al copiarlo por flujo. Mantiene los identificadores del catálogo y reasigna la propiedad a la cuenta de destino. Una instalación con esos mismos identificadores ocupados rechaza la operación. Si se interrumpe antes de confirmar el catálogo, el inventario puede mostrar archivos sin vínculo. Un reintento reutiliza las copias que coinciden por SHA-256.
+
+Al finalizar, comprueba los álbumes, el historial y Papelera. El worker genera de nuevo los derivados. La copia coordinada es la vía para recuperar cuentas y reanudar trabajos que dependan de archivos de preparación.
 
 ## Copia coordinada
 

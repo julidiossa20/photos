@@ -14,6 +14,7 @@ En escritorio, abre **Gestionar → Ayuda**. En móvil, abre **Más → Ayuda**.
 | Subir archivos o recuperar una importación          | [Importaciones](imports.md)                                              |
 | Seguir un recorrido con un objetivo concreto        | [Ejemplos prácticos](examples.md)                                        |
 | Moverme por Photos con el teclado                   | [Atajos de teclado](shortcuts.md)                                        |
+| Revisar espacio, integridad, Papelera o copias      | [Almacenamiento y copias](storage.md)                                    |
 | Resolver una duda rápida                            | [Preguntas frecuentes](faq.md)                                           |
 
 Las imágenes de referencia se tomaron en Photos con datos sintéticos. Algunos iconos o detalles visuales pertenecen a versiones anteriores. Sigue los nombres y pasos de esta guía para la interfaz actual.

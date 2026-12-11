@@ -2,19 +2,31 @@ import { readConfig } from '../../config/env.js';
 import { makeDataSource } from '../../database/data-source.js';
 import { storageSettings } from '../storage/settings.js';
 import { exportLibrary, verifyLibraryExport } from './library.js';
+import { restoreLibrary } from './restore.js';
 
 try {
   const [command, first, second, ...extra] = process.argv.slice(2);
   if (command === 'verify' && first && !second) {
     console.log(JSON.stringify(await verifyLibraryExport(first)));
-  } else if (command === 'export' && first && second && !extra.length) {
+  } else if (
+    first &&
+    second &&
+    ((command === 'export' && !extra.length) ||
+      (command === 'restore' && extra.length === 1 && extra[0] === '--offline'))
+  ) {
     const config = readConfig();
     const storage = storageSettings(config);
     if (!storage) throw new Error('Configura el volumen multimedia.');
     const db = await makeDataSource(config).initialize();
     try {
-      await exportLibrary(db, storage, first, second);
-      console.log(JSON.stringify(await verifyLibraryExport(second)));
+      if (command === 'export') {
+        await exportLibrary(db, storage, first, second);
+        console.log(JSON.stringify(await verifyLibraryExport(second)));
+      } else {
+        const result = await restoreLibrary(db, storage, first, second);
+        console.log(JSON.stringify(result));
+        if (result.snapshots.failed) process.exitCode = 1;
+      }
     } finally {
       await db.destroy();
     }
@@ -23,7 +35,7 @@ try {
   }
 } catch {
   console.error(
-    'Comprueba el catálogo y el destino. Uso: backup export <propietario> <directorio-nuevo> o backup verify <directorio>.',
+    'Uso: backup export <propietario> <directorio-nuevo>, backup verify <directorio> o backup restore <propietario-destino> <directorio> --offline.',
   );
   process.exitCode = 1;
 }

@@ -111,6 +111,9 @@ export function LibraryManagement() {
                 {data.originals} originales ·{' '}
                 {size.format(data.bytes / 1024 ** 2)} MiB
               </p>
+              <ButtonLink to="/library/storage" variant="secondary">
+                Abrir Almacenamiento
+              </ButtonLink>
             </Panel>
             <Panel>
               <h2>Importaciones Takeout</h2>
