@@ -32,10 +32,17 @@ export function ViewerLocation({
   manage: boolean;
   onChange(item: MediaItem): void;
 }) {
-  const [detail, setDetail] = useState<Details>();
+  const [locationResponse, setLocationResponse] = useState<{
+    revision: number;
+    value: Details;
+  }>();
+  const detail =
+    locationResponse?.revision === item.revision
+      ? locationResponse.value
+      : undefined;
   const [settings, setSettings] = useState<Preferences>();
   const [error, setError] = useState('');
-  const [show, setShow] = useState(false);
+  const [show, setShow] = useState(true);
   const [editing, setEditing] = useState(false);
   const color = useMapColor();
   const id = item.id;
@@ -45,16 +52,17 @@ export function ViewerLocation({
     const request = new AbortController();
     void api.mapLocation(id, request.signal).then(
       (value) => {
-        if (!request.signal.aborted) setDetail(value);
+        if (!request.signal.aborted)
+          setLocationResponse({ revision: item.revision, value });
       },
       (failure) => {
         if (!request.signal.aborted) setError(errorMessage(failure));
       },
     );
     return () => request.abort();
-  }, [id, load]);
+  }, [id, load, item.revision]);
   useEffect(() => {
-    if (!show && !editing) return;
+    if ((!show || !detail?.location) && !editing) return;
     const active = new AbortController();
     void api.mapSettings(active.signal).then(
       (value) => {
@@ -65,12 +73,14 @@ export function ViewerLocation({
       },
     );
     return () => active.abort();
-  }, [editing, show]);
+  }, [detail?.location, editing, show]);
   if (!load) return null;
   const location = detail?.location;
   const label = detail?.label;
   const external =
     !android && settings?.allowTiles && settings.tiles === 'openfreemap';
+  const layer =
+    settings && settings.theme !== 'system' ? settings.theme : color;
   return (
     <section className={styles.locationPanel} aria-label="Ubicación">
       <h3>Ubicación</h3>
@@ -89,7 +99,7 @@ export function ViewerLocation({
               {[
                 ...new Set(
                   [label.municipality, label.region, label.country].filter(
-                    Boolean,
+                    (part) => part && part !== label.name,
                   ),
                 ),
               ].join(' · ')}
@@ -101,20 +111,15 @@ export function ViewerLocation({
               {[label.street, label.houseNumber].filter(Boolean).join(' ')}
             </p>
           )}
-          <p>
-            {location.source === 'user'
-              ? 'Marcador ajustado manualmente'
-              : 'Coordenadas del archivo'}
-            {label ? ' · Nombre aproximado' : ''}
-          </p>
           {show && (
             <Suspense fallback={<Feedback>Cargando mapa…</Feedback>}>
               <MapCanvas
-                initial={{ ...location, zoom: 15 }}
+                key={`${location.longitude}:${location.latitude}`}
+                initial={{ ...location, zoom: external ? 15 : 7 }}
                 pin={location}
                 compact
                 external={Boolean(external)}
-                layer={color}
+                layer={layer}
               />
             </Suspense>
           )}
@@ -143,12 +148,22 @@ export function ViewerLocation({
           <details>
             <summary>Coordenadas y fuente</summary>
             <p>
+              {location.source === 'user'
+                ? 'Marcador ajustado manualmente'
+                : 'Coordenadas del archivo'}
+            </p>
+            <p>
               {location.latitude.toFixed(6)}, {location.longitude.toFixed(6)}
             </p>
             {label && (
               <p>
-                Photon · {label.precision ?? 'Precisión desconocida'} ·{' '}
-                {new Date(label.resolvedAt).toLocaleDateString('es')}
+                {label.source === 'photon' ? 'Photon' : 'Natural Earth'} ·{' '}
+                {label.source === 'natural-earth'
+                  ? label.precision === 'nearby-city'
+                    ? 'Ciudad cercana'
+                    : 'País aproximado'
+                  : (label.precision ?? 'Precisión desconocida')}{' '}
+                · {new Date(label.resolvedAt).toLocaleDateString('es')}
               </p>
             )}
             {external && (

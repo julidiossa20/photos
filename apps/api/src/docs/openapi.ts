@@ -7,8 +7,8 @@ import {
   folderInputSchema,
   folderUpdateSchema,
   loginSchema,
-  mediaAreaSchema,
   mapSettingsSchema,
+  mediaAreaSchema,
   mediaFormats,
   mediaOrigins,
   mediaPeriodSchema,
@@ -1220,6 +1220,27 @@ export const openApi = {
       'Buscar una dirección en el proveedor autorizado',
       response('Coincidencias geográficas'),
     ),
+    '/media/maps/check': {
+      get: {
+        ...mediaSecurity,
+        summary:
+          'Comprobar un servicio previamente autorizado, en modo Administrador',
+        parameters: [
+          {
+            in: 'query',
+            name: 'service',
+            required: true,
+            schema: { type: 'string', enum: ['tiles', 'geocoding'] },
+          },
+        ],
+        responses: {
+          '204': response('Servicio disponible'),
+          '403': error,
+          '409': error,
+          '503': error,
+        },
+      },
+    },
     '/media/{id}/map-location': protectedEndpoint(
       'Consultar la ubicación y el nombre asociado a un recuerdo',
       response('Ubicación autorizada, precisión y procedencia'),

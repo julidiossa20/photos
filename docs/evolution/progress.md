@@ -16,6 +16,8 @@ El pulido web sobre `be3cc55` se registra en [Consolidación 00–11](consolidat
 
 La ampliación de [Lugares](phase-08-places.md#ampliación-en-la-consolidación-0011) forma parte de la consolidación final 00–11. La revisión de la fase 11 sigue siendo la entrada a Android.
 
+[Puesta en funcionamiento de Lugares](phase-08-places.md#puesta-en-funcionamiento). Reparación del esquema, activación sencilla del mapa detallado y reconocimiento aproximado local.
+
 ## Fases anteriores
 
 La base funcional y el diseño se aprobaron en **v0.1.0**. Las fases **00** (consolidación técnica), **01** (navegación cronológica) y **02** (carpetas virtuales y álbumes) están completas. [Publicación de referencia v0.3.0](https://github.com/julidiossa20/photos/releases/tag/v0.3.0)

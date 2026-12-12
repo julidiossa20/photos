@@ -38,6 +38,7 @@ export const mapSettingsSchema = z
     geocoder: z.enum(['none', 'photon']),
     allowGeocoding: z.boolean(),
     automatic: z.boolean(),
+    recognizeLocal: z.boolean().optional(),
   })
   .refine(({ tiles, allowTiles }) => !allowTiles || tiles === 'openfreemap')
   .refine(
@@ -47,6 +48,7 @@ export const mapSettingsSchema = z
   );
 export type MapSettings = z.infer<typeof mapSettingsSchema>;
 export type MapStatus = MapSettings & {
+  recognizeLocal: boolean;
   photonConfigured: boolean;
   backfill: boolean;
 };
@@ -62,7 +64,7 @@ export const placeLabelSchema = z.strictObject({
   street: text,
   houseNumber: text,
   precision: text,
-  source: z.literal('photon'),
+  source: z.enum(['photon', 'natural-earth']),
   resolvedAt: z.iso.datetime(),
 });
 export type PlaceLabel = z.infer<typeof placeLabelSchema>;

@@ -4,6 +4,10 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./natural-earth": {
+      "types": "./dist/natural-earth.d.ts",
+      "default": "./dist/natural-earth.js"
+    },
     ".": {
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"

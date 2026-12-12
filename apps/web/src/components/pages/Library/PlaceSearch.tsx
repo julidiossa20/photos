@@ -1,24 +1,16 @@
+import { naturalEarthPlaces } from '@photos/shared/natural-earth';
 import type { FormEvent } from 'react';
 import { useEffect, useRef, useState } from 'react';
 import { api, errorMessage } from '../../../services/api';
 import { Button } from '../../core/Button';
 import { Feedback } from '../../core/Feedback';
 import type { MapCamera } from './MapCanvas';
-import atlas from './naturalEarth.json';
 import styles from './PlacesPage.module.css';
 
-type Town = [
-  name: string,
-  alias: string,
-  region: string,
-  longitude: number,
-  latitude: number,
-  zoom: number,
-];
 type Result = MapCamera & { name: string };
 const normalized = (name: string) =>
   name.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').trim();
-const towns = (atlas.places as Town[]).map(
+const towns = naturalEarthPlaces.map(
   ([name, alias, region, longitude, latitude, zoom]) => ({
     country: normalized(region),
     search: normalized(`${name} ${alias} ${region}`),

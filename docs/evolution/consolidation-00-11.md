@@ -53,3 +53,7 @@ El pre-commit conserva la copia del índice. Ahora trata los diagnósticos infor
 Pasaron 97 pruebas rápidas y 55 de integración con PostgreSQL 18. El repositorio temporal de Git for Windows permitió preparar cambios válidos y bloqueó formato, lint informativo, tipos, pruebas y lockfile inválido. Se ejecutó con las deprecaciones de Node tratadas como errores.
 
 La [ficha de Lugares](phase-08-places.md) y el [registro de pendientes](pending-fixes.md) reúnen la cobertura y las verificaciones restantes.
+
+## Puesta en funcionamiento de Lugares
+
+Los registros de PostgreSQL 18 de la instalación mostraron `42703` al guardar la configuración. La primera migración de mapas ya figuraba aplicada y la tabla carecía de `automatic_since`. El SQL original preparó correctamente todos sus parámetros con el esquema completo. La migración `1760000029000` incorpora la columna ausente si hace falta y conserva las preferencias existentes. La API sigue verificando modo Administrador y consentimiento independiente. [Validación y capturas](phase-08-places.md#puesta-en-funcionamiento)

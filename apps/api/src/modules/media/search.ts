@@ -25,7 +25,7 @@ export function mediaSearchConditions(
         OR strpos(lower(item.metadata->>'title'), lower(${term})) > 0
         OR EXISTS (
           SELECT 1 FROM media_geocodes geo WHERE geo.owner_id = item.owner_id AND geo.media_id = item.id
-            AND geo.point = (${locationPoint('item')}) AND geo.status = 'resolved'
+            AND geo.point = (${locationPoint('item')}) AND geo.label IS NOT NULL
             AND strpos(lower(concat_ws(' ',geo.label->>'name',geo.label->>'country',geo.label->>'region',
               geo.label->>'province',geo.label->>'municipality',geo.label->>'locality',geo.label->>'street')), lower(${term})) > 0))`,
     );

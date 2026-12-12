@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Reparada la configuración de mapas en bases que ya habían aplicado la primera migración. El mapa básico muestra nombres, el detallado puede reintentarse y Photos reconoce países y ciudades cercanas sin configurar un servicio externo.
+
 - Lugares incorpora MapLibre, agrupaciones por región, filtros, una galería sincronizada y edición geográfica desde el visor. La cartografía detallada y la resolución de ubicaciones tienen permisos independientes.
 - La espera progresiva de inicio de sesión persiste en PostgreSQL. El pre-commit bloquea diagnósticos de lint informativos y las pruebas web detectan avisos inesperados de React.
 

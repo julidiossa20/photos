@@ -10,6 +10,7 @@ import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { useEffect, useRef, useState } from 'react';
 import { android, api } from '../../../services/api';
+import { Button } from '../../core/Button';
 import { Feedback } from '../../core/Feedback';
 import { localMap, type MapLayer, mapResource, vectorMap } from './map-style';
 import styles from './PlacesPage.module.css';
@@ -62,6 +63,8 @@ export default function MapCanvas({
   const container = useRef<HTMLDivElement>(null);
   const [map, setMap] = useState<InteractiveMap>();
   const [error, setError] = useState('');
+  const [detailError, setDetailError] = useState<'partial' | 'unavailable'>();
+  const retryMap = useRef<() => void>(undefined);
   const camera = useRef(initial);
   const callbacks = useRef({ onView, onPick, onPin });
   useEffect(() => {
@@ -74,7 +77,7 @@ export default function MapCanvas({
     try {
       instance = new InteractiveMap({
         container: container.current,
-        style: external ? vectorMap(layer) : localMap(layer),
+        style: localMap(layer),
         center: [camera.current.longitude, limitLat(camera.current.latitude)],
         zoom: camera.current.zoom,
         minZoom: -1,
@@ -97,33 +100,12 @@ export default function MapCanvas({
       );
       return;
     }
-    let usingExternal = external;
-    let failures = 0;
-    if (layer === 'dark')
-      instance.on('style.load', () => {
-        for (const style of instance.getStyle()?.layers ?? []) {
-          if (style.type !== 'symbol' || !style.layout?.['text-field'])
-            continue;
-          instance.setPaintProperty(style.id, 'text-color', '#c4d2cc');
-          instance.setPaintProperty(style.id, 'text-halo-color', '#222b28');
-        }
-      });
     const announce = () => {
       camera.current = coordinates(instance);
       callbacks.current.onView?.(visibleArea(instance), camera.current);
     };
     instance.on('moveend', announce);
     instance.once('load', announce);
-    instance.on('error', () => {
-      if (!usingExternal) return;
-      failures += 1;
-      if (instance.isStyleLoaded() && failures < 3) return;
-      usingExternal = false;
-      instance.setStyle(localMap(layer));
-      setError(
-        'La cartografía externa no está disponible. Se muestran los límites locales.',
-      );
-    });
     instance.addControl(new NavigationControl(), 'top-right');
     if (!compact) instance.addControl(new FullscreenControl(), 'top-right');
     if (callbacks.current.onPin)
@@ -136,7 +118,34 @@ export default function MapCanvas({
     const observer = new ResizeObserver(() => instance.resize());
     observer.observe(container.current);
     setMap(instance);
+    let request: AbortController | undefined;
+    setDetailError(undefined);
+    const resourceError = () => setDetailError('partial');
+    if (external) {
+      retryMap.current = () => {
+        request?.abort();
+        const active = new AbortController();
+        request = active;
+        instance.off('error', resourceError);
+        setDetailError(undefined);
+        void vectorMap(layer, active.signal).then(
+          (style) => {
+            if (active.signal.aborted) return;
+            instance.on('error', resourceError);
+            instance.setStyle(style, { diff: false });
+          },
+          () => {
+            if (active.signal.aborted) return;
+            instance.setStyle(localMap(layer), { diff: false });
+            setDetailError('unavailable');
+          },
+        );
+      };
+      retryMap.current();
+    }
     return () => {
+      request?.abort();
+      retryMap.current = undefined;
       observer.disconnect();
       instance.remove();
     };
@@ -207,6 +216,18 @@ export default function MapCanvas({
   return (
     <>
       {error && <Feedback error>{error}</Feedback>}
+      {external && detailError && (
+        <div className={styles.toolbar}>
+          <Feedback error>
+            {detailError === 'partial'
+              ? 'Algunos detalles del mapa no se pudieron cargar.'
+              : 'El mapa detallado no está disponible. Se muestra el mapa básico.'}
+          </Feedback>
+          <Button variant="secondary" onClick={() => retryMap.current?.()}>
+            Reintentar mapa detallado
+          </Button>
+        </div>
+      )}
       <div
         className={compact ? styles.miniMap : styles.canvas}
         ref={container}

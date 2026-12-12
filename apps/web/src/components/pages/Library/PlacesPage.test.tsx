@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+
+import type { MediaBounds, PhotoPlace } from '@photos/shared';
 import { type MediaItem, parseMediaArea } from '@photos/shared';
 import {
   cleanup,
@@ -7,14 +9,14 @@ import {
   screen,
   waitFor,
 } from '@testing-library/react';
+import { useEffect } from 'react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, expect, it, vi } from 'vitest';
 import { api } from '../../../services/api';
+import type { MapCamera, MapCommand } from './MapCanvas';
+import { MapSettingsDialog } from './MapSettingsDialog';
 import { MetadataEditor } from './MetadataEditor';
 import PlacesPage from './PlacesPage';
-import type { MapCamera, MapCommand } from './MapCanvas';
-import type { MediaBounds, PhotoPlace } from '@photos/shared';
-import { useEffect } from 'react';
 
 vi.mock('./MapCanvas', () => ({
   default: function MapStub({
@@ -57,6 +59,50 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+it('activa el mapa externo sin autorizar el servicio de direcciones', async () => {
+  const save = vi.spyOn(api, 'saveMapSettings').mockResolvedValue(undefined);
+  const onSaved = vi.fn();
+  render(
+    <MapSettingsDialog
+      settings={{
+        tiles: 'local',
+        theme: 'system',
+        allowTiles: false,
+        geocoder: 'none',
+        allowGeocoding: false,
+        automatic: false,
+        recognizeLocal: true,
+        photonConfigured: false,
+        backfill: false,
+      }}
+      onSaved={onSaved}
+      onClose={vi.fn()}
+    />,
+  );
+  expect(
+    screen.getByRole('checkbox', { name: /Identificar dónde/ }),
+  ).toHaveProperty('checked', true);
+  fireEvent.click(
+    screen.getByRole('checkbox', { name: /Autorizar y activar/ }),
+  );
+  fireEvent.change(screen.getByRole('combobox', { name: 'Apariencia' }), {
+    target: { value: 'dark' },
+  });
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Guardar configuración' }),
+  );
+  await waitFor(() => expect(onSaved).toHaveBeenCalledOnce());
+  expect(save).toHaveBeenCalledWith({
+    tiles: 'openfreemap',
+    theme: 'dark',
+    allowTiles: true,
+    geocoder: 'none',
+    allowGeocoding: false,
+    automatic: false,
+    recognizeLocal: true,
+  });
+});
+
 it('abre un grupo en la galería y centra el mapa con una búsqueda local', async () => {
   vi.spyOn(api, 'mapSettings').mockResolvedValue({
     tiles: 'local',
@@ -65,6 +111,7 @@ it('abre un grupo en la galería y centra el mapa con una búsqueda local', asyn
     geocoder: 'none',
     allowGeocoding: false,
     automatic: false,
+    recognizeLocal: true,
     photonConfigured: false,
     backfill: false,
   });

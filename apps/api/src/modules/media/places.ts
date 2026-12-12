@@ -96,9 +96,10 @@ export async function geographicHierarchy(
   const { where, parameters } = geographicRows(owner, search);
   const bind = (value: string) => `$${parameters.push(value)}`;
   // Skip unavailable administrative levels while preserving the identities of ancestors.
-  const ordered = levels
-    .map((level) => `NULLIF(geo.label->>'${level}','')`)
-    .join(', ');
+  const ordered = [
+    ...levels.map((level) => `NULLIF(geo.label->>'${level}','')`),
+    "CASE WHEN geo.label->>'source' = 'natural-earth' AND geo.label->>'precision' = 'nearby-city' THEN geo.label->>'name' END",
+  ].join(', ');
   const hierarchy = `ARRAY(SELECT value FROM unnest(ARRAY[${ordered}]) WITH ORDINALITY AS entry(value, position)
     WHERE value IS NOT NULL ORDER BY position)`;
   const length = path.length;
@@ -110,7 +111,7 @@ export async function geographicHierarchy(
     WITH places AS (
       SELECT item.id, ${longitude} AS longitude, ${latitude} AS latitude, ${hierarchy} AS path
       FROM media item JOIN media_geocodes geo ON geo.owner_id = item.owner_id AND geo.media_id = item.id
-        AND geo.point = (${locationPoint('item')}) AND geo.status = 'resolved'
+        AND geo.point = (${locationPoint('item')}) AND geo.label IS NOT NULL
       WHERE ${where}
     )
     SELECT path[${length + 1}] AS name, min(id::text) AS "coverId", count(*)::integer AS count,

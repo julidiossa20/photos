@@ -37,6 +37,15 @@ Los datos sintéticos se agruparon en cinco recuerdos en Antioquia. Una consulta
 
 El servicio de direcciones se verificó con una instancia de pruebas que responde con el contrato de Photon. El proveedor privado de una instalación se valida cuando el propietario lo configure y autorice.
 
+## Puesta en funcionamiento
+
+- Los logs de PostgreSQL 18.7 identificaron `42703` por la columna `automatic_since` ausente en una base con la primera migración registrada. Se reprodujo el HTTP 500 con una base sintética equivalente. La nueva migración conserva las preferencias y permite guardar y recargar con el rol `photos_app`.
+- Chromium verificó Países y ciudades en el mapa básico. Con OpenFreeMap autorizado, el recorrido Colombia → Antioquia → Medellín → calles comprobó las etiquetas y edificios renderizados, teselas, fuentes, sprites, miniaturas y los temas claro y oscuro. Un miembro vio únicamente sus cinco recuerdos autorizados.
+- Un fallo simulado del estilo mostró el mapa básico con reintento. Un fallo de una tesela mantuvo el estilo detallado. Ambos se recuperaron sin perder la vista. Las solicitudes se sirvieron por la API de Photos.
+- La prueba focalizada de PostgreSQL comprobó que el reconocimiento «Cerca de Medellín» conserva el país y deja el municipio y la dirección vacíos. También cubrió el permiso familiar, ausencia de consultas externas sin consentimiento y la resolución detallada y su caché con una respuesta de prueba de Photon. Las pruebas del reconocimiento local incluyen Madrid, París, una zona rural y alta mar.
+
+[Activación](../evidence/phase-08/mapas-activacion.png) · [Calles de Medellín](../evidence/phase-08/medellin-calles.png) · [Tema oscuro móvil](../evidence/phase-08/mapas-antioquia-oscuro.png) · [Configurar Photon privado](../adr/025-cartografia-y-geocodificacion.md#configurar-photon-privado)
+
 ## Seguimiento
 
 La [tabla de progreso](progress.md) registra la revisión y aprobación. Las verificaciones ampliadas figuran en [Correcciones diferidas](pending-fixes.md).

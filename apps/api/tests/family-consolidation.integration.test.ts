@@ -244,6 +244,66 @@ it.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
         allowGeocoding: true,
         automatic: false,
       };
+      await db.undoLastMigration();
+      await db.query('ALTER TABLE map_preferences DROP COLUMN automatic_since');
+      await expect(
+        db.query(
+          'UPDATE map_preferences SET automatic=$1, automatic_since=CASE WHEN $1 AND NOT automatic THEN now() ELSE automatic_since END WHERE singleton',
+          [false],
+        ),
+      ).rejects.toMatchObject({ driverError: { code: '42703' } });
+      await admin.agent
+        .patch(`${prefix}/media/maps/settings`)
+        .set(csrf)
+        .send({
+          ...settings,
+          geocoder: 'none',
+          allowGeocoding: false,
+        })
+        .expect(500);
+      await migrateTestDatabase(db);
+      await admin.agent
+        .patch(`${prefix}/media/maps/settings`)
+        .set(csrf)
+        .send({
+          ...settings,
+          tiles: 'openfreemap',
+          theme: 'dark',
+          allowTiles: true,
+          geocoder: 'none',
+          allowGeocoding: false,
+          recognizeLocal: true,
+        })
+        .expect(204);
+      await admin.agent
+        .get(`${prefix}/media/maps/settings`)
+        .expect(200)
+        .expect(({ body }) => {
+          expect(body).toMatchObject({
+            tiles: 'openfreemap',
+            theme: 'dark',
+            allowTiles: true,
+            recognizeLocal: true,
+            allowGeocoding: false,
+          });
+        });
+      await admin.agent
+        .get(`${prefix}/media/maps/asset`)
+        .query({ path: '/unexpected.json' })
+        .expect(404);
+      await first.agent
+        .get(`${prefix}/media/maps/check`)
+        .query({ service: 'tiles' })
+        .expect(403);
+      await admin.agent
+        .patch(`${prefix}/media/maps/settings`)
+        .set(csrf)
+        .send({
+          ...settings,
+          geocoder: 'none',
+          allowGeocoding: false,
+        })
+        .expect(204);
       await first.agent
         .patch(`${prefix}/media/maps/settings`)
         .set(csrf)
@@ -257,9 +317,45 @@ it.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
         .get(`${prefix}/media/maps/search`)
         .query({ q: 'Medellín' })
         .expect(403);
-      expect(
-        await processNextGeocode(restricted, config.PHOTOS_PHOTON_URL),
-      ).toBe(false);
+      const noExternal = vi.spyOn(globalThis, 'fetch');
+      try {
+        await admin.agent
+          .get(`${prefix}/media/maps/check`)
+          .query({ service: 'tiles' })
+          .expect(409);
+        await admin.agent
+          .get(`${prefix}/media/maps/check`)
+          .query({ service: 'geocoding' })
+          .expect(409);
+        expect(await processNextGeocode(restricted)).toBe(true);
+        expect(noExternal).not.toHaveBeenCalled();
+      } finally {
+        noExternal.mockRestore();
+      }
+      await first.agent
+        .get(`${prefix}/media/${photo}/map-location`)
+        .expect(200)
+        .expect(({ body }) => {
+          expect(body.label).toMatchObject({
+            name: 'Cerca de Medellín',
+            country: 'Colombia',
+            municipality: null,
+            street: null,
+            source: 'natural-earth',
+          });
+        });
+      await withoutFolders.agent
+        .get(`${prefix}/media/${photo}/map-location`)
+        .expect(404);
+      await first.agent
+        .get(`${prefix}/media/maps/hierarchy`)
+        .query({ path: JSON.stringify(['Colombia']) })
+        .expect(200)
+        .expect(({ body }) => {
+          expect(body).toEqual([
+            expect.objectContaining({ name: 'Cerca de Medellín', count: 1 }),
+          ]);
+        });
       const fetch = vi.fn(
         async () =>
           new Response(
@@ -295,7 +391,7 @@ it.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
           await processNextGeocode(restricted, config.PHOTOS_PHOTON_URL),
         ).toBe(true);
         const [last] = await db.query(
-          'SELECT count(*)::integer AS total FROM geocode_cache',
+          "SELECT count(*)::integer AS total FROM geocode_cache WHERE provider NOT LIKE 'natural-earth-%'",
         );
         expect(last.total).toBe(1);
         await db.query(

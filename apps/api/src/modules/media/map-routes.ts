@@ -1,7 +1,7 @@
 import {
+  type MapSettings,
   mapSettingsSchema,
   mediaSearchFields,
-  type MapSettings,
   type PlaceLabel,
 } from '@photos/shared';
 import type { Router } from 'express';
@@ -17,6 +17,7 @@ import {
 } from '../family/scope.js';
 import { findMedia } from './catalog.js';
 import { locationPoint } from './geography-sql.js';
+import { recognizeLocalPlace } from './local-geocoder.js';
 import { askPhoton, openFreeMapAsset } from './map-providers.js';
 import { mediaRequestLimit } from './organization-routes.js';
 import { geographicBounds, geographicHierarchy } from './places.js';
@@ -31,8 +32,12 @@ export const placesFilters = z.strictObject(filters);
 const empty = z.strictObject({});
 
 async function preferences(db: DataSource) {
-  const [settings]: (MapSettings & { backfill: boolean })[] = await db.query(
-    `SELECT tiles,theme,allow_tiles AS "allowTiles",geocoder,allow_geocoding AS "allowGeocoding",automatic,backfill
+  const [settings]: (MapSettings & {
+    backfill: boolean;
+    recognizeLocal: boolean;
+  })[] = await db.query(
+    `SELECT tiles,theme,allow_tiles AS "allowTiles",geocoder,allow_geocoding AS "allowGeocoding",automatic,
+     recognize_local AS "recognizeLocal",backfill
      FROM map_preferences WHERE singleton`,
   );
   if (!settings)
@@ -61,7 +66,11 @@ export function mountMaps(router: Router, db: DataSource, config: Config) {
     administer();
     parseInput(empty, req.query);
     const data = parseInput(mapSettingsSchema, req.body);
-    if (data.allowGeocoding && !config.PHOTOS_PHOTON_URL)
+    if (
+      data.allowGeocoding &&
+      !config.PHOTOS_PHOTON_URL &&
+      !(await preferences(db)).allowGeocoding
+    )
       throw new HttpError(
         409,
         'NO_GEOCODER',
@@ -69,8 +78,9 @@ export function mountMaps(router: Router, db: DataSource, config: Config) {
       );
     await db.query(
       `UPDATE map_preferences SET tiles=$1,theme=$2,allow_tiles=$3,geocoder=$4,allow_geocoding=$5,
-      automatic=$6, automatic_since=CASE WHEN $6 AND NOT automatic THEN now() ELSE automatic_since END,
-      backfill=backfill AND $5, updated_at=now() WHERE singleton`,
+      automatic=$6::boolean, automatic_since=CASE WHEN $6::boolean AND NOT automatic THEN now() ELSE automatic_since END,
+      backfill=backfill AND $5::boolean, recognize_local=COALESCE($7::boolean,recognize_local),
+      updated_at=now() WHERE singleton`,
       [
         data.tiles,
         data.theme,
@@ -78,6 +88,7 @@ export function mountMaps(router: Router, db: DataSource, config: Config) {
         data.geocoder,
         data.allowGeocoding,
         data.automatic,
+        data.recognizeLocal ?? null,
       ],
     );
     res.sendStatus(204);
@@ -141,6 +152,39 @@ export function mountMaps(router: Router, db: DataSource, config: Config) {
       );
     res.json(await askPhoton(config.PHOTOS_PHOTON_URL, { query: q }));
   });
+  router.get('/maps/check', mediaRequestLimit(10), async (req, res) => {
+    administer();
+    const { service } = parseInput(
+      z.strictObject({ service: z.enum(['tiles', 'geocoding']) }),
+      req.query,
+    );
+    const settings = await preferences(db);
+    if (
+      service === 'tiles' &&
+      settings.tiles === 'openfreemap' &&
+      settings.allowTiles
+    ) {
+      await openFreeMapAsset('/styles/liberty');
+      await openFreeMapAsset('/planet');
+    } else if (
+      service === 'geocoding' &&
+      settings.geocoder === 'photon' &&
+      settings.allowGeocoding &&
+      config.PHOTOS_PHOTON_URL
+    ) {
+      await askPhoton(config.PHOTOS_PHOTON_URL, {
+        latitude: 6.25,
+        longitude: -75.57,
+      });
+    } else {
+      throw new HttpError(
+        409,
+        'MAP_SERVICE_DISABLED',
+        'Guarda y autoriza el servicio antes de comprobar la conexión.',
+      );
+    }
+    res.sendStatus(204);
+  });
   router.get('/maps/bounds', async (req, res) => {
     res.json(
       await geographicBounds(
@@ -190,6 +234,12 @@ export function mountMaps(router: Router, db: DataSource, config: Config) {
         WHERE item.owner_id=$1 AND item.id=$2 AND geo.point=(${locationPoint('item')})`,
         [owner, id],
       );
+    const point = item.metadata.location;
+    const label =
+      result?.label ??
+      (point && (await preferences(db)).recognizeLocal
+        ? recognizeLocalPlace(point.latitude, point.longitude)
+        : null);
     const original =
       currentFamily()?.role === 'administrator'
         ? (item.metadata.candidates.location.find(
@@ -199,8 +249,8 @@ export function mountMaps(router: Router, db: DataSource, config: Config) {
     res.json({
       location: item.metadata.location,
       original,
-      label: result?.label ?? null,
-      status: result?.status ?? 'unknown',
+      label,
+      status: label ? 'resolved' : (result?.status ?? 'unknown'),
       revision: item.metadata_revision,
     });
   });

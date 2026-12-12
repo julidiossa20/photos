@@ -8,7 +8,7 @@ const assets = [
   /^\/planet$/,
   /^\/planet\/\d{8}_\d{6}_pt\/\d{1,2}\/\d{1,8}\/\d{1,8}\.pbf$/,
   /^\/natural_earth\/ne2sr\/\d{1,2}\/\d{1,8}\/\d{1,8}\.png$/,
-  /^\/sprites\/[a-z\d_-]+\/[a-z\d_-]+(?:@2x)?\.(?:png|json)$/i,
+  /^\/sprites\/ofm_[a-f\d]+\/ofm(?:@2x)?\.(?:png|json)$/,
   /^\/fonts\/[\p{L}\d ,_-]+\/\d+-\d+\.pbf$/u,
 ];
 

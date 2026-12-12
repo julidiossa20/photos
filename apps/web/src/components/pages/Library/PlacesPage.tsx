@@ -16,13 +16,13 @@ import { Button } from '../../core/Button';
 import { Feedback } from '../../core/Feedback';
 import { PageHeading } from '../../core/PageHeading';
 import { HelpLink } from '../Help/HelpLink';
-import { MediaImage } from './MediaImage';
 import type { MapCamera, MapCommand } from './MapCanvas';
 import { MapSettingsDialog } from './MapSettingsDialog';
+import { MediaImage } from './MediaImage';
 import { PlaceSearch } from './PlaceSearch';
 import { PlacesGallery } from './PlacesGallery';
-import { useMapColor } from './useMapColor';
 import styles from './PlacesPage.module.css';
+import { useMapColor } from './useMapColor';
 
 const MapCanvas = lazy(() => import('./MapCanvas'));
 const world = '-180,-90,180,90';
@@ -250,7 +250,7 @@ export default function PlacesPage() {
           <>
             {canManageLibrary() && settings && (
               <Button variant="secondary" onClick={() => setConfigure(true)}>
-                Mapas y ubicaciones
+                {external ? 'Mapas y ubicaciones' : 'Activar mapa detallado'}
               </Button>
             )}
             <HelpLink article="places" topic="Lugares" />
@@ -354,11 +354,13 @@ export default function PlacesPage() {
           </Button>
         </Feedback>
       )}
-      {canManageLibrary() && settings?.backfill && (
-        <Feedback>
-          Photos está resolviendo ubicaciones en segundo plano.
-        </Feedback>
-      )}
+      {canManageLibrary() &&
+        settings?.photonConfigured &&
+        settings.backfill && (
+          <Feedback>
+            Photos está resolviendo ubicaciones en segundo plano.
+          </Feedback>
+        )}
       <div className={styles.explorer} data-expanded={expanded}>
         <section className={styles.mapSection} aria-label="Explorar el mapa">
           <Suspense fallback={<Feedback>Cargando mapa…</Feedback>}>
@@ -376,7 +378,9 @@ export default function PlacesPage() {
               pin={state?.mediaLocation}
             />
           </Suspense>
-          {!external && <small>Límites mundiales de Natural Earth.</small>}
+          {!external && (
+            <small>Países y ciudades principales · Natural Earth</small>
+          )}
         </section>
         <section
           className={styles.galleryPanel}
@@ -390,7 +394,9 @@ export default function PlacesPage() {
               <p>
                 {total === undefined
                   ? 'Consultando la región visible…'
-                  : `${fmt.format(total)} recuerdos en la región visible`}
+                  : total === 1
+                    ? '1 recuerdo en la región visible'
+                    : `${fmt.format(total)} recuerdos en la región visible`}
               </p>
             </div>
             <Button

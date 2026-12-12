@@ -173,10 +173,10 @@ export async function restoreLibrary(
             await insert(manager, owner, 'media', media);
             if (geocode && media.metadata.location)
               await manager.query(
-                `INSERT INTO media_geocodes(owner_id,media_id,point,status,label)
-                  SELECT owner_id,id,(${locationPoint('item')}),'resolved',$3
+                `INSERT INTO media_geocodes(owner_id,media_id,point,status,label,provider)
+                  SELECT owner_id,id,(${locationPoint('item')}),'resolved',$3,$4
                   FROM media item WHERE owner_id=$1 AND id=$2`,
-                [owner, media.id, geocode],
+                [owner, media.id, geocode, geocode.source],
               );
             await insert(manager, owner, 'processing_jobs', {
               media_id: media.id,

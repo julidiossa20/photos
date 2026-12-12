@@ -1028,6 +1028,11 @@ export function createApi({
       }),
     mapAsset: (path: string) =>
       `${base}/media/maps/asset?${new URLSearchParams({ path })}`,
+    checkMapConnection: (service: 'tiles' | 'geocoding') =>
+      authenticated<void>(
+        `/media/maps/check?${new URLSearchParams({ service })}`,
+        {},
+      ),
     searchMapAddress: (q: string, signal?: AbortSignal) =>
       authenticated<PlaceMatch[]>(
         `/media/maps/search?${new URLSearchParams({ q })}`,

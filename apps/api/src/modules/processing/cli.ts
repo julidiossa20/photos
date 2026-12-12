@@ -38,18 +38,16 @@ try {
         }
       };
       const workers = Array.from({ length: concurrency }, run);
-      if (config.PHOTOS_PHOTON_URL) {
-        workers.push(
-          (async () => {
-            while (!controller.signal.aborted) {
-              await processNextGeocode(db, config.PHOTOS_PHOTON_URL);
-              await delay(4000, undefined, { signal: controller.signal }).catch(
-                () => undefined,
-              );
-            }
-          })(),
-        );
-      }
+      workers.push(
+        (async () => {
+          while (!controller.signal.aborted) {
+            await processNextGeocode(db, config.PHOTOS_PHOTON_URL);
+            await delay(4000, undefined, { signal: controller.signal }).catch(
+              () => undefined,
+            );
+          }
+        })(),
+      );
       try {
         await Promise.all(workers);
       } finally {
