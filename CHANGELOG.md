@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Lugares conserva el GPS exacto al importar y mostrar marcadores individuales. La revisión administrativa identifica fuentes contradictorias y permite simular reparaciones por lotes sobre originales verificados.
+
 - Reparada la configuración de mapas en bases que ya habían aplicado la primera migración. El mapa básico muestra nombres, el detallado puede reintentarse y Photos reconoce países y ciudades cercanas sin configurar un servicio externo.
 
 - Lugares incorpora MapLibre, agrupaciones por región, filtros, una galería sincronizada y edición geográfica desde el visor. La cartografía detallada y la resolución de ubicaciones tienen permisos independientes.

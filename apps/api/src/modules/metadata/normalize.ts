@@ -4,6 +4,12 @@ import {
   mediaMetadataSchema,
 } from '@photos/shared';
 import { embeddedCapture, unixSeconds } from './dates.js';
+import {
+  extractLocations,
+  type Location,
+  locationsConflict,
+  selectLocation,
+} from './location.js';
 
 type Fields = Record<string, unknown>;
 type Capture = NonNullable<MediaMetadata['capturedAt']>;
@@ -15,7 +21,6 @@ export function selectCapture(candidates: Capture[]) {
     null
   );
 }
-type Location = NonNullable<MediaMetadata['location']>;
 type Description = NonNullable<MediaMetadata['description']>;
 
 const fields = (value: unknown): Fields =>
@@ -37,34 +42,6 @@ const dimension = (value: unknown) => {
 };
 const present = <T>(value: T | null): value is T => value !== null;
 
-function location(
-  value: unknown,
-  source: Location['source'],
-  zeroMeansMissing = false,
-): Location | null {
-  const data = fields(value);
-  const latitude = number(data.latitude);
-  const longitude = number(data.longitude);
-  const altitude = number(data.altitude);
-  if (
-    latitude === null ||
-    Math.abs(latitude) > 90 ||
-    longitude === null ||
-    Math.abs(longitude) > 180
-  )
-    return null;
-  if (
-    zeroMeansMissing &&
-    latitude === 0 &&
-    longitude === 0 &&
-    [altitude, number(data.latitudeSpan), number(data.longitudeSpan)].every(
-      (part) => part === null || part === 0,
-    )
-  )
-    return null;
-  return { latitude, longitude, altitude, source };
-}
-
 function describe(
   value: unknown,
   source: Description['source'],
@@ -77,26 +54,6 @@ function frameRate(value: unknown) {
   const [numerator, denominator] = text(value)?.split('/') ?? [];
   const result = Number(numerator) / Number(denominator);
   return Number.isFinite(result) && result > 0 ? result : null;
-}
-
-function videoLocation(tags: Fields) {
-  const value = text(
-    tags.location ?? tags['com.apple.quicktime.location.ISO6709'],
-  );
-  const match =
-    /^([+-]\d+(?:\.\d+)?)([+-]\d+(?:\.\d+)?)([+-]\d+(?:\.\d+)?)?\/?$/.exec(
-      value ?? '',
-    );
-  return match
-    ? location(
-        {
-          latitude: match[1]?.replace(/^\+/, ''),
-          longitude: match[2]?.replace(/^\+/, ''),
-          altitude: match[3]?.replace(/^\+/, ''),
-        },
-        'quicktime',
-      )
-    : null;
 }
 
 type MetadataInput = {
@@ -157,20 +114,15 @@ export function normalizeMetadata({
     // Container dates are candidates only when the offset is explicit.
     embeddedCapture(tags.creation_time, 'quicktime'),
   ].filter(present);
-  const locations = [
-    location(edits?.location, 'user'),
-    location(google.geoData, 'takeout.geoData', true),
-    location(google.geoDataExif, 'takeout.geoDataExif', true),
-    location(
-      {
-        latitude: exif['Composite:GPSLatitude'],
-        longitude: exif['Composite:GPSLongitude'],
-        altitude: exif['Composite:GPSAltitude'],
-      },
-      'exif',
-    ),
-    videoLocation(tags),
-  ].filter(present);
+  const { values: locations, invalid: invalidLocationSources } =
+    extractLocations(
+      exif,
+      mime === 'video/mp4'
+        ? [tags, ...tracks.map((track) => fields(track.tags))]
+        : [],
+      google,
+      edits?.location,
+    );
   const descriptions = [
     describe(edits?.description, 'user'),
     describe(google.description, 'takeout.description'),
@@ -178,7 +130,7 @@ export function normalizeMetadata({
     describe(exif['XMP-dc:Description'], 'xmp'),
   ].filter(present);
   const selectedCapture = selectCapture(capturedAt);
-  const selectedLocation = locations[0] ?? null;
+  const selectedLocation = selectLocation(locations);
   const selectedDescription = descriptions[0] ?? null;
   const conflicts: MediaMetadata['conflicts'] = [];
   const instant = Date.parse(selectedCapture?.instant ?? '');
@@ -188,18 +140,7 @@ export function normalizeMetadata({
     )
   )
     conflicts.push('capturedAt');
-  if (
-    selectedLocation &&
-    locations.some(
-      (entry) =>
-        Math.abs(entry.latitude - selectedLocation.latitude) > 0.000001 ||
-        Math.abs(entry.longitude - selectedLocation.longitude) > 0.000001 ||
-        (entry.altitude !== null &&
-          selectedLocation.altitude !== null &&
-          Math.abs(entry.altitude - selectedLocation.altitude) > 1),
-    )
-  )
-    conflicts.push('location');
+  if (locationsConflict(locations)) conflicts.push('location');
   if (
     selectedDescription &&
     descriptions.some((entry) => entry.text !== selectedDescription.text)
@@ -242,6 +183,7 @@ export function normalizeMetadata({
     deviceType:
       device === 'ANDROID_PHONE' || device === 'IOS_PHONE' ? device : null,
     location: selectedLocation,
+    ...(invalidLocationSources.length ? { invalidLocationSources } : {}),
     width: dimension(
       videoTrack?.width ?? exif['File:ImageWidth'] ?? exif['PNG:ImageWidth'],
     ),

@@ -1,9 +1,11 @@
+import { z } from 'zod';
 import { readConfig } from '../../config/env.js';
 import { makeDataSource } from '../../database/data-source.js';
 import { maintenanceCatalog } from '../family/maintenance.js';
 import { importLooseFiles } from '../imports/loose-files.js';
 import { inspectLibraryStorage } from '../storage/reconcile.js';
 import { storageSettings } from '../storage/settings.js';
+import { reviewGpsBatch } from './gps-repair.js';
 import { recoverLegacyCatalog } from './recover-legacy.js';
 import { reconcileMetadataSnapshots } from './snapshots.js';
 
@@ -40,6 +42,24 @@ try {
           await recoverLegacyCatalog(db, storage, args[0], args[1]),
         ),
       );
+    } else if (command === 'gps-preview' || command === 'gps-apply') {
+      const [actor, cursor, count, token, ...extra] = args;
+      if (extra.length || (command === 'gps-apply') !== Boolean(token))
+        throw new Error('Confirma un lote previamente simulado.');
+      const report = await reviewGpsBatch(
+        db,
+        storage,
+        z.uuid().parse(actor),
+        cursor === '-' ? null : z.uuid().parse(cursor),
+        z.coerce.number().int().min(1).max(25).parse(count),
+        token
+          ? z
+              .string()
+              .regex(/^[a-f0-9]{64}$/)
+              .parse(token)
+          : undefined,
+      );
+      console.log(JSON.stringify(report, null, 2));
     } else if (command === 'add') {
       const [ownerId, batchId, ...inputs] = args;
       if (!ownerId || !batchId || !inputs.length)
@@ -70,7 +90,7 @@ try {
   }
 } catch {
   console.error(
-    'Comprueba PostgreSQL y el volumen. Uso: catalog inspect, catalog reconcile [--rebuild] o catalog add <administrador> <lote> <archivos-o-carpetas> o catalog recover-legacy <administrador> <catálogo-histórico>.',
+    'Comprueba PostgreSQL y el volumen. Para GPS usa catalog gps-preview <administrador> <cursor|-> <1-25> o catalog gps-apply <administrador> <cursor|-> <1-25> <confirmación>. Si el lote cambió, vuelve a simularlo.',
   );
   process.exitCode = 1;
 }

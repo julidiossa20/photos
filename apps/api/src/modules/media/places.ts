@@ -5,7 +5,12 @@ import {
   parseMediaArea,
 } from '@photos/shared';
 import type { DataSource } from 'typeorm';
-import { latitude, locationPoint, longitude } from './geography-sql.js';
+import {
+  latitude,
+  locationPoint,
+  longitude,
+  validLocation,
+} from './geography-sql.js';
 import { mediaSearchConditions } from './search.js';
 import { libraryVisibility } from './timeline.js';
 
@@ -17,6 +22,7 @@ function geographicRows(owner: string, search: MediaSearch) {
   );
   const where = `item.owner_id = $1 AND ${libraryVisibility}
     AND item.metadata->'location'->>'longitude' IS NOT NULL
+    AND (${validLocation('item')})
     ${conditions.map((condition) => `AND ${condition}`).join(' ')}`;
   return { parameters, where };
 }
@@ -30,36 +36,48 @@ export async function listPhotoPlaces(
   const bounds = parseMediaArea(area);
   if (!bounds) return [];
   const [west, south, east, north] = bounds;
-  const target = Math.max((east - west) / 12, (north - south) / 6, 0.00006);
+  const wrapped = west > east;
+  const target = Math.max(
+    (east - west + (wrapped ? 360 : 0)) / 12,
+    (north - south) / 6,
+    0.00006,
+  );
   const step = 30 / 2 ** Math.max(0, Math.floor(Math.log2(30 / target)));
   const { parameters, where } = geographicRows(owner, { ...search, area });
   const cell = `$${parameters.push(String(step))}::float8`;
-  const rows: (Omit<PhotoPlace, 'area'> & { x: number; y: number })[] =
-    await db.query(
-      `WITH located AS (
+  const segment = wrapped
+    ? `longitude >= $${parameters.push(String(west))}::float8`
+    : 'true';
+  const rows: (Omit<PhotoPlace, 'area'> & {
+    x: number;
+    y: number;
+    western_segment: boolean;
+  })[] = await db.query(
+    `WITH located AS (
         SELECT item.id, ${longitude} AS longitude, ${latitude} AS latitude,
           processing.status = 'ready' AS ready
         FROM media item LEFT JOIN processing_jobs processing
           ON processing.owner_id = item.owner_id AND processing.media_id = item.id
         WHERE ${where}
       ), cells AS (
-        SELECT *,
+        SELECT *, ${segment} AS western_segment,
           LEAST(floor(longitude / ${cell}), 180 / ${cell} - 1)::int AS x,
           LEAST(floor(latitude / ${cell}), 90 / ${cell} - 1)::int AS y
         FROM located
       )
-      SELECT x, y, avg(latitude) AS latitude, avg(longitude) AS longitude,
+      SELECT x, y, western_segment, CASE WHEN count(*) = 1 THEN min(latitude) ELSE avg(latitude) END AS latitude,
+        CASE WHEN count(*) = 1 THEN min(longitude) ELSE avg(longitude) END AS longitude,
         count(*)::integer AS count, min(id::text) AS "sampleId",
         min(id::text) FILTER (WHERE ready) AS "coverId"
-      FROM cells GROUP BY x, y ORDER BY count DESC, x, y LIMIT 180`,
-      parameters,
-    );
-  return rows.map(({ x, y, ...group }) => ({
+      FROM cells GROUP BY x, y, western_segment ORDER BY count DESC, x, y, western_segment`,
+    parameters,
+  );
+  return rows.map(({ x, y, western_segment, ...group }) => ({
     ...group,
     area: [
-      Math.max(west, x * step),
+      Math.max(wrapped && !western_segment ? -180 : west, x * step),
       Math.max(south, y * step),
-      Math.min(east, (x + 1) * step),
+      Math.min(wrapped && western_segment ? 180 : east, (x + 1) * step),
       Math.min(north, (y + 1) * step),
     ].join(','),
   }));
@@ -72,11 +90,20 @@ export async function geographicBounds(
 ): Promise<MediaBounds | null> {
   const { where, parameters } = geographicRows(owner, search);
   const [bounds] = await db.query(
-    `SELECT min(${longitude}) AS west,min(${latitude}) AS south,max(${longitude}) AS east,max(${latitude}) AS north
+    `SELECT min(${longitude}) AS west,min(${latitude}) AS south,max(${longitude}) AS east,max(${latitude}) AS north,
+      min(CASE WHEN ${longitude}<0 THEN ${longitude}+360 ELSE ${longitude} END) AS shifted_west,
+      max(CASE WHEN ${longitude}<0 THEN ${longitude}+360 ELSE ${longitude} END) AS shifted_east
       FROM media item WHERE ${where}`,
     parameters,
   );
   if (bounds?.west == null) return null;
+  if (bounds.shifted_east - bounds.shifted_west < bounds.east - bounds.west)
+    return [
+      bounds.shifted_west,
+      bounds.south,
+      bounds.shifted_east - 360,
+      bounds.north,
+    ];
   return [bounds.west, bounds.south, bounds.east, bounds.north];
 }
 

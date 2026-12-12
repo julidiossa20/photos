@@ -57,3 +57,7 @@ La [ficha de Lugares](phase-08-places.md) y el [registro de pendientes](pending-
 ## Puesta en funcionamiento de Lugares
 
 Los registros de PostgreSQL 18 de la instalación mostraron `42703` al guardar la configuración. La primera migración de mapas ya figuraba aplicada y la tabla carecía de `automatic_since`. El SQL original preparó correctamente todos sus parámetros con el esquema completo. La migración `1760000029000` incorpora la columna ausente si hace falta y conserva las preferencias existentes. La API sigue verificando modo Administrador y consentimiento independiente. [Validación y capturas](phase-08-places.md#puesta-en-funcionamiento)
+
+## Auditoría GPS
+
+Se corrigió la prioridad entre los candidatos de ubicación, la reutilización de respuestas del visor con igual revisión y la representación de grupos de recuerdos. Los nombres se vinculan al GPS efectivo exacto. La revisión de biblioteca es paginada y los cambios históricos deterministas requieren simular y confirmar cada lote. El catálogo del propietario queda pendiente de un diagnóstico autorizado. [Fase 08](phase-08-places.md#integridad-de-coordenadas-gps)

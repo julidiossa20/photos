@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { gpsFields } from './gps.js';
 import { partialCaptureSchema } from './media-organization.js';
 
 const nullableText = z.string().nullable();
@@ -23,9 +24,7 @@ const capture = z.strictObject({
   source,
 });
 const location = z.strictObject({
-  latitude: z.number().min(-90).max(90),
-  longitude: z.number().min(-180).max(180),
-  altitude: nullableNumber,
+  ...gpsFields,
   source,
 });
 const description = z.strictObject({ text: z.string().min(1), source });
@@ -51,6 +50,7 @@ export const mediaMetadataSchema = z.strictObject({
   importedAt: z.iso.datetime().nullable(),
   modifiedAt: z.iso.datetime().nullable(),
   location: location.nullable(),
+  invalidLocationSources: z.array(source).optional(),
   width: dimension,
   height: dimension,
   orientation: z.number().int().min(1).max(8).nullable(),

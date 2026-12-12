@@ -15,8 +15,10 @@ import {
   libraryOwner,
   requireFamilyAdministrator,
 } from '../family/scope.js';
+import { type Location, selectLocation } from '../metadata/location.js';
 import { findMedia } from './catalog.js';
 import { locationPoint } from './geography-sql.js';
+import { auditLocations, gpsAuditQuery } from './gps-audit.js';
 import { recognizeLocalPlace } from './local-geocoder.js';
 import { askPhoton, openFreeMapAsset } from './map-providers.js';
 import { mediaRequestLimit } from './organization-routes.js';
@@ -194,6 +196,16 @@ export function mountMaps(router: Router, db: DataSource, config: Config) {
       ),
     );
   });
+  router.get('/maps/gps-audit', async (req, res) => {
+    administer();
+    res.json(
+      await auditLocations(
+        db,
+        libraryOwner(res.locals),
+        parseInput(gpsAuditQuery, req.query),
+      ),
+    );
+  });
   router.get('/maps/hierarchy', async (req, res) => {
     const { path, ...search } = parseInput(
       z.strictObject({
@@ -231,8 +243,8 @@ export function mountMaps(router: Router, db: DataSource, config: Config) {
     const [result]: { label: PlaceLabel | null; status: string }[] =
       await db.query(
         `SELECT geo.label,geo.status FROM media item JOIN media_geocodes geo ON (item.owner_id,item.id)=(geo.owner_id,geo.media_id)
-        WHERE item.owner_id=$1 AND item.id=$2 AND geo.point=(${locationPoint('item')})`,
-        [owner, id],
+        WHERE item.owner_id=$1 AND item.id=$2 AND item.metadata_revision=$3 AND geo.point=(${locationPoint('item')})`,
+        [owner, id, item.metadata_revision],
       );
     const point = item.metadata.location;
     const label =
@@ -240,15 +252,38 @@ export function mountMaps(router: Router, db: DataSource, config: Config) {
       (point && (await preferences(db)).recognizeLocal
         ? recognizeLocalPlace(point.latitude, point.longitude)
         : null);
-    const original =
-      currentFamily()?.role === 'administrator'
-        ? (item.metadata.candidates.location.find(
-            ({ source }) => source !== 'user',
-          ) ?? null)
-        : null;
+    const admin = currentFamily()?.role === 'administrator';
+    const storedCandidates = admin ? item.metadata.candidates.location : [];
+    const original = selectLocation(
+      storedCandidates.filter(({ source }) => source !== 'user'),
+    );
+    const duplicates: { candidate: Location }[] = admin
+      ? await db.query(
+          `SELECT DISTINCT candidate FROM media_sources origin
+            CROSS JOIN LATERAL jsonb_array_elements(origin.metadata->'candidates'->'location') candidate
+            WHERE origin.owner_id=$1 AND origin.media_id=$2 ORDER BY candidate`,
+          [owner, id],
+        )
+      : [];
+    const distinct = new Map<string, Location>();
+    for (const candidate of [
+      ...storedCandidates,
+      ...duplicates.map((row) => row.candidate),
+    ]) {
+      distinct.set(
+        JSON.stringify([
+          candidate.source,
+          candidate.latitude,
+          candidate.longitude,
+          candidate.altitude,
+        ]),
+        candidate,
+      );
+    }
     res.json({
       location: item.metadata.location,
       original,
+      candidates: [...distinct.values()],
       label,
       status: label ? 'resolved' : (result?.status ?? 'unknown'),
       revision: item.metadata_revision,

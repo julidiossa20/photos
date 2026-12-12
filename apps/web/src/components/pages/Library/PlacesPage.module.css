@@ -154,6 +154,9 @@
   object-fit: cover;
   border-radius: var(--radius-small);
 }
+.marker[data-cluster='true'] {
+  border-radius: 50%;
+}
 .marker:focus-visible {
   z-index: 2;
   outline: 2px solid var(--focus);
@@ -200,6 +203,18 @@
   inline-size: 100%;
   block-size: 100%;
   object-fit: cover;
+}
+.auditGrid {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 8rem), 1fr));
+  margin-block: var(--space-2);
+}
+.auditGrid li {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+.auditGrid small {
+  display: block;
+  margin-block-start: var(--space-1);
 }
 .video {
   display: grid;

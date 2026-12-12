@@ -3,6 +3,7 @@ import type { MediaMetadata, MediaUpdate } from '@photos/shared';
 import type { DataSource, EntityManager } from 'typeorm';
 import { HttpError } from '../../common/errors.js';
 import { currentFamily } from '../family/scope.js';
+import { locationsConflict, selectLocation } from '../metadata/location.js';
 import { selectCapture } from '../metadata/normalize.js';
 import type { StorageSettings } from '../storage/volume.js';
 import { findMedia, mediaDetail } from './catalog.js';
@@ -116,7 +117,7 @@ export async function editMediaRecord(
   }
   if (changes.restoreLocation) {
     const originals = userCandidate(metadata.candidates.location, null);
-    const original = originals[0];
+    const original = selectLocation(originals);
     if (!original)
       throw new HttpError(
         409,
@@ -125,6 +126,13 @@ export async function editMediaRecord(
       );
     metadata.location = original;
     metadata.candidates.location = originals;
+  }
+  if (changes.location !== undefined || changes.restoreLocation) {
+    metadata.conflicts = metadata.conflicts.filter(
+      (field) => field !== 'location',
+    );
+    if (locationsConflict(metadata.candidates.location))
+      metadata.conflicts.push('location');
   }
   const tags = changes.tags
     ? await planTags(manager, owner, id, changes.tags)

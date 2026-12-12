@@ -2020,6 +2020,11 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
         .send({
           revision: 0,
           title: 'Salida',
+          location: {
+            latitude: 40.416775123,
+            longitude: -3.703790123,
+            altitude: null,
+          },
           captureDate: { precision: 'month', value: '2021-08' },
           tags: {
             action: 'add',
@@ -2187,6 +2192,15 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
         expect(
           (await browser.get(`${original}/original`).expect(200)).body,
         ).toEqual(image);
+        expect(
+          (await browser.get(`${original}/map-location`).expect(200)).body
+            .location,
+        ).toEqual({
+          latitude: 40.416775123,
+          longitude: -3.703790123,
+          altitude: null,
+          source: 'user',
+        });
         const [entry]: { sidecar_key: string }[] = await restored.query(
           'SELECT sidecar_key FROM import_entries WHERE owner_id = $1 AND sidecar_key IS NOT NULL',
           [target.id],
@@ -2285,7 +2299,7 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
         .get(`${media}/places`)
         .query({ area: '0,0,181,90' })
         .expect(400);
-      await owner.agent.get(media).query({ area: '2,0,1,5' }).expect(400);
+      await owner.agent.get(media).query({ area: '2,0,1,5' }).expect(200);
 
       const photo = `${media}/${second.id}`;
       const location = { latitude: 90, longitude: 180, altitude: null };
@@ -2320,6 +2334,37 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
         (await owner.agent.get(media).query({ area: edge[0].area }).expect(200))
           .body.items,
       ).toEqual([expect.objectContaining({ id: second.id })]);
+      const westPoint = {
+        latitude: 89.987654321,
+        longitude: -179.9999754321,
+        altitude: null,
+      };
+      await owner.agent
+        .patch(`${media}/${first.id}`)
+        .set(csrf)
+        .send({ revision: 0, location: westPoint })
+        .expect(200);
+      const wrapped = '179,89,-179,90';
+      expect((await groups(wrapped)).body).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            latitude: westPoint.latitude,
+            longitude: westPoint.longitude,
+            count: 1,
+            sampleId: first.id,
+          }),
+          expect.objectContaining({
+            latitude: 90,
+            longitude: 180,
+            count: 1,
+            sampleId: second.id,
+          }),
+        ]),
+      );
+      expect(
+        (await owner.agent.get(media).query({ area: wrapped }).expect(200)).body
+          .items,
+      ).toHaveLength(2);
       await owner.agent
         .patch(photo)
         .set(csrf)

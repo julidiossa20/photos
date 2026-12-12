@@ -53,6 +53,19 @@ docker compose --env-file /ruta/segura/photos.env -f docker-compose.prod.yml --p
 docker compose --env-file /ruta/segura/photos.env -f docker-compose.prod.yml --profile maintenance run --rm migrate prune-sessions --apply
 ```
 
+## Revisar y reprocesar GPS
+
+Empieza por **Lugares → Revisar coordenadas GPS**. Para contrastar por lotes con los archivos, usa el entorno habitual de mantenimiento del catálogo con la base y el volumen correctos. La cuenta indicada debe tener una sesión activa en modo Administrador. Haz un respaldo antes de aplicar cambios.
+
+```sh
+npm run catalog -w @photos/api -- gps-preview UUID_ADMIN - 10
+npm run catalog -w @photos/api -- gps-apply UUID_ADMIN - 10 CONFIRMACION_DEL_INFORME
+```
+
+La simulación compara los candidatos guardados y los JSON de Takeout asociados que siguen disponibles con el GPS extraído de una copia temporal del original, después de comprobar el SHA-256. El informe incluye coordenadas. Guárdalo de forma privada. Los resultados `no-gps`, `manual`, `ambiguous` y `unreadable` requieren revisión o quedan como están.
+
+Puedes usar el cursor `next` del informe en lugar de `-` para revisar la página siguiente o reanudar después de una pausa. El tamaño admite entre 1 y 25 archivos. Para aplicar, repite el cursor y el tamaño de la simulación con su valor `confirmation`. Photos vuelve a comparar el lote y solo aplica coincidencias deterministas respaldadas por el archivo. Si cambió una revisión o se perdió el acceso, vuelve a simular en lugar de reutilizar la confirmación. El informe de aplicación distingue cambios, archivos omitidos y copias de metadatos pendientes. La operación conserva originales, hashes, candidatos de procedencia e historial.
+
 ## Respaldo y restauración
 
 Usa formato custom y protege el archivo. Con los clientes PostgreSQL instalados y las credenciales en `.pgpass` o un servicio equivalente:

@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
-import type { PlaceLabel } from '@photos/shared';
+import { distanceInMeters, type PlaceLabel } from '@photos/shared';
 import type { DataSource } from 'typeorm';
-import { locationPoint } from './geography-sql.js';
+import { locationPoint, validLocation } from './geography-sql.js';
 import { recognizeLocalPlace } from './local-geocoder.js';
 import { askPhoton } from './map-providers.js';
 
@@ -10,6 +10,7 @@ const candidates = `
     ON geo.owner_id = item.owner_id AND geo.media_id = item.id AND geo.point = (${locationPoint('item')})
   WHERE item.contribution_state = 'published' AND item.trashed_at IS NULL
     AND item.metadata->'location'->>'longitude' IS NOT NULL
+    AND (${validLocation('item')})
     AND (geo.media_id IS NULL OR geo.provider <> $3 OR geo.status = 'pending')
     AND ($1::boolean OR GREATEST(
         (item.metadata->>'importedAt')::timestamptz, (item.metadata->>'modifiedAt')::timestamptz) >= $2::timestamptz)
@@ -77,15 +78,22 @@ export async function processNextGeocode(db: DataSource, origin?: string) {
     const source = photon ? 'photon' : 'natural-earth';
 
     const provider = photon
-      ? createHash('sha256').update(photon).digest('hex')
-      : 'natural-earth-5.1.2';
-    const [latitude, longitude] = job.point.split(',').map(Number);
+      ? createHash('sha256').update(`v2:${photon}`).digest('hex')
+      : 'natural-earth-5.1.2-exact';
+    const [latitude, longitude] = job.point.slice(3).split(',').map(Number);
     if (latitude === undefined || longitude === undefined) return false;
+    const queryPoint = {
+      latitude: Number(latitude.toFixed(5)),
+      longitude: Number(longitude.toFixed(5)),
+    };
+    const cachePoint = photon
+      ? `${queryPoint.latitude},${queryPoint.longitude}`
+      : job.point;
     let label: PlaceLabel | null = null;
     let status: 'pending' | 'resolved' | 'unavailable' | 'failed';
     const [cached]: { label: PlaceLabel | null }[] = await manager.query(
       'SELECT label FROM geocode_cache WHERE provider = $1 AND point = $2 AND expires_at > now()',
-      [provider, job.point],
+      [provider, cachePoint],
     );
     if (cached) {
       label = cached.label;
@@ -93,8 +101,20 @@ export async function processNextGeocode(db: DataSource, origin?: string) {
     } else {
       try {
         if (photon) {
-          const [match] = await askPhoton(photon, { latitude, longitude });
-          label = match?.label ?? null;
+          const [match] = await askPhoton(photon, queryPoint);
+          if (match) {
+            const distance = distanceInMeters(queryPoint, match);
+            if (distance <= 100) label = match.label;
+            else if (distance <= 2000)
+              label = {
+                ...match.label,
+                name: null,
+                locality: null,
+                street: null,
+                houseNumber: null,
+                precision: 'approximate-area',
+              };
+          }
         } else {
           label = recognizeLocalPlace(latitude, longitude);
         }
@@ -109,7 +129,7 @@ export async function processNextGeocode(db: DataSource, origin?: string) {
         await manager.query(
           `INSERT INTO geocode_cache VALUES ($1,$2,$3,now() + interval '30 days')
           ON CONFLICT (provider,point) DO UPDATE SET label = EXCLUDED.label, expires_at = EXCLUDED.expires_at`,
-          [provider, job.point, label],
+          [provider, cachePoint, label],
         );
       }
     }

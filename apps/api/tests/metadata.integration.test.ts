@@ -115,6 +115,8 @@ describe.skipIf(process.env.METADATA_TEST_TOOLS !== '1')(
         'mpeg4',
         '-c:a',
         'aac',
+        '-metadata',
+        'location=+06.2442-075.5812/',
         rotated,
       );
       // FFmpeg 8 no longer converts a rotate tag into a display matrix.
@@ -128,6 +130,11 @@ describe.skipIf(process.env.METADATA_TEST_TOOLS !== '1')(
         kind: 'video',
         width: 32,
         height: 16,
+        location: {
+          latitude: 6.2442,
+          longitude: -75.5812,
+          source: 'quicktime',
+        },
         video: {
           durationSeconds: 1,
           codec: 'mpeg4',

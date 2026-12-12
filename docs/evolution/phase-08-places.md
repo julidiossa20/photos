@@ -48,4 +48,16 @@ El servicio de direcciones se verificó con una instancia de pruebas que respond
 
 ## Seguimiento
 
+### Integridad de coordenadas GPS
+
+- **Importación.** Antes, `geoData` de Google Fotos prevalecía sobre el GPS del archivo y `geoDataExif`. Ahora los ajustes de Photos tienen prioridad, seguidos de EXIF o QuickTime, `geoDataExif` y `geoData`. Se conservan las fuentes contradictorias. La asociación de Takeout exige coincidencia del archivo y del título, o un nombre complementario truncado compatible. Los reemplazos cruzados quedan sin asociar.
+- **Normalización.** Photos valida latitud y longitud WGS84 sin invertir ejes. Respeta las referencias EXIF y lee grados decimales y sexagesimales. Lee GPS de QuickTime e ISO 6709. Acepta cero explícito en EXIF, vídeo y ajuste manual. El par 0,0 sin información adicional de Takeout se trata como marcador de ausencia. [Etiquetas GPS de ExifTool](https://exiftool.org/TagNames/GPS.html) · [Ubicación en QuickTime](https://developer.apple.com/documentation/quicktime-file-format/location_metadata)
+- **Visor y agrupaciones.** El visor vincula la respuesta al identificador y a la revisión. Un marcador individual usa el GPS efectivo exacto. Los grupos muestran un contador en el centro de su celda y abren las miniaturas al seleccionar. El mapa y la galería usan los mismos límites, incluso al atravesar el antimeridiano. La proyección limita la representación polar y conserva la latitud del catálogo.
+- **Nombres.** Se invalida la etiqueta cuando cambia la coordenada efectiva, incluso dentro de un mismo redondeo. La caché de Photon conserva la petición redondeada y dura 30 días. El resultado solo conserva detalle de dirección a un máximo de 100 m del punto consultado. Entre 100 m y 2 km se conservan únicamente los campos administrativos disponibles. Para distancias mayores se usa el reconocimiento local si está habilitado. Una ciudad cercana de Natural Earth no se añade como municipio.
+- **Biblioteca previa.** El cambio no mueve fotografías históricas automáticamente. En modo Administrador, **Lugares → Revisar coordenadas GPS** identifica fotos con ubicación, sin ubicación, inválidas, contradictorias, manuales o pendientes. El procedimiento de mantenimiento compara los originales con SHA-256 y los JSON asociados disponibles. [Simulación y reparación por lotes](../database.md#revisar-y-reprocesar-gps)
+
+Los fallos reproducidos de Photos afectan la prioridad de las fuentes, la respuesta anterior del visor, el centro de los grupos interpretado como foto y la vigencia de etiquetas tras cambios menores. Un GPS incorrecto escrito por la cámara, una ubicación aplicada por Google o un original sin GPS requieren revisar la evidencia de esa fotografía.
+
+Los extractores se probaron con JPEG y MP4 sintéticos. PostgreSQL comprobó las coordenadas exactas, el antimeridiano, la restauración portable, la simulación y aplicación de un lote, la recuperación manual y el control familiar. Chromium comparó la coordenada devuelta por la API con la posición del marcador y verificó la galería contextual. [Grupo con contador](../evidence/phase-08/gps-agrupaciones.png) · [Marcador individual](../evidence/phase-08/gps-marcador.png)
+
 La [tabla de progreso](progress.md) registra la revisión y aprobación. Las verificaciones ampliadas figuran en [Correcciones diferidas](pending-fixes.md).

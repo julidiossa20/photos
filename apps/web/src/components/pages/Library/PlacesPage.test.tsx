@@ -17,6 +17,7 @@ import type { MapCamera, MapCommand } from './MapCanvas';
 import { MapSettingsDialog } from './MapSettingsDialog';
 import { MetadataEditor } from './MetadataEditor';
 import PlacesPage from './PlacesPage';
+import { ViewerLocation } from './ViewerLocation';
 
 vi.mock('./MapCanvas', () => ({
   default: function MapStub({
@@ -57,6 +58,51 @@ vi.mock('./MapCanvas', () => ({
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
+});
+
+it('retira el GPS anterior al navegar entre fotos con igual revisión', async () => {
+  const first = { id: 'primera', revision: 1, hasLocation: true } as MediaItem;
+  const second = { ...first, id: 'segunda' };
+  const result = (latitude: number, longitude: number) => ({
+    location: { latitude, longitude, altitude: null, source: 'exif' },
+    original: null,
+    candidates: [],
+    label: null,
+    status: 'unknown' as const,
+    revision: 1,
+  });
+  let finish: ((value: ReturnType<typeof result>) => void) | undefined;
+  const waiting = new Promise<ReturnType<typeof result>>((resolve) => {
+    finish = resolve;
+  });
+  const read = vi
+    .spyOn(api, 'mapLocation')
+    .mockResolvedValueOnce(result(40.416775, -3.70379))
+    .mockReturnValueOnce(waiting);
+  vi.spyOn(api, 'mapSettings').mockResolvedValue({
+    tiles: 'local',
+    theme: 'system',
+    allowTiles: false,
+    geocoder: 'none',
+    allowGeocoding: false,
+    automatic: false,
+    recognizeLocal: true,
+    photonConfigured: false,
+    backfill: false,
+  });
+  const tree = (item: MediaItem) => (
+    <MemoryRouter>
+      <ViewerLocation item={item} manage={false} onChange={vi.fn()} />
+    </MemoryRouter>
+  );
+  const { rerender } = render(tree(first));
+  await screen.findByText('40.416775, -3.70379');
+  rerender(tree(second));
+  expect(screen.queryByText('40.416775, -3.70379')).toBeNull();
+  expect(screen.getByText('Buscando ubicación…')).toBeTruthy();
+  expect(read.mock.calls[0]?.[1]?.aborted).toBe(true);
+  finish?.(result(6.244212, -75.581211));
+  await screen.findByText('6.244212, -75.581211');
 });
 
 it('activa el mapa externo sin autorizar el servicio de direcciones', async () => {

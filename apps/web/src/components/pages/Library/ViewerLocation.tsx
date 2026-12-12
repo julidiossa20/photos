@@ -1,4 +1,9 @@
-import type { MediaItem, MediaLocation, MediaUpdate } from '@photos/shared';
+import {
+  type MediaItem,
+  type MediaLocation,
+  type MediaUpdate,
+  wrapLongitude,
+} from '@photos/shared';
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { android, api, errorMessage } from '../../../services/api';
 import { Button, ButtonLink } from '../../core/Button';
@@ -17,11 +22,18 @@ type Preferences = Awaited<ReturnType<typeof api.mapSettings>>;
 const defaultCamera = { longitude: 0, latitude: 8, zoom: 1 };
 const locationArea = (point: MediaLocation) =>
   [
-    Math.max(-180, point.longitude - 0.02),
+    wrapLongitude(point.longitude - 0.02),
     Math.max(-90, point.latitude - 0.02),
-    Math.min(180, point.longitude + 0.02),
+    wrapLongitude(point.longitude + 0.02),
     Math.min(90, point.latitude + 0.02),
   ].join(',');
+const sources: Record<string, string> = {
+  user: 'Ajuste manual',
+  exif: 'GPS del archivo (EXIF)',
+  quicktime: 'GPS del vídeo',
+  'takeout.geoDataExif': 'GPS original conservado por Google Takeout',
+  'takeout.geoData': 'Ubicación de Google Fotos',
+};
 
 export function ViewerLocation({
   item,
@@ -33,19 +45,24 @@ export function ViewerLocation({
   onChange(item: MediaItem): void;
 }) {
   const [locationResponse, setLocationResponse] = useState<{
+    id: string;
     revision: number;
-    value: Details;
+    value?: Details;
+    error?: string;
   }>();
-  const detail =
-    locationResponse?.revision === item.revision
-      ? locationResponse.value
+  const response =
+    locationResponse?.id === item.id &&
+    locationResponse.revision === item.revision
+      ? locationResponse
       : undefined;
+  const detail = response?.value;
   const [settings, setSettings] = useState<Preferences>();
   const [error, setError] = useState('');
   const [show, setShow] = useState(true);
-  const [editing, setEditing] = useState(false);
+  const [editingId, setEditingId] = useState<string>();
   const color = useMapColor();
   const id = item.id;
+  const editing = editingId === id;
   const load = item.hasLocation || manage;
   useEffect(() => {
     if (!load) return;
@@ -53,10 +70,15 @@ export function ViewerLocation({
     void api.mapLocation(id, request.signal).then(
       (value) => {
         if (!request.signal.aborted)
-          setLocationResponse({ revision: item.revision, value });
+          setLocationResponse({ id, revision: item.revision, value });
       },
       (failure) => {
-        if (!request.signal.aborted) setError(errorMessage(failure));
+        if (!request.signal.aborted)
+          setLocationResponse({
+            id,
+            revision: item.revision,
+            error: errorMessage(failure),
+          });
       },
     );
     return () => request.abort();
@@ -84,23 +106,34 @@ export function ViewerLocation({
   return (
     <section className={styles.locationPanel} aria-label="Ubicación">
       <h3>Ubicación</h3>
-      {error && <Feedback error>{error}</Feedback>}
-      {!detail && !error && <Feedback>Buscando ubicación…</Feedback>}
+      {(response?.error || error) && (
+        <Feedback error>{response?.error || error}</Feedback>
+      )}
+      {!detail && !response?.error && <Feedback>Buscando ubicación…</Feedback>}
       {detail && !location && <p>Este recuerdo no tiene ubicación.</p>}
       {location && (
         <>
           <p>
             <strong>
-              {label?.name ?? label?.municipality ?? 'Ubicación guardada'}
+              {label?.name ??
+                label?.locality ??
+                label?.municipality ??
+                label?.region ??
+                label?.country ??
+                'Ubicación guardada'}
             </strong>
           </p>
           {label && (
             <p>
               {[
                 ...new Set(
-                  [label.municipality, label.region, label.country].filter(
-                    (part) => part && part !== label.name,
-                  ),
+                  [
+                    label.locality,
+                    label.municipality,
+                    label.province,
+                    label.region,
+                    label.country,
+                  ].filter((part) => part && part !== label.name),
                 ),
               ].join(' · ')}
             </p>
@@ -147,13 +180,9 @@ export function ViewerLocation({
           </div>
           <details>
             <summary>Coordenadas y fuente</summary>
+            <p>{sources[location.source] ?? 'Fuente desconocida'}</p>
             <p>
-              {location.source === 'user'
-                ? 'Marcador ajustado manualmente'
-                : 'Coordenadas del archivo'}
-            </p>
-            <p>
-              {location.latitude.toFixed(6)}, {location.longitude.toFixed(6)}
+              {location.latitude}, {location.longitude}
             </p>
             {label && (
               <p>
@@ -162,9 +191,19 @@ export function ViewerLocation({
                   ? label.precision === 'nearby-city'
                     ? 'Ciudad cercana'
                     : 'País aproximado'
-                  : (label.precision ?? 'Precisión desconocida')}{' '}
+                  : 'Ubicación aproximada'}{' '}
                 · {new Date(label.resolvedAt).toLocaleDateString('es')}
               </p>
+            )}
+            {!!detail?.candidates?.length && (
+              <ul>
+                {detail.candidates.map((candidate) => (
+                  <li key={JSON.stringify(candidate)}>
+                    {sources[candidate.source] ?? 'Fuente desconocida'} ·{' '}
+                    {candidate.latitude}, {candidate.longitude}
+                  </li>
+                ))}
+              </ul>
             )}
             {external && (
               <a
@@ -179,7 +218,7 @@ export function ViewerLocation({
         </>
       )}
       {manage && detail && !item.trashedAt && (
-        <Button variant="secondary" onClick={() => setEditing(true)}>
+        <Button variant="secondary" onClick={() => setEditingId(id)}>
           {location ? 'Editar ubicación' : 'Añadir ubicación'}
         </Button>
       )}
@@ -188,9 +227,9 @@ export function ViewerLocation({
           id={id}
           detail={detail}
           settings={settings}
-          onClose={() => setEditing(false)}
+          onClose={() => setEditingId(undefined)}
           onSaved={(value) => {
-            setEditing(false);
+            setEditingId(undefined);
             onChange(value);
           }}
         />
@@ -333,15 +372,19 @@ function LocationEditor({
           <Button type="submit" disabled={busy}>
             Guardar ubicación
           </Button>
-          {detail.original && detail.location?.source === 'user' && (
-            <Button
-              variant="secondary"
-              disabled={busy}
-              onClick={() => void save({ restoreLocation: true })}
-            >
-              Recuperar GPS original
-            </Button>
-          )}
+          {detail.original &&
+            (detail.original.source !== detail.location?.source ||
+              detail.original.latitude !== detail.location.latitude ||
+              detail.original.longitude !== detail.location.longitude ||
+              detail.original.altitude !== detail.location.altitude) && (
+              <Button
+                variant="secondary"
+                disabled={busy}
+                onClick={() => void save({ restoreLocation: true })}
+              >
+                Recuperar GPS original
+              </Button>
+            )}
         </div>
       </form>
     </Dialog>

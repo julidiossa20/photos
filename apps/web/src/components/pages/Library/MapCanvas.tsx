@@ -1,4 +1,8 @@
-import type { MediaBounds, PhotoPlace } from '@photos/shared';
+import {
+  type MediaBounds,
+  type PhotoPlace,
+  wrapLongitude,
+} from '@photos/shared';
 import {
   FullscreenControl,
   Map as InteractiveMap,
@@ -24,11 +28,12 @@ setWorkerUrl(workerUrl);
 
 function visibleArea(map: InteractiveMap): MediaBounds {
   const b = map.getBounds();
+  const world = b.getEast() - b.getWest() >= 360;
   return [
-    Math.max(-180, b.getWest()),
-    Math.max(-90, b.getSouth()),
-    Math.min(180, b.getEast()),
-    Math.min(90, b.getNorth()),
+    world ? -180 : wrapLongitude(b.getWest()),
+    b.getSouth() <= -maxLatitude + 0.00001 ? -90 : b.getSouth(),
+    world ? 180 : wrapLongitude(b.getEast()),
+    b.getNorth() >= maxLatitude - 0.00001 ? 90 : b.getNorth(),
   ];
 }
 
@@ -82,7 +87,7 @@ export default function MapCanvas({
         zoom: camera.current.zoom,
         minZoom: -1,
         maxZoom: 20,
-        renderWorldCopies: false,
+        renderWorldCopies: true,
         transformRequest: mapResource,
         attributionControl: { compact: false },
         locale: {
@@ -161,7 +166,7 @@ export default function MapCanvas({
       map.fitBounds(
         [
           [west, limitLat(south)],
-          [east, limitLat(north)],
+          [east < west ? east + 360 : east, limitLat(north)],
         ],
         { padding: 45, animate: false, maxZoom: 16 },
       );
@@ -174,11 +179,14 @@ export default function MapCanvas({
       const button = document.createElement('button');
       button.type = 'button';
       button.className = styles.marker ?? '';
+      button.dataset.cluster = String(group.count > 1);
       button.setAttribute(
         'aria-label',
-        `${group.count} recuerdos en esta zona`,
+        group.count === 1
+          ? 'Ver recuerdo en este punto'
+          : `Grupo de ${group.count} recuerdos en esta zona`,
       );
-      if (group.coverId && !android) {
+      if (group.count === 1 && group.coverId && !android) {
         const image = document.createElement('img');
         image.src = api.mediaUrl(group.coverId, 'thumbnail');
         image.alt = '';

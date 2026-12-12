@@ -80,20 +80,30 @@ export {
   photoRepresentativeSchema,
 } from './photo-groups.js';
 export {
-  type MediaBounds,
-  mediaAreaSchema,
-  mapSettingsSchema,
-  mapThemes,
+  type GpsAuditKind,
+  type GpsAuditPage,
+  gpsAuditKinds,
   type MapSettings,
   type MapStatus,
-  type PlaceLabel,
-  placeLabelSchema,
-  type PlaceMatch,
+  type MediaBounds,
+  mapSettingsSchema,
+  mapThemes,
+  mediaAreaSchema,
   type PhotoPlace,
+  type PlaceLabel,
+  type PlaceMatch,
   parseMediaArea,
+  placeLabelSchema,
 } from './places.js';
 
 export const API_PREFIX = '/api/v1';
+export {
+  distanceInMeters,
+  gpsFields,
+  latitudeSchema,
+  longitudeSchema,
+  wrapLongitude,
+} from './gps.js';
 export const roles = ['USER', 'ADMIN'] as const;
 export type Role = (typeof roles)[number];
 

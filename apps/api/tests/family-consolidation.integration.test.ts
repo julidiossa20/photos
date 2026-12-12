@@ -11,6 +11,7 @@ import { readConfig } from '../src/config/env.js';
 import { makeDataSource } from '../src/database/data-source.js';
 import { registerOriginal } from '../src/modules/media/catalog.js';
 import { processNextGeocode } from '../src/modules/media/geocoding.js';
+import { reviewGpsBatch } from '../src/modules/media/gps-repair.js';
 import { recoverLegacyCatalog } from '../src/modules/media/recover-legacy.js';
 import { processNext } from '../src/modules/processing/worker.js';
 import { initializeVolume } from '../src/modules/storage/volume.js';
@@ -336,6 +337,7 @@ it.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
         .get(`${prefix}/media/${photo}/map-location`)
         .expect(200)
         .expect(({ body }) => {
+          expect(body.candidates).toEqual([]);
           expect(body.label).toMatchObject({
             name: 'Cerca de Medellín',
             country: 'Colombia',
@@ -347,6 +349,19 @@ it.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
       await withoutFolders.agent
         .get(`${prefix}/media/${photo}/map-location`)
         .expect(404);
+      await first.agent.get(`${prefix}/media/maps/gps-audit`).expect(403);
+      await admin.agent
+        .get(`${prefix}/media/maps/gps-audit`)
+        .query({ status: 'manual' })
+        .expect(200)
+        .expect(({ body }) => {
+          expect(body.items).toEqual([
+            expect.objectContaining({
+              id: photo,
+              statuses: expect.arrayContaining(['manual', 'located']),
+            }),
+          ]);
+        });
       await first.agent
         .get(`${prefix}/media/maps/hierarchy`)
         .query({ path: JSON.stringify(['Colombia']) })
@@ -425,6 +440,37 @@ it.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
       } finally {
         vi.unstubAllGlobals();
       }
+      const observed = (
+        await admin.agent
+          .get(`${prefix}/media/${photo}/map-location`)
+          .expect(200)
+      ).body;
+      expect(observed.candidates).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            source: 'user',
+            latitude: 6.25,
+            longitude: -75.57,
+          }),
+        ]),
+      );
+      const shifted = {
+        latitude: 6.25000081,
+        longitude: -75.57000092,
+        altitude: null,
+      };
+      await admin.agent
+        .patch(`${prefix}/media/${photo}`)
+        .set(csrf)
+        .send({ revision: observed.revision, location: shifted })
+        .expect(200);
+      const relabeled = (
+        await admin.agent
+          .get(`${prefix}/media/${photo}/map-location`)
+          .expect(200)
+      ).body;
+      expect(relabeled.location).toMatchObject(shifted);
+      expect(relabeled.label.source).toBe('natural-earth');
       expect(await processNext(db, storage)).toBe('ready');
       await first.agent
         .get(`${prefix}/media/${photo}/derivatives/thumbnail`)
@@ -463,7 +509,7 @@ it.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
         .patch(`${prefix}/media/${photo}`)
         .set(csrf)
         .send({
-          revision: detail.revision + 1,
+          revision: relabeled.revision,
           tags: {
             action: 'add',
             selection: [{ id: tag.id, revision: tag.revision }],
@@ -746,6 +792,132 @@ it.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
           .send({ admin: true })
           .expect(204);
       }
+      const jpeg = join(root, 'gps-test.jpg');
+      execFileSync('ffmpeg', [
+        '-v',
+        'error',
+        '-threads',
+        '1',
+        '-filter_threads',
+        '1',
+        '-f',
+        'lavfi',
+        '-i',
+        'color=blue:s=16x16',
+        '-frames:v',
+        '1',
+        jpeg,
+      ]);
+      execFileSync('exiftool', [
+        '-overwrite_original',
+        '-GPSLatitude=33 51 24.12',
+        '-GPSLatitudeRef=S',
+        '-GPSLongitude=151 12 46.8',
+        '-GPSLongitudeRef=E',
+        jpeg,
+      ]);
+      const gpsBytes = await readFile(jpeg);
+      const gpsHash = createHash('sha256').update(gpsBytes).digest('hex');
+      const uploadGps = await admin.agent
+        .post(`${prefix}/media/upload`)
+        .set(csrf)
+        .set('Content-Type', 'application/octet-stream')
+        .set('X-Photos-Filename', 'gps-test.jpg')
+        .set('X-Photos-Upload-Id', randomUUID())
+        .send(gpsBytes)
+        .expect(201);
+      const gpsId = uploadGps.body.id as string;
+      const retained = (
+        await admin.agent
+          .get(`${prefix}/media/${gpsId}/map-location`)
+          .expect(200)
+      ).body.location;
+      expect(retained.latitude).toBeCloseTo(-33.8567, 9);
+      expect(retained.longitude).toBeCloseTo(151.213, 9);
+      await db.query(
+        `UPDATE public.media SET metadata = jsonb_set(jsonb_set(metadata,'{location}','null'),'{candidates,location}','[]') WHERE id=$1`,
+        [gpsId],
+      );
+      const gpsPreview = await reviewGpsBatch(db, storage, admin.id, null, 25);
+      expect(gpsPreview.findings).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            id: gpsId,
+            result: 'repairable',
+            before: null,
+            after: retained,
+          }),
+        ]),
+      );
+      expect('confirmation' in gpsPreview).toBe(true);
+      if (!('confirmation' in gpsPreview) || !gpsPreview.confirmation)
+        throw new Error('Falta la confirmación de GPS.');
+      await expect(
+        reviewGpsBatch(db, storage, admin.id, null, 25, '0'.repeat(64)),
+      ).rejects.toThrow('cambió');
+      const applied = await reviewGpsBatch(
+        db,
+        storage,
+        admin.id,
+        null,
+        25,
+        gpsPreview.confirmation,
+      );
+      expect(applied).toMatchObject({ changed: [gpsId], skipped: [] });
+      expect(
+        (
+          await admin.agent
+            .get(`${prefix}/media/${gpsId}/map-location`)
+            .expect(200)
+        ).body.location,
+      ).toEqual(retained);
+      expect(
+        createHash('sha256')
+          .update(
+            (
+              await admin.agent
+                .get(`${prefix}/media/${gpsId}/original`)
+                .expect(200)
+            ).body,
+          )
+          .digest('hex'),
+      ).toBe(gpsHash);
+      const appliedRevision = (
+        await admin.agent
+          .get(`${prefix}/media/${gpsId}/map-location`)
+          .expect(200)
+      ).body.revision;
+      const manualEdit = await admin.agent
+        .patch(`${prefix}/media/${gpsId}`)
+        .set(csrf)
+        .send({
+          revision: appliedRevision,
+          location: {
+            latitude: 48.856600123,
+            longitude: 2.352200123,
+            altitude: null,
+          },
+        })
+        .expect(200);
+      expect(
+        (await reviewGpsBatch(db, storage, admin.id, null, 25)).findings,
+      ).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ id: gpsId, result: 'manual' }),
+        ]),
+      );
+      await admin.agent
+        .patch(`${prefix}/media/${gpsId}`)
+        .set(csrf)
+        .send({ revision: manualEdit.body.revision, restoreLocation: true })
+        .expect(200);
+      expect(
+        (
+          await admin.agent
+            .get(`${prefix}/media/${gpsId}/map-location`)
+            .expect(200)
+        ).body.location,
+      ).toEqual(retained);
       await db.query("UPDATE users SET state = 'suspended' WHERE id = $1", [
         admin.id,
       ]);

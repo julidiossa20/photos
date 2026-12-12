@@ -1,10 +1,15 @@
 import { z } from 'zod';
+import {
+  latitudeSchema as latitude,
+  longitudeSchema as longitude,
+} from './gps.js';
 
-const longitude = z.number().min(-180).max(180);
-const latitude = z.number().min(-90).max(90);
 const bounds = z
   .tuple([longitude, latitude, longitude, latitude])
-  .refine(([west, south, east, north]) => west < east && south < north);
+  .refine(
+    ([west, south, east, north]) =>
+      west !== east && !(west === 180 && east === -180) && south < north,
+  );
 export type MediaBounds = z.infer<typeof bounds>;
 
 const coordinate = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i;
@@ -27,6 +32,24 @@ export type PhotoPlace = {
   count: number;
   sampleId: string;
   coverId: string | null;
+};
+export const gpsAuditKinds = [
+  'located',
+  'missing',
+  'invalid',
+  'conflict',
+  'manual',
+  'pending',
+] as const;
+export type GpsAuditKind = (typeof gpsAuditKinds)[number];
+export type GpsAuditPage = {
+  items: {
+    id: string;
+    title: string;
+    ready: boolean;
+    statuses: GpsAuditKind[];
+  }[];
+  next: string | null;
 };
 
 export const mapThemes = ['system', 'streets', 'light', 'dark'] as const;

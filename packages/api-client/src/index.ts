@@ -14,6 +14,8 @@ import type {
   FolderInput,
   FolderReference,
   FolderUpdate,
+  GpsAuditKind,
+  GpsAuditPage,
   Login,
   ManagedAccount,
   MapSettings,
@@ -1060,11 +1062,21 @@ export function createApi({
     mapLocation: (id: string, signal?: AbortSignal) =>
       authenticated<{
         location: (MediaLocation & { source: string }) | null;
-        original: MediaLocation | null;
+        original: (MediaLocation & { source: string }) | null;
+        candidates: (MediaLocation & { source: string })[];
         label: PlaceLabel | null;
         status: 'pending' | 'resolved' | 'unavailable' | 'failed' | 'unknown';
         revision: number;
       }>(`/media/${encodeURIComponent(id)}/map-location`, {}, signal),
+    auditGps: (status?: GpsAuditKind, after?: string, signal?: AbortSignal) =>
+      authenticated<GpsAuditPage>(
+        `/media/maps/gps-audit?${new URLSearchParams({
+          ...(status ? { status } : {}),
+          ...(after ? { after } : {}),
+        })}`,
+        {},
+        signal,
+      ),
     getMediaLocation: (id: string, signal?: AbortSignal) =>
       authenticated<MediaLocation | null>(
         `/media/${encodeURIComponent(id)}/location`,

@@ -3,6 +3,7 @@ import {
   type MediaSearch,
   type PhotoPlace,
   parseMediaArea,
+  wrapLongitude,
 } from '@photos/shared';
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { useLocation, useSearchParams } from 'react-router-dom';
@@ -16,6 +17,7 @@ import { Button } from '../../core/Button';
 import { Feedback } from '../../core/Feedback';
 import { PageHeading } from '../../core/PageHeading';
 import { HelpLink } from '../Help/HelpLink';
+import { GpsAudit } from './GpsAudit';
 import type { MapCamera, MapCommand } from './MapCanvas';
 import { MapSettingsDialog } from './MapSettingsDialog';
 import { MediaImage } from './MediaImage';
@@ -58,10 +60,11 @@ function initialView(
       ? { ...globalCamera, longitude: -20, zoom: 0 }
       : globalCamera;
   const [west, south, east, north] = region;
+  const width = east - west + (east < west ? 360 : 0);
   return {
-    longitude: (west + east) / 2,
+    longitude: wrapLongitude(west + width / 2),
     latitude: (south + north) / 2,
-    zoom: Math.min(20, Math.log2(360 / Math.max(east - west, north - south))),
+    zoom: Math.min(20, Math.log2(360 / Math.max(width, north - south))),
   };
 }
 
@@ -185,9 +188,7 @@ export default function PlacesPage() {
   }, [filters, geographicPath, hierarchyOpen]);
 
   function onView(bounds: MediaBounds, next: MapCamera) {
-    const coordinates = bounds
-      .map((value) => Number(value.toFixed(5)))
-      .join(',');
+    const coordinates = bounds.join(',');
     if (!parseMediaArea(coordinates)) return;
     setCamera(next);
     if (coordinates === area) return;
@@ -515,6 +516,7 @@ export default function PlacesPage() {
           )}
         </section>
       </div>
+      {canManageLibrary() && <GpsAudit returnTo={returnTo} />}
       {configure && settings && (
         <MapSettingsDialog
           settings={settings}

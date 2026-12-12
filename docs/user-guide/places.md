@@ -6,7 +6,7 @@
 
 1. Abre **Lugares** en la barra lateral. En móvil, abre **Más → Lugares**.
 2. Escribe una ciudad o un país, pulsa **Buscar lugar** y elige una coincidencia. Arrastra el mapa para moverte. Usa los botones de zoom o pellizca en móvil. **Encuadrar recuerdos** reúne las fotos y los vídeos a los que tienes acceso.
-3. Pulsa una miniatura numerada del mapa para mostrar ese grupo. Abre una foto desde el panel y vuelve al mismo punto del mapa cuando termines.
+3. Pulsa un círculo numerado para ver todas las miniaturas de esa zona. Al acercarte, los recuerdos se separan. Una miniatura por sí sola marca la ubicación guardada de ese recuerdo.
 4. Abre **Filtros y capas** para elegir fechas, una carpeta o el tipo de archivo. Si Photos ya reconoce los lugares, abre **Explorar lugares reconocidos** para recorrer países, regiones y localidades.
 
 El mapa muestra recuerdos con coordenadas de las carpetas que puedes consultar. El mapa básico incluye límites y nombres de países y ciudades. Con el mapa detallado también verás calles y edificios. Si aparece un aviso de carga, pulsa **Reintentar mapa detallado**. Puedes seguir explorando tus recuerdos mientras tanto.
@@ -20,6 +20,12 @@ El mapa muestra recuerdos con coordenadas de las carpetas que puedes consultar. 
 3. Pulsa **Guardar ubicación**. Para recuperar las coordenadas del archivo, usa **Recuperar GPS original** cuando aparezca. **Actividad** muestra los cambios registrados.
 
 Los nombres de lugares y las direcciones resueltas son aproximados. Las correcciones conservan los datos del original. Para quitar la ubicación del catálogo, abre **Más acciones → Editar información**.
+
+## Revisar ubicaciones de la biblioteca
+
+1. En modo Administrador, abre **Lugares → Revisar coordenadas GPS**.
+2. Usa el filtro **Mostrar fotografías**. Si una foto aparece en un lugar inesperado, empieza por **Fuentes contradictorias** o **Coordenadas inválidas**.
+3. Abre la miniatura y elige **Información → Ubicación → Coordenadas y fuente** para comparar la ubicación elegida con los datos conservados. Usa **Recuperar GPS original** si los datos del archivo son los correctos. Si el GPS de la cámara es incorrecto, ajusta el marcador solo cuando sepas dónde se tomó la foto.
 
 ## Ajustar mapas y ubicaciones
 

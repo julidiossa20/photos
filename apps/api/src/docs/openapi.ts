@@ -1212,6 +1212,38 @@ export const openApi = {
       'Encuadrar recuerdos con ubicación',
       response('Límites de los recuerdos autorizados o null'),
     ),
+    '/media/maps/gps-audit': {
+      get: {
+        ...mediaSecurity,
+        summary: 'Revisar el GPS de las fotografías en modo Administrador',
+        parameters: [
+          {
+            in: 'query',
+            name: 'status',
+            schema: {
+              type: 'string',
+              enum: [
+                'located',
+                'missing',
+                'invalid',
+                'conflict',
+                'manual',
+                'pending',
+              ],
+            },
+          },
+          {
+            in: 'query',
+            name: 'after',
+            schema: { type: 'string', format: 'uuid' },
+          },
+        ],
+        responses: {
+          '200': response('Página de fotografías y estados GPS'),
+          '403': error,
+        },
+      },
+    },
     '/media/maps/hierarchy': protectedEndpoint(
       'Navegar por los lugares reconocidos',
       response('Regiones, recuentos, miniaturas y límites'),

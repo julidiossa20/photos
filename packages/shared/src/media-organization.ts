@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { gpsFields } from './gps.js';
 
 export const captureYearSchema = z.string().regex(/^(?!0000)\d{4}$/);
 export const captureMonthSchema = z
@@ -68,14 +69,7 @@ export const metadataFields = {
     .union([partialCaptureSchema, restoreCaptureSchema])
     .nullable()
     .optional(),
-  location: z
-    .strictObject({
-      latitude: z.number().min(-90).max(90),
-      longitude: z.number().min(-180).max(180),
-      altitude: z.number().nullable(),
-    })
-    .nullable()
-    .optional(),
+  location: z.strictObject(gpsFields).nullable().optional(),
   tags: mediaTagChangeSchema.optional(),
 };
 export const metadataPatchSchema = z
