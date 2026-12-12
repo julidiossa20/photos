@@ -45,6 +45,13 @@ export function AuthForm({
         try {
           await api.login({ email, password });
         } catch (problem) {
+          if (
+            problem instanceof ApiError &&
+            problem.code === 'ACCOUNT_INACTIVE'
+          ) {
+            navigate('/login', { replace: true, state: { registered: true } });
+            return;
+          }
           if (problem instanceof ApiError && problem.status === 401) {
             setError(
               'No pudimos iniciar sesión con esos datos. Si ya tenías una cuenta, entra con tu contraseña anterior. Crear una cuenta no cambia una contraseña existente.',

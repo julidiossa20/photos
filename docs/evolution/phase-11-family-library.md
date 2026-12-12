@@ -64,4 +64,6 @@ El recorrido de [consolidación web](consolidation-00-11.md#pulido-web-posterior
 
 ### Seguimiento
 
+En el cierre web, Chromium comprobó el registro pendiente, el cambio de modo, la galería familiar y la revisión de aportaciones y solicitudes. El historial conserva el nombre del álbum manual retirado. Se reutilizan las evidencias del modelo de permisos y de la migración conservadora. [Consolidación final](consolidation-00-11.md#consolidación-final)
+
 Consulta la [guía de Biblioteca familiar](../user-guide/family.md) y el [seguimiento de la fase](progress.md).

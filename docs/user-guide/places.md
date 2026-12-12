@@ -6,12 +6,13 @@
 
 1. Abre **Lugares** en la barra lateral. En móvil, abre **Más → Lugares**.
 2. Escribe una ciudad o un país, pulsa **Buscar lugar** y elige una coincidencia. Arrastra el mapa para moverte. Usa los botones de zoom o pellizca en móvil. **Encuadrar recuerdos** reúne las fotos y los vídeos a los que tienes acceso.
-3. Pulsa un círculo numerado para ver todas las miniaturas de esa zona. Al acercarte, los recuerdos se separan. Una miniatura por sí sola marca la ubicación guardada de ese recuerdo.
-4. Abre **Filtros y capas** para elegir fechas, una carpeta o el tipo de archivo. Si Photos ya reconoce los lugares, abre **Explorar lugares reconocidos** para recorrer países, regiones y localidades.
+3. Pulsa una miniatura con contador para ver los recuerdos de esa zona. La miniatura ayuda a reconocer el grupo. Si las fotos se tomaron en distintos puntos, **Ampliar zona** puede separarlas. Las fotos con el mismo GPS siguen juntas y puedes abrir cualquiera desde la galería.
+4. Pulsa una miniatura sin contador para abrir ese recuerdo directamente. Al cerrar el visor volverás al mismo encuadre.
+5. Abre **Filtros y capas** para elegir la apariencia, la fecha, la carpeta o el tipo de archivo. **Igual que Photos** sigue el tema de la aplicación. Abre **Explorar lugares reconocidos** para recorrer países, regiones y localidades.
 
 El mapa muestra recuerdos con coordenadas de las carpetas que puedes consultar. El mapa básico incluye límites y nombres de países y ciudades. Con el mapa detallado también verás calles y edificios. Si aparece un aviso de carga, pulsa **Reintentar mapa detallado**. Puedes seguir explorando tus recuerdos mientras tanto.
 
-![Calles del centro de Medellín y un recuerdo de ejemplo en el mapa](../evidence/phase-08/medellin-calles.png)
+![Grupo seleccionado con miniatura y contador en Antioquia, junto a su galería](../evidence/phase-08/cierre-grupos.png)
 
 ## Corregir una ubicación
 

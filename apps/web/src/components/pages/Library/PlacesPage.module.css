@@ -148,14 +148,33 @@
   box-shadow: var(--shadow);
   cursor: pointer;
 }
-.marker img {
+.markerThumbnail {
+  position: relative;
+  display: grid;
+  place-items: center;
   inline-size: 28px;
   block-size: 28px;
-  object-fit: cover;
+  overflow: hidden;
   border-radius: var(--radius-small);
 }
+.marker img {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  object-fit: cover;
+}
 .marker[data-cluster='true'] {
-  border-radius: 50%;
+  padding-inline-end: var(--space-2);
+  border-radius: 999px;
+}
+.marker[aria-pressed='true'] {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+  box-shadow:
+    0 0 0 5px var(--surface),
+    var(--shadow);
+  z-index: 1;
 }
 .marker:focus-visible {
   z-index: 2;

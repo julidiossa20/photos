@@ -17,6 +17,20 @@
   flex: 1 1 10rem;
   min-width: 0;
 }
+.controls > form {
+  flex: 1 1 22rem;
+  min-inline-size: 0;
+  margin: 0;
+}
+.layoutControls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-inline-size: 0;
+}
 .controls button[aria-pressed='true'] {
   border-color: var(--primary);
   background: var(--primary-subtle);

@@ -30,7 +30,7 @@ import styles from './LibraryPage.module.css';
 import { groupByMonth, MediaGrid } from './MediaGrid';
 import { MediaSearchForm } from './MediaSearchForm';
 import { OrganizationBreadcrumbs } from './OrganizationNavigation';
-import { needLabels, reviewLabels, reviewTitle } from './ReviewCenter';
+import { needLabels, reviewLabels, reviewTitle } from './review-labels';
 import { nextFilteredReview, type ReviewNavigation } from './reviewNavigation';
 import {
   collectReviewSelection,

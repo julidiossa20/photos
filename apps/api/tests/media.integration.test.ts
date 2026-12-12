@@ -2270,6 +2270,8 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
       const first = await register(owner.id, 'places-first');
       const second = await register(owner.id, 'places-second', alternate);
       await register(outsider.id, 'places-private');
+      for (let count = 0; count < 3; count++)
+        expect(await processNext(db, storage)).toBe('ready');
       const media = `${prefix}/media`;
       const world = '-180,-90,180,90';
       const groups = (area = world) =>
@@ -2277,8 +2279,21 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
       const firstGroups = await groups('-3,-2,3,2');
       expect(firstGroups.headers['cache-control']).toBe('private, no-store');
       expect(firstGroups.body).toEqual([
-        expect.objectContaining({ latitude: 0, longitude: 2, count: 2 }),
+        expect.objectContaining({
+          latitude: 0,
+          longitude: 2,
+          count: 2,
+          coincident: true,
+        }),
       ]);
+      const cover = firstGroups.body[0].coverId as string;
+      expect([first.id, second.id]).toContain(cover);
+      await owner.agent
+        .get(`${media}/${cover}/derivatives/thumbnail`)
+        .expect(200);
+      await outsider.agent
+        .get(`${media}/${cover}/derivatives/thumbnail`)
+        .expect(404);
       const { body: neighboring } = await owner.agent
         .get(media)
         .query({ area: firstGroups.body[0].area, kind: 'photo' })
@@ -3357,6 +3372,24 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
         .query({ album: b })
         .expect(200);
       expect(secondAlbum.body.items[0].id).toBe(media.id);
+      await owner.agent
+        .get(`${prefix}/media/${media.id}/activity`)
+        .expect(200)
+        .expect(({ body }) => {
+          expect(body.items).toEqual(
+            expect.arrayContaining([
+              expect.objectContaining({
+                action: 'referenceRemoved',
+                changes: {
+                  referenceRemoved: {
+                    before: { id: a, kind: 'album', name: 'Primero' },
+                    after: null,
+                  },
+                },
+              }),
+            ]),
+          );
+        });
       await owner.agent.get(`${prefix}/media/${media.id}/original`).expect(200);
     });
 

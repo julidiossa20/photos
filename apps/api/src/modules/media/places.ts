@@ -65,8 +65,10 @@ export async function listPhotoPlaces(
           LEAST(floor(latitude / ${cell}), 90 / ${cell} - 1)::int AS y
         FROM located
       )
-      SELECT x, y, western_segment, CASE WHEN count(*) = 1 THEN min(latitude) ELSE avg(latitude) END AS latitude,
-        CASE WHEN count(*) = 1 THEN min(longitude) ELSE avg(longitude) END AS longitude,
+      SELECT x, y, western_segment,
+        CASE WHEN min(latitude) = max(latitude) THEN min(latitude) ELSE avg(latitude) END AS latitude,
+        CASE WHEN min(longitude) = max(longitude) THEN min(longitude) ELSE avg(longitude) END AS longitude,
+        min(latitude) = max(latitude) AND min(longitude) = max(longitude) AS coincident,
         count(*)::integer AS count, min(id::text) AS "sampleId",
         min(id::text) FILTER (WHERE ready) AS "coverId"
       FROM cells GROUP BY x, y, western_segment ORDER BY count DESC, x, y, western_segment`,

@@ -316,11 +316,31 @@ export function albumRoutes(
     parseInput(z.strictObject({ confirm: z.literal(id) }), req.body);
     const owner = libraryOwner(res.locals);
     await organizationMutation(db, owner, async (manager) => {
-      const removed: { id: string }[] = await manager.query(
-        'WITH removed AS (DELETE FROM albums WHERE owner_id = $1 AND id = $2 RETURNING id) SELECT id FROM removed',
+      const [album]: { name: string }[] = await manager.query(
+        'SELECT name FROM albums WHERE owner_id = $1 AND id = $2 FOR UPDATE',
         [owner, id],
       );
-      if (!removed.length) throw noAlbum();
+      if (!album) throw noAlbum();
+      await manager.query(
+        `INSERT INTO public.media_metadata_history (id, owner_id, media_id, actor_id, changes)
+          SELECT gen_random_uuid(), owner_id, media_id, $3::uuid, $4::jsonb
+          FROM album_media WHERE owner_id = $1 AND album_id = $2`,
+        [
+          owner,
+          id,
+          currentFamily()?.actor ?? owner,
+          {
+            referenceRemoved: {
+              before: { id, name: album.name, kind: 'album' },
+              after: null,
+            },
+          },
+        ],
+      );
+      await manager.query(
+        'DELETE FROM albums WHERE owner_id = $1 AND id = $2',
+        [owner, id],
+      );
     });
     res.status(204).end();
   });

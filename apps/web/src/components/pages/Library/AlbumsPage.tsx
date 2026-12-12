@@ -197,22 +197,27 @@ function OrganizationContents({
             ))}
           </select>
         </label>
-        <Button
-          type="button"
-          variant="secondary"
-          aria-pressed={layout === 'grid'}
-          onClick={() => onLayout('grid')}
+        <fieldset
+          className={styles.layoutControls}
+          aria-label="Vista de álbumes"
         >
-          Cuadrícula
-        </Button>
-        <Button
-          type="button"
-          variant="secondary"
-          aria-pressed={layout === 'list'}
-          onClick={() => onLayout('list')}
-        >
-          Lista
-        </Button>
+          <Button
+            type="button"
+            variant="secondary"
+            aria-pressed={layout === 'grid'}
+            onClick={() => onLayout('grid')}
+          >
+            Cuadrícula
+          </Button>
+          <Button
+            type="button"
+            variant="secondary"
+            aria-pressed={layout === 'list'}
+            onClick={() => onLayout('list')}
+          >
+            Lista
+          </Button>
+        </fieldset>
       </div>
       {selection.length > 0 && (
         <div className={styles.controls}>

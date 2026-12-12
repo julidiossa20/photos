@@ -16,7 +16,7 @@ import { IconButton } from '../../core/IconButton';
 import { MediaActions } from './MediaActions';
 import { MediaImage } from './MediaImage';
 import styles from './MediaViewer.module.css';
-import { reviewLabels } from './ReviewCenter';
+import { reviewLabels } from './review-labels';
 import {
   nextFilteredReview,
   type ReviewNavigation,

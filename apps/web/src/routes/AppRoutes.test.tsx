@@ -719,6 +719,26 @@ describe('Rutas iniciales', () => {
     expect(password.hasAttribute('aria-describedby')).toBe(false);
   });
 
+  it('confirma una solicitud de cuenta pendiente sin mostrarla como error', async () => {
+    vi.spyOn(api, 'register').mockResolvedValue();
+    vi.spyOn(api, 'login').mockRejectedValue(
+      new ApiError(403, 'ACCOUNT_INACTIVE', 'Aprobación pendiente.'),
+    );
+    show('/register', { state: 'anonymous' });
+    fireEvent.change(await screen.findByLabelText('Nombre'), {
+      target: { value: 'Ada' },
+    });
+    fireEvent.change(screen.getByLabelText('Correo electrónico'), {
+      target: { value: 'ada@example.test' },
+    });
+    fireEvent.change(screen.getByLabelText('Contraseña'), {
+      target: { value: 'passphrase-test' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Crear cuenta' }));
+    expect(await screen.findByText(/Solicitud recibida/)).toBeTruthy();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
   it('exhibe el estado de carga de una ruta privada', () => {
     show('/dashboard', { state: 'loading' });
     expect(screen.getByRole('status').textContent).toContain('Comprobando');

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Lugares recupera las miniaturas con contador en agrupaciones y abre el visor desde los marcadores individuales. El mapa detallado prioriza etiquetas en español y mejora el contraste en tema oscuro sin perder el encuadre al cambiar de apariencia.
+- El registro confirma cuándo una solicitud queda pendiente de aprobación. La retirada de un álbum manual conserva en el historial el nombre del destino retirado.
+
 - Lugares conserva el GPS exacto al importar y mostrar marcadores individuales. La revisión administrativa identifica fuentes contradictorias y permite simular reparaciones por lotes sobre originales verificados.
 
 - Reparada la configuración de mapas en bases que ya habían aplicado la primera migración. El mapa básico muestra nombres, el detallado puede reintentarse y Photos reconoce países y ciudades cercanas sin configurar un servicio externo.

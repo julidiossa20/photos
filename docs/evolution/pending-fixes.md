@@ -7,7 +7,7 @@ Registro único de correcciones y validaciones. Las evidencias y límites consta
 | F05-001       | Integrado en F10-003  | Volumen físico y tiempos de incorporación. La matriz medida usa filas sintéticas. Queda la carga de 10.000 originales representativos.                                         |
 | F05-002       | Integrado en F10-003  | La suite prueba la recepción por fragmentos y la recuperación de ZIP. Quedan mediciones del disco temporal con lotes grandes.                                                  |
 | F05-003       | Integrado en F10-003  | Queda medir el pico conjunto de Node, PostgreSQL y ExifTool durante una carga física sostenida.                                                                                |
-| F05-004       | Pendiente justificado | Vite avisa del tamaño del paquete principal y del mapa cargado bajo demanda. Queda medir el primer uso en equipos de recursos limitados.                                       |
+| F05-004       | Pendiente justificado | La entrada web baja de 500 kB. Vite mantiene el aviso del mapa cargado a demanda. Queda medir su primer uso en equipos modestos.                                               |
 | F05-005       | Resuelto              | Cada prueba de autenticación se ejecuta en una copia sintética aislada del esquema migrado.                                                                                    |
 | F05-006       | Integrado en F10-004  | El ensayo lógico está ejecutado. Queda reproducir la interrupción eléctrica en un equipo de pruebas.                                                                           |
 | F05-007       | Integrado en F10-005  | Chromium cubrió la pantalla de Importaciones. La suite HTTP cubrió la preparación y reanudación de lotes.                                                                      |
@@ -36,3 +36,10 @@ Registro único de correcciones y validaciones. Las evidencias y límites consta
 | F11-003       | Resuelto              | Centro de control en tema oscuro comprobado en Chromium. El recorrido en WebView sigue en F11-002.                                                                             |
 
 - **Pulido web de la fase 11.** El visor incluye coincidencias autorizadas de álbumes inteligentes y el historial registra traslados con destinos. Quedan la validación con el cliente Git gráfico del propietario y los eventos indirectos cuyo origen todavía no se registra. El historial anterior conserva sus datos atribuibles.
+
+## Pendientes para después de la consolidación web
+
+- **Validación del servidor real.** F08-006 para diagnosticar las coordenadas históricas con autorización. F09-003, F10-002 y F10-003 para TLS, proxy, descargas, grandes volúmenes y rendimiento sostenido. Incluye la comprobación del hook en el cliente Git habitual del propietario.
+- **Validación física de recuperación.** F10-004 mantiene el ensayo con volumen físico, restauración representativa y corte eléctrico.
+- **Mejoras opcionales futuras.** F05-004 conserva la medición del mapa en equipos modestos. F10-005 conserva la matriz completa con lector de pantalla. Se cubrieron recorridos representativos de teclado y el árbol de accesibilidad en Chromium. F08-005 y F09-001 siguen sujetos a configurar Photon privado o decidir el alcance de ZIP64. La atribución de eventos que carecen de procedencia queda fuera del historial hasta disponer de evidencia.
+- **Validaciones de Android.** F11-002 y la comprobación del Centro de control en un WebView físico. La entrada a la fase 12 requiere la aprobación del propietario.

@@ -59,38 +59,42 @@ function Resource<T>({
   load: (id: string, signal?: AbortSignal) => Promise<T>;
   children: (value: T) => ReactNode;
 }) {
-  const [value, setValue] = useState<T>();
-  const [error, setError] = useState('');
+  const [response, setResponse] = useState<{
+    id: string;
+    retry: number;
+    value?: T;
+    error?: string;
+  }>();
   const [retry, setRetry] = useState(0);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: retry restarts the failed request for this item.
+  const current =
+    response?.id === id && response.retry === retry ? response : undefined;
   useEffect(() => {
     const request = new AbortController();
     void load(id, request.signal).then(
       (value) => {
-        if (!request.signal.aborted) setValue(value);
+        if (!request.signal.aborted) setResponse({ id, retry, value });
       },
       (failure) => {
-        if (!request.signal.aborted) setError(errorMessage(failure));
+        if (!request.signal.aborted)
+          setResponse({ id, retry, error: errorMessage(failure) });
       },
     );
     return () => request.abort();
   }, [id, load, retry]);
-  if (error)
+  if (current?.error)
     return (
       <Feedback error>
-        {error}{' '}
-        <Button
-          variant="secondary"
-          onClick={() => {
-            setError('');
-            setRetry(retry + 1);
-          }}
-        >
+        {current.error}{' '}
+        <Button variant="secondary" onClick={() => setRetry(retry + 1)}>
           Reintentar
         </Button>
       </Feedback>
     );
-  return value === undefined ? <Feedback>Cargando…</Feedback> : children(value);
+  return current?.value === undefined ? (
+    <Feedback>Cargando…</Feedback>
+  ) : (
+    children(current.value)
+  );
 }
 
 const historyFields: Record<string, string> = {

@@ -22,6 +22,8 @@ El hook ejecuta formato, lint, TypeScript y pruebas rápidas sobre una copia ais
 
 Consulta `git config --show-origin --get core.hooksPath` para comprobar dónde busca Git el hook. En Git for Windows, abre Git Bash para ejecutar `sh .githooks/pre-commit` y revisar la primera comprobación que falla. El cliente gráfico necesita Node y npm en su entorno. Los clientes que omiten hooks, y `git commit --no-verify`, pueden saltarse este control local. La integración con PostgreSQL, la compilación completa y Chromium se verifican por separado.
 
+Para comprobar la integración del cliente gráfico, abre un repositorio temporal preparado con Photos. Usa el cliente habitual para intentar guardar un cambio preparado con un error de formato y comprueba que muestra el diagnóstico y que el commit queda bloqueado. Corrige el cambio, vuelve a prepararlo y comprueba que el cliente ejecuta las cuatro comprobaciones. La [evidencia previa](evolution/consolidation-00-11.md#lugares-y-calidad-posterior-a-4ecfe6d) cubre el hook desde Git for Windows.
+
 Vitest establece el entorno de `act` para jsdom y falla cuando aparecen avisos inesperados de React. Espera las promesas que actualizan la interfaz y usa claves de dominio estables en elementos hermanos.
 
 ## Convenciones de interfaz web

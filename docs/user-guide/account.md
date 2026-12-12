@@ -8,7 +8,7 @@ Entra a tu biblioteca, elige cómo ver Photos y controla dónde se ha iniciado t
 
 1. Abre la dirección de Photos que te dio la persona que lo administra.
 2. Escribe tu correo y contraseña en **Inicia sesión** y pulsa **Entrar**.
-3. Si necesitas una cuenta, pulsa **Crea una cuenta** cuando el registro esté habilitado. Elige un nombre, tu correo y una contraseña de al menos 4 caracteres. Espera la aprobación de la administración antes de iniciar sesión.
+3. Si necesitas una cuenta, pulsa **Crea una cuenta** cuando el registro esté habilitado. Elige un nombre, tu correo y una contraseña de al menos 4 caracteres. Cuando aparezca **Solicitud recibida**, espera la aprobación de la administración antes de iniciar sesión.
 
 Puedes usar cifras o letras. Usa **Mostrar contraseña** si quieres revisar lo que escribiste. Las cuentas administradoras necesitan al menos 12 caracteres.
 

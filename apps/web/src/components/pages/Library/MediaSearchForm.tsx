@@ -3,7 +3,7 @@ import { type FormEvent, useId, useState } from 'react';
 import { Button } from '../../core/Button';
 import { Feedback } from '../../core/Feedback';
 import styles from './LibraryPage.module.css';
-import { needLabels, reviewLabels } from './ReviewCenter';
+import { needLabels, reviewLabels } from './review-labels';
 import { SearchReferenceSelect } from './SearchReferenceSelect';
 
 const numericFilters = [

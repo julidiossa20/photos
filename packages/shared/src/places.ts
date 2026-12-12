@@ -32,6 +32,7 @@ export type PhotoPlace = {
   count: number;
   sampleId: string;
   coverId: string | null;
+  coincident?: boolean;
 };
 export const gpsAuditKinds = [
   'located',

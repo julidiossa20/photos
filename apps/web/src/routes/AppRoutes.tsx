@@ -6,7 +6,6 @@ import { RegisterPage } from '../components/pages/Auth/RegisterPage';
 import { HomePage } from '../components/pages/HomePage';
 import { AlbumsPage } from '../components/pages/Library/AlbumsPage';
 import { LibraryPage } from '../components/pages/Library/LibraryPage';
-import { ReviewCenter } from '../components/pages/Library/ReviewCenter';
 import { NotFoundPage } from '../components/pages/NotFoundPage';
 import { ProfilePage } from '../components/pages/ProfilePage';
 import { AuthLayout } from '../components/views/AuthLayout';
@@ -43,6 +42,13 @@ const StoragePage = lazy(
   () => import('../components/pages/Library/StoragePage'),
 );
 const PlacesPage = lazy(() => import('../components/pages/Library/PlacesPage'));
+const ReviewCenter = lazy(() =>
+  import('../components/pages/Library/ReviewCenter').then(
+    ({ ReviewCenter }) => ({
+      default: ReviewCenter,
+    }),
+  ),
+);
 
 export function AppRoutes() {
   return (
@@ -101,7 +107,14 @@ export function AppRoutes() {
                 </Suspense>
               }
             />
-            <Route path="library/organize" element={<ReviewCenter />} />
+            <Route
+              path="library/organize"
+              element={
+                <Suspense fallback={<Feedback>Cargando Organizar…</Feedback>}>
+                  <ReviewCenter />
+                </Suspense>
+              }
+            />
             <Route path="library/albums" element={<AlbumsPage />} />
             <Route
               path="library/tags"

@@ -61,3 +61,9 @@ Los fallos reproducidos de Photos afectan la prioridad de las fuentes, la respue
 Los extractores se probaron con JPEG y MP4 sintéticos. PostgreSQL comprobó las coordenadas exactas, el antimeridiano, la restauración portable, la simulación y aplicación de un lote, la recuperación manual y el control familiar. Chromium comparó la coordenada devuelta por la API con la posición del marcador y verificó la galería contextual. [Grupo con contador](../evidence/phase-08/gps-agrupaciones.png) · [Marcador individual](../evidence/phase-08/gps-marcador.png)
 
 La [tabla de progreso](progress.md) registra la revisión y aprobación. Las verificaciones ampliadas figuran en [Correcciones diferidas](pending-fixes.md).
+
+## Consolidación final
+
+Las agrupaciones recuperan la miniatura representativa, un contador y un borde de selección. Su posición representa la zona. Un marcador individual abre el visor con el GPS efectivo exacto. Los recuerdos que coinciden en el mismo punto permanecen agrupados y se pueden abrir desde la galería.
+
+Chromium conservó la misma instancia y cámara al alternar Claro, Oscuro e Igual que Photos. Se revisaron el mapa mundial, Antioquia, los barrios de Medellín y las localidades rurales alrededor de El Peñol con teselas reales. El ensayo familiar confirmó que una miniatura sin permiso devuelve `404`. [Agrupación](../evidence/phase-08/cierre-grupos.png) · [Medellín oscuro](../evidence/phase-08/cierre-medellin-oscuro.png) · [Zona rural](../evidence/phase-08/cierre-rural.png) · [Móvil](../evidence/phase-08/cierre-movil.png)

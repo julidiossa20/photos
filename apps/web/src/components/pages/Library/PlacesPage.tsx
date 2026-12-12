@@ -6,7 +6,7 @@ import {
   wrapLongitude,
 } from '@photos/shared';
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
-import { useLocation, useSearchParams } from 'react-router-dom';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   android,
   api,
@@ -70,6 +70,7 @@ function initialView(
 
 export default function PlacesPage() {
   const { state, pathname } = useLocation();
+  const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
   const [initial] = useState(() => initialView(params, state?.mediaLocation));
   const [area, setArea] = useState(params.get('area') ?? world);
@@ -92,7 +93,7 @@ export default function PlacesPage() {
       ? settingsResponse.value
       : undefined;
   const [settingsError, setSettingsError] = useState('');
-  const [layer, setLayer] = useState<'streets' | 'light' | 'dark'>();
+  const [layer, setLayer] = useState<'streets' | 'light' | 'dark' | 'system'>();
   const [error, setError] = useState('');
   const [retry, setRetry] = useState(0);
   const [folders, setFolders] = useState<{ id: string; name: string }[]>([]);
@@ -124,7 +125,11 @@ export default function PlacesPage() {
     !android && settings?.tiles === 'openfreemap' && settings.allowTiles;
   const theme = settings?.theme;
   const systemColor = useMapColor();
-  const style = layer ?? (theme && theme !== 'system' ? theme : systemColor);
+  const availableLayer = layer === 'streets' && !external ? undefined : layer;
+  const style =
+    availableLayer === 'system'
+      ? systemColor
+      : (availableLayer ?? (theme && theme !== 'system' ? theme : systemColor));
 
   useEffect(() => {
     const request = new AbortController();
@@ -325,17 +330,22 @@ export default function PlacesPage() {
             <label>
               Mapa
               <select
-                value={style}
+                id="places-map-theme"
+                value={availableLayer ?? ''}
                 onChange={(event) => {
                   const choice = event.currentTarget.value;
-                  if (
+                  if (choice === '') setLayer(undefined);
+                  else if (
                     choice === 'streets' ||
                     choice === 'light' ||
-                    choice === 'dark'
+                    choice === 'dark' ||
+                    choice === 'system'
                   )
                     setLayer(choice);
                 }}
               >
+                <option value="">Predeterminado</option>
+                <option value="system">Igual que Photos</option>
                 {external && <option value="streets">Calles</option>}
                 <option value="light">Claro</option>
                 <option value="dark">Oscuro</option>
@@ -371,8 +381,15 @@ export default function PlacesPage() {
               layer={style}
               external={Boolean(external)}
               groups={visible}
+              activeArea={selected?.area}
               onView={onView}
               onPick={(group) => {
+                if (group.count === 1) {
+                  void navigate(`/library/${group.sampleId}`, {
+                    state: { galleryEntry: true, placesReturn: returnTo },
+                  });
+                  return;
+                }
                 setSelected(group);
                 setExpanded(true);
               }}
@@ -430,20 +447,22 @@ export default function PlacesPage() {
                   <strong>
                     {fmt.format(selected.count)} recuerdos seleccionados
                   </strong>
-                  <Button
-                    variant="secondary"
-                    onClick={() =>
-                      setCommand({
-                        camera: {
-                          longitude: selected.longitude,
-                          latitude: selected.latitude,
-                          zoom: Math.min(20, camera.zoom + 2),
-                        },
-                      })
-                    }
-                  >
-                    Ampliar zona
-                  </Button>
+                  {!selected.coincident && (
+                    <Button
+                      variant="secondary"
+                      onClick={() =>
+                        setCommand({
+                          camera: {
+                            longitude: selected.longitude,
+                            latitude: selected.latitude,
+                            zoom: Math.min(20, camera.zoom + 2),
+                          },
+                        })
+                      }
+                    >
+                      Ampliar zona
+                    </Button>
+                  )}
                   <Button
                     variant="subtle"
                     onClick={() => setSelected(undefined)}

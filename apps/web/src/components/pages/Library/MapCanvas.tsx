@@ -13,11 +13,11 @@ import {
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { useEffect, useRef, useState } from 'react';
-import { android, api } from '../../../services/api';
 import { Button } from '../../core/Button';
 import { Feedback } from '../../core/Feedback';
 import { localMap, type MapLayer, mapResource, vectorMap } from './map-style';
 import styles from './PlacesPage.module.css';
+import { placeMarker } from './place-marker';
 
 export type MapCamera = { longitude: number; latitude: number; zoom: number };
 export type MapCommand = { camera: MapCamera } | { bounds: MediaBounds };
@@ -48,6 +48,7 @@ export default function MapCanvas({
   external,
   command,
   groups,
+  activeArea,
   onView,
   onPick,
   pin,
@@ -59,6 +60,7 @@ export default function MapCanvas({
   external: boolean;
   command?: MapCommand;
   groups?: PhotoPlace[];
+  activeArea?: string;
   onView?: (area: MediaBounds, camera: MapCamera) => void;
   onPick?: (group: PhotoPlace) => void;
   pin?: { longitude: number; latitude: number };
@@ -70,6 +72,9 @@ export default function MapCanvas({
   const [error, setError] = useState('');
   const [detailError, setDetailError] = useState<'partial' | 'unavailable'>();
   const retryMap = useRef<() => void>(undefined);
+  const markers = useRef<Marker[]>([]);
+  const selection = useRef(activeArea);
+  const firstLayer = useRef(layer);
   const camera = useRef(initial);
   const callbacks = useRef({ onView, onPick, onPin });
   useEffect(() => {
@@ -77,12 +82,24 @@ export default function MapCanvas({
   }, [onView, onPick, onPin]);
 
   useEffect(() => {
+    selection.current = activeArea;
+    for (const marker of markers.current) {
+      const button = marker.getElement();
+      if (button.dataset.cluster === 'true')
+        button.setAttribute(
+          'aria-pressed',
+          String(button.dataset.area === activeArea),
+        );
+    }
+  }, [activeArea]);
+
+  useEffect(() => {
     if (!container.current) return;
     let instance: InteractiveMap;
     try {
       instance = new InteractiveMap({
         container: container.current,
-        style: localMap(layer),
+        style: localMap(firstLayer.current),
         center: [camera.current.longitude, limitLat(camera.current.latitude)],
         zoom: camera.current.zoom,
         minZoom: -1,
@@ -113,35 +130,49 @@ export default function MapCanvas({
     instance.once('load', announce);
     instance.addControl(new NavigationControl(), 'top-right');
     if (!compact) instance.addControl(new FullscreenControl(), 'top-right');
-    if (callbacks.current.onPin)
-      instance.on('click', ({ lngLat }) =>
-        callbacks.current.onPin?.({
-          longitude: lngLat.wrap().lng,
-          latitude: lngLat.lat,
-        }),
-      );
+    instance.on('click', ({ lngLat }) =>
+      callbacks.current.onPin?.({
+        longitude: lngLat.wrap().lng,
+        latitude: lngLat.lat,
+      }),
+    );
     const observer = new ResizeObserver(() => instance.resize());
     observer.observe(container.current);
     setMap(instance);
+    return () => {
+      observer.disconnect();
+      instance.remove();
+    };
+  }, [compact]);
+
+  useEffect(() => {
+    if (!map) return;
     let request: AbortController | undefined;
     setDetailError(undefined);
     const resourceError = () => setDetailError('partial');
+    const basic = localMap(layer);
+    if (!external && map.getStyle()?.name !== basic.name)
+      map.setStyle(basic, { diff: false });
     if (external) {
       retryMap.current = () => {
         request?.abort();
         const active = new AbortController();
         request = active;
-        instance.off('error', resourceError);
+        map.off('error', resourceError);
         setDetailError(undefined);
         void vectorMap(layer, active.signal).then(
           (style) => {
             if (active.signal.aborted) return;
-            instance.on('error', resourceError);
-            instance.setStyle(style, { diff: false });
+            map.on('error', resourceError);
+            map.setStyle(style, { diff: false });
           },
           () => {
             if (active.signal.aborted) return;
-            instance.setStyle(localMap(layer), { diff: false });
+            if (
+              !map.getStyle()?.sources.openmaptiles &&
+              map.getStyle()?.name !== basic.name
+            )
+              map.setStyle(basic, { diff: false });
             setDetailError('unavailable');
           },
         );
@@ -150,11 +181,10 @@ export default function MapCanvas({
     }
     return () => {
       request?.abort();
+      map.off('error', resourceError);
       retryMap.current = undefined;
-      observer.disconnect();
-      instance.remove();
     };
-  }, [compact, external, layer]);
+  }, [map, external, layer]);
 
   useEffect(() => {
     if (!map || !command) return;
@@ -175,35 +205,22 @@ export default function MapCanvas({
 
   useEffect(() => {
     if (!map) return;
-    const markers = (groups ?? []).map((group) => {
-      const button = document.createElement('button');
-      button.type = 'button';
-      button.className = styles.marker ?? '';
-      button.dataset.cluster = String(group.count > 1);
-      button.setAttribute(
-        'aria-label',
-        group.count === 1
-          ? 'Ver recuerdo en este punto'
-          : `Grupo de ${group.count} recuerdos en esta zona`,
-      );
-      if (group.count === 1 && group.coverId && !android) {
-        const image = document.createElement('img');
-        image.src = api.mediaUrl(group.coverId, 'thumbnail');
-        image.alt = '';
-        image.loading = 'lazy';
-        image.addEventListener('error', () => image.remove(), { once: true });
-        button.append(image);
-      }
-      const count = document.createElement('span');
-      count.textContent = String(group.count);
-      button.append(count);
+    const rendered = (groups ?? []).map((group) => {
+      const button = placeMarker(group);
+      if (group.count > 1)
+        button.setAttribute(
+          'aria-pressed',
+          String(group.area === selection.current),
+        );
       button.addEventListener('click', () => callbacks.current.onPick?.(group));
       return new Marker({ element: button })
         .setLngLat([group.longitude, limitLat(group.latitude)])
         .addTo(map);
     });
+    markers.current = rendered;
     return () => {
-      for (const marker of markers) marker.remove();
+      for (const marker of rendered) marker.remove();
+      markers.current = [];
     };
   }, [groups, map]);
 
@@ -229,7 +246,7 @@ export default function MapCanvas({
           <Feedback error>
             {detailError === 'partial'
               ? 'Algunos detalles del mapa no se pudieron cargar.'
-              : 'El mapa detallado no está disponible. Se muestra el mapa básico.'}
+              : 'No se pudo actualizar el mapa detallado.'}
           </Feedback>
           <Button variant="secondary" onClick={() => retryMap.current?.()}>
             Reintentar mapa detallado

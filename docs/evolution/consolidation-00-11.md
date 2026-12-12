@@ -61,3 +61,13 @@ Los registros de PostgreSQL 18 de la instalación mostraron `42703` al guardar l
 ## Auditoría GPS
 
 Se corrigió la prioridad entre los candidatos de ubicación, la reutilización de respuestas del visor con igual revisión y la representación de grupos de recuerdos. Los nombres se vinculan al GPS efectivo exacto. La revisión de biblioteca es paginada y los cambios históricos deterministas requieren simular y confirmar cada lote. El catálogo del propietario queda pendiente de un diagnóstico autorizado. [Fase 08](phase-08-places.md#integridad-de-coordenadas-gps)
+
+## Consolidación final
+
+Las fases 00–11 quedan funcionalmente completas en web y presentadas para revisión independiente. El mapa muestra miniaturas tanto en grupos como en puntos individuales. Se conserva el GPS exacto validado y se distingue la posición aproximada de una agrupación. Cambiar de tema conserva la instancia de MapLibre, la posición y el zoom. Las teselas aportan las etiquetas en español cuando están disponibles y el nombre local en el resto. [Evidencias cartográficas](phase-08-places.md#consolidación-final)
+
+Se corrigió la confirmación del registro pendiente y se agruparon los controles de vista de Álbumes en móvil. El visor descarta respuestas obsoletas. Retirar un álbum registra el destino y el actor en el historial de los recuerdos afectados. Se comprobó el recorrido en Chromium de escritorio y móvil con Administrador, Mi perfil y familiar. Cubrió registro e inicio de sesión, fotografías, álbumes, búsqueda, visor, organización, etiquetas, lugares, favoritos, archivo, papelera, importaciones, almacenamiento, Centro de control, aportaciones y solicitudes, perfil y ayuda. Los recorridos de teclado y el árbol de accesibilidad verificaron la selección de grupos, la navegación por pestañas y nombres accesibles.
+
+Pasaron formato, lint, tipos, compilación y 107 pruebas rápidas. Dos pruebas focalizadas en PostgreSQL 18 verificaron coordenadas coincidentes, permisos de miniaturas, límites, referencias, historial y conservación del original. Se reutilizaron las pruebas de EXIF, vídeo, Takeout, migraciones y restauración portable. El pre-commit conserva su comportamiento y se reutilizó la evidencia del repositorio temporal. [Comprobar el cliente Git](../development.md#calidad-automática)
+
+Cargar Organizar a demanda redujo la entrada web de 504,29 kB a unos 499 kB minificados. El visor y el mapa conservan la carga diferida. Queda medir el primer uso del mapa en equipos modestos. El cierre funcional está sujeto a aprobación y la estabilidad de producción requiere completar las comprobaciones del entorno real. [Pendientes](pending-fixes.md#pendientes-para-después-de-la-consolidación-web)

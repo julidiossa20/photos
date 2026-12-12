@@ -20,6 +20,8 @@ La ampliación de [Lugares](phase-08-places.md#ampliación-en-la-consolidación-
 
 [Auditoría de coordenadas GPS](phase-08-places.md#integridad-de-coordenadas-gps). Correcciones verificadas con datos sintéticos. Falta revisar las fotografías señaladas en el catálogo del propietario.
 
+El desarrollo funcional web de las fases 00–11 queda presentado para revisión independiente y aprobación. La validación en producción y la evaluación de Android mantienen sus propios pendientes. [Resultado de la consolidación](consolidation-00-11.md#consolidación-final) · [Registro de validaciones pendientes](pending-fixes.md#pendientes-para-después-de-la-consolidación-web)
+
 ## Fases anteriores
 
 La base funcional y el diseño se aprobaron en **v0.1.0**. Las fases **00** (consolidación técnica), **01** (navegación cronológica) y **02** (carpetas virtuales y álbumes) están completas. [Publicación de referencia v0.3.0](https://github.com/julidiossa20/photos/releases/tag/v0.3.0)
