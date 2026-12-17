@@ -50,6 +50,6 @@ export async function addAlbumItems(
        FROM inserted JOIN public.albums album ON album.owner_id=$1 AND album.id=inserted.album_id RETURNING id
      ) UPDATE albums SET updated_at = now()
        WHERE owner_id = $1 AND id IN (SELECT album_id FROM inserted)`,
-    [owner, albumIds, mediaIds, currentFamily()?.actor ?? owner],
+    [owner, albumIds, mediaIds, currentFamily()?.authenticated ?? owner],
   );
 }

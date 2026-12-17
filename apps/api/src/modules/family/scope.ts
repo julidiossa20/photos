@@ -4,16 +4,23 @@ import type { RequestHandler } from 'express';
 import type { DataSource, EntityManager, QueryRunner } from 'typeorm';
 import { HttpError } from '../../common/errors.js';
 import { currentUser } from '../auth/session-middleware.js';
+import { effectiveContext, recordRepresentation } from './identity.js';
 
 type FamilyScope = {
   owner: string;
   actor: string;
+  authenticated: string;
+  locals: Record<string, unknown>;
+  contextId: string;
+  action: string;
+  audited: boolean;
   role: FamilyRole;
   epoch: string;
-  session: string;
   intake: boolean;
   write: boolean;
 };
+type TransactionWork = (manager: EntityManager) => Promise<unknown>;
+type Isolation = Parameters<DataSource['transaction']>[0];
 const requestScope = new AsyncLocalStorage<FamilyScope>();
 export const currentFamily = () => requestScope.getStore();
 export const libraryOwner = (locals: Record<string, unknown>) =>
@@ -32,23 +39,18 @@ export function requireFamilyAdministrator() {
   if (scope.role !== 'administrator') throw forbidden();
 }
 
-const effectiveMember = `SELECT membership.library_id AS owner,
-  CASE WHEN membership.role = 'administrator' AND session.family_admin_mode THEN 'administrator' ELSE 'reader' END AS role,
-  account.authorization_epoch::text AS epoch
-  FROM public.family_members membership JOIN public.libraries library ON library.id = membership.library_id
-  JOIN public.users account ON account.id = membership.user_id
-  JOIN public.sessions session ON session.user_id = account.id
-  WHERE library.personal_owner IS NULL AND membership.user_id = $1 AND session.id = $2
-    AND session.revoked_at IS NULL AND session.expires_at > now() AND membership.accepted
-    AND account.state = 'active' AND NOT account.password_temporary`;
+const effectiveRole = (
+  member: Awaited<ReturnType<typeof effectiveContext>>,
+): FamilyRole =>
+  !member.target && member.role === 'administrator' && member.admin
+    ? 'administrator'
+    : 'reader';
 
 export function familyContext(db: DataSource): RequestHandler {
   return async (req, res, next) => {
-    const actor = currentUser(res.locals).id;
-    const session = String(res.locals.sessionId);
-    const [member]: Pick<FamilyScope, 'owner' | 'role' | 'epoch'>[] =
-      await db.query(effectiveMember, [actor, session]);
-    if (!member) throw forbidden();
+    const authenticated = currentUser(res.locals).id;
+    const member = await effectiveContext(db, res.locals);
+    const role = effectiveRole(member);
     const write = req.method !== 'GET' && req.method !== 'HEAD';
     const base = req.baseUrl.toLowerCase();
     const path = req.path.toLowerCase().replace(/\/$/, '') || '/';
@@ -80,8 +82,23 @@ export function familyContext(db: DataSource): RequestHandler {
         (albums && path === '/origins'));
     const adminOnly =
       managementRead || (write && !intake && !personal && !organization);
-    if (adminOnly && member.role !== 'administrator') throw forbidden();
-    requestScope.run({ ...member, actor, session, write, intake }, next);
+    if (adminOnly && role !== 'administrator') throw forbidden();
+    requestScope.run(
+      {
+        owner: member.owner,
+        epoch: member.epoch,
+        role,
+        contextId: member.contextId,
+        actor: member.target ?? authenticated,
+        authenticated,
+        locals: res.locals,
+        write,
+        intake,
+        audited: false,
+        action: `represented_write ${req.method} ${base}${path}`,
+      },
+      next,
+    );
   };
 }
 
@@ -97,15 +114,15 @@ export async function lockFamily(
 
 async function setScope(query: QueryRunner['query'], scope: FamilyScope) {
   if (scope.write) await lockFamily({ query }, scope.owner);
-  const [member]: Pick<FamilyScope, 'owner' | 'role' | 'epoch'>[] = await query(
-    effectiveMember,
-    [scope.actor, scope.session],
+  const member = await effectiveContext(
+    { query } as Pick<DataSource, 'query'>,
+    scope.locals,
   );
   if (
-    !member ||
     member.owner !== scope.owner ||
-    member.role !== scope.role ||
-    member.epoch !== scope.epoch
+    effectiveRole(member) !== scope.role ||
+    member.epoch !== scope.epoch ||
+    member.contextId !== scope.contextId
   )
     throw forbidden();
   await query(
@@ -188,11 +205,42 @@ export function scopedDatabase(db: DataSource): DataSource {
         await runner.release();
       }
     },
-    async transaction(...args: Parameters<DataSource['transaction']>) {
-      if (!currentFamily()) return db.transaction(...args);
+    async transaction(
+      workOrIsolation: TransactionWork | Isolation,
+      work?: TransactionWork,
+    ) {
+      function run(manager: EntityManager, callback: TransactionWork) {
+        return typeof workOrIsolation === 'function'
+          ? manager.transaction(callback)
+          : manager.transaction(workOrIsolation, callback);
+      }
+      const callback =
+        typeof workOrIsolation === 'function' ? workOrIsolation : work;
+      if (!callback) throw new Error('Falta la operación de la transacción.');
+      const scope = currentFamily();
+      if (!scope) return run(db.manager, callback);
       const runner = createQueryRunner();
       try {
-        return await runner.manager.transaction(...args);
+        if (
+          scope.write &&
+          scope.actor !== scope.authenticated &&
+          !scope.audited
+        ) {
+          const result = await run(runner.manager, async (manager) => {
+            const value = await callback(manager);
+            await recordRepresentation(
+              manager,
+              scope.owner,
+              scope.authenticated,
+              scope.actor,
+              scope.action,
+            );
+            return value;
+          });
+          scope.audited = true;
+          return result;
+        }
+        return await run(runner.manager, callback);
       } finally {
         await runner.release();
       }

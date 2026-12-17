@@ -12,6 +12,8 @@ Se ejecutaron `npm run test:quick`, `npm run lint`, `npm run typecheck`, `npm ru
 
 La base local de desarrollo consultada registraba la migración `FamilyAccess1760000022000`. La función `family_scope.folder_permission(uuid)`, esperada por el código de permisos individuales, devolvió SQLSTATE 42883 al consultarla allí. El inicio de sesión de prueba contra el contenedor previo devolvió 401, por lo que no se pudo atribuir a esa función cada error HTTP histórico. En la aplicación actual se comprobaron las rutas habituales de carpetas y álbumes en PostgreSQL aislado.
 
+Para el selector de cuentas, la prueba HTTP usa PostgreSQL 18 con el rol `photos_app` y compara la misma cuenta en sesión propia y en representación. Cubre galería, búsqueda, favoritos, álbumes, carpetas, aportaciones y solicitudes. Comprueba el rechazo de un contexto anterior, revocación, suspensión, caducidad, atribución de escrituras y bloqueo de los controles de seguridad. En Chromium se compararon navegación y controles, se marcó un favorito visible en la sesión real y se abrió el artículo de Ayuda. El cambio desde el visor conserva un recuerdo autorizado y vuelve a **Fotografías** si se pierde el acceso, también en otra pestaña de la misma sesión. Las capturas usan datos sintéticos. [Selector](../evidence/phase-11/selector-cuenta-familiar.png) · [Visor](../evidence/phase-11/cuenta-familiar-en-visor.png) · [Perfil móvil](../evidence/phase-11/cuenta-familiar-perfil-movil.png)
+
 ## Historial sustituido
 
 Las secciones siguientes documentan el modelo previo y conservan sus evidencias históricas. Para operar Photos, aplica el [modelo definitivo](phase-11-final-model.md).

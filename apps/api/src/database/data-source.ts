@@ -33,6 +33,7 @@ import { FamilyVisibilitySets1760000026000 } from './migrations/1760000026000-fa
 import { LoginThrottle1760000027000 } from './migrations/1760000027000-login-throttle.js';
 import { MapSettings1760000028000 } from './migrations/1760000028000-map-settings.js';
 import { LocalMapRecognition1760000029000 } from './migrations/1760000029000-local-map-recognition.js';
+import { FamilySessionContext1760000030000 } from './migrations/1760000030000-family-session-context.js';
 
 export function makeDataSource(
   config: Pick<Config, 'DATABASE_URL' | 'DB_POOL_MAX'>,
@@ -77,6 +78,7 @@ export function makeDataSource(
       LoginThrottle1760000027000,
       MapSettings1760000028000,
       LocalMapRecognition1760000029000,
+      FamilySessionContext1760000030000,
     ],
   });
 }

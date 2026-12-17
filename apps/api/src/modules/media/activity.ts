@@ -18,7 +18,7 @@ export async function recordMediaActivity(
     | { id: string; name: string; kind: 'folder' | 'album' }
     | null,
   after: string | { id: string; name: string; kind: 'folder' | 'album' } | null,
-  actor = currentFamily()?.actor ?? owner,
+  actor = currentFamily()?.authenticated ?? owner,
 ) {
   if (!media.length) return;
   await manager.query(

@@ -6,7 +6,19 @@ export const familyMemberRoleSchema = z.strictObject({
   role: familyRoleSchema,
 });
 export type FamilyRole = z.infer<typeof familyRoleSchema>;
-export type FamilyStatus = { role: FamilyRole; admin: boolean; epoch: string };
+export type FamilyStatus = {
+  role: FamilyRole;
+  admin: boolean;
+  epoch: string;
+  contextId?: string;
+  canSwitch?: boolean;
+  represented?: {
+    id: string;
+    name: string;
+    email: string;
+    createdAt: string;
+  } | null;
+};
 export type FamilyPermissionChange = {
   id: string;
   level: 'view' | 'organize' | null;

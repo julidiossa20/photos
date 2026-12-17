@@ -8,7 +8,7 @@ export async function recordOrganizationMove(
   albums: string[],
   destination: string | null,
 ) {
-  const actor = currentFamily()?.actor ?? owner;
+  const actor = currentFamily()?.authenticated ?? owner;
   await manager.query(
     `WITH RECURSIVE moving_folders AS (
       SELECT id,parent_id,name FROM public.album_folders

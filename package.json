@@ -25,6 +25,7 @@
     "lint": "node scripts/lint.mjs",
     "format": "biome format --write .",
     "format:check": "biome format .",
+    "check:biome-wasm": "node scripts/check-biome-wasm.mjs",
     "typecheck": "npm run build:packages && npm run typecheck -w @photos/api -w @photos/web",
     "test": "npm run build:packages && vitest run",
     "test:web": "npm run build:packages && vitest run apps/web packages/api-client",
@@ -44,6 +45,7 @@
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.9",
+    "@biomejs/wasm-nodejs": "2.6.9",
     "@types/node": "^24.0.0",
     "tsx": "^4.20.0",
     "typescript": "~5.9.3",

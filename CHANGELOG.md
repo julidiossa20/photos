@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- El selector de acceso permite usar Photos como una cuenta familiar activa, con sus permisos y favoritos. Las escrituras conservan la atribución de la persona administradora y la cuenta seleccionada.
+
 - Lugares recupera las miniaturas con contador en agrupaciones y abre el visor desde los marcadores individuales. El mapa detallado prioriza etiquetas en español y mejora el contraste en tema oscuro sin perder el encuadre al cambiar de apariencia.
 - El registro confirma cuándo una solicitud queda pendiente de aprobación. La retirada de un álbum manual conserva en el historial el nombre del destino retirado.
 

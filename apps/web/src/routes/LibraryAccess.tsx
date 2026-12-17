@@ -5,7 +5,14 @@ import { Button } from '../components/core/Button';
 import { Feedback } from '../components/core/Feedback';
 import { FamilyContext } from '../components/pages/Library/familyState';
 import { clearRecentDestinations } from '../components/pages/Library/recentDestinations';
-import { api, errorMessage, setEffectiveFamily } from '../services/api';
+import {
+  api,
+  errorMessage,
+  familyContextEvent,
+  reloadLibraryContext,
+  restoreLibraryRoute,
+  setEffectiveFamily,
+} from '../services/api';
 
 export function LibraryAccess() {
   const [status, setStatus] = useState<FamilyStatus>();
@@ -19,40 +26,74 @@ export function LibraryAccess() {
       request?.abort();
       const active = new AbortController();
       request = active;
-      void api.familyStatus(active.signal).then(
-        (value) => {
+      void api
+        .familyStatus(active.signal)
+        .then(async (value) => {
           if (active.signal.aborted) return;
+          if (last && last.contextId !== value.contextId) {
+            reloadLibrary();
+            return;
+          }
           if (
             last?.admin === value.admin &&
             last.epoch === value.epoch &&
-            last.role === value.role
+            last.role === value.role &&
+            last.contextId === value.contextId
           )
             return;
-          last = value;
           clearRecentDestinations();
+          api.setFamilyContext(value.contextId);
           setEffectiveFamily(value.admin);
+          if (!last && !(await restoreLibraryRoute(active.signal))) {
+            window.location.replace('/library');
+            return;
+          }
+          if (active.signal.aborted) return;
+          last = value;
           setStatus(value);
           setError('');
-        },
-        (failure) => {
+        })
+        .catch((failure) => {
           if (active.signal.aborted) return;
           last = undefined;
           clearRecentDestinations();
           setEffectiveFamily(false);
+          api.setFamilyContext();
           setStatus(undefined);
           setError(errorMessage(failure));
-        },
-      );
+        });
     }
     load();
     window.addEventListener('focus', load);
+    function reloadLibrary() {
+      request?.abort();
+      setEffectiveFamily(false);
+      setStatus(undefined);
+      reloadLibraryContext();
+    }
+    function onContextChange(event: StorageEvent) {
+      if (event.key === familyContextEvent) reloadLibrary();
+    }
+    function onPageHide(event: PageTransitionEvent) {
+      if (event.persisted) document.body.hidden = true;
+    }
+    function onPageShow(event: PageTransitionEvent) {
+      if (event.persisted) reloadLibrary();
+    }
+    window.addEventListener('storage', onContextChange);
+    window.addEventListener('pagehide', onPageHide);
+    window.addEventListener('pageshow', onPageShow);
     const interval = window.setInterval(load, 15_000);
     return () => {
       request?.abort();
       window.removeEventListener('focus', load);
+      window.removeEventListener('storage', onContextChange);
+      window.removeEventListener('pagehide', onPageHide);
+      window.removeEventListener('pageshow', onPageShow);
       window.clearInterval(interval);
       clearRecentDestinations();
       setEffectiveFamily(false);
+      api.setFamilyContext();
     };
   }, [attempt]);
   if (error)
@@ -65,7 +106,9 @@ export function LibraryAccess() {
   if (!status) return <Feedback>Consultando el acceso familiar…</Feedback>;
   return (
     <FamilyContext.Provider value={status}>
-      <Outlet key={`${status.admin}:${status.epoch}`} />
+      <Outlet
+        key={`${status.admin}:${status.epoch}:${status.contextId ?? ''}`}
+      />
     </FamilyContext.Provider>
   );
 }

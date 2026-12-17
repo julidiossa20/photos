@@ -12,6 +12,10 @@ import styles from './FamilyAccounts.module.css';
 import { FamilyContributions } from './Library/FamilyContributions';
 import { FamilyPermissions } from './Library/FamilyMemberPermissions';
 import { FamilyRemovals } from './Library/FamilyRemovals';
+import {
+  FamilyUserPicker,
+  matchesFamilyUser,
+} from './Library/FamilyUserPicker';
 import { familyRoleLabels } from './Library/familyState';
 import { PasswordChangeForm } from './PasswordChangeForm';
 
@@ -25,6 +29,8 @@ const status = {
   rejected: 'Rechazada',
 };
 const historyLabels: Record<string, string> = {
+  representation_started: 'Inicio de representación',
+  representation_ended: 'Fin de representación',
   approve: 'Cuenta aprobada',
   reject: 'Solicitud rechazada',
   suspend: 'Cuenta suspendida',
@@ -323,11 +329,7 @@ function AccountsSection({
   const [name, setName] = useState('');
   const [tab, setTab] = useState<(typeof accountTabs)[number]>('General');
   const filtered = accounts.filter(
-    (entry) =>
-      entry.state !== 'pending' &&
-      `${entry.name} ${entry.email}`
-        .toLocaleLowerCase()
-        .includes(name.trim().toLocaleLowerCase()),
+    (entry) => entry.state !== 'pending' && matchesFamilyUser(entry, name),
   );
   const selected = accounts.find(({ id }) => id === params.get('member'));
   let panel: ReactNode;
@@ -373,48 +375,30 @@ function AccountsSection({
   return (
     <Panel>
       <h3>Usuarios</h3>
-      <div className={styles.selector}>
-        <label>
-          Buscar por nombre o correo
-          <input
-            type="search"
-            value={name}
-            onChange={(event) => setName(event.currentTarget.value)}
-          />
-        </label>
-        <div>
-          <label htmlFor="family-user">Usuario</label>
-          <select
-            id="family-user"
-            value={selected?.id ?? ''}
-            onChange={(event) => {
-              if (
-                dirty &&
-                !window.confirm(
-                  'Tienes permisos sin guardar. ¿Quieres cambiar de usuario?',
-                )
-              )
-                return;
-              const id = event.currentTarget.value;
-              setParams(
-                (previous) => {
-                  if (id) previous.set('member', id);
-                  else previous.delete('member');
-                  return previous;
-                },
-                { replace: true },
-              );
-            }}
-          >
-            <option value="">Selecciona un usuario</option>
-            {filtered.map((entry) => (
-              <option value={entry.id} key={entry.id}>
-                {entry.name} · {entry.email}
-              </option>
-            ))}
-          </select>
-        </div>
-      </div>
+      <FamilyUserPicker
+        className={styles.selector}
+        accounts={filtered}
+        search={name}
+        onSearch={setName}
+        selected={selected?.id ?? ''}
+        onSelect={(id) => {
+          if (
+            dirty &&
+            !window.confirm(
+              'Tienes permisos sin guardar. ¿Quieres cambiar de usuario?',
+            )
+          )
+            return;
+          setParams(
+            (previous) => {
+              if (id) previous.set('member', id);
+              else previous.delete('member');
+              return previous;
+            },
+            { replace: true },
+          );
+        }}
+      />
       {filtered.length === 0 && <p>No hay usuarios que coincidan.</p>}
       {selected && (
         <>

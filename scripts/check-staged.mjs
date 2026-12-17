@@ -39,34 +39,45 @@ try {
     { cwd: root, stdio: 'inherit' },
   );
 
-  // Do not reuse the worktree's workspace links, generated packages or lockfile.
-  for (const [label, args] of [
-    [
-      'Instalación de dependencias del índice',
-      ['ci', '--prefer-offline', '--no-audit', '--no-fund'],
-    ],
-    ['Formato', ['run', 'format:check']],
-    ['Lint', ['run', 'lint']],
-    ['TypeScript', ['run', 'typecheck']],
-    ['Pruebas rápidas', ['run', 'test:quick']],
-  ]) {
+  function runCheck(label, args, allowWasm = false) {
     const result = spawnSync(
       npm ? process.execPath : 'npm',
       npm ? [npm, ...args] : args,
-      {
-        cwd: snapshot,
-        encoding: 'utf8',
-        maxBuffer: 32 * 1024 * 1024,
-      },
+      { cwd: snapshot, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 },
     );
     if (result.error || result.signal || result.status !== 0) {
+      if (
+        windows &&
+        allowWasm &&
+        /spawnSync [^\r\n]*[\\/]@biomejs[\\/][^\r\n]*[\\/]biome\.exe (?:UNKNOWN|EACCES|EPERM)(?:\r?\n|$)/.test(
+          result.stderr ?? '',
+        )
+      )
+        return false;
       process.stdout.write(result.stdout ?? '');
       process.stderr.write(result.stderr ?? '');
       const reason = result.error?.message ?? result.signal ?? result.status;
       throw new Error(`${label} falló (${reason}).`);
     }
     console.log(`${label}: correcto.`);
+    return true;
   }
+
+  // Use only the staged source, configuration and lockfile.
+  runCheck('Instalación de dependencias del índice', [
+    'ci',
+    '--prefer-offline',
+    '--no-audit',
+    '--no-fund',
+  ]);
+  if (runCheck('Formato', ['run', 'format:check'], true)) {
+    runCheck('Lint', ['run', 'lint']);
+  } else {
+    console.log('Windows impidió iniciar Biome. Se utiliza Biome WebAssembly.');
+    runCheck('Formato y lint (Biome WebAssembly)', ['run', 'check:biome-wasm']);
+  }
+  runCheck('TypeScript', ['run', 'typecheck']);
+  runCheck('Pruebas rápidas', ['run', 'test:quick']);
 } catch (error) {
   console.error(error instanceof Error ? error.message : error);
   process.exitCode = 1;

@@ -14,6 +14,12 @@ Las referencias directas y las pertenencias a álbumes manuales actúan como uni
 
 La sesión autenticada guarda el modo efectivo del administrador. Cada sesión nueva empieza en Mi perfil. La API vuelve a comprobar usuario activo, sesión, modo y revisión de autorización. Las vistas PostgreSQL limitan el catálogo, sus relaciones y los derivados. Los cambios administrativos y las escrituras del catálogo comparten un bloqueo transaccional. En navegador se remonta el contenido si cambia el modo o la revisión de acceso. La interfaz revalida el contexto al recuperar el foco y periódicamente.
 
+## Comprobación de una cuenta familiar
+
+El selector de acceso busca cuentas activas y aceptadas por nombre o correo. La sesión mantiene el administrador autenticado y registra una cuenta efectiva opcional. **Mi perfil** usa al titular con sus permisos personales. **Administrador** activa sus herramientas administrativas. **Como [nombre]** aplica a la cuenta seleccionada las mismas consultas, permisos y acciones ordinarias que al iniciar sesión directamente.
+
+Cada solicitud queda vinculada al contexto en que comenzó. Al cambiar, el navegador descarta las peticiones y vistas anteriores, comprueba el acceso a la ruta abierta y usa **Fotografías** como destino alternativo. El servidor rechaza solicitudes de un contexto reemplazado y comprueba la elegibilidad y los permisos vigentes. Contraseñas y sesiones se gestionan desde el contexto propio. Las preferencias locales del navegador se mantienen. El historial registra quién administró y a qué cuenta se aplicó cada cambio. La migración `FamilySessionContext1760000030000` amplía la tabla de sesiones existente. [ADR 024](../adr/024-biblioteca-familiar-central.md) · [Guía de uso](../user-guide/family.md#comprobar-qué-puede-hacer-un-familiar)
+
 ## Aportaciones y conservación
 
 Cada carga personal registra procedencia, cuenta, fecha, huella del original y estado de revisión. Dos aportaciones del mismo original conservan registros de procedencia independientes. La decisión registra administrador, destinos, fecha y estado de procesamiento observado. La aprobación publica referencias a carpetas principales y álbumes manuales. Las cargas administrativas se incorporan directamente. Cambiar a Mi perfil permite enviarlas a revisión.

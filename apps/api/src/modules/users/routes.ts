@@ -17,6 +17,7 @@ import {
   currentUser,
   requireRole,
 } from '../auth/session-middleware.js';
+import { requireOwnSession } from '../family/identity.js';
 import { familyContext, requireFamilyAdministrator } from '../family/scope.js';
 import { getAdminAccess } from './controller.js';
 
@@ -85,6 +86,7 @@ export function usersRoutes(
     authenticate(service, true),
     async (req, res) => {
       validateRoute(req);
+      await requireOwnSession(db, res.locals);
       const user = currentUser(res.locals);
       if (user.role === 'ADMIN' && !user.passwordTemporary)
         throw new HttpError(

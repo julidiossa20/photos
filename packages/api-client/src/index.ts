@@ -108,10 +108,22 @@ export function createApi({
   let accessToken: string | undefined;
   let refreshInFlight: Promise<void> | undefined;
   let sessionVersion = 0;
+  let familyContext: string | undefined;
+  let familyRequests = new AbortController();
   let changes: Promise<void> = Promise.resolve();
   const base = baseUrl.replace(/\/+$/, '');
   const webSession =
     auth.kind === 'web' ? createWebSession(base, timeoutMs) : undefined;
+
+  function contextualUrl(path: string) {
+    if (!familyContext) return base + path;
+    return (
+      base +
+      path +
+      (path.includes('?') ? '&' : '?') +
+      new URLSearchParams({ _context: familyContext })
+    );
+  }
 
   async function send<T>(
     path: string,
@@ -279,6 +291,14 @@ export function createApi({
     parse?: (response: Response) => Promise<T>,
   ) {
     const version = sessionVersion;
+    if (familyContext && path !== '/family') {
+      const headers = new Headers(options.headers);
+      headers.set('X-Photos-Context', familyContext);
+      options = { ...options, headers };
+      signal = signal
+        ? AbortSignal.any([signal, familyRequests.signal])
+        : familyRequests.signal;
+    }
     try {
       return await send<T>(path, options, signal, deadline, parse);
     } catch (error) {
@@ -290,6 +310,21 @@ export function createApi({
   }
 
   return {
+    suspendFamilyRequests() {
+      familyRequests.abort();
+    },
+    setFamilyContext(context?: string) {
+      if (familyContext === context) return;
+      familyRequests.abort();
+      familyRequests = new AbortController();
+      familyContext = context;
+    },
+    familyModeAccounts: (q: string, signal?: AbortSignal) =>
+      authenticated<{ id: string; name: string; email: string }[]>(
+        `/family/mode/accounts?${new URLSearchParams({ q })}`,
+        {},
+        signal,
+      ),
     familyAccounts: (signal?: AbortSignal) =>
       authenticated<{
         registrationEnabled: boolean;
@@ -366,10 +401,10 @@ export function createApi({
         method: 'PATCH',
         body: JSON.stringify({ changes, confirm: true }),
       }),
-    setFamilyMode: (admin: boolean) =>
+    setFamilyMode: (admin: boolean, userId?: string) =>
       authenticated<void>('/family/mode', {
         method: 'PATCH',
-        body: JSON.stringify({ admin }),
+        body: JSON.stringify({ admin, userId }),
       }),
     myFamilyContributions: (before?: string, signal?: AbortSignal) =>
       authenticated<{
@@ -427,11 +462,12 @@ export function createApi({
         signal,
       ),
     contributionPreview: (id: string, video = false, thumbnail = false) =>
-      base +
-      '/family/contributions/' +
-      encodeURIComponent(id) +
-      '/preview' +
-      (thumbnail ? '?thumbnail=1' : video ? '?video=1' : ''),
+      contextualUrl(
+        '/family/contributions/' +
+          encodeURIComponent(id) +
+          '/preview' +
+          (thumbnail ? '?thumbnail=1' : video ? '?video=1' : ''),
+      ),
     destinationAudience: (
       folders: string[],
       albums: string[],
@@ -466,17 +502,18 @@ export function createApi({
       id: string,
       kind: 'thumbnail' | 'photo' | 'video',
     ) =>
-      base +
-      '/family/' +
-      collection +
-      '/' +
-      encodeURIComponent(id) +
-      '/preview' +
-      (kind === 'thumbnail'
-        ? '?thumbnail=1'
-        : kind === 'video'
-          ? '?video=1'
-          : ''),
+      contextualUrl(
+        '/family/' +
+          collection +
+          '/' +
+          encodeURIComponent(id) +
+          '/preview' +
+          (kind === 'thumbnail'
+            ? '?thumbnail=1'
+            : kind === 'video'
+              ? '?video=1'
+              : ''),
+      ),
     myRemovals: (signal?: AbortSignal) =>
       authenticated<
         {
@@ -1029,7 +1066,7 @@ export function createApi({
         body: '{}',
       }),
     mapAsset: (path: string) =>
-      `${base}/media/maps/asset?${new URLSearchParams({ path })}`,
+      contextualUrl(`/media/maps/asset?${new URLSearchParams({ path })}`),
     checkMapConnection: (service: 'tiles' | 'geocoding') =>
       authenticated<void>(
         `/media/maps/check?${new URLSearchParams({ service })}`,
@@ -1084,8 +1121,9 @@ export function createApi({
         signal,
       ),
     mediaUrl: (id: string, variant: 'original' | MediaDerivative) =>
-      base +
-      `/media/${encodeURIComponent(id)}/${variant === 'original' ? variant : `derivatives/${variant}`}`,
+      contextualUrl(
+        `/media/${encodeURIComponent(id)}/${variant === 'original' ? variant : `derivatives/${variant}`}`,
+      ),
     async getDerivative(
       id: string,
       kind: MediaDerivative,

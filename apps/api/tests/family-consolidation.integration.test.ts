@@ -9,6 +9,7 @@ import { expect, it, vi } from 'vitest';
 import { createApp } from '../src/app.js';
 import { readConfig } from '../src/config/env.js';
 import { makeDataSource } from '../src/database/data-source.js';
+import { LocalMapRecognition1760000029000 } from '../src/database/migrations/1760000029000-local-map-recognition.js';
 import { registerOriginal } from '../src/modules/media/catalog.js';
 import { processNextGeocode } from '../src/modules/media/geocoding.js';
 import { reviewGpsBatch } from '../src/modules/media/gps-repair.js';
@@ -149,8 +150,9 @@ it.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
       const grant = (
         user: string,
         changes: { id: string; level: 'view' | 'organize' | null }[],
+        agent = admin.agent,
       ) =>
-        admin.agent
+        agent
           .patch(`${prefix}/family/accounts/${user}/access`)
           .set(csrf)
           .send({ changes, confirm: true })
@@ -226,6 +228,170 @@ it.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
       };
       const photo = await gallery(first, 1);
       if (!photo) throw new Error('Falta el recuerdo de prueba.');
+      const state = async () =>
+        (await admin.agent.get(`${prefix}/family`).expect(200)).body;
+      const binding = (contextId: string) => ({
+        'X-Photos-Context': contextId,
+      });
+      const initial = await state();
+      const accounts = () =>
+        db.query(
+          'SELECT id, last_access FROM users WHERE id=$1 UNION ALL SELECT id, last_access FROM users WHERE id=$2 ORDER BY id',
+          [first.id, second.id],
+        );
+      const beforeAccess = await accounts();
+      const select = (contextId: string, userId?: string) =>
+        admin.agent
+          .patch(`${prefix}/family/mode`)
+          .set({ ...csrf, ...binding(contextId) })
+          .send({ admin: !userId, userId })
+          .expect(204);
+      await first.agent.get(`${prefix}/family/mode/accounts`).expect(403);
+      await admin.agent
+        .get(`${prefix}/family/mode/accounts`)
+        .set(binding(initial.contextId))
+        .query({ q: first.credentials.email })
+        .expect(200)
+        .expect(({ body }) => {
+          expect(body).toEqual([expect.objectContaining({ id: first.id })]);
+        });
+      await select(initial.contextId, first.id);
+      const asFirst = await state();
+      expect(asFirst).toMatchObject({
+        admin: false,
+        canSwitch: true,
+        represented: { id: first.id },
+      });
+      expect(
+        (await admin.agent.get(`${prefix}/users/me`).expect(200)).body.id,
+      ).toBe(admin.id);
+      const represented = { ...csrf, ...binding(asFirst.contextId) };
+      for (const endpoint of [
+        '/media',
+        '/media?q=recuerdo',
+        '/media?view=favorites',
+        '/albums/organization',
+        `/albums/organization?folderId=${child}`,
+        `/albums/${album}`,
+        '/family/my-contributions',
+        '/family/my-removals',
+      ]) {
+        const normal = await first.agent.get(prefix + endpoint).expect(200);
+        const acting = await admin.agent
+          .get(prefix + endpoint)
+          .set(represented)
+          .expect(200);
+        expect(acting.body).toEqual(normal.body);
+      }
+      await admin.agent
+        .get(`${prefix}/media`)
+        .set(binding(initial.contextId))
+        .expect(409);
+      await admin.agent.get(`${prefix}/media`).expect(409);
+      await admin.agent
+        .get(`${prefix}/family/accounts`)
+        .set(represented)
+        .expect(403);
+      await admin.agent
+        .get(`${prefix}/auth/sessions`)
+        .set(represented)
+        .expect(403);
+      await admin.agent
+        .post(`${prefix}/users/me/password`)
+        .set(represented)
+        .send({})
+        .expect(403);
+      await admin.agent
+        .patch(`${prefix}/media/${photo}`)
+        .set(represented)
+        .send({ favorite: true })
+        .expect(200);
+      expect(
+        (await first.agent.get(`${prefix}/media?view=favorites`).expect(200))
+          .body.items,
+      ).toHaveLength(1);
+      expect(
+        (await second.agent.get(`${prefix}/media?view=favorites`).expect(200))
+          .body.items,
+      ).toHaveLength(0);
+      expect(
+        await db.query(
+          'SELECT actor_id, target_id FROM family_admin_history WHERE action LIKE $1',
+          ['represented_write PATCH %'],
+        ),
+      ).toEqual([{ actor_id: admin.id, target_id: first.id }]);
+      const otherAdminSession = request.agent(app);
+      await otherAdminSession
+        .post(`${prefix}/auth/web/login`)
+        .set(csrf)
+        .send(admin.credentials)
+        .expect(204);
+      await otherAdminSession
+        .patch(`${prefix}/family/mode`)
+        .set(csrf)
+        .send({ admin: true })
+        .expect(204);
+      await grant(first.id, [{ id: left, level: null }], otherAdminSession);
+      await first.agent.get(`${prefix}/albums/${album}`).expect(404);
+      await admin.agent
+        .get(`${prefix}/albums/${album}`)
+        .set(represented)
+        .expect(404);
+      await grant(
+        first.id,
+        [{ id: left, level: 'organize' }],
+        otherAdminSession,
+      );
+      await select(asFirst.contextId, second.id);
+      const asSecond = await state();
+      await admin.agent
+        .get(`${prefix}/albums/${album}`)
+        .set(binding(asSecond.contextId))
+        .expect(404);
+      await admin.agent
+        .patch(`${prefix}/media/${photo}`)
+        .set(represented)
+        .send({ favorite: false })
+        .expect(409);
+      await db.query("UPDATE users SET state='suspended' WHERE id=$1", [
+        second.id,
+      ]);
+      await admin.agent
+        .get(`${prefix}/media`)
+        .set(binding(asSecond.contextId))
+        .expect(409);
+      const recovered = await state();
+      expect(recovered).toMatchObject({
+        role: 'administrator',
+        admin: false,
+        represented: null,
+      });
+      await db.query("UPDATE users SET state='active' WHERE id=$1", [
+        second.id,
+      ]);
+      expect(await accounts()).toEqual(beforeAccess);
+      await select(recovered.contextId);
+      await otherAdminSession
+        .patch(`${prefix}/family/mode`)
+        .set(csrf)
+        .send({ admin: false, userId: first.id })
+        .expect(204);
+      const expiredContext = (
+        await otherAdminSession.get(`${prefix}/family`).expect(200)
+      ).body.contextId;
+      await db.query(
+        "UPDATE sessions SET expires_at = now() - interval '1 minute' WHERE family_context_id = $1",
+        [expiredContext],
+      );
+      await otherAdminSession
+        .get(`${prefix}/media`)
+        .set(binding(expiredContext))
+        .expect(401);
+      await first.agent
+        .patch(`${prefix}/media/${photo}`)
+        .set(csrf)
+        .send({ favorite: false })
+        .expect(200);
       const { body: detail } = await admin.agent
         .get(`${prefix}/media/${photo}`)
         .expect(200);
@@ -245,7 +411,14 @@ it.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
         allowGeocoding: true,
         automatic: false,
       };
-      await db.undoLastMigration();
+      const legacySettings = db.createQueryRunner();
+      await legacySettings.connect();
+      try {
+        await new LocalMapRecognition1760000029000().down(legacySettings);
+      } finally {
+        await legacySettings.release();
+      }
+      await db.query('DELETE FROM migrations WHERE timestamp=1760000029000');
       await db.query('ALTER TABLE map_preferences DROP COLUMN automatic_since');
       await expect(
         db.query(
@@ -611,7 +784,13 @@ it.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
           })
           .expect(204);
       };
-      await removal();
+      await select((await state()).contextId, first.id);
+      const removalContext = (await state()).contextId;
+      await admin.agent
+        .post(`${prefix}/media/${photo}/request-removal`)
+        .set({ ...csrf, ...binding(removalContext) })
+        .send({})
+        .expect(204);
       await gallery(first, 0);
       await first.agent.get(`${prefix}/media/${photo}`).expect(404);
       await first.agent
@@ -629,8 +808,12 @@ it.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
         .get(ownPreview)
         .expect('Cache-Control', 'private, no-store')
         .expect(200);
+      await admin.agent
+        .get(`${ownPreview}&_context=${removalContext}`)
+        .expect(200);
       await second.agent.get(ownPreview).expect(404);
       await gallery(second, 1);
+      await select(removalContext);
       await decision({ action: 'reject' });
       await gallery(first, 1);
       await removal();
@@ -962,6 +1145,7 @@ it.skipIf(!url)(
       'FamilyConsolidation1760000024000',
       'FamilyRuntimeCleanup1760000025000',
       'FamilyVisibilitySets1760000026000',
+      'FamilySessionContext1760000030000',
     ]);
     const before = makeDataSource(config).setOptions({
       migrations: db.migrations

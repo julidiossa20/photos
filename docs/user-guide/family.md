@@ -28,6 +28,17 @@ La foto se oculta de inmediato para ti. Las demás personas autorizadas pueden s
 
 El selector **Modo de acceso** aparece en las cuentas administradoras. **Mi perfil** usa sus permisos personales y es el modo inicial de una sesión nueva. Elige **Administrador** para abrir el **Centro de control**, descargar originales o usar las herramientas de organización y conservación.
 
+### Comprobar qué puede hacer un familiar
+
+1. Abre **Modo de acceso** y elige **Acceder como otra persona…**.
+2. Busca por nombre o correo, elige una cuenta activa y pulsa **Acceder**. El selector muestra **Como [nombre]**. Si la persona carece de acceso a la vista abierta, Photos te lleva a **Fotografías**.
+3. Abre **Álbumes**, **Buscar** o el visor para comprobar qué recuerdos y acciones tiene disponibles. Si marcas un favorito, organizas un álbum, aportas un archivo o solicitas una eliminación, el cambio se aplica a la cuenta seleccionada y queda registrado a tu nombre.
+4. Usa el mismo selector para elegir otro familiar, volver a **Mi perfil** o regresar a **Administrador**.
+
+En **Perfil** verás los datos del familiar. Los controles de contraseña y sesiones se reservan para la cuenta autenticada. El cambio de modo afecta a tu sesión de Photos y conserva las sesiones del familiar en sus dispositivos.
+
+![Búsqueda de una cuenta familiar desde el selector de acceso](../evidence/phase-11/selector-cuenta-familiar.png)
+
 Desde **Centro de control**, abre **Usuarios**, busca por nombre o correo y elige una cuenta. En **General** puedes ver el estado y el último acceso o cambiar el rol de una cuenta elegible. En **Permisos** puedes editar las carpetas principales y ver una muestra y el total de fotos y vídeos disponibles en **Mi perfil** para esa persona. **Seguridad** reúne contraseñas temporales, cierre de sesiones y suspensión.
 
 ![Permisos de una cuenta seleccionada en el Centro de control](../evidence/phase-11/pulido-permisos.png)

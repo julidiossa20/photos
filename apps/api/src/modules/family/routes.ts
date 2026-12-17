@@ -19,6 +19,12 @@ import type { AuthService } from '../auth/service.js';
 import { authenticate, currentUser } from '../auth/session-middleware.js';
 import { sendDerivative } from '../media/delivery.js';
 import type { StorageSettings } from '../storage/volume.js';
+import {
+  contextChanged,
+  effectiveContext,
+  recordRepresentation,
+  sessionContext,
+} from './identity.js';
 import { requireRoot, setFolderPermission } from './permissions.js';
 import { lockFamily } from './scope.js';
 
@@ -48,18 +54,10 @@ async function ownPreviewContext(
   owner: string,
   locals: Record<string, unknown>,
 ) {
-  const actor = currentUser(locals).id;
   await lockFamily(manager, owner);
-  const [active] = await manager.query(
-    `SELECT 1 FROM family_members member
-      JOIN users account ON account.id = member.user_id
-      JOIN sessions session ON session.user_id = account.id
-      WHERE member.library_id = $1 AND account.id = $2 AND session.id = $3
-        AND member.accepted AND account.state = 'active' AND NOT account.password_temporary
-        AND session.revoked_at IS NULL AND session.expires_at > now()`,
-    [owner, actor, locals.sessionId],
-  );
-  if (!active) throw unavailable();
+  const member = await effectiveContext(manager, locals);
+  if (member.owner !== owner) throw unavailable();
+  const actor = member.target ?? currentUser(locals).id;
   await manager.query(
     "SELECT set_config('photos.family_owner', $1, true), set_config('photos.family_actor', $2, true)",
     [owner, actor],
@@ -89,14 +87,16 @@ async function adminTransaction<T>(
   update: (manager: EntityManager, owner: string) => Promise<T>,
 ) {
   return db.transaction(async (manager) => {
-    const actor = currentUser(locals).id;
     const owner = await familyOwner(manager);
     await lockFamily(manager, owner);
-    const [member] = await manager.query(
-      "SELECT 1 FROM family_members member JOIN users account ON account.id = member.user_id JOIN sessions session ON session.user_id = account.id WHERE library_id = $1 AND member.user_id = $2 AND session.id = $3 AND session.family_admin_mode AND session.revoked_at IS NULL AND session.expires_at > now() AND accepted AND member.role = 'administrator' AND account.state = 'active' AND NOT account.password_temporary",
-      [owner, actor, locals.sessionId],
-    );
-    if (!member) throw denied();
+    const member = await effectiveContext(manager, locals);
+    if (
+      member.owner !== owner ||
+      member.target ||
+      member.role !== 'administrator' ||
+      !member.admin
+    )
+      throw denied();
     return update(manager, owner);
   });
 }
@@ -139,50 +139,105 @@ export function familyRoutes(
   });
   router.get('/', async (req, res) => {
     parseInput(empty, req.query);
-    const owner = await familyOwner(db);
-    const [member] = await db.query(
-      `SELECT membership.role, session.family_admin_mode AS admin, account.authorization_epoch::text AS epoch
-        FROM family_members membership JOIN users account ON account.id = membership.user_id
-        JOIN sessions session ON session.user_id = membership.user_id
-        WHERE membership.library_id = $1 AND membership.user_id = $2 AND session.id = $3
-          AND session.revoked_at IS NULL AND session.expires_at > now() AND account.state = 'active'
-          AND NOT account.password_temporary AND membership.accepted`,
-      [owner, currentUser(res.locals).id, res.locals.sessionId],
-    );
+    let member = await sessionContext(db, res.locals);
+    if (member?.target && !member.represented) {
+      member = await db.transaction(async (manager) => {
+        const owner = await familyOwner(manager);
+        await lockFamily(manager, owner);
+        const current = await sessionContext(manager, res.locals);
+        if (!current?.target || current.represented) return current;
+        await manager.query(
+          'UPDATE public.sessions SET family_effective_user=NULL, family_context_id=gen_random_uuid(), family_admin_mode=false WHERE id=$1',
+          [res.locals.sessionId],
+        );
+        await recordRepresentation(
+          manager,
+          owner,
+          currentUser(res.locals).id,
+          current.target,
+          'representation_ended',
+        );
+        return sessionContext(manager, res.locals);
+      });
+    }
     if (!member) throw denied();
     res.json({
-      role: member.role,
-      admin: member.role === 'administrator' && member.admin,
+      role: member.target ? 'reader' : member.role,
+      admin: !member.target && member.role === 'administrator' && member.admin,
+      canSwitch: member.role === 'administrator',
       epoch: member.epoch,
+      contextId: member.contextId,
+      represented: member.represented,
     });
   });
 
+  router.get('/mode/accounts', async (req, res) => {
+    const { q } = parseInput(
+      z.strictObject({ q: z.string().trim().max(120).default('') }),
+      req.query,
+    );
+    const member = await effectiveContext(db, res.locals);
+    if (member.role !== 'administrator') throw denied();
+    res.json(
+      await db.query(
+        `SELECT account.id, account.name, account.email
+       FROM public.family_members member JOIN public.users account ON account.id=member.user_id
+       WHERE member.library_id=$1 AND member.accepted AND account.state='active' AND NOT account.password_temporary
+         AND account.id<>$2 AND strpos(lower(account.name || ' ' || account.email), lower($3))>0
+       ORDER BY account.name, account.id LIMIT 40`,
+        [member.owner, currentUser(res.locals).id, q],
+      ),
+    );
+  });
+
   router.patch('/mode', async (req, res) => {
-    const { admin } = parseInput(
-      z.strictObject({ admin: z.boolean() }),
+    parseInput(empty, req.query);
+    const { admin, userId } = parseInput(
+      z
+        .strictObject({ admin: z.boolean(), userId: z.uuid().optional() })
+        .refine(({ admin, userId }) => !admin || !userId),
       req.body,
     );
     const actor = currentUser(res.locals).id;
     await db.transaction(async (manager) => {
       const owner = await familyOwner(manager);
       await lockFamily(manager, owner);
-      const changed = await manager.query(
-        `WITH changed AS (
-           UPDATE sessions session SET family_admin_mode = $4
-           FROM family_members membership JOIN users account ON account.id = membership.user_id
-           WHERE session.id = $1 AND session.user_id = $2 AND membership.user_id = $2
-             AND membership.library_id = $3 AND membership.accepted AND membership.role = 'administrator'
-             AND account.state = 'active' AND NOT account.password_temporary
-             AND session.revoked_at IS NULL AND session.expires_at > now()
-           RETURNING session.id
-         ) SELECT id FROM changed`,
-        [res.locals.sessionId, actor, owner, admin],
-      );
-      if (!changed.length) throw denied();
+      const member = await sessionContext(manager, res.locals);
+      if (member?.role !== 'administrator') throw denied();
+      if (
+        (member.target || res.locals.familyContextId !== undefined) &&
+        res.locals.familyContextId !== member.contextId
+      )
+        throw contextChanged();
+      if (userId) {
+        const [target] = await manager.query(
+          `SELECT 1 FROM public.family_members member JOIN public.users account ON account.id = member.user_id
+           WHERE member.library_id=$1 AND member.user_id=$2 AND member.user_id<>$3
+             AND member.accepted AND account.state='active' AND NOT account.password_temporary`,
+          [owner, userId, actor],
+        );
+        if (!target) throw unavailable();
+      }
       await manager.query(
-        'UPDATE users SET authorization_epoch = authorization_epoch + 1 WHERE id = $1',
-        [actor],
+        'UPDATE public.sessions SET family_admin_mode=$2, family_effective_user=$3, family_context_id=gen_random_uuid() WHERE id=$1',
+        [res.locals.sessionId, admin, userId ?? null],
       );
+      if (member.target)
+        await recordRepresentation(
+          manager,
+          owner,
+          actor,
+          member.target,
+          'representation_ended',
+        );
+      if (userId)
+        await recordRepresentation(
+          manager,
+          owner,
+          actor,
+          userId,
+          'representation_started',
+        );
     });
     res.sendStatus(204);
   });
@@ -491,15 +546,19 @@ export function familyRoutes(
       z.strictObject({ before: z.uuid().optional() }),
       req.query,
     );
-    const items = await db.query(
-      `SELECT intake.id, intake.title, intake.state, intake.submitted_at AS "submittedAt",
+    const items = await db.transaction(async (manager) => {
+      const owner = await familyOwner(manager);
+      const actor = await ownPreviewContext(manager, owner, res.locals);
+      return manager.query(
+        `SELECT intake.id, intake.title, intake.state, intake.submitted_at AS "submittedAt",
           item.metadata->>'kind' AS kind, COALESCE(job.status = 'ready' AND intake.state <> 'rejected' AND item.trashed_at IS NULL, false) AS ready
         FROM family_contributions intake LEFT JOIN media item ON (item.owner_id,item.id) = (intake.owner_id,intake.media_id)
         LEFT JOIN processing_jobs job ON (job.owner_id,job.media_id) = (item.owner_id,item.id)
         WHERE intake.owner_id = $1 AND intake.user_id = $2 AND ($3::uuid IS NULL OR intake.id < $3)
         ORDER BY intake.id DESC LIMIT 25`,
-      [await familyOwner(db), currentUser(res.locals).id, before ?? null],
-    );
+        [owner, actor, before ?? null],
+      );
+    });
     res.json({
       items: items.slice(0, 24),
       next: items.length > 24 ? items[23].id : null,
@@ -737,13 +796,17 @@ export function familyRoutes(
 
   router.get('/my-removals', async (_req, res) => {
     res.json(
-      await db.query(
-        `SELECT request.id,request.title,request.state,request.requested_at AS "requestedAt",
+      await db.transaction(async (manager) => {
+        const owner = await familyOwner(manager);
+        const actor = await ownPreviewContext(manager, owner, res.locals);
+        return manager.query(
+          `SELECT request.id,request.title,request.state,request.requested_at AS "requestedAt",
           request.decided_at AS "decidedAt",request.hidden,item.metadata->>'kind' AS kind
         FROM family_removals request LEFT JOIN media item ON (item.owner_id,item.id) = (request.owner_id,request.media_id)
         WHERE request.owner_id = $1 AND request.user_id = $2 ORDER BY request.requested_at DESC,request.id LIMIT 100`,
-        [await familyOwner(db), currentUser(res.locals).id],
-      ),
+          [owner, actor],
+        );
+      }),
     );
   });
 

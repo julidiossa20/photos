@@ -16,6 +16,10 @@ Las decisiones de moderación usan el bloqueo transaccional de la biblioteca. La
 
 El catálogo aplica la unión de referencias en cada consulta de lectura. PostgreSQL calcula el conjunto de carpetas autorizadas desde las concesiones vigentes. Las tablas de las restricciones históricas quedan disponibles para recuperación con el rol de mantenimiento.
 
+Para verificar la experiencia de una cuenta familiar, la sesión administrativa conserva su titular y registra por separado una cuenta efectiva opcional y un identificador de contexto. El contexto transaccional de PostgreSQL recibe a la cuenta efectiva y aplica las mismas vistas y concesiones que en su inicio de sesión habitual. El servidor comprueba sesión, membresías, estado y revisión de acceso. Las solicitudes se vinculan al contexto con `X-Photos-Context` o, para recursos nativos de lectura, `_context`. Cambiar de cuenta rota el identificador y una solicitud con la referencia anterior se rechaza con HTTP 409.
+
+El historial familiar registra entradas, salidas y escrituras en representación con ambos identificadores. Las escrituras ordinarias conservan la propiedad efectiva y se registran dentro de la misma transacción. Gestión de credenciales, cambio de contraseña y gestión de sesiones se reservan para el titular en su propio contexto. La extensión utiliza la tabla de sesiones y el historial existentes.
+
 ## Consecuencias
 
 Los originales siguen deduplicados por SHA-256. Para conceder acceso basta modificar la carpeta principal. Las operaciones que cambian referencias requieren revisar la audiencia resultante. La transición conserva catálogos anteriores y requiere conceder explícitamente los permisos del nuevo modelo. El respaldo coordinado conserva la autorización y la moderación.

@@ -12,6 +12,8 @@
 
 La [consolidación 00–11](consolidation-00-11.md) registra las correcciones transversales, las mediciones y la restauración coordinada. La revisión de la fase precede a la autorización de Android.
 
+El [selector de cuentas familiares](phase-11-final-model.md#comprobación-de-una-cuenta-familiar) permite verificar las asignaciones desde la sesión administrativa. La ampliación forma parte de la revisión de la fase 11.1.
+
 El pulido web sobre `be3cc55` se registra en [Consolidación 00–11](consolidation-00-11.md#pulido-web-posterior-a-be3cc55). La fase 11 sigue abierta para revisión y aprobación.
 
 La ampliación de [Lugares](phase-08-places.md#ampliación-en-la-consolidación-0011) forma parte de la consolidación final 00–11. La revisión de la fase 11 sigue siendo la entrada a Android.

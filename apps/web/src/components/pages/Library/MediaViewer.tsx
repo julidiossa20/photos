@@ -13,6 +13,7 @@ import { Dialog } from '../../core/Dialog';
 import { Feedback } from '../../core/Feedback';
 import { Icon } from '../../core/Icon';
 import { IconButton } from '../../core/IconButton';
+import { FamilyModeSelector } from '../../views/FamilyModeSelector';
 import { MediaActions } from './MediaActions';
 import { MediaImage } from './MediaImage';
 import styles from './MediaViewer.module.css';
@@ -512,6 +513,7 @@ function Viewer({
         <h1 title={title} ref={heading} tabIndex={queue ? -1 : undefined}>
           {title}
         </h1>
+        <FamilyModeSelector />
         {media && (
           <div className={styles.viewerActions}>
             {!media.trashedAt && (

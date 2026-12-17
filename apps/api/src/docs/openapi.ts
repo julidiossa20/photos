@@ -241,7 +241,7 @@ export const openApi = {
     '/family': {
       get: {
         ...mediaSecurity,
-        summary: 'Consultar rol, modo efectivo y revisión de acceso',
+        summary: 'Consultar rol, identidad efectiva y contexto de la sesión',
         responses: {
           '200': response('Acceso familiar'),
           '401': error,
@@ -260,13 +260,39 @@ export const openApi = {
               schema: {
                 type: 'object',
                 required: ['admin'],
-                properties: { admin: { type: 'boolean' } },
+                properties: {
+                  admin: { type: 'boolean' },
+                  userId: { type: 'string', format: 'uuid' },
+                },
                 additionalProperties: false,
               },
             },
           },
         },
-        responses: { '204': response('Modo guardado'), '403': error },
+        responses: {
+          '204': response('Modo guardado'),
+          '403': error,
+          '409': error,
+        },
+      },
+    },
+    '/family/mode/accounts': {
+      get: {
+        ...mediaSecurity,
+        summary:
+          'Buscar cuentas familiares activas que el administrador puede representar',
+        parameters: [
+          {
+            name: 'q',
+            in: 'query',
+            schema: { type: 'string', maxLength: 120 },
+          },
+        ],
+        responses: {
+          '200': response('Cuentas con identificador, nombre y correo'),
+          '403': error,
+          '409': error,
+        },
       },
     },
     '/family/accounts': {

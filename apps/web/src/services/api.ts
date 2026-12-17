@@ -14,9 +14,31 @@ let effectiveAdmin = false;
 export function setEffectiveFamily(admin: boolean) {
   effectiveAdmin = admin;
 }
-export async function changeLibraryMode(admin: boolean) {
-  await api.setFamilyMode(admin);
-  window.location.assign('/library');
+export const familyContextEvent = 'photos-family-context-change';
+const familyContextReload = 'photos-family-context-reload';
+
+export function reloadLibraryContext() {
+  api.suspendFamilyRequests();
+  try {
+    sessionStorage.setItem(familyContextReload, '1');
+    window.history.replaceState(null, '');
+    window.location.reload();
+  } catch {
+    window.location.replace('/library');
+  }
+}
+
+export async function changeLibraryMode(admin: boolean, userId?: string) {
+  await api.setFamilyMode(admin, userId);
+  try {
+    localStorage.setItem(
+      familyContextEvent,
+      String(performance.timeOrigin + performance.now()),
+    );
+  } catch {
+    // The current tab still discards its entire library on navigation.
+  }
+  reloadLibraryContext();
 }
 export const api = createApi({
   baseUrl: android
@@ -70,4 +92,37 @@ export function libraryRouteAllowed(path: string, search: string) {
     if (view && view !== 'library' && view !== 'favorites') return false;
   }
   return true;
+}
+
+export async function restoreLibraryRoute(signal: AbortSignal) {
+  try {
+    if (!sessionStorage.getItem(familyContextReload)) return true;
+  } catch {
+    return true;
+  }
+  const { pathname, search } = window.location;
+  const query = new URLSearchParams(search);
+  let allowed = libraryRouteAllowed(pathname, search);
+  if (allowed) {
+    const viewer = /^\/library\/([a-f\d-]{36})\/?$/i.exec(pathname)?.[1];
+    const folder =
+      /^\/library\/albums\/folders\/([^/]+)\/?$/.exec(pathname)?.[1] ??
+      (pathname === '/library' ? query.get('folder') : null);
+    const album = pathname === '/library' ? query.get('album') : null;
+    try {
+      if (viewer) await api.getMedia(viewer, signal);
+      if (folder) await api.listOrganization({ folderId: folder }, signal);
+      if (album) await api.getAlbum(album, signal);
+    } catch (failure) {
+      if (
+        !(failure instanceof ApiError) ||
+        ![400, 403, 404].includes(failure.status)
+      )
+        throw failure;
+      allowed = false;
+    }
+  }
+  signal.throwIfAborted();
+  sessionStorage.removeItem(familyContextReload);
+  return allowed;
 }

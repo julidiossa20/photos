@@ -25,6 +25,26 @@ export function authenticate(
       );
     res.locals.user = user;
     res.locals.sessionId = sessionId;
+    const binding = req.get('X-Photos-Context');
+    const query = req.query._context;
+    if (query !== undefined) {
+      if (
+        (req.method !== 'GET' && req.method !== 'HEAD') ||
+        typeof query !== 'string' ||
+        (binding !== undefined && binding !== query)
+      )
+        throw new HttpError(
+          400,
+          'INVALID_FAMILY_CONTEXT',
+          'El contexto de la solicitud no es válido.',
+        );
+      const { _context, ...parameters } = req.query;
+      Object.defineProperty(req, 'query', {
+        value: parameters,
+        configurable: true,
+      });
+    }
+    res.locals.familyContextId = binding ?? query;
     next();
   };
 }

@@ -62,7 +62,7 @@ export function createApp(config: Config, db: DataSource) {
     });
   }
   app.use(`${API_PREFIX}/family`, familyRoutes(db, auth, config, storage));
-  app.use(`${API_PREFIX}/auth`, authRoutes(auth, config));
+  app.use(`${API_PREFIX}/auth`, authRoutes(auth, config, db));
   app.use(`${API_PREFIX}/users`, usersRoutes(db, auth, config));
   mountApiDocs(app, config);
 

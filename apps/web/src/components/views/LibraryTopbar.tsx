@@ -1,12 +1,12 @@
 import { type FormEvent, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { changeLibraryMode, errorMessage } from '../../services/api';
 import { Avatar } from '../core/Avatar';
 import { Button, ButtonLink } from '../core/Button';
 import { Icon } from '../core/Icon';
 import { IconButton } from '../core/IconButton';
 import { useFamilyStatus } from '../pages/Library/familyState';
 import { Brand } from './Brand';
+import { FamilyModeSelector } from './FamilyModeSelector';
 import styles from './LibraryLayout.module.css';
 
 function Appearance() {
@@ -62,8 +62,7 @@ export function LibraryTopbar({
   const { pathname, search } = useLocation();
   const navigate = useNavigate();
   const status = useFamilyStatus();
-  const [changingMode, setChangingMode] = useState(false);
-  const [modeError, setModeError] = useState('');
+  const displayName = status?.represented?.name ?? name;
   const query = new URLSearchParams(search);
   function find(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -102,32 +101,7 @@ export function LibraryTopbar({
         </form>
       </div>
       <div className={styles.topEnd}>
-        {status?.role === 'administrator' && (
-          <select
-            className={styles.accessMode}
-            aria-label="Modo de acceso"
-            value={status.admin ? 'admin' : 'profile'}
-            disabled={changingMode}
-            onChange={(event) => {
-              setChangingMode(true);
-              setModeError('');
-              void changeLibraryMode(
-                event.currentTarget.value === 'admin',
-              ).catch((failure) => {
-                setModeError(errorMessage(failure));
-                setChangingMode(false);
-              });
-            }}
-          >
-            <option value="profile">Mi perfil</option>
-            <option value="admin">Administrador</option>
-          </select>
-        )}
-        {modeError && (
-          <span className={styles.modeError} role="alert">
-            {modeError}
-          </span>
-        )}
+        <FamilyModeSelector />
         <Link
           className={styles.mobileSearch}
           to="/library?search=1"
@@ -153,13 +127,15 @@ export function LibraryTopbar({
             }
           }}
         >
-          <summary title={name} aria-label="Opciones de cuenta">
-            <Avatar name={name} />
+          <summary title={displayName} aria-label="Opciones de cuenta">
+            <Avatar name={displayName} />
           </summary>
           <div className={styles.menuPanel}>
-            <div className={styles.accountName}>{name}</div>
+            <div className={styles.accountName}>{displayName}</div>
             <Link to="/profile">Perfil</Link>
-            <Link to="/profile#sessions">Sesiones</Link>
+            {!status?.represented && (
+              <Link to="/profile#sessions">Sesiones</Link>
+            )}
             <Appearance />
             <Button
               type="button"
