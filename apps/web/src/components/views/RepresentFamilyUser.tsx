@@ -25,6 +25,7 @@ export function RepresentFamilyUser({
     error?: string;
   }>();
   const current = result?.search === search ? result : undefined;
+  const account = current?.accounts?.find(({ id }) => id === selected);
   useEffect(() => {
     const request = new AbortController();
     const timeout = setTimeout(
@@ -75,6 +76,11 @@ export function RepresentFamilyUser({
             selected={selected}
             onSelect={setSelected}
           />
+          {account && (
+            <p className={styles.selectedAccount}>
+              <strong>{account.name}</strong> · {account.email}
+            </p>
+          )}
           {!current && <Feedback>Buscando cuentas…</Feedback>}
           {current?.accounts?.length === 0 && (
             <Feedback>No hay cuentas activas que coincidan.</Feedback>

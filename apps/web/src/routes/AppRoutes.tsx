@@ -1,13 +1,11 @@
 import { lazy, Suspense } from 'react';
-import { Navigate, Route, Routes } from 'react-router-dom';
+import { Navigate, Outlet, Route, Routes } from 'react-router-dom';
 import { Feedback } from '../components/core/Feedback';
 import { LoginPage } from '../components/pages/Auth/LoginPage';
 import { RegisterPage } from '../components/pages/Auth/RegisterPage';
 import { HomePage } from '../components/pages/HomePage';
-import { AlbumsPage } from '../components/pages/Library/AlbumsPage';
 import { LibraryPage } from '../components/pages/Library/LibraryPage';
 import { NotFoundPage } from '../components/pages/NotFoundPage';
-import { ProfilePage } from '../components/pages/ProfilePage';
 import { AuthLayout } from '../components/views/AuthLayout';
 import { LibraryLayout } from '../components/views/LibraryLayout';
 import { SiteLayout } from '../components/views/SiteLayout';
@@ -30,6 +28,16 @@ const TagsPage = lazy(() =>
   })),
 );
 const HelpPage = lazy(() => import('../components/pages/Help/HelpPage'));
+const AlbumsPage = lazy(() =>
+  import('../components/pages/Library/AlbumsPage').then(({ AlbumsPage }) => ({
+    default: AlbumsPage,
+  })),
+);
+const ProfilePage = lazy(() =>
+  import('../components/pages/ProfilePage').then(({ ProfilePage }) => ({
+    default: ProfilePage,
+  })),
+);
 const FamilyAccounts = lazy(() =>
   import('../components/pages/FamilyAccounts').then(({ FamilyAccounts }) => ({
     default: FamilyAccounts,
@@ -115,7 +123,19 @@ export function AppRoutes() {
                 </Suspense>
               }
             />
-            <Route path="library/albums" element={<AlbumsPage />} />
+            <Route
+              element={
+                <Suspense fallback={<Feedback>Cargando Álbumes…</Feedback>}>
+                  <Outlet />
+                </Suspense>
+              }
+            >
+              <Route path="library/albums" element={<AlbumsPage />} />
+              <Route
+                path="library/albums/folders/:folderId"
+                element={<AlbumsPage />}
+              />
+            </Route>
             <Route
               path="library/tags"
               element={
@@ -133,10 +153,13 @@ export function AppRoutes() {
               }
             />
             <Route
-              path="library/albums/folders/:folderId"
-              element={<AlbumsPage />}
+              path="profile"
+              element={
+                <Suspense fallback={<Feedback>Cargando Perfil…</Feedback>}>
+                  <ProfilePage />
+                </Suspense>
+              }
             />
-            <Route path="profile" element={<ProfilePage />} />
             <Route
               path="help/:article?"
               element={

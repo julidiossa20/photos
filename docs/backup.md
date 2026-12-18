@@ -59,6 +59,6 @@ docker exec photos-a-recovery-fixtures cp -a /tmp/photos-recovery/volume-copy /t
 docker exec photos-a-recovery-fixtures npm exec -- tsx apps/api/tests/recovery-rehearsal.ts verify
 ```
 
-La preparación detiene sus escrituras antes del dump y de la copia del volumen. La verificación compara el catálogo exportado, comprueba los manifiestos y originales, inicia sesión contra la base restaurada, revisa el álbum y regenera ambos derivados tras apartar la copia anterior. [Resultados medidos](stability.md#restauración-y-rendimiento).
+La preparación crea un administrador y un familiar sintéticos, importa un PNG y un MP4 con Takeout y comparte un álbum mediante el permiso de una carpeta principal. Cuando termina, se puede copiar el catálogo y el volumen sin escrituras concurrentes. La verificación compara el catálogo exportado, comprueba los manifiestos y los SHA-256, inicia sesiones nuevas, comprueba el permiso heredado y regenera los derivados tras apartar la copia anterior. [Resultados históricos](stability.md#restauración-y-rendimiento).
 
 El ensayo de la [consolidación 00–11](evolution/consolidation-00-11.md#validación-funcional-y-recuperación) verificó una copia coordinada con cuentas, permisos y moderación, además del SHA-256 de sus originales.

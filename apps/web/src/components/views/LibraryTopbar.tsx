@@ -148,6 +148,9 @@ export function LibraryTopbar({
           </div>
         </details>
       </div>
+      {status?.represented && (
+        <p className={styles.representedAccount}>Como {displayName}</p>
+      )}
     </header>
   );
 }

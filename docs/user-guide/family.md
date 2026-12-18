@@ -14,7 +14,7 @@ Dentro de **Álbumes**, abre una carpeta y pulsa **Ver fotografías** para consu
 2. Si aparecen carpetas de destino, puedes sugerir una o varias. También puedes enviar los archivos sin elegir carpeta.
 3. Pulsa **Subir archivos**. Cuando termine la carga, abre **Mis aportaciones y solicitudes** para seguir cada decisión.
 
-Abre **Mis aportaciones** para ver el estado y, si está lista, la miniatura. Usa **Estado** para buscar pendientes o resueltas. Cuando la administración la aprueba y la publica en una carpeta que puedes consultar, aparece también en **Fotografías**.
+Abre la pestaña **Mis aportaciones** para ver el estado y, si está lista, la miniatura. Usa **Estado** para mostrar pendientes o resueltas. Si todavía hay más resultados, pulsa **Ver más aportaciones** para añadirlos a la lista y aplicar el mismo filtro. Cuando la administración aprueba y publica una aportación en una carpeta que puedes consultar, aparece también en **Fotografías**.
 
 ## Solicitar que retiren una fotografía
 
@@ -31,13 +31,13 @@ El selector **Modo de acceso** aparece en las cuentas administradoras. **Mi perf
 ### Comprobar qué puede hacer un familiar
 
 1. Abre **Modo de acceso** y elige **Acceder como otra persona…**.
-2. Busca por nombre o correo, elige una cuenta activa y pulsa **Acceder**. El selector muestra **Como [nombre]**. Si la persona carece de acceso a la vista abierta, Photos te lleva a **Fotografías**.
+2. Busca por nombre o correo y elige una cuenta activa. Comprueba el nombre completo y el correo que aparecen debajo de la selección y pulsa **Acceder**. El selector indica **Cuenta familiar** y la cabecera muestra **Como [nombre]**. Si la persona carece de acceso a la vista abierta, Photos te lleva a **Fotografías**.
 3. Abre **Álbumes**, **Buscar** o el visor para comprobar qué recuerdos y acciones tiene disponibles. Si marcas un favorito, organizas un álbum, aportas un archivo o solicitas una eliminación, el cambio se aplica a la cuenta seleccionada y queda registrado a tu nombre.
 4. Usa el mismo selector para elegir otro familiar, volver a **Mi perfil** o regresar a **Administrador**.
 
 En **Perfil** verás los datos del familiar. Los controles de contraseña y sesiones se reservan para la cuenta autenticada. El cambio de modo afecta a tu sesión de Photos y conserva las sesiones del familiar en sus dispositivos.
 
-![Búsqueda de una cuenta familiar desde el selector de acceso](../evidence/phase-11/selector-cuenta-familiar.png)
+![Búsqueda y confirmación de una cuenta familiar desde el selector de acceso](../evidence/web-audit/selector-escritorio-claro.png)
 
 Desde **Centro de control**, abre **Usuarios**, busca por nombre o correo y elige una cuenta. En **General** puedes ver el estado y el último acceso o cambiar el rol de una cuenta elegible. En **Permisos** puedes editar las carpetas principales y ver una muestra y el total de fotos y vídeos disponibles en **Mi perfil** para esa persona. **Seguridad** reúne contraseñas temporales, cierre de sesiones y suspensión.
 

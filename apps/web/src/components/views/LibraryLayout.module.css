@@ -246,6 +246,7 @@
   gap: 20px;
 }
 .auth > section {
+  --panel-padding: clamp(1.25rem, 5vw, 2.5rem);
   width: min(100%, 400px);
 }
 @media (min-width: 768px) and (max-width: 1023px) {
@@ -362,4 +363,25 @@
 .representationPicker :is(input, select) {
   display: block;
   width: 100%;
+}
+.representedAccount {
+  grid-column: 1 / -1;
+  justify-self: end;
+  margin: 0 0 var(--space-2);
+  color: var(--text-secondary);
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
+.selectedAccount {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 767px) {
+  .topbar:has(.representedAccount) {
+    flex-wrap: wrap;
+  }
+  .representedAccount {
+    flex: 0 0 100%;
+    text-align: end;
+  }
 }

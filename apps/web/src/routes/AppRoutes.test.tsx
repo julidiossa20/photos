@@ -795,6 +795,64 @@ describe('Rutas iniciales', () => {
     ).toBeNull();
   });
 
+  it('pide cambiar la contraseña temporal antes de cargar la biblioteca', async () => {
+    show('/library', {
+      state: 'authenticated',
+      user: {
+        id: 'temporary',
+        name: 'Ada',
+        email: 'ada@example.test',
+        role: 'USER',
+        createdAt: '2025-01-01T00:00:00Z',
+        passwordTemporary: true,
+        administratorPasswordRequired: true,
+      },
+    });
+
+    const heading = screen.getByRole('heading', {
+      name: 'Cambia tu contraseña temporal',
+    });
+    expect(heading.closest('main')?.contains(screen.getByText('Photos'))).toBe(
+      true,
+    );
+    expect(
+      screen.getByLabelText('Nueva contraseña').getAttribute('minlength'),
+    ).toBe('12');
+    expect(api.familyStatus).not.toHaveBeenCalled();
+  });
+
+  it('permite cambiar con el teclado entre aportaciones y solicitudes', async () => {
+    vi.spyOn(api, 'myFamilyContributions').mockResolvedValue({
+      items: [],
+      next: null,
+    });
+    vi.spyOn(api, 'myRemovals').mockResolvedValue([]);
+    show('/library/family', {
+      state: 'authenticated',
+      user: {
+        id: 'family-activity',
+        name: 'Ada',
+        email: 'ada@example.test',
+        role: 'USER',
+        createdAt: '2025-01-01T00:00:00Z',
+      },
+    });
+    await screen.findByText('No hay aportaciones con este estado.');
+    const contributions = screen.getByRole('tab', { name: 'Mis aportaciones' });
+    contributions.focus();
+    fireEvent.keyDown(contributions, { key: 'ArrowRight' });
+
+    const requests = screen.getByRole('tab', {
+      name: 'Mis solicitudes de eliminación',
+      selected: true,
+    });
+    expect(document.activeElement).toBe(requests);
+    expect(
+      screen.getByRole('tabpanel', { name: 'Mis solicitudes de eliminación' })
+        .textContent,
+    ).toContain('No hay solicitudes con este estado.');
+  });
+
   it('distingue sesiones y conserva la recuperación de cuentas exclusivamente para administración', async () => {
     const expiresAt = '2027-01-26T00:00:00Z';
     vi.spyOn(api, 'listSessions').mockResolvedValue([

@@ -12,7 +12,7 @@ Antes de renovar, la web marca la operación pendiente con un indicador local qu
 
 ## Operación
 
-Helmet, CORS con lista explícita, validación Zod, límite de 16 KiB, consultas parametrizadas y límites globales y de credenciales protegen HTTP. Los logs llevan un identificador de solicitud, método, código y duración. Excluyen cuerpos, credenciales y cabeceras privadas. Pino también tiene reglas de redacción. Express confía en el proxy configurado por IP. Nginx fija las cabeceras reenviadas en el enlace privado. Consulta [despliegue](deployment.md) para el punto de entrada TLS del anfitrión.
+Helmet, CORS con lista explícita, validación Zod, consultas parametrizadas y límites globales y de credenciales protegen HTTP. El límite general de JSON es de 16 KiB. La edición masiva de metadatos admite hasta 32 KiB tanto en Nginx como en Express. La importación tiene límites específicos. Los logs llevan un identificador de solicitud, método, código y duración. Excluyen cuerpos, credenciales y cabeceras privadas. Pino también tiene reglas de redacción. Express confía en el proxy configurado por IP. Nginx fija las cabeceras reenviadas en el enlace privado. Consulta [despliegue](deployment.md) para el punto de entrada TLS del anfitrión.
 
 Usa secretos aleatorios y separados por ambiente. Para rotar `JWT_SECRET`, actualiza el archivo seguro y recrea el contenedor. Los JWT anteriores dejan de ser válidos y las sesiones activas pueden renovar. Para invalidar también los refresh tokens, revoca las sesiones de forma explícita con una operación revisada. Ante una filtración de PostgreSQL, rota también las credenciales de los roles y revisa los accesos.
 

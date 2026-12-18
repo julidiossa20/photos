@@ -1,5 +1,7 @@
 # Consolidación de las fases 00–11
 
+La [auditoría web posterior](web-audit-00-11.md) recoge los hallazgos, las pruebas aisladas y la preparación técnica para la próxima revisión.
+
 ## Regresiones y modelo vigente
 
 PostgreSQL 18 devolvió SQLSTATE `42803` al agrupar Etiquetas y Similitudes sobre `family_scope`. Las claves primarias de las tablas base no permiten omitir columnas seleccionadas al agrupar una vista. Se corrigieron los listados, el detalle de grupo y la confirmación de borrado de etiquetas. La auditoría registra la cuenta que retira la etiqueta.

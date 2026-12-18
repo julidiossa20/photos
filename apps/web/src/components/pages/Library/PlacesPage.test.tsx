@@ -10,7 +10,7 @@ import {
   waitFor,
 } from '@testing-library/react';
 import { useEffect } from 'react';
-import { MemoryRouter } from 'react-router-dom';
+import { BrowserRouter, MemoryRouter } from 'react-router-dom';
 import { afterEach, expect, it, vi } from 'vitest';
 import { api } from '../../../services/api';
 import type { MapCamera, MapCommand } from './MapCanvas';
@@ -45,6 +45,14 @@ vi.mock('./MapCanvas', () => ({
     }, [initial, next, onView]);
     return (
       <section aria-label="Mapa de recuerdos">
+        <button
+          type="button"
+          onClick={() =>
+            onView([-10, -5, 10, 5], { latitude: 0, longitude: 0, zoom: 4 })
+          }
+        >
+          Actualizar encuadre
+        </button>
         {groups?.map((group) => (
           <button type="button" key={group.area} onClick={() => onPick(group)}>
             Seleccionar grupo
@@ -57,6 +65,7 @@ vi.mock('./MapCanvas', () => ({
 
 afterEach(() => {
   cleanup();
+  window.history.replaceState(null, '', '/');
   vi.restoreAllMocks();
 });
 
@@ -150,6 +159,7 @@ it('activa el mapa externo sin autorizar el servicio de direcciones', async () =
 });
 
 it('abre un grupo en la galería y centra el mapa con una búsqueda local', async () => {
+  window.history.replaceState(null, '', '/library/places');
   vi.spyOn(api, 'mapSettings').mockResolvedValue({
     tiles: 'local',
     theme: 'system',
@@ -180,9 +190,9 @@ it('abre un grupo en la galería y centra el mapa con una búsqueda local', asyn
     },
   ]);
   render(
-    <MemoryRouter>
+    <BrowserRouter>
       <PlacesPage />
-    </MemoryRouter>,
+    </BrowserRouter>,
   );
   fireEvent.click(
     await screen.findByRole(
@@ -209,6 +219,12 @@ it('abre un grupo en la galería y centra el mapa con una búsqueda local', asyn
   const area = parseMediaArea(search.mock.calls[1]?.[0] ?? '');
   expect(area?.[0]).toBeLessThan(-74);
   expect(area?.[2]).toBeGreaterThan(-74);
+
+  // The destination is already in history while the previous tree remains mounted.
+  window.history.pushState(null, '', '/profile');
+  fireEvent.click(screen.getByRole('button', { name: 'Actualizar encuadre' }));
+  expect(window.location.pathname).toBe('/profile');
+  expect(window.location.search).toBe('');
 });
 
 it('rellena las coordenadas actuales y entrega las corregidas al editor existente', async () => {

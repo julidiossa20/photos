@@ -193,6 +193,8 @@ export default function PlacesPage() {
   }, [filters, geographicPath, hierarchyOpen]);
 
   function onView(bounds: MediaBounds, next: MapCamera) {
+    // The map can report a final frame while the next route is loading.
+    if (window.location.pathname !== pathname) return;
     const coordinates = bounds.join(',');
     if (!parseMediaArea(coordinates)) return;
     setCamera(next);
@@ -217,6 +219,7 @@ export default function PlacesPage() {
   }
 
   function context(name: string) {
+    if (window.location.pathname !== pathname) return;
     setTitle(name);
     setParams(
       (previous) => {

@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { api, errorMessage } from '../../../services/api';
 import { Button } from '../../core/Button';
 import { Feedback } from '../../core/Feedback';
 import { PageHeading } from '../../core/PageHeading';
 import { Panel } from '../../core/Panel';
+import { Tabs } from '../../core/Tabs';
 import { HelpLink } from '../Help/HelpLink';
 import { FamilyPreview } from './FamilyPreview';
 import styles from './LibraryUpload.module.css';
@@ -16,15 +17,20 @@ const label = {
 };
 type Contributions = Awaited<ReturnType<typeof api.myFamilyContributions>>;
 type Removals = Awaited<ReturnType<typeof api.myRemovals>>;
+const activityTabs = [
+  'Mis aportaciones',
+  'Mis solicitudes de eliminación',
+] as const;
+type ActivityTab = (typeof activityTabs)[number];
 
 export default function FamilyLibraryPage() {
+  const tabsId = useId();
   const [contributions, setContributions] = useState<Contributions>();
   const [removals, setRemovals] = useState<Removals>();
-  const [section, setSection] = useState<'contributions' | 'removals'>(
-    'contributions',
-  );
+  const [section, setSection] = useState<ActivityTab>(activityTabs[0]);
   const [filter, setFilter] = useState<'all' | 'pending' | 'resolved'>('all');
   const [error, setError] = useState('');
+  const [loadingMore, setLoadingMore] = useState(false);
   useEffect(() => {
     const active = new AbortController();
     void Promise.all([
@@ -44,30 +50,44 @@ export default function FamilyLibraryPage() {
   }, []);
   const matches = (state: string) =>
     filter === 'all' || (state === 'pending') === (filter === 'pending');
+  const showingContributions = section === activityTabs[0];
+  const visibleContributions = contributions?.items.filter(({ state }) =>
+    matches(state),
+  );
+  const visibleRemovals = removals?.filter(({ state }) => matches(state));
+
+  async function loadMore() {
+    if (!contributions?.next || loadingMore) return;
+    setLoadingMore(true);
+    try {
+      const page = await api.myFamilyContributions(contributions.next);
+      setContributions({
+        items: [...contributions.items, ...page.items],
+        next: page.next,
+      });
+      setError('');
+    } catch (failure) {
+      setError(errorMessage(failure));
+    } finally {
+      setLoadingMore(false);
+    }
+  }
+
   return (
-    <div className={styles.management}>
+    <div className={`${styles.management} ${styles.familyActivity}`}>
       <PageHeading
         title="Mis aportaciones y solicitudes"
         actions={<HelpLink article="family" topic="la biblioteca familiar" />}
       />
       {error && <Feedback error>{error}</Feedback>}
       {!contributions && !error && <Feedback>Cargando actividad…</Feedback>}
-      <div className={styles.actions}>
-        <Button
-          variant="secondary"
-          aria-pressed={section === 'contributions'}
-          onClick={() => setSection('contributions')}
-        >
-          Mis aportaciones
-        </Button>
-        <Button
-          variant="secondary"
-          aria-pressed={section === 'removals'}
-          onClick={() => setSection('removals')}
-        >
-          Mis solicitudes de eliminación
-        </Button>
-      </div>
+      <Tabs<ActivityTab>
+        items={activityTabs}
+        selected={section}
+        onChange={setSection}
+        id={tabsId}
+        label="Actividad familiar"
+      />
       <label className={styles.statusFilter}>
         Estado
         <select
@@ -84,99 +104,100 @@ export default function FamilyLibraryPage() {
           <option value="resolved">Resueltas</option>
         </select>
       </label>
-      {section === 'contributions' && contributions && (
-        <Panel>
-          <h2>Mis aportaciones</h2>
-          {!contributions.items.some(({ state }) => matches(state)) && (
-            <p>No hay aportaciones con este estado.</p>
-          )}
-          <ul className={styles.photoCards}>
-            {contributions.items
-              .filter(({ state }) => matches(state))
-              .map(({ id, title, state, kind, ready, submittedAt }) => (
-                <li key={id}>
-                  {kind && ready && (
-                    <FamilyPreview
-                      title={title}
-                      kind={kind}
-                      thumbnail={api.familyPreview(
-                        'my-contributions',
-                        id,
-                        'thumbnail',
+      <div
+        role="tabpanel"
+        id={`${tabsId}-panel`}
+        aria-labelledby={`${tabsId}-${activityTabs.indexOf(section)}`}
+      >
+        {showingContributions && visibleContributions && (
+          <Panel>
+            {visibleContributions.length === 0 ? (
+              <Feedback>
+                {contributions?.next
+                  ? 'No hay aportaciones con este estado en la lista cargada.'
+                  : 'No hay aportaciones con este estado.'}
+              </Feedback>
+            ) : (
+              <ul className={styles.photoCards}>
+                {visibleContributions.map(
+                  ({ id, title, state, kind, ready, submittedAt }) => (
+                    <li key={id}>
+                      {kind && ready && (
+                        <FamilyPreview
+                          title={title}
+                          kind={kind}
+                          thumbnail={api.familyPreview(
+                            'my-contributions',
+                            id,
+                            'thumbnail',
+                          )}
+                          preview={api.familyPreview(
+                            'my-contributions',
+                            id,
+                            kind,
+                          )}
+                        />
                       )}
-                      preview={api.familyPreview('my-contributions', id, kind)}
-                    />
-                  )}
-                  <strong>{title}</strong>
-                  <time dateTime={submittedAt}>
-                    {new Date(submittedAt).toLocaleDateString('es')}
-                  </time>
-                  <span>{label[state]}</span>
-                </li>
-              ))}
-          </ul>
-          {contributions.next && (
-            <Button
-              onClick={() => {
-                void api
-                  .myFamilyContributions(contributions.next ?? undefined)
-                  .then(
-                    (page) => {
-                      setContributions({
-                        items: [...contributions.items, ...page.items],
-                        next: page.next,
-                      });
-                      setError('');
-                    },
-                    (failure) => setError(errorMessage(failure)),
-                  );
-              }}
-            >
-              Ver más aportaciones
-            </Button>
-          )}
-        </Panel>
-      )}
-      {section === 'removals' && removals && (
-        <Panel>
-          <h2>Mis solicitudes de eliminación</h2>
-          <p>
-            Mientras se revisa una solicitud, el recuerdo queda oculto para ti
-            en la galería.
-          </p>
-          {!removals.some(({ state }) => matches(state)) && (
-            <p>No hay solicitudes con este estado.</p>
-          )}
-          <ul className={styles.photoCards}>
-            {removals
-              .filter(({ state }) => matches(state))
-              .map(({ id, title, state, hidden, kind, requestedAt }) => (
-                <li key={id}>
-                  {kind && (
-                    <FamilyPreview
-                      title={title}
-                      kind={kind}
-                      thumbnail={api.familyPreview(
-                        'my-removals',
-                        id,
-                        'thumbnail',
+                      <strong>{title}</strong>
+                      <time dateTime={submittedAt}>
+                        {new Date(submittedAt).toLocaleDateString('es')}
+                      </time>
+                      <span>{label[state]}</span>
+                    </li>
+                  ),
+                )}
+              </ul>
+            )}
+            {contributions?.next && (
+              <Button disabled={loadingMore} onClick={() => void loadMore()}>
+                {loadingMore
+                  ? 'Cargando aportaciones…'
+                  : 'Ver más aportaciones'}
+              </Button>
+            )}
+          </Panel>
+        )}
+        {!showingContributions && visibleRemovals && (
+          <Panel>
+            <p>
+              Mientras se revisa una solicitud, el recuerdo queda oculto para ti
+              en la galería.
+            </p>
+            {visibleRemovals.length === 0 ? (
+              <Feedback>No hay solicitudes con este estado.</Feedback>
+            ) : (
+              <ul className={styles.photoCards}>
+                {visibleRemovals.map(
+                  ({ id, title, state, hidden, kind, requestedAt }) => (
+                    <li key={id}>
+                      {kind && (
+                        <FamilyPreview
+                          title={title}
+                          kind={kind}
+                          thumbnail={api.familyPreview(
+                            'my-removals',
+                            id,
+                            'thumbnail',
+                          )}
+                          preview={api.familyPreview('my-removals', id, kind)}
+                        />
                       )}
-                      preview={api.familyPreview('my-removals', id, kind)}
-                    />
-                  )}
-                  <strong>{title}</strong>
-                  <time dateTime={requestedAt}>
-                    {new Date(requestedAt).toLocaleDateString('es')}
-                  </time>
-                  <span>
-                    {label[state]}
-                    {hidden && ' · Oculta para ti'}
-                  </span>
-                </li>
-              ))}
-          </ul>
-        </Panel>
-      )}
+                      <strong>{title}</strong>
+                      <time dateTime={requestedAt}>
+                        {new Date(requestedAt).toLocaleDateString('es')}
+                      </time>
+                      <span>
+                        {label[state]}
+                        {hidden && ' · Oculta para ti'}
+                      </span>
+                    </li>
+                  ),
+                )}
+              </ul>
+            )}
+          </Panel>
+        )}
+      </div>
     </div>
   );
 }

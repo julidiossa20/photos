@@ -46,7 +46,7 @@ export function FamilyModeSelector() {
           <option value="admin">Administrador</option>
           {status?.represented && (
             <option value="represented" disabled>
-              Como {status.represented.name}
+              Cuenta familiar
             </option>
           )}
           <option value="choose">Acceder como otra persona…</option>

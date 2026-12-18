@@ -26,6 +26,8 @@ Desde tus iniciales o la barra lateral, elige **Perfil**. Verás tu nombre, corr
 
 Si puedes iniciar sesión como miembro de la familia, abre **Cambiar mi contraseña**, escribe la actual y confirma la nueva. Después tendrás que iniciar sesión de nuevo. Si olvidaste la contraseña, la persona administradora puede asignarte una temporal en **Centro de control → Usuarios → Seguridad**. La recuperación cierra las sesiones anteriores de la cuenta afectada. Photos pide cambiar la contraseña temporal antes de abrir Fotografías. Si te asignan el rol Administrador, inicia sesión y establece una contraseña de al menos 12 caracteres para activar el rol.
 
+En **Cambia tu contraseña temporal**, escribe la contraseña que recibiste en **Contraseña actual**. Añade tu nueva contraseña, repítela en **Confirmar nueva contraseña** y pulsa **Cambiar contraseña**. Regresa a **Inicia sesión** y entra con la nueva.
+
 Si administras Photos y perdiste el acceso, cambia la contraseña en el entorno del servidor, aplica el cambio y confírmala con el mismo correo en **Crear cuenta**. Las cuentas familiares eligen su propia contraseña al registrarse. [Guía técnica del administrador](../security.md#administrador-inicial)
 
 ## Cuida el acceso y los recuerdos

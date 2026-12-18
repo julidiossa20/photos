@@ -34,8 +34,8 @@ async function latency(operation: () => Promise<unknown>) {
 
 try {
   const [fixture] = await db.query(
-    `SELECT item.owner_id, item.metadata FROM media item JOIN users account
-      ON account.id = item.owner_id WHERE account.email = 'recovery@example.test'
+    `SELECT item.owner_id, item.metadata FROM media item JOIN libraries library
+      ON library.id = item.owner_id WHERE library.personal_owner IS NULL
       AND item.metadata->>'kind' = 'photo' LIMIT 1`,
   );
   assert.ok(fixture, 'Falta la biblioteca sintética restaurada.');
@@ -49,9 +49,11 @@ try {
     'Se requiere una restauración nueva para medir.',
   );
   let inserted = 0;
-  for (const size of [100, 1000, 5000, 10000]) {
-    await db.query(
-      `WITH numbers AS MATERIALIZED (
+  for (const size of [1000, 10000, 100000]) {
+    while (inserted < size - 2) {
+      const last = Math.min(inserted + 5000, size - 2);
+      await db.query(
+        `WITH numbers AS MATERIALIZED (
         SELECT gen_random_uuid() AS id, lpad(to_hex(n), 64, '0') AS sha, n
         FROM generate_series($2::integer, $3::integer) n
       ), objects AS (
@@ -65,9 +67,10 @@ try {
         FROM numbers JOIN objects ON objects.sha256 = numbers.sha RETURNING id
       ) INSERT INTO processing_jobs (media_id, owner_id, status)
         SELECT id, $1, 'ready' FROM items`,
-      [fixture.owner_id, inserted + 1, size - 2, fixture.metadata],
-    );
-    inserted = size - 2;
+        [fixture.owner_id, inserted + 1, last, fixture.metadata],
+      );
+      inserted = last;
+    }
     await db.query(
       'ANALYZE media; ANALYZE media_objects; ANALYZE processing_jobs',
     );

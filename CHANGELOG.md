@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- El cambio obligatorio de contraseña temporal usa el mismo diseño que el acceso. La actividad familiar distingue sus pestañas y admite navegación por teclado. El selector muestra el nombre completo de la cuenta representada, también en móvil.
+- Álbumes y Perfil se cargan al entrar en sus vistas. El ensayo sintético de recuperación verifica el catálogo familiar vigente y el permiso heredado del álbum restaurado.
+- Nginx aplica el mismo límite de 32 KiB que la API a la edición masiva de metadatos.
+- Salir de Lugares conserva el destino elegido aunque el mapa emita un último cambio de encuadre.
+- Galería, búsqueda y cronología reutilizan las filas autorizadas al consultar el estado de procesamiento y reducen el coste de lectura de la biblioteca familiar.
+
 - El selector de acceso permite usar Photos como una cuenta familiar activa, con sus permisos y favoritos. Las escrituras conservan la atribución de la persona administradora y la cuenta seleccionada.
 
 - Lugares recupera las miniaturas con contador en agrupaciones y abre el visor desde los marcadores individuales. El mapa detallado prioriza etiquetas en español y mejora el contraste en tema oscuro sin perder el encuadre al cambiar de apariencia.

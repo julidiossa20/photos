@@ -206,6 +206,9 @@ it.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
         expect(
           (await member.agent.get(`${prefix}/media`).expect(200)).body.items,
         ).toEqual([]);
+        expect(
+          (await member.agent.get(`${prefix}/media/timeline`).expect(200)).body,
+        ).toEqual({ months: [], undated: 0 });
       }
       const pending = (
         await admin.agent.get(`${prefix}/family/contributions`).expect(200)
@@ -228,6 +231,13 @@ it.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
       };
       const photo = await gallery(first, 1);
       if (!photo) throw new Error('Falta el recuerdo de prueba.');
+      expect(
+        (await first.agent.get(`${prefix}/media/timeline`).expect(200)).body,
+      ).toEqual({ months: [], undated: 1 });
+      expect(
+        (await withoutFolders.agent.get(`${prefix}/media/timeline`).expect(200))
+          .body,
+      ).toEqual({ months: [], undated: 0 });
       const state = async () =>
         (await admin.agent.get(`${prefix}/family`).expect(200)).body;
       const binding = (contextId: string) => ({

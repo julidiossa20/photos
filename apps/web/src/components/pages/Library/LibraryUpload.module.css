@@ -322,6 +322,11 @@
   display: flex;
   align-items: center;
   gap: var(--space-2);
+  justify-self: start;
+}
+.familyActivity {
+  display: grid;
+  gap: var(--space-3);
 }
 .removalIdentity {
   display: grid;

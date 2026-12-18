@@ -24,6 +24,7 @@ import {
   captureMonthSql,
   captureTieSql,
   captureTimeSql,
+  catalogProcessingJoin,
   libraryVisibility,
 } from './timeline.js';
 
@@ -276,7 +277,7 @@ const select = () => `
     item.metadata, original.sha256, original.mime, original.size_bytes,
     processing.status AS processing_status, ${favoriteSql()} AS favorite, item.trashed_at
   FROM media item JOIN media_objects original USING (owner_id, sha256)
-  JOIN processing_jobs processing ON processing.media_id = item.id AND processing.owner_id = item.owner_id
+  ${catalogProcessingJoin()}
   WHERE item.owner_id = $1
 `;
 
