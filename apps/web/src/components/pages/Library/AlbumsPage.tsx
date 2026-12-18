@@ -6,7 +6,7 @@ import {
 } from '@photos/shared';
 import { useEffect, useState } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
-import { api, errorMessage } from '../../../services/api';
+import { api, canManageLibrary, errorMessage } from '../../../services/api';
 import { Button, ButtonLink } from '../../core/Button';
 import { Feedback } from '../../core/Feedback';
 import { PageHeading } from '../../core/PageHeading';
@@ -73,8 +73,17 @@ export function AlbumsPage() {
           localStorage.setItem(layoutPreference, value);
         }}
         refresh={refresh}
+        createFolder={params.get('create') === 'folder' && canManageLibrary()}
+        onCloseCreate={() =>
+          setParams(
+            (previous) => {
+              previous.delete('create');
+              return previous;
+            },
+            { replace: true },
+          )
+        }
       />
-      {!folderId && !query && <TakeoutAlbums refresh={refresh} />}
     </>
   );
 }
@@ -88,6 +97,8 @@ function OrganizationContents({
   onSort,
   onLayout,
   refresh,
+  createFolder,
+  onCloseCreate,
 }: {
   folderId?: string;
   query: string;
@@ -97,6 +108,8 @@ function OrganizationContents({
   onSort(value: string): void;
   onLayout(value: Layout): void;
   refresh(note: string): void;
+  createFolder: boolean;
+  onCloseCreate(): void;
 }) {
   const {
     page,
@@ -110,7 +123,9 @@ function OrganizationContents({
     query,
     sort,
   });
-  const [operation, setOperation] = useState<OrganizationAction>();
+  const [operation, setOperation] = useState<OrganizationAction | undefined>(
+    () => (createFolder ? { action: 'create', kind: 'folder' } : undefined),
+  );
   const [selection, setSelection] = useState<OrganizationEntry[]>([]);
   const path = page?.breadcrumbs ?? [];
 
@@ -137,23 +152,35 @@ function OrganizationContents({
           (!folderId || page) && (
             <div className={styles.controls}>
               <HelpLink article="albums" topic="carpetas y álbumes" />
-              <Button
-                type="button"
-                onClick={() =>
-                  setOperation({ action: 'create', kind: 'album' })
-                }
-              >
-                Crear álbum
-              </Button>
-              <Button
-                type="button"
-                variant="secondary"
-                onClick={() =>
-                  setOperation({ action: 'create', kind: 'folder' })
-                }
-              >
-                Crear carpeta
-              </Button>
+              {folderId && (
+                <ButtonLink
+                  to={`/library?folder=${folderId}`}
+                  variant="secondary"
+                >
+                  Ver fotografías
+                </ButtonLink>
+              )}
+              {(canManageLibrary() || page?.canOrganize) && (
+                <>
+                  <Button
+                    type="button"
+                    onClick={() =>
+                      setOperation({ action: 'create', kind: 'album' })
+                    }
+                  >
+                    Crear álbum
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    onClick={() =>
+                      setOperation({ action: 'create', kind: 'folder' })
+                    }
+                  >
+                    Crear carpeta
+                  </Button>
+                </>
+              )}
             </div>
           )
         }
@@ -170,22 +197,27 @@ function OrganizationContents({
             ))}
           </select>
         </label>
-        <Button
-          type="button"
-          variant="secondary"
-          aria-pressed={layout === 'grid'}
-          onClick={() => onLayout('grid')}
+        <fieldset
+          className={styles.layoutControls}
+          aria-label="Vista de álbumes"
         >
-          Cuadrícula
-        </Button>
-        <Button
-          type="button"
-          variant="secondary"
-          aria-pressed={layout === 'list'}
-          onClick={() => onLayout('list')}
-        >
-          Lista
-        </Button>
+          <Button
+            type="button"
+            variant="secondary"
+            aria-pressed={layout === 'grid'}
+            onClick={() => onLayout('grid')}
+          >
+            Cuadrícula
+          </Button>
+          <Button
+            type="button"
+            variant="secondary"
+            aria-pressed={layout === 'list'}
+            onClick={() => onLayout('list')}
+          >
+            Lista
+          </Button>
+        </fieldset>
       </div>
       {selection.length > 0 && (
         <div className={styles.controls}>
@@ -220,7 +252,7 @@ function OrganizationContents({
         </div>
       )}
       {loading && <Feedback>Cargando carpetas y álbumes…</Feedback>}
-      {page?.items.length === 0 && (
+      {!loading && !error && page?.items.length === 0 && (
         <Feedback>
           {query
             ? 'No encontramos carpetas ni álbumes con esa búsqueda.'
@@ -278,9 +310,18 @@ function OrganizationContents({
                 }
               : undefined
           }
-          onClose={() => setOperation(undefined)}
-          onSaved={refresh}
+          onClose={() => {
+            setOperation(undefined);
+            if (createFolder) onCloseCreate();
+          }}
+          onSaved={(message) => {
+            if (createFolder) onCloseCreate();
+            refresh(message);
+          }}
         />
+      )}
+      {canManageLibrary() && !folderId && !query && page && !error && (
+        <TakeoutAlbums refresh={refresh} />
       )}
     </>
   );

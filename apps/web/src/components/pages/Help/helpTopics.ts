@@ -2,6 +2,30 @@ import type { HelpArticle, HelpElement, HelpNode } from './helpTypes.ts';
 
 export const helpGoals = [
   {
+    title: 'Administrar cuentas familiares',
+    icon: 'settings',
+    article: 'family',
+    anchor: 'administrar-recuerdos-y-cuentas',
+  },
+  {
+    title: 'Enviar una aportación',
+    icon: 'photos',
+    article: 'family',
+    anchor: 'enviar-una-aportación',
+  },
+  {
+    title: 'Solicitar que retiren una fotografía',
+    icon: 'trash',
+    article: 'family',
+    anchor: 'solicitar-que-retiren-una-fotografía',
+  },
+  {
+    title: 'Revisar el almacenamiento',
+    icon: 'archive',
+    article: 'storage',
+    anchor: 'consultar-el-espacio-y-verificar-un-original',
+  },
+  {
     title: 'Guardar mis recuerdos',
     icon: 'upload',
     article: 'imports',
@@ -20,10 +44,28 @@ export const helpGoals = [
     anchor: 'crear-un-álbum',
   },
   {
+    title: 'Guardar una búsqueda',
+    icon: 'search',
+    article: 'albums',
+    anchor: 'guardar-un-álbum-inteligente',
+  },
+  {
+    title: 'Encontrar fotos en el mapa',
+    icon: 'pin',
+    article: 'places',
+    anchor: 'explorar-fotos-en-el-mapa',
+  },
+  {
     title: 'Organizar mis fotos',
     icon: 'check',
     article: 'organize',
     anchor: 'revisión-rápida',
+  },
+  {
+    title: 'Comparar fotos similares',
+    icon: 'photos',
+    article: 'organize',
+    anchor: 'comparar-y-agrupar-fotos',
   },
   {
     title: 'Corregir una fecha',

@@ -1,8 +1,4 @@
-import {
-  type MediaSearch,
-  organizationNeeds,
-  type ReviewSummary,
-} from '@photos/shared';
+import { organizationNeeds, type ReviewSummary } from '@photos/shared';
 import { useEffect, useId, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api, errorMessage } from '../../../services/api';
@@ -12,14 +8,10 @@ import { Icon, type IconName } from '../../core/Icon';
 import { PageHeading } from '../../core/PageHeading';
 import { Panel } from '../../core/Panel';
 import { HelpLink } from '../Help/HelpLink';
+import { PhotoGroupsPanel } from './PhotoGroupsPanel';
 import styles from './ReviewCenter.module.css';
+import { needLabels, reviewLabels } from './review-labels';
 
-export const needLabels = {
-  album: 'Sin álbum',
-  capture: 'Sin fecha de captura',
-  tags: 'Sin etiquetas',
-  location: 'Sin ubicación',
-};
 const needs: Record<
   (typeof organizationNeeds)[number],
   { icon: IconName; description: string }
@@ -40,20 +32,6 @@ const formatProgress = new Intl.NumberFormat('es', {
   style: 'percent',
   maximumFractionDigits: 1,
 });
-export const reviewLabels = {
-  pending: 'Pendientes de revisar',
-  reviewed: 'Revisados',
-  deferred: 'Omitidos',
-};
-
-export function reviewTitle(search: MediaSearch) {
-  return search.need
-    ? needLabels[search.need]
-    : search.review
-      ? reviewLabels[search.review]
-      : undefined;
-}
-
 function ReviewCategory({
   title,
   description,
@@ -168,6 +146,7 @@ export function ReviewCenter() {
         </Feedback>
       )}
       {!summary && !error && <p role="status">Consultando la biblioteca…</p>}
+      <PhotoGroupsPanel />
       {summary && (
         <>
           <Panel className={styles.overview}>

@@ -1,6 +1,6 @@
 {
   "name": "@photos/api",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -17,7 +17,7 @@
     "db:prune-sessions": "tsx src/database/cli.ts prune-sessions"
   },
   "dependencies": {
-    "@photos/shared": "0.1.0",
+    "@photos/shared": "1.0.0",
     "argon2": "^0.44.0",
     "cookie-parser": "^1.4.7",
     "cors": "^2.8.5",

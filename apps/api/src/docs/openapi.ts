@@ -7,6 +7,10 @@ import {
   folderInputSchema,
   folderUpdateSchema,
   loginSchema,
+  mapSettingsSchema,
+  mediaAreaSchema,
+  mediaFormats,
+  mediaOrigins,
   mediaPeriodSchema,
   mediaTagInputSchema,
   mediaTimelineSchema,
@@ -19,6 +23,9 @@ import {
   organizationMoveSchema,
   organizationNeeds,
   organizationSorts,
+  photoGroupInputSchema,
+  photoGroupKinds,
+  photoRepresentativeSchema,
   refreshSchema,
   registerSchema,
   reviewStates,
@@ -159,6 +166,28 @@ function collectionMutation(
 }
 
 const mediaSecurity = { security: collectionSecurity, tags: ['Biblioteca'] };
+const photoReference = {
+  id: collectionId.schema,
+  title: { type: ['string', 'null'] },
+  originalName: { type: 'string' },
+};
+const photoGroup = {
+  type: 'object',
+  required: ['id', 'kind', 'representativeId', 'members'],
+  properties: {
+    id: collectionId.schema,
+    kind: { enum: photoGroupKinds },
+    representativeId: { ...collectionId.schema, type: ['string', 'null'] },
+    members: {
+      type: 'array',
+      items: {
+        type: 'object',
+        required: Object.keys(photoReference),
+        properties: photoReference,
+      },
+    },
+  },
+};
 const tagSchema = {
   type: 'object',
   required: ['id', 'name', 'count', 'revision'],
@@ -209,6 +238,204 @@ export const openApi = {
   info: { title: 'Photos API', version: '1.0.0' },
   servers: [{ url: API_PREFIX }],
   paths: {
+    '/family': {
+      get: {
+        ...mediaSecurity,
+        summary: 'Consultar rol, identidad efectiva y contexto de la sesión',
+        responses: {
+          '200': response('Acceso familiar'),
+          '401': error,
+          '403': error,
+        },
+      },
+    },
+    '/family/mode': {
+      patch: {
+        ...mediaSecurity,
+        summary: 'Cambiar el modo efectivo de esta sesión administrativa',
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                required: ['admin'],
+                properties: {
+                  admin: { type: 'boolean' },
+                  userId: { type: 'string', format: 'uuid' },
+                },
+                additionalProperties: false,
+              },
+            },
+          },
+        },
+        responses: {
+          '204': response('Modo guardado'),
+          '403': error,
+          '409': error,
+        },
+      },
+    },
+    '/family/mode/accounts': {
+      get: {
+        ...mediaSecurity,
+        summary:
+          'Buscar cuentas familiares activas que el administrador puede representar',
+        parameters: [
+          {
+            name: 'q',
+            in: 'query',
+            schema: { type: 'string', maxLength: 120 },
+          },
+        ],
+        responses: {
+          '200': response('Cuentas con identificador, nombre y correo'),
+          '403': error,
+          '409': error,
+        },
+      },
+    },
+    '/family/accounts': {
+      get: {
+        ...mediaSecurity,
+        summary: 'Consultar cuentas, tareas pendientes e historial',
+        responses: { '200': response('Centro de control'), '403': error },
+      },
+    },
+    '/family/accounts/{id}/access': {
+      parameters: [collectionId],
+      get: {
+        ...mediaSecurity,
+        summary: 'Consultar permisos y visibilidad efectiva en Mi perfil',
+        responses: {
+          '200': response('Permisos por carpeta y total visible'),
+          '403': error,
+        },
+      },
+      patch: {
+        ...mediaSecurity,
+        summary: 'Cambiar permisos de un usuario por carpeta principal',
+        responses: {
+          '204': response('Permisos guardados'),
+          '400': error,
+          '403': error,
+          '404': error,
+        },
+      },
+    },
+    '/family/folders/{id}/access': {
+      parameters: [collectionId],
+      get: {
+        ...mediaSecurity,
+        summary: 'Consultar las personas autorizadas de una carpeta principal',
+        responses: {
+          '200': response('Personas y niveles'),
+          '403': error,
+          '404': error,
+        },
+      },
+      patch: {
+        ...mediaSecurity,
+        summary: 'Guardar los niveles de las personas de una carpeta principal',
+        responses: {
+          '204': response('Permisos guardados'),
+          '400': error,
+          '403': error,
+          '404': error,
+        },
+      },
+    },
+    '/family/contributions': {
+      get: {
+        ...mediaSecurity,
+        summary: 'Listar las aportaciones pendientes de revisión',
+        responses: { '200': response('Página de aportaciones'), '403': error },
+      },
+    },
+    '/family/contributions/review': {
+      post: {
+        ...mediaSecurity,
+        summary: 'Aprobar o rechazar un lote de aportaciones',
+        responses: {
+          '204': response('Decisiones guardadas'),
+          '403': error,
+          '404': error,
+          '409': error,
+        },
+      },
+    },
+    '/family/my-contributions': {
+      get: {
+        ...mediaSecurity,
+        summary: 'Consultar el estado de las aportaciones propias',
+        responses: {
+          '200': response('Página de aportaciones propias'),
+          '401': error,
+        },
+      },
+    },
+    '/family/my-removals': {
+      get: {
+        ...mediaSecurity,
+        summary: 'Consultar las solicitudes de eliminación propias',
+        responses: { '200': response('Solicitudes propias'), '401': error },
+      },
+    },
+    '/family/removals': {
+      get: {
+        ...mediaSecurity,
+        summary: 'Listar solicitudes de eliminación pendientes',
+        responses: { '200': response('Solicitudes pendientes'), '403': error },
+      },
+    },
+    '/family/removals/{id}/references': {
+      parameters: [collectionId],
+      get: {
+        ...mediaSecurity,
+        summary: 'Consultar todas las referencias antes de decidir',
+        responses: {
+          '200': response('Carpetas y álbumes con la foto'),
+          '403': error,
+          '404': error,
+        },
+      },
+    },
+    '/family/removals/{id}': {
+      parameters: [collectionId],
+      post: {
+        ...mediaSecurity,
+        summary: 'Rechazar, retirar referencias elegidas o enviar a Papelera',
+        responses: {
+          '204': response('Decisión guardada'),
+          '403': error,
+          '404': error,
+          '409': error,
+        },
+      },
+    },
+    '/family/references': {
+      post: {
+        ...mediaSecurity,
+        summary: 'Publicar recuerdos en una o varias carpetas principales',
+        responses: {
+          '204': response('Referencias publicadas'),
+          '403': error,
+          '404': error,
+        },
+      },
+    },
+    '/media/{id}/request-removal': {
+      parameters: [collectionId],
+      post: {
+        ...mediaSecurity,
+        summary: 'Solicitar eliminación y ocultar la foto para el solicitante',
+        responses: {
+          '204': response('Solicitud guardada'),
+          '403': error,
+          '404': error,
+        },
+      },
+    },
     ...authPaths,
     '/takeout/folder': {
       post: {
@@ -355,7 +582,7 @@ export const openApi = {
       },
     },
     '/users/admin/accounts': protectedEndpoint(
-      'Listar cuentas familiares',
+      'Listar cuentas familiares como administrador principal en modo Administrador',
       response('Nombre y correo de las cuentas gestionables'),
     ),
     ...Object.fromEntries(
@@ -587,19 +814,25 @@ export const openApi = {
         responses: {
           '200': response('Disponibilidad y coincidencias', {
             type: 'object',
-            required: ['available', 'items'],
+            required: ['available', 'items', 'group'],
             properties: {
               available: { type: 'boolean' },
+              group: { anyOf: [photoGroup, { type: 'null' }] },
               items: {
                 type: 'array',
                 items: {
                   type: 'object',
-                  required: ['id', 'title', 'originalName', 'possibleBurst'],
+                  required: [
+                    ...Object.keys(photoReference),
+                    'possibleBurst',
+                    'possibleVersion',
+                    'grouped',
+                  ],
                   properties: {
-                    id: { type: 'string', format: 'uuid' },
-                    title: { type: ['string', 'null'] },
-                    originalName: { type: 'string' },
+                    ...photoReference,
                     possibleBurst: { type: 'boolean' },
+                    possibleVersion: { type: 'boolean' },
+                    grouped: { type: 'boolean' },
                   },
                 },
               },
@@ -610,14 +843,71 @@ export const openApi = {
         },
       },
     },
+    '/media/photo-groups': {
+      get: {
+        ...mediaSecurity,
+        summary: 'Listar agrupaciones cuyos miembros son visibles',
+        parameters: [
+          { name: 'cursor', in: 'query', schema: collectionId.schema },
+        ],
+        responses: {
+          '200': response('Página de agrupaciones', {
+            type: 'object',
+            required: ['items', 'nextCursor'],
+            properties: {
+              items: { type: 'array', items: photoGroup },
+              nextCursor: { ...collectionId.schema, type: ['string', 'null'] },
+            },
+          }),
+          '400': error,
+          '401': error,
+        },
+      },
+      post: mediaMutation(
+        'Guardar la revisión manual como un grupo',
+        photoGroupInputSchema,
+        204,
+        response('Grupo guardado'),
+      ),
+    },
+    '/media/photo-groups/{id}': {
+      patch: {
+        ...mediaMutation(
+          'Cambiar la foto representativa',
+          photoRepresentativeSchema,
+          204,
+          response('Representante guardada'),
+        ),
+        parameters: [collectionId],
+      },
+    },
+    '/media/photo-groups/{id}/remove': {
+      post: {
+        ...mediaMutation(
+          'Deshacer una agrupación y conservar las fotos',
+          z.strictObject({ confirm: z.uuid() }),
+          204,
+          response('Grupo deshecho'),
+        ),
+        parameters: [collectionId],
+      },
+    },
     '/albums': {
       get: {
         summary: 'Listar álbumes propios',
         security: [{ webSession: [] }, { androidBearer: [] }],
+        parameters: [
+          { name: 'manual', in: 'query', schema: { const: '1' } },
+          {
+            name: 'offset',
+            in: 'query',
+            schema: { type: 'integer', minimum: 0, maximum: 100000 },
+          },
+        ],
         responses: { '200': response('Álbumes'), '401': error },
       },
       post: {
-        summary: 'Crear un álbum',
+        summary: 'Crear un álbum manual o inteligente con reglas',
         security: [{ webSession: [] }, { androidBearer: [] }],
         requestBody: {
           required: true,
@@ -627,7 +917,12 @@ export const openApi = {
             },
           },
         },
-        responses: { '201': response('Álbum'), '400': error, '403': error },
+        responses: {
+          '201': response('Álbum'),
+          '400': error,
+          '403': error,
+          '404': error,
+        },
       },
     },
     '/albums/{id}': {
@@ -645,7 +940,7 @@ export const openApi = {
         responses: { '200': response('Álbum'), '404': error },
       },
       patch: {
-        summary: 'Editar la información o portada del álbum',
+        summary: 'Editar la información, portada manual o reglas del álbum',
         security: [{ webSession: [] }, { androidBearer: [] }],
         requestBody: {
           required: true,
@@ -655,7 +950,12 @@ export const openApi = {
             },
           },
         },
-        responses: { '200': response('Álbum'), '400': error, '404': error },
+        responses: {
+          '200': response('Álbum'),
+          '400': error,
+          '404': error,
+          '409': error,
+        },
       },
     },
     '/albums/organization': {
@@ -832,7 +1132,27 @@ export const openApi = {
             schema: { enum: ['ANDROID_PHONE', 'IOS_PHONE'] },
           },
           { name: 'location', in: 'query', schema: { enum: ['yes', 'no'] } },
+          {
+            name: 'area',
+            in: 'query',
+            description:
+              'Límites en grados decimales en orden oeste, sur, este, norte.',
+            schema: z.toJSONSchema(mediaAreaSchema),
+          },
           { name: 'tag', in: 'query', schema: collectionId.schema },
+          { name: 'inAlbum', in: 'query', schema: collectionId.schema },
+          { name: 'format', in: 'query', schema: { enum: mediaFormats } },
+          { name: 'origin', in: 'query', schema: { enum: mediaOrigins } },
+          ...['minWidth', 'minHeight'].map((name) => ({
+            name,
+            in: 'query',
+            schema: { type: 'integer', minimum: 1, maximum: 100000 },
+          })),
+          ...['minDuration', 'maxDuration'].map((name) => ({
+            name,
+            in: 'query',
+            schema: { type: 'number', minimum: 0, maximum: 2678400 },
+          })),
           { name: 'need', in: 'query', schema: { enum: organizationNeeds } },
           { name: 'review', in: 'query', schema: { enum: reviewStates } },
           {
@@ -851,6 +1171,138 @@ export const openApi = {
         },
       },
     },
+    '/media/places': {
+      get: {
+        ...mediaSecurity,
+        summary:
+          'Agrupar fotografías y vídeos autorizados en la región visible',
+        parameters: [
+          {
+            name: 'area',
+            in: 'query',
+            required: true,
+            description:
+              'Límites en grados decimales en orden oeste, sur, este, norte.',
+            schema: z.toJSONSchema(mediaAreaSchema),
+          },
+        ],
+        responses: {
+          '200': response('Grupos de fotografías con coordenadas', {
+            type: 'array',
+            items: {
+              type: 'object',
+              required: [
+                'area',
+                'latitude',
+                'longitude',
+                'count',
+                'sampleId',
+                'coverId',
+              ],
+              properties: {
+                area: z.toJSONSchema(mediaAreaSchema),
+                latitude: { type: 'number', minimum: -90, maximum: 90 },
+                longitude: { type: 'number', minimum: -180, maximum: 180 },
+                count: { type: 'integer', minimum: 1 },
+                sampleId: collectionId.schema,
+                coverId: { ...collectionId.schema, type: ['string', 'null'] },
+              },
+            },
+          }),
+          '400': error,
+          '401': error,
+        },
+      },
+    },
+    '/media/maps/settings': {
+      ...protectedEndpoint(
+        'Consultar proveedores y autorización cartográfica',
+        response('Configuración y disponibilidad'),
+      ),
+      patch: mediaMutation(
+        'Configurar proveedores y permisos, en modo Administrador',
+        mapSettingsSchema,
+        204,
+        response('Configuración guardada'),
+      ),
+    },
+    '/media/maps/backfill': {
+      post: mediaMutation(
+        'Programar la resolución de ubicaciones históricas, en modo Administrador',
+        z.strictObject({}),
+        204,
+        response('Procesamiento programado'),
+      ),
+    },
+    '/media/maps/bounds': protectedEndpoint(
+      'Encuadrar recuerdos con ubicación',
+      response('Límites de los recuerdos autorizados o null'),
+    ),
+    '/media/maps/gps-audit': {
+      get: {
+        ...mediaSecurity,
+        summary: 'Revisar el GPS de las fotografías en modo Administrador',
+        parameters: [
+          {
+            in: 'query',
+            name: 'status',
+            schema: {
+              type: 'string',
+              enum: [
+                'located',
+                'missing',
+                'invalid',
+                'conflict',
+                'manual',
+                'pending',
+              ],
+            },
+          },
+          {
+            in: 'query',
+            name: 'after',
+            schema: { type: 'string', format: 'uuid' },
+          },
+        ],
+        responses: {
+          '200': response('Página de fotografías y estados GPS'),
+          '403': error,
+        },
+      },
+    },
+    '/media/maps/hierarchy': protectedEndpoint(
+      'Navegar por los lugares reconocidos',
+      response('Regiones, recuentos, miniaturas y límites'),
+    ),
+    '/media/maps/search': protectedEndpoint(
+      'Buscar una dirección en el proveedor autorizado',
+      response('Coincidencias geográficas'),
+    ),
+    '/media/maps/check': {
+      get: {
+        ...mediaSecurity,
+        summary:
+          'Comprobar un servicio previamente autorizado, en modo Administrador',
+        parameters: [
+          {
+            in: 'query',
+            name: 'service',
+            required: true,
+            schema: { type: 'string', enum: ['tiles', 'geocoding'] },
+          },
+        ],
+        responses: {
+          '204': response('Servicio disponible'),
+          '403': error,
+          '409': error,
+          '503': error,
+        },
+      },
+    },
+    '/media/{id}/map-location': protectedEndpoint(
+      'Consultar la ubicación y el nombre asociado a un recuerdo',
+      response('Ubicación autorizada, precisión y procedencia'),
+    ),
     '/media/timeline': protectedEndpoint(
       'Consultar los periodos autorizados de la galería principal',
       response(
@@ -942,12 +1394,13 @@ export const openApi = {
       get: {
         ...mediaSecurity,
         summary:
-          'Consultar el total de asociaciones y la confirmación del borrado',
+          'Consultar en modo Administrador las asociaciones y la confirmación del borrado',
         responses: {
           '200': response(
             'Nombre, total incluidas Archivo y Papelera, y confirmación',
           ),
           '401': error,
+          '403': error,
           '404': error,
           '429': error,
         },
@@ -992,6 +1445,44 @@ export const openApi = {
           '401': error,
           '403': error,
           '404': error,
+        },
+      },
+    },
+    '/media/storage': {
+      get: {
+        ...mediaSecurity,
+        summary:
+          'Consultar uso del espacio y originales de mayor tamaño de la cuenta',
+        responses: {
+          '200': response(
+            'Originales por tipo, derivados, papelera, originales sin vínculo y archivos grandes',
+          ),
+          '401': error,
+          '429': error,
+        },
+      },
+    },
+    '/media/{id}/integrity': {
+      post: {
+        ...mediaSecurity,
+        summary: 'Comprobar el SHA-256 de un original propio por flujo',
+        parameters: [collectionId],
+        responses: {
+          '200': response('Resultado de la comprobación', {
+            type: 'object',
+            required: ['status'],
+            properties: {
+              status: {
+                enum: ['ok', 'missing', 'size-mismatch', 'hash-mismatch'],
+              },
+            },
+          }),
+          '401': error,
+          '403': error,
+          '404': error,
+          '409': error,
+          '429': error,
+          '503': error,
         },
       },
     },

@@ -1,5 +1,6 @@
 import { readConfig } from '../../config/env.js';
 import { makeDataSource } from '../../database/data-source.js';
+import { maintenanceCatalog } from '../family/maintenance.js';
 import { storageSettings } from '../storage/settings.js';
 import { importTakeout } from './takeout-import.js';
 import { inspectTakeout } from './takeout-inventory.js';
@@ -22,7 +23,8 @@ try {
     process.once('SIGTERM', cancel);
     try {
       const report = await importTakeout(db, storage, {
-        ownerId,
+        ownerId: await maintenanceCatalog(db, ownerId),
+        importedBy: ownerId,
         jobId,
         parts,
         signal: controller.signal,
@@ -39,7 +41,7 @@ try {
   }
 } catch {
   console.error(
-    'Comprueba las fuentes, los límites y el volumen. Uso: takeout inspect <partes> o takeout run <propietario> <lote> <partes>.',
+    'Comprueba las fuentes, los límites y el volumen. Uso: takeout inspect <partes> o takeout run <administrador> <lote> <partes>.',
   );
   process.exitCode = 1;
 }

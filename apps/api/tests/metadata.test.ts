@@ -55,12 +55,80 @@ describe('metadatos normalizados', () => {
       archived: true,
       orientation: null,
       capturedAt: { source: 'takeout.photoTakenTime' },
-      location: { latitude: 0, longitude: 2, source: 'takeout.geoData' },
+      location: { latitude: 1, longitude: 2, source: 'exif' },
       description: { text: 'Texto de origen', source: 'takeout.description' },
       conflicts: ['capturedAt', 'location', 'description'],
     });
     expect(metadata.candidates.location).toHaveLength(2);
     expect(metadata.candidates.capturedAt).toHaveLength(2);
+  });
+
+  it('conserva signos, grados sexagesimales, cero explícito y candidatos Takeout', () => {
+    const data = normalizeMetadata({
+      ...photo,
+      exif: {
+        'GPS:GPSLatitude': '33 51 24.12',
+        'GPS:GPSLatitudeRef': 'S',
+        'GPS:GPSLongitude': 151.2130174,
+        'GPS:GPSLongitudeRef': 'E',
+      },
+      takeout: {
+        geoData: { latitude: 48.8566, longitude: 2.3522 },
+        geoDataExif: { latitude: 40.416775, longitude: -3.70379 },
+      },
+    });
+    expect(data.location?.latitude).toBeCloseTo(-33.8567, 9);
+    expect(data.location?.longitude).toBe(151.2130174);
+    expect(data.candidates.location.map(({ source }) => source)).toEqual([
+      'exif',
+      'takeout.geoDataExif',
+      'takeout.geoData',
+    ]);
+    expect(data.conflicts).toContain('location');
+    expect(
+      normalizeMetadata({
+        ...photo,
+        exif: { 'Composite:GPSLatitude': 0, 'Composite:GPSLongitude': 0 },
+        takeout: { geoData: { latitude: 0, longitude: 0, altitude: 0 } },
+      }).location,
+    ).toMatchObject({ latitude: 0, longitude: 0, source: 'exif' });
+    expect(
+      normalizeMetadata({
+        ...photo,
+        exif: {
+          'GPS:GPSLatitude': 91,
+          'GPS:GPSLatitudeRef': 'N',
+          'GPS:GPSLongitude': 16,
+          'GPS:GPSLongitudeRef': 'W',
+        },
+      }),
+    ).toMatchObject({ location: null, invalidLocationSources: ['exif'] });
+    expect(
+      normalizeMetadata({
+        ...photo,
+        takeout: { geoData: { latitude: 0, longitude: 0 } },
+      }).location,
+    ).toBeNull();
+  });
+
+  it('lee ISO 6709 sin invertir los ejes', () => {
+    const metadata = normalizeMetadata({
+      ...photo,
+      mime: 'video/mp4',
+      probe: {
+        format: {
+          tags: {
+            'com.apple.quicktime.location.ISO6709': '-335124.12+1511246.8+3/',
+          },
+        },
+      },
+    });
+    expect(metadata.location?.latitude).toBeCloseTo(-33.8567, 9);
+    expect(metadata.location?.longitude).toBeCloseTo(151.213, 9);
+    expect(metadata.location).toMatchObject({
+      source: 'quicktime',
+      altitude: 3,
+    });
   });
 
   it('mantiene una corrección local y distingue la fecha de origen de la captura', () => {

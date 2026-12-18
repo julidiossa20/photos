@@ -8,7 +8,18 @@ export {
   albumInputSchema,
   albumUpdateSchema,
 } from './albums.js';
+export {
+  type FamilyPermissionChange,
+  type FamilyPermissionPage,
+  type FamilyPermissionRow,
+  type FamilyRole,
+  type FamilyStatus,
+  familyMemberRoleSchema,
+  familyRoleSchema,
+  familyRoles,
+} from './family.js';
 export type {
+  FileIntegrity,
   MediaCursor,
   MediaDerivative,
   MediaItem,
@@ -21,8 +32,11 @@ export type {
   MediaTimelineScope,
   MediaUpdate,
   MediaView,
+  StorageOverview,
 } from './media-catalog.js';
 export {
+  mediaFormats,
+  mediaOrigins,
   mediaPeriodSchema,
   mediaSearchFields,
   mediaSearchSchema,
@@ -31,6 +45,7 @@ export {
   mediaTimelineTimeSchema,
   mediaUpdateSchema,
   mediaViews,
+  validMediaSearchBounds,
 } from './media-catalog.js';
 export {
   type MediaMetadata,
@@ -53,13 +68,55 @@ export {
   organizationQuerySchema,
   organizationSorts,
 } from './organization.js';
+export {
+  type PhotoGroup,
+  type PhotoGroupInput,
+  type PhotoGroupKind,
+  type PhotoGroupPage,
+  type PhotoMatches,
+  type PhotoReference,
+  photoGroupInputSchema,
+  photoGroupKinds,
+  photoRepresentativeSchema,
+} from './photo-groups.js';
+export {
+  type GpsAuditKind,
+  type GpsAuditPage,
+  gpsAuditKinds,
+  type MapSettings,
+  type MapStatus,
+  type MediaBounds,
+  mapSettingsSchema,
+  mapThemes,
+  mediaAreaSchema,
+  type PhotoPlace,
+  type PlaceLabel,
+  type PlaceMatch,
+  parseMediaArea,
+  placeLabelSchema,
+} from './places.js';
 
 export const API_PREFIX = '/api/v1';
+export {
+  distanceInMeters,
+  gpsFields,
+  latitudeSchema,
+  longitudeSchema,
+  wrapLongitude,
+} from './gps.js';
 export const roles = ['USER', 'ADMIN'] as const;
 export type Role = (typeof roles)[number];
 
 const email = z.string().trim().toLowerCase().pipe(z.email().max(254));
-export const accountPasswordSchema = z.string().min(12).max(128);
+export const memberPasswordMinimum = 4;
+export const administratorPasswordMinimum = 12;
+export const accountPasswordSchema = z
+  .string()
+  .min(memberPasswordMinimum)
+  .max(128);
+export const administratorPasswordSchema = accountPasswordSchema.min(
+  administratorPasswordMinimum,
+);
 export const changePasswordSchema = z.strictObject({
   currentPassword: z.string().min(1).max(128),
   newPassword: accountPasswordSchema,
@@ -82,6 +139,8 @@ export type Login = z.infer<typeof loginSchema>;
 export type Registration = z.infer<typeof registerSchema>;
 
 export interface UserProfile {
+  passwordTemporary?: boolean;
+  administratorPasswordRequired?: boolean;
   id: string;
   email: string;
   name: string;
@@ -102,15 +161,6 @@ export type AccountSession = {
   current: boolean;
 };
 
-export type PhotoMatches = {
-  available: boolean;
-  items: {
-    id: string;
-    title: string | null;
-    originalName: string;
-    possibleBurst: boolean;
-  }[];
-};
 export type TakeoutInbox = {
   available: boolean;
   storageReady: boolean;

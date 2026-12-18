@@ -2,7 +2,54 @@
 
 ## Unreleased
 
-- La recuperación del administrador se confirma en Crear cuenta con el correo y la contraseña del entorno. El restablecimiento de cuentas familiares sigue disponible desde Perfil.
+## 1.0.0 · Pendiente de publicación
+
+- Primera versión web estable de Photos. Reúne las fases 00–11.
+- La instalación crea el rol restringido antes de migrar y aplica las mismas concesiones explícitas en instalaciones nuevas y existentes. Disponibilidad comprueba el esquema familiar y el acceso de la API.
+- El historial administrativo describe en español las aportaciones, los favoritos y la organización realizada en representación.
+- CI verifica los cambios en `develop` y `main`, además de las solicitudes de cambio.
+
+- El cambio obligatorio de contraseña temporal usa el mismo diseño que el acceso. La actividad familiar distingue sus pestañas y admite navegación por teclado. El selector muestra el nombre completo de la cuenta representada, también en móvil.
+- Álbumes y Perfil se cargan al entrar en sus vistas. El ensayo sintético de recuperación verifica el catálogo familiar vigente y el permiso heredado del álbum restaurado.
+- Nginx aplica el mismo límite de 32 KiB que la API a la edición masiva de metadatos.
+- Salir de Lugares conserva el destino elegido aunque el mapa emita un último cambio de encuadre.
+- Galería, búsqueda y cronología reutilizan las filas autorizadas al consultar el estado de procesamiento y reducen el coste de lectura de la biblioteca familiar.
+
+- El selector de acceso permite usar Photos como una cuenta familiar activa, con sus permisos y favoritos. Las escrituras conservan la atribución de la persona administradora y la cuenta seleccionada.
+
+- Lugares recupera las miniaturas con contador en agrupaciones y abre el visor desde los marcadores individuales. El mapa detallado prioriza etiquetas en español y mejora el contraste en tema oscuro sin perder el encuadre al cambiar de apariencia.
+- El registro confirma cuándo una solicitud queda pendiente de aprobación. La retirada de un álbum manual conserva en el historial el nombre del destino retirado.
+
+- Lugares conserva el GPS exacto al importar y mostrar marcadores individuales. La revisión administrativa identifica fuentes contradictorias y permite simular reparaciones por lotes sobre originales verificados.
+
+- Reparada la configuración de mapas en bases que ya habían aplicado la primera migración. El mapa básico muestra nombres, el detallado puede reintentarse y Photos reconoce países y ciudades cercanas sin configurar un servicio externo.
+
+- Lugares incorpora MapLibre, agrupaciones por región, filtros, una galería sincronizada y edición geográfica desde el visor. La cartografía detallada y la resolución de ubicaciones tienen permisos independientes.
+- La espera progresiva de inicio de sesión persiste en PostgreSQL. El pre-commit bloquea diagnósticos de lint informativos y las pruebas web detectan avisos inesperados de React.
+
+- La importación web ofrece tarjetas de origen, un paso de revisión y acceso a los informes históricos. El visor conserva el panel abierto al recorrer recuerdos y separa los datos de organización, acceso, origen y actividad.
+- El Centro de control enlaza directamente las tareas y muestra tarjetas de moderación con vistas previas privadas. Los permisos usan controles de tres opciones y una muestra paginada.
+- Las contraseñas familiares admiten cuatro caracteres. La promoción a Administrador exige una nueva contraseña de doce caracteres. El hook valida formato, lint, tipos y pruebas rápidas sobre una copia del índice.
+
+- Corregidos Etiquetas y Similitudes al consultar las vistas familiares. Los conteos de etiquetas se calculan sobre la página solicitada y las referencias autorizadas se resuelven como conjunto.
+- El listado anterior de cuentas exige modo Administrador. La activación inicial habilita una cuenta pendiente con el mismo correo y la restauración conserva la atribución de los cambios de metadatos.
+- Visor, Etiquetas e Importaciones se cargan al entrar en sus rutas.
+
+- Consolidada la biblioteca familiar en un catálogo con acceso heredado por carpeta principal y unión de referencias. Cada sesión administrativa empieza en Mi perfil.
+- El Centro de control reúne cuentas, permisos, aportaciones, solicitudes de eliminación, contenido sin organizar, almacenamiento e historial.
+- Las aportaciones conservan procedencias independientes para archivos idénticos y admiten aprobación por lotes. Las solicitudes de eliminación ocultan el recuerdo para quien las envía y permiten retirar referencias concretas.
+- La migración conserva originales e incorpora un catálogo histórico único cuando el familiar está vacío. Los nuevos permisos se conceden explícitamente.
+
+- Almacenamiento muestra el espacio de originales y derivados, los archivos más grandes y el acceso a Papelera. Permite comprobar el SHA-256 de originales propios.
+- La exportación portable v1 conserva jerarquías, etiquetas, historial, grupos y álbumes inteligentes. La CLI verifica y restaura la biblioteca en un volumen distinto, conservando los originales.
+
+- Lugares muestra un mapa privado con búsqueda local de ciudades y países, grupos de fotografías y enlaces a la galería. Desde el visor se puede abrir el mapa y corregir las coordenadas del catálogo conservando el original.
+
+- Buscar combina texto, etiquetas, álbumes, fechas, procedencia, datos técnicos y estado de organización. Las búsquedas se pueden guardar como álbumes inteligentes que se actualizan con la biblioteca.
+
+- El visor permite comparar fotos similares lado a lado con su resolución, tamaño y metadatos. Desde Organizar puedes volver a grupos de ráfagas, versiones o similares, elegir la representante y deshacer agrupaciones conservando los originales.
+
+- La recuperación del administrador se confirma en Crear cuenta con el correo y la contraseña del entorno. El restablecimiento de cuentas familiares sigue disponible desde Centro de control.
 - En el navegador, los archivos, carpetas y ZIP pasan por revisión antes de incorporarse. Los ZIP se reciben por partes y se pueden retomar desde otra sesión. Los destinos opcionales y el historial de informes están disponibles en Importaciones.
 
 - Importaciones de Takeout muestran el recorrido completo en cinco estados, destinos confirmados, el resultado por entrada paginado, la descarga privada del informe JSON y el filtro para organizar su lote.

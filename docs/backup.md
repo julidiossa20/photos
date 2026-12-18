@@ -9,9 +9,26 @@ node apps/api/dist/modules/backup/cli.js export UUID_DEL_PROPIETARIO /respaldo/e
 node apps/api/dist/modules/backup/cli.js verify /respaldo/exportacion-001
 ```
 
-La exportación contiene originales en `originals/<sha256>`, JSON normalizados en `metadata/<id>.json` y JSON originales de Takeout en `sources/<import-id>/`. `catalog.ndjson` conserva los nombres originales, MIME, metadatos de origen, relaciones de álbumes y estado de importación en orden de referencia. El manifiesto de versión 1 lista tamaño y SHA-256 por artefacto. `verify` comprueba cada archivo y las referencias del catálogo sin acceso a PostgreSQL. `manifest.partial` indica una exportación interrumpida. El comando requiere un directorio nuevo para cada intento.
+La exportación contiene originales en `originals/<sha256>`, metadatos en `metadata/<id>.json` y JSON originales de Takeout en `sources/<import-id>/`. El catálogo incluye carpetas y jerarquía, álbumes, etiquetas y asociaciones, historial de edición, agrupaciones, reglas de álbumes inteligentes y Papelera. También conserva las fechas parciales y el historial de importación.
+
+El manifiesto sigue siendo v1. El verificador actual lee las exportaciones v1 anteriores y las ampliadas. Comprueba los SHA-256 y las referencias sin PostgreSQL, usando un índice temporal privado en disco. `manifest.partial` indica una exportación interrumpida. Usa un directorio nuevo para cada exportación.
 
 La exportación contiene datos privados, incluidas las coordenadas e información original de Takeout cuando existen. Cifra el destino de respaldo y restringe su acceso. La exportación es portable por biblioteca. Una recuperación completa de la instalación usa también el dump de PostgreSQL, que conserva usuarios y relaciones de autenticación.
+
+### Restaurar una biblioteca portable
+
+Para una exportación completa de la biblioteca familiar, la persona operadora usa `backup export-family UUID_ADMINISTRADOR_FAMILIAR /respaldo/exportacion-001`. La cuenta indicada necesita una sesión activa en modo Administrador. Protege esa copia, que incluye las fotos restringidas. Usa la copia coordinada de PostgreSQL y del volumen para restaurar el ámbito familiar con sus cuentas, roles, permisos y decisiones de moderación. Una restauración portable se realiza sin conexión en un catálogo vacío y conserva las referencias directas de las fotos.
+
+Prepara una instancia aislada con esquema actualizado, un volumen inicializado y una cuenta vacía. Monta la copia en un volumen independiente, preferiblemente en solo lectura. Mantén detenidos la API, el worker y los importadores del destino durante la recuperación.
+
+```sh
+node apps/api/dist/modules/backup/cli.js restore UUID_CUENTA_VACIA /respaldo/exportacion-001 --offline
+node apps/api/dist/modules/media/cli.js inspect
+```
+
+La restauración verifica la exportación antes de escribir y vuelve a comprobar cada original al copiarlo por flujo. Mantiene los identificadores del catálogo, asigna la propiedad al catálogo de destino y conserva la identificación de los autores del historial. Una instalación con esos mismos identificadores ocupados rechaza la operación. Si se interrumpe antes de confirmar el catálogo, el inventario puede mostrar archivos sin vínculo. Un reintento reutiliza las copias que coinciden por SHA-256.
+
+Al finalizar, comprueba los álbumes, el historial y Papelera. El worker genera de nuevo los derivados. La copia coordinada es la vía para recuperar cuentas y reanudar trabajos que dependan de archivos de preparación.
 
 ## Copia coordinada
 
@@ -42,4 +59,6 @@ docker exec photos-a-recovery-fixtures cp -a /tmp/photos-recovery/volume-copy /t
 docker exec photos-a-recovery-fixtures npm exec -- tsx apps/api/tests/recovery-rehearsal.ts verify
 ```
 
-La preparación detiene sus escrituras antes del dump y de la copia del volumen. La verificación compara el catálogo exportado, comprueba los manifiestos y originales, inicia sesión contra la base restaurada, revisa el álbum y regenera ambos derivados tras apartar la copia anterior. [Resultados medidos](stability.md#restauración-y-rendimiento).
+La preparación crea un administrador y un familiar sintéticos, importa un PNG y un MP4 con Takeout y comparte un álbum mediante el permiso de una carpeta principal. Cuando termina, se puede copiar el catálogo y el volumen sin escrituras concurrentes. La verificación compara el catálogo exportado, comprueba los manifiestos y los SHA-256, inicia sesiones nuevas, comprueba el permiso heredado y regenera los derivados tras apartar la copia anterior. [Resultados históricos](stability.md#restauración-y-rendimiento).
+
+El ensayo de la [consolidación 00–11](evolution/consolidation-00-11.md#validación-funcional-y-recuperación) verificó una copia coordinada con cuentas, permisos y moderación, además del SHA-256 de sus originales.

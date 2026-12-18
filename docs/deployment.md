@@ -48,12 +48,10 @@ MEDIA_VOLUME_ID=UUID_DEL_VOLUMEN
 WEB_ORIGINS=http://localhost:8080
 ```
 
-Arranca PostgreSQL, crea el esquema e inicializa el volumen multimedia. Los comandos deben terminar correctamente antes de seguir.
+Arranca PostgreSQL y crea el rol de la API antes de aplicar las migraciones. Las migraciones históricas que conceden permisos buscan `photos_app` durante su ejecución.
 
 ```powershell
 docker compose @prod up -d --wait db
-docker compose @prod run --rm --build migrate
-docker compose @prod run --rm --no-deps --build api node apps/api/dist/modules/storage/cli.js init
 docker compose @prod exec db psql -U photos_owner -d photos
 ```
 
@@ -62,36 +60,36 @@ Dentro de `psql`, crea el usuario que usará la API. Cuando `\password` pida la 
 ```sql
 CREATE ROLE photos_app LOGIN;
 \password photos_app
-GRANT CONNECT ON DATABASE photos TO photos_app;
-GRANT USAGE ON SCHEMA public TO photos_app;
-GRANT SELECT, INSERT, UPDATE ON users, sessions, refresh_tokens, media_objects,
-  media, media_sources, import_jobs, import_entries, processing_jobs, albums,
-  album_media, account_bootstrap TO photos_app;
-GRANT INSERT ON account_audit TO photos_app;
-GRANT USAGE ON SEQUENCE account_audit_id_seq TO photos_app;
-GRANT DELETE ON media, albums, album_media TO photos_app;
-GRANT SELECT, INSERT, UPDATE, DELETE ON album_folders TO photos_app;
-GRANT SELECT, INSERT, UPDATE, DELETE ON media_tags TO photos_app;
-GRANT SELECT, INSERT, DELETE ON media_tag_memberships TO photos_app;
-GRANT SELECT, INSERT ON media_metadata_history, media_metadata_batches TO photos_app;
-GRANT DELETE ON media_metadata_batches TO photos_app;
-GRANT SELECT, INSERT, UPDATE ON media_review_resume TO photos_app;
 \q
 ```
+
+Aplica las migraciones con la conexión del propietario, concede los permisos de la API e inicializa el volumen. Si personalizaste `POSTGRES_USER` o `POSTGRES_DB`, usa esos nombres en `psql`.
+
+```powershell
+docker compose @prod run --rm --build migrate
+Get-Content -Raw -LiteralPath 'infrastructure/postgres/photos-app-grants.sql' |
+  docker compose @prod exec -T db psql -X -v ON_ERROR_STOP=1 -U photos_owner -d photos
+docker compose @prod run --rm --no-deps --build api node apps/api/dist/modules/storage/cli.js init
+```
+
+Comprueba el código de salida de cada comando antes de continuar. La API y el worker usan `PROD_DATABASE_URL` con `photos_app`. La conexión del propietario queda reservada para la preparación y el mantenimiento.
 
 Para crear la primera cuenta, añade `PHOTOS_ADMIN_EMAIL` y `PHOTOS_ADMIN_PASSWORD` al mismo archivo de entorno y sigue la [guía del administrador inicial](security.md#administrador-inicial).
 
 ### Arrancar y actualizar
 
-Tras preparar el entorno, y después de cada cambio de versión, ejecuta:
+Tras preparar el entorno, arranca los servicios. Para actualizar una instalación existente, conserva el rol, su contraseña y el volumen. Haz una copia coordinada y detén la escritura de la API y el worker antes de migrar. Aplica el mismo archivo de permisos para reparar instalaciones en las que `photos_app` se creó después de migrar. El archivo concede los permisos explícitos del esquema vigente y se puede ejecutar otra vez.
 
 ```powershell
 docker compose @prod up -d --wait db
+docker compose @prod stop web api worker
 docker compose @prod run --rm --build migrate
+Get-Content -Raw -LiteralPath 'infrastructure/postgres/photos-app-grants.sql' |
+  docker compose @prod exec -T db psql -X -v ON_ERROR_STOP=1 -U photos_owner -d photos
 docker compose @prod up -d --build --wait
 ```
 
-Abre `http://localhost:8080`. Este acceso web por HTTP está limitado al ensayo con ese origen como único valor de `WEB_ORIGINS` y el puerto de Docker publicado en loopback. La [comprobación de disponibilidad](http://localhost:8080/api/v1/ready) debe responder correctamente. `docker compose @prod ps` muestra los servicios. `docker compose @prod stop` los detiene y conserva los datos.
+Abre `http://localhost:8080`. Este acceso web por HTTP está limitado al ensayo con ese origen como único valor de `WEB_ORIGINS` y el puerto de Docker publicado en loopback. La [comprobación de disponibilidad](http://localhost:8080/api/v1/ready) comprueba el esquema familiar, el acceso a sus vistas y el volumen configurado con la conexión de la API. Si devuelve 503, revisa las migraciones, las concesiones y el montaje antes de abrir la aplicación al tráfico. `docker compose @prod ps` muestra los servicios. `docker compose @prod stop` los detiene y conserva los datos.
 
 ### Llevar producción a otro servidor
 

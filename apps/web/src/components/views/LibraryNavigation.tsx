@@ -1,4 +1,5 @@
 import { Link, useLocation } from 'react-router-dom';
+import { libraryCapabilities, libraryRouteAllowed } from '../../services/api';
 import { Icon, type IconName } from '../core/Icon';
 import styles from './LibraryLayout.module.css';
 
@@ -15,6 +16,7 @@ const groups = [
     links: [
       { label: 'Organizar', href: '/library/organize', icon: 'check' },
       { label: 'Etiquetas', href: '/library/tags', icon: 'tag' },
+      { label: 'Lugares', href: '/library/places', icon: 'pin' },
       { label: 'Favoritos', href: '/library?view=favorites', icon: 'favorite' },
       { label: 'Archivo', href: '/library?view=archive', icon: 'archive' },
       { label: 'Papelera', href: '/library?view=trash', icon: 'trash' },
@@ -24,7 +26,8 @@ const groups = [
     title: 'Gestionar',
     links: [
       { label: 'Importaciones', href: '/library/manage', icon: 'upload' },
-      { label: 'Configuración', href: '/profile', icon: 'settings' },
+      { label: 'Almacenamiento', href: '/library/storage', icon: 'archive' },
+      { label: 'Perfil', href: '/profile', icon: 'settings' },
       { label: 'Ayuda', href: '/help', icon: 'help' },
     ],
   },
@@ -42,20 +45,31 @@ export function LibraryNavigation({
 }) {
   const { pathname, search } = useLocation();
   const params = new URLSearchParams(search);
-  const album = pathname === '/library/albums' || params.has('album');
-  const searching = pathname === '/library' && params.has('search');
+  const album = pathname.startsWith('/library/albums') || params.has('album');
+  const place =
+    pathname === '/library/places' ||
+    (pathname === '/library' && params.has('area'));
+  const searching = pathname === '/library' && params.has('search') && !place;
   const current = pathname.startsWith('/help/')
     ? '/help'
-    : pathname === '/library' && (params.has('review') || params.has('need'))
-      ? '/library/organize'
-      : album
-        ? '/library/albums'
-        : pathname === '/library' && !searching && params.has('view')
-          ? `/library?view=${params.get('view')}`
-          : searching
-            ? ''
-            : pathname;
+    : place
+      ? '/library/places'
+      : pathname === '/library' && (params.has('review') || params.has('need'))
+        ? '/library/organize'
+        : album
+          ? '/library/albums'
+          : pathname === '/library' && !searching && params.has('view')
+            ? `/library?view=${params.get('view')}`
+            : searching
+              ? ''
+              : pathname;
   function link(label: string, href: string, icon: IconName) {
+    const [path = '', query] = href.split('?');
+    if (!libraryRouteAllowed(path, query ?? '')) return null;
+    if (href === '/library/manage' && libraryCapabilities().ownContributions) {
+      label = 'Mis aportaciones y solicitudes';
+      href = '/library/family';
+    }
     return (
       <Link
         key={href}
@@ -78,10 +92,11 @@ export function LibraryNavigation({
             <div key={title} className={styles.navGroup}>
               {title && <div className={styles.navLabel}>{title}</div>}
               {links.map(({ label, href, icon }) => link(label, href, icon))}
+              {!title &&
+                admin &&
+                link('Centro de control', '/library/control', 'settings')}
             </div>
           ))}
-          {admin &&
-            link('Cuentas familiares', '/profile#family-accounts', 'settings')}
         </nav>
         {bytes !== undefined && (
           <div className={styles.storage} title="Espacio de los originales">
@@ -134,12 +149,7 @@ export function LibraryNavigation({
               .flatMap(({ links }) =>
                 links.map(({ label, href, icon }) => link(label, href, icon)),
               )}
-            {admin &&
-              link(
-                'Cuentas familiares',
-                '/profile#family-accounts',
-                'settings',
-              )}
+            {admin && link('Centro de control', '/library/control', 'settings')}
           </div>
         </details>
       </nav>

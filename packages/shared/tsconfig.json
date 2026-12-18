@@ -7,5 +7,5 @@
     "outDir": "dist",
     "lib": ["ES2023", "DOM"]
   },
-  "include": ["src"]
+  "include": ["src", "src/natural-earth-places.json"]
 }

@@ -1,8 +1,8 @@
-# Fase 13 · Inteligencia multimedia local
+# Inteligencia multimedia local · etapa posterior
 
 ## Alcance
 
-Consulta la fase 13 en el [plan maestro](master-plan.md#5-plan-maestro-aprobado). Sus requisitos se detallarán en esta ficha cuando se autorice su diseño.
+Consulta la etapa posterior en el [plan maestro](master-plan.md#posterior--inteligencia-multimedia-local). Sus requisitos se detallarán en esta ficha cuando se autorice su diseño.
 
 ## Seguimiento
 

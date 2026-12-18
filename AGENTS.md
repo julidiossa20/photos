@@ -18,6 +18,8 @@ Photos es una base reutilizable para web, API y Android. Prioriza soluciones sen
 
 ## Flujo obligatorio
 
+Hasta completar la fase 11, limita la lectura a los archivos relevantes, reutiliza lo existente e implementa las decisiones ordinarias del alcance aprobado. Consulta al usuario ante decisiones importantes. Ejecuta las pruebas focalizadas y las comprobaciones pertinentes de formato, tipos y compilación al cierre. Difiere las validaciones amplias y las mejoras no críticas en el [registro único](docs/evolution/pending-fixes.md). Corrige de inmediato los problemas críticos de seguridad, pérdida de datos o funcionamiento.
+
 1. Lee los AGENTS.md aplicables.
 2. Inspecciona el código existente y reproduce de forma controlada los fallos que debas corregir.
 3. Identifica las skills relevantes.

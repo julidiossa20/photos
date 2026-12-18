@@ -6,7 +6,7 @@ Resuelve dudas sobre acceso, importación, copias y organización sin recorrer t
 
 ## ¿Por qué no puedo crear una cuenta o iniciar sesión?
 
-Confirma que abriste la dirección correcta de Photos. Si el registro está cerrado o necesitas recuperar tu contraseña, contacta con la persona administradora. Puede ayudarte desde **Cuentas familiares**. [Cuenta y recuperación](account.md#perfil-contraseña-y-sesiones)
+Confirma que abriste la dirección correcta de Photos. Si el registro está cerrado o necesitas recuperar tu contraseña, contacta con la persona administradora. Puede ayudarte desde **Centro de control**. [Cuenta y recuperación](account.md#perfil-contraseña-y-sesiones)
 
 ## ¿Añadir una foto a otro álbum ocupa espacio otra vez?
 

@@ -193,10 +193,17 @@ export async function planTakeout(
         ? filename
         : candidates(byPath, sidecar, sidecar.title);
     const possible = [...new Set([...filename, ...title])];
+    const marker = namedSidecar.exec(sidecar.name);
+    const truncated =
+      marker && !numbered
+        ? sidecar.name.slice(0, marker.index).normalize('NFC')
+        : '';
     if (!possible.length) orphans++;
     else if (
       possible.length !== 1 ||
-      (sidecar.filename && (!title.length || !filename.length))
+      (sidecar.filename
+        ? !title.length || !filename.length
+        : !truncated || !sidecar.title.normalize('NFC').startsWith(truncated))
     )
       ambiguous++;
     else {

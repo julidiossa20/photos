@@ -2,29 +2,46 @@ import type { MediaItem, ReviewState } from '@photos/shared';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useAndroidBackButton } from '../../../hooks/useAndroidBackButton';
-import { android, api, errorMessage } from '../../../services/api';
+import {
+  android,
+  api,
+  canManageLibrary,
+  errorMessage,
+} from '../../../services/api';
 import { Button } from '../../core/Button';
 import { Dialog } from '../../core/Dialog';
 import { Feedback } from '../../core/Feedback';
 import { Icon } from '../../core/Icon';
 import { IconButton } from '../../core/IconButton';
-import { Panel } from '../../core/Panel';
-import { AlbumSelection } from './AlbumSelection';
+import { FamilyModeSelector } from '../../views/FamilyModeSelector';
 import { MediaActions } from './MediaActions';
 import { MediaImage } from './MediaImage';
-import { MediaInfo } from './MediaInfo';
 import styles from './MediaViewer.module.css';
-import { reviewLabels } from './ReviewCenter';
+import { reviewLabels } from './review-labels';
 import {
   nextFilteredReview,
   type ReviewNavigation,
   saveQueuePosition,
 } from './reviewNavigation';
-import { SimilarPhotos } from './SimilarPhotos';
+import { ViewerInfo, type ViewerTab } from './ViewerInfo';
+
+type ViewerPanel = 'info' | 'actions' | undefined;
 
 const compactQuery = '(max-width: 1023px)';
 
-function Viewer({ id }: { id: string }) {
+function Viewer({
+  id,
+  panel,
+  setPanel,
+  tab,
+  setTab,
+}: {
+  id: string;
+  panel: ViewerPanel;
+  setPanel: (panel: ViewerPanel) => void;
+  tab: ViewerTab;
+  setTab: (tab: ViewerTab) => void;
+}) {
   const [media, setMedia] = useState<MediaItem>();
   const [error, setError] = useState('');
   const [zoom, setZoom] = useState(false);
@@ -34,9 +51,7 @@ function Viewer({ id }: { id: string }) {
   const [reviewFeedback, setReviewFeedback] = useState('');
   const location = useLocation();
   const { state } = location;
-  const [panel, setPanel] = useState<'info' | 'actions' | undefined>(
-    state?.reviewPanel,
-  );
+  const compare = new URLSearchParams(location.search).get('compare') === '1';
   const [undo, setUndo] = useState<ReviewNavigation['undo']>(
     state?.reviewNavigation?.undo,
   );
@@ -73,7 +88,16 @@ function Viewer({ id }: { id: string }) {
 
   useAndroidBackButton(location.pathname);
   const fromGallery = state?.galleryEntry === true;
+  const placesReturn =
+    typeof state?.placesReturn === 'string' &&
+    state.placesReturn.startsWith('/library/places?')
+      ? state.placesReturn
+      : undefined;
   const closeViewer = useCallback(() => {
+    if (placesReturn) {
+      navigate(placesReturn, { replace: true });
+      return;
+    }
     if (queue && !originSearch) {
       navigate('/library/organize', { replace: true });
       return;
@@ -86,7 +110,15 @@ function Viewer({ id }: { id: string }) {
       replace: true,
       state: { restoreId: galleryItem, scroll: state?.scroll },
     });
-  }, [fromGallery, navigate, originSearch, galleryItem, state?.scroll, queue]);
+  }, [
+    fromGallery,
+    navigate,
+    originSearch,
+    galleryItem,
+    state?.scroll,
+    queue,
+    placesReturn,
+  ]);
 
   const load = useCallback(() => {
     activeRequest.current?.abort();
@@ -358,23 +390,21 @@ function Viewer({ id }: { id: string }) {
     );
   }
 
+  const manage = canManageLibrary();
   const title = media?.title ?? media?.originalName ?? 'Visor';
   const panelTitle = panel === 'actions' ? 'Más acciones' : 'Información';
   const details =
     media &&
     (panel === 'info' ? (
-      <>
-        <MediaInfo item={media} key={`${media.id}:${media.modifiedAt}`} />
-        {!media.trashedAt && (
-          <Panel>
-            <h2>Álbumes</h2>
-            <AlbumSelection ids={[id]} mediaId={id} />
-          </Panel>
-        )}
-        {media.kind === 'photo' &&
-          !media.trashedAt &&
-          media.processingStatus === 'ready' && <SimilarPhotos id={media.id} />}
-      </>
+      <ViewerInfo
+        key={`${id}:${media.modifiedAt}`}
+        item={media}
+        manage={manage}
+        compare={compare}
+        active={tab}
+        onTab={setTab}
+        onChange={acceptMedia}
+      />
     ) : (
       <MediaActions item={media} onChange={acceptMedia} />
     ));
@@ -483,6 +513,7 @@ function Viewer({ id }: { id: string }) {
         <h1 title={title} ref={heading} tabIndex={queue ? -1 : undefined}>
           {title}
         </h1>
+        <FamilyModeSelector />
         {media && (
           <div className={styles.viewerActions}>
             {!media.trashedAt && (
@@ -496,7 +527,7 @@ function Viewer({ id }: { id: string }) {
                 onClick={() => void favorite()}
               />
             )}
-            {!android && (
+            {manage && !android && (
               <a
                 className={styles.iconLink}
                 href={api.mediaUrl(id, 'original')}
@@ -513,18 +544,20 @@ function Viewer({ id }: { id: string }) {
               aria-expanded={panel === 'info'}
               onClick={() => setPanel(panel === 'info' ? undefined : 'info')}
             />
-            <IconButton
-              icon="more"
-              label="Más acciones"
-              aria-expanded={panel === 'actions'}
-              onClick={() =>
-                setPanel(panel === 'actions' ? undefined : 'actions')
-              }
-            />
+            {(!media.trashedAt || manage) && (
+              <IconButton
+                icon="more"
+                label="Más acciones"
+                aria-expanded={panel === 'actions'}
+                onClick={() =>
+                  setPanel(panel === 'actions' ? undefined : 'actions')
+                }
+              />
+            )}
           </div>
         )}
       </header>
-      {!(compact && panel && details) && reviewControls}
+      {manage && !(compact && panel && details) && reviewControls}
       {error && <Feedback error>{error}</Feedback>}
       <div
         className={styles.viewerBody}
@@ -541,10 +574,13 @@ function Viewer({ id }: { id: string }) {
               ) : (
                 <span role="status">Cargando archivo…</span>
               ))}
-            {media?.kind === 'video' && !android ? (
+            {media?.kind === 'video' &&
+            !android &&
+            (manage || media.processingStatus === 'ready') ? (
               // biome-ignore lint/a11y/useMediaCaption: user-supplied videos may not include a caption track.
               <video
-                src={api.mediaUrl(id, 'original')}
+                src={api.mediaUrl(id, manage ? 'original' : 'video')}
+                controlsList={manage ? undefined : 'nodownload'}
                 controls
                 playsInline
                 preload="metadata"
@@ -631,5 +667,20 @@ function Viewer({ id }: { id: string }) {
 
 export function MediaViewerPage() {
   const { id } = useParams();
-  return id ? <Viewer key={id} id={id} /> : null;
+  const { state, search } = useLocation();
+  const compare = new URLSearchParams(search).get('compare') === '1';
+  const [panel, setPanel] = useState<ViewerPanel>(
+    compare ? 'info' : state?.reviewPanel,
+  );
+  const [tab, setTab] = useState<ViewerTab>('Información');
+  return id ? (
+    <Viewer
+      key={id}
+      id={id}
+      panel={panel}
+      setPanel={setPanel}
+      tab={tab}
+      setTab={setTab}
+    />
+  ) : null;
 }

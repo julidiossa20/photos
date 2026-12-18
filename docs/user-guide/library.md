@@ -20,15 +20,27 @@ Pulsa una miniatura para abrirla. Si la lista sigue cargando al desplazarte, usa
 
 Una fecha parcial conserva su precisión. Si solo sabes «agosto de 2005», el archivo aparece en ese mes. Si solo sabes «1998», se agrupa en ese año. Al volver del visor, Photos intenta recuperar la posición y enfocar el archivo. Si salió del filtro, busca un elemento próximo cuando está disponible.
 
-Para acotar la biblioteca, usa **Buscar**. Puedes buscar por nombre, título o descripción y abrir **Más filtros** para elegir tipo, fechas de captura, cámara, dispositivo y presencia de ubicación. Usa **Captura desde** y **Captura hasta** para un intervalo. Una fecha parcial cuenta cuando todo el periodo conocido cabe en el intervalo. Un mes conocido completo queda fuera si buscas un único día. Los álbumes se buscan desde **Álbumes** y las etiquetas desde **Etiquetas**.
+### Combinar filtros
+
+1. En **Buscar**, escribe palabras del nombre, título o descripción. Usa **Todos**, **Fotos** o **Vídeos** para cambiar de categoría.
+2. Abre **Más filtros** para combinar etiqueta, álbum, captura, cámara, dispositivo, procedencia de la importación, formato, resolución, duración, ubicación y estado de organización.
+3. Pulsa **Buscar**. Cada resultado cumple todos los filtros elegidos. Por ejemplo, selecciona **Vídeos** y escribe `30` en **Duración máxima (s)** para ver clips de hasta 30 segundos.
+
+El intervalo de captura incluye una fecha parcial cuando todo el periodo conocido cabe entre sus límites. Para volver a usar una búsqueda, puedes [guardarla como álbum inteligente](albums.md#guardar-un-álbum-inteligente).
 
 ## Ver, reproducir y descargar
+
+Para explorar fotografías por su ubicación o volver al mapa desde el visor, abre [Lugares](places.md).
 
 - Usa los controles del vídeo para reproducir, pausar o mover la posición. En web puedes descargar el archivo mediante **Descargar original**. Para varios archivos, usa **Seleccionar → Descargar** cuando esté disponible. El navegador puede pedir permiso para varias descargas.
 - Abre **Información** para ver captura, procedencia, archivo, dimensiones, etiquetas y álbumes cuando estén disponibles. **Mostrar ubicación** abre las coordenadas si existen. En fotos procesadas, **Buscar fotos similares** puede sugerir coincidencias para mirar.
 - Usa las flechas del visor para cambiar de archivo y **Escape** para cerrar el panel, salir del zoom o volver a la galería. En [revisión rápida](organize.md#revisión-rápida) hay más atajos. Si una vista previa sigue en preparación, usa **Actualizar vista previa** cuando esté disponible.
 
 [Ver captura del visor con el panel Información](../evidence/prototype/visor-escritorio-claro.png)
+
+En el visor, abre **Información** para ver la fecha de captura, la cámara, el formato y las etiquetas. **Organización** enlaza las carpetas y los álbumes del recuerdo. **Origen** muestra cuándo se incorporó a Photos y **Actividad** permite avanzar por los cambios registrados. En modo Administrador aparece **Acceso**, con las carpetas que permiten consultar el archivo y las solicitudes de eliminación.
+
+En escritorio puedes dejar abierto **Información** o **Más acciones** mientras avanzas o retrocedes con los botones o las flechas del teclado. En móvil se abre un panel desde la parte inferior.
 
 ## Acciones sobre un archivo o una selección
 

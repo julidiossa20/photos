@@ -2,7 +2,7 @@ import { ApiError } from '@photos/api-client';
 import type { MediaItem, MediaTag, MediaUpdate } from '@photos/shared';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { api, errorMessage } from '../../../services/api';
+import { api, canManageLibrary, errorMessage } from '../../../services/api';
 import { Button } from '../../core/Button';
 import { Feedback } from '../../core/Feedback';
 import { Panel } from '../../core/Panel';
@@ -12,6 +12,7 @@ import {
   rememberDestinations,
   useDestinationAccount,
 } from './recentDestinations';
+import { ShareFamilySelection } from './ShareFamilySelection';
 
 export function MediaActions({
   item,
@@ -27,6 +28,7 @@ export function MediaActions({
   const [confirming, setConfirming] = useState(false);
   const navigate = useNavigate();
   const account = useDestinationAccount();
+  const manage = canManageLibrary();
 
   async function change(changes: MediaUpdate, tags: MediaTag[] = []) {
     setBusy(true);
@@ -89,9 +91,51 @@ export function MediaActions({
     }
   }
 
+  async function requestRemoval() {
+    setBusy(true);
+    setError('');
+    try {
+      await api.requestRemoval(item.id);
+      navigate('/library/family', { replace: true });
+    } catch (problem) {
+      setError(errorMessage(problem));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (!manage)
+    return (
+      <Panel>
+        <h2>Solicitar eliminación</h2>
+        <p>
+          La fotografía quedará oculta para ti mientras la administración revisa
+          la solicitud.
+        </p>
+        {error && <Feedback error>{error}</Feedback>}
+        {confirming ? (
+          <Button
+            type="button"
+            disabled={busy}
+            onClick={() => void requestRemoval()}
+          >
+            Confirmar solicitud
+          </Button>
+        ) : (
+          <Button
+            type="button"
+            variant="secondary"
+            onClick={() => setConfirming(true)}
+          >
+            Solicitar eliminación
+          </Button>
+        )}
+      </Panel>
+    );
   return (
     <Panel>
       <h2>Administrar archivo</h2>
+      {!item.trashedAt && <ShareFamilySelection ids={[item.id]} />}
       <div className={styles.controls}>
         {item.trashedAt ? (
           <>

@@ -1,14 +1,20 @@
 import { Router } from 'express';
+import type { DataSource } from 'typeorm';
 import { z } from 'zod';
 import type { Config } from '../../config/env.js';
 import { createRateLimiter } from '../../middlewares/rate-limit.js';
 import { csrf, secureTransport } from '../../middlewares/security.js';
 import { parseInput } from '../../middlewares/validation.js';
+import { requireOwnSession } from '../family/identity.js';
 import { authController } from './controller.js';
 import type { AuthService } from './service.js';
 import { authenticate, currentUser } from './session-middleware.js';
 
-export function authRoutes(service: AuthService, config: Config) {
+export function authRoutes(
+  service: AuthService,
+  config: Config,
+  db: DataSource,
+) {
   const root = Router();
   const credentialsLimit = createRateLimiter({
     windowMs: 15 * 60 * 1000,
@@ -37,6 +43,7 @@ export function authRoutes(service: AuthService, config: Config) {
     secureTransport(config),
     authenticate(service),
     async (_req, res) => {
+      await requireOwnSession(db, res.locals);
       res.set('Cache-Control', 'private, no-store');
       res.json(
         await service.listSessions(
@@ -55,6 +62,7 @@ export function authRoutes(service: AuthService, config: Config) {
     },
     authenticate(service),
     async (req, res) => {
+      await requireOwnSession(db, res.locals);
       const { id } = parseInput(z.strictObject({ id: z.uuid() }), req.params);
       await service.revokeSession(
         currentUser(res.locals).id,

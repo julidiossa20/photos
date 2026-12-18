@@ -1,9 +1,9 @@
 import {
-  reviewLimit,
   type MediaPage,
   type MediaSearch,
   type MediaTimelineScope,
   type MediaView,
+  reviewLimit,
 } from '@photos/shared';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, errorMessage } from '../../../services/api';
@@ -16,6 +16,8 @@ export function useMediaCatalog(
   timeline?: MediaTimelineScope,
   enabled = true,
   importId?: string,
+  folderId?: string,
+  unorganized?: boolean,
 ) {
   const [page, setPage] = useState<MediaPage>();
   const [error, setError] = useState('');
@@ -36,26 +38,27 @@ export function useMediaCatalog(
     setError('');
     setRevalidationError('');
     setLoadingMore(false);
-    const pendingRequest = importId
-      ? api.listMedia(
-          undefined,
-          active.signal,
-          view,
-          albumId,
-          search,
-          excludeAlbumId,
-          timeline,
-          { importId },
-        )
-      : api.listMedia(
-          undefined,
-          active.signal,
-          view,
-          albumId,
-          search,
-          excludeAlbumId,
-          timeline,
-        );
+    const pendingRequest =
+      importId || folderId || unorganized
+        ? api.listMedia(
+            undefined,
+            active.signal,
+            view,
+            albumId,
+            search,
+            excludeAlbumId,
+            timeline,
+            { importId, folderId, unorganized },
+          )
+        : api.listMedia(
+            undefined,
+            active.signal,
+            view,
+            albumId,
+            search,
+            excludeAlbumId,
+            timeline,
+          );
     void pendingRequest
       .then((result) => {
         if (!active.signal.aborted) setPage(result);
@@ -63,7 +66,17 @@ export function useMediaCatalog(
       .catch((failure) => {
         if (!active.signal.aborted) setError(errorMessage(failure));
       });
-  }, [view, albumId, search, excludeAlbumId, timeline, enabled, importId]);
+  }, [
+    view,
+    albumId,
+    search,
+    excludeAlbumId,
+    timeline,
+    enabled,
+    importId,
+    folderId,
+    unorganized,
+  ]);
 
   useEffect(() => {
     load();
@@ -95,13 +108,15 @@ export function useMediaCatalog(
           search,
           excludeAlbumId,
           timeline,
-          importId
+          importId || folderId || unorganized
             ? {
                 limit: Math.min(
                   reviewLimit,
                   Math.max(24, page.items.length - items.size),
                 ),
                 importId,
+                folderId,
+                unorganized,
               }
             : {
                 limit: Math.min(
@@ -131,26 +146,27 @@ export function useMediaCatalog(
     setLoadingMore(true);
     setError('');
     try {
-      const next = importId
-        ? await api.listMedia(
-            page.nextCursor,
-            active.signal,
-            view,
-            albumId,
-            search,
-            excludeAlbumId,
-            timeline,
-            { importId },
-          )
-        : await api.listMedia(
-            page.nextCursor,
-            active.signal,
-            view,
-            albumId,
-            search,
-            excludeAlbumId,
-            timeline,
-          );
+      const next =
+        importId || folderId || unorganized
+          ? await api.listMedia(
+              page.nextCursor,
+              active.signal,
+              view,
+              albumId,
+              search,
+              excludeAlbumId,
+              timeline,
+              { importId, folderId, unorganized },
+            )
+          : await api.listMedia(
+              page.nextCursor,
+              active.signal,
+              view,
+              albumId,
+              search,
+              excludeAlbumId,
+              timeline,
+            );
       if (!active.signal.aborted) {
         setPage({
           items: [

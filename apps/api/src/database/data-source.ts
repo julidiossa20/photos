@@ -22,6 +22,18 @@ import { MetadataReview1760000015000 } from './migrations/1760000015000-metadata
 import { MediaReviewQueue1760000016000 } from './migrations/1760000016000-media-review-queue.js';
 import { Phase05ImportRecovery1760000017000 } from './migrations/1760000017000-phase05-import-recovery.js';
 import { Phase05ImportReport1760000018000 } from './migrations/1760000018000-phase05-import-report.js';
+import { PhotoGroups1760000019000 } from './migrations/1760000019000-photo-groups.js';
+import { SmartAlbums1760000020000 } from './migrations/1760000020000-smart-albums.js';
+import { FamilyLibrary1760000021000 } from './migrations/1760000021000-family-library.js';
+import { FamilyAccess1760000022000 } from './migrations/1760000022000-family-access.js';
+import { FamilyAccountPermissions1760000023000 } from './migrations/1760000023000-family-account-permissions.js';
+import { FamilyConsolidation1760000024000 } from './migrations/1760000024000-family-consolidation.js';
+import { FamilyRuntimeCleanup1760000025000 } from './migrations/1760000025000-family-runtime-cleanup.js';
+import { FamilyVisibilitySets1760000026000 } from './migrations/1760000026000-family-visibility-sets.js';
+import { LoginThrottle1760000027000 } from './migrations/1760000027000-login-throttle.js';
+import { MapSettings1760000028000 } from './migrations/1760000028000-map-settings.js';
+import { LocalMapRecognition1760000029000 } from './migrations/1760000029000-local-map-recognition.js';
+import { FamilySessionContext1760000030000 } from './migrations/1760000030000-family-session-context.js';
 
 export function makeDataSource(
   config: Pick<Config, 'DATABASE_URL' | 'DB_POOL_MAX'>,
@@ -55,6 +67,18 @@ export function makeDataSource(
       MediaReviewQueue1760000016000,
       Phase05ImportRecovery1760000017000,
       Phase05ImportReport1760000018000,
+      PhotoGroups1760000019000,
+      SmartAlbums1760000020000,
+      FamilyLibrary1760000021000,
+      FamilyAccess1760000022000,
+      FamilyAccountPermissions1760000023000,
+      FamilyConsolidation1760000024000,
+      FamilyRuntimeCleanup1760000025000,
+      FamilyVisibilitySets1760000026000,
+      LoginThrottle1760000027000,
+      MapSettings1760000028000,
+      LocalMapRecognition1760000029000,
+      FamilySessionContext1760000030000,
     ],
   });
 }

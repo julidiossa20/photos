@@ -11,6 +11,7 @@ import {
   exportLibrary,
   verifyLibraryExport,
 } from '../src/modules/backup/library.js';
+import { maintenanceCatalog } from '../src/modules/family/maintenance.js';
 import { importTakeout } from '../src/modules/imports/takeout-import.js';
 import { processNext } from '../src/modules/processing/worker.js';
 import { inspectLibraryStorage } from '../src/modules/storage/reconcile.js';
@@ -36,6 +37,10 @@ const credentials = {
   email: 'recovery@example.test',
   password: 'synthetic-recovery-password',
 };
+const memberCredentials = {
+  email: 'recovery-member@example.test',
+  password: 'synthetic-member-password',
+};
 const sha256 = (bytes: Buffer) =>
   createHash('sha256').update(bytes).digest('hex');
 const record = prepare
@@ -60,6 +65,9 @@ const config = readConfig({
   MEDIA_ROOT: storage.root,
   MEDIA_VOLUME_ID: storage.volumeId,
   MEDIA_MAX_BYTES: String(storage.maxBytes),
+  PHOTOS_ADMIN_EMAIL: credentials.email,
+  PHOTOS_ADMIN_PASSWORD: credentials.password,
+  REGISTRATION_ENABLED: '1',
 });
 const db = await makeDataSource(config).initialize();
 const started = performance.now();
@@ -82,8 +90,21 @@ try {
     .set(csrf)
     .send(credentials)
     .expect(204);
+  await browser
+    .patch(`${prefix}/family/mode`)
+    .set(csrf)
+    .send({ admin: true })
+    .expect(204);
   const profile = await browser.get(`${prefix}/users/me`).expect(200);
-  const ownerId = profile.body.id;
+  const importedBy: string = profile.body.id;
+  const ownerId = await maintenanceCatalog(db, importedBy);
+  const member = request.agent(app);
+  const loginMember = () =>
+    member
+      .post(`${prefix}/auth/web/login`)
+      .set(csrf)
+      .send(memberCredentials)
+      .expect(204);
   const listing = async () =>
     (await browser.get(`${prefix}/media`).expect(200)).body.items as {
       id: string;
@@ -140,10 +161,11 @@ try {
     );
     const result = await importTakeout(db, storage, {
       ownerId,
+      importedBy,
       jobId: randomUUID(),
       parts: [sources],
     });
-    assert.equal(result.completed, 2);
+    assert.equal(result.completed, 2, JSON.stringify(result));
     const items = await listing();
     assert.equal(items.length, 2);
     for (const item of items)
@@ -152,13 +174,18 @@ try {
       );
     const photo = items.find(({ originalName }) => originalName === 'foto.png');
     assert.ok(photo);
+    const detail = await browser.get(`${prefix}/media/${photo.id}`).expect(200);
     await browser
       .patch(`${prefix}/media/${photo.id}`)
       .set(csrf)
-      .send({ description: 'Corrección manual' })
+      .send({
+        description: 'Corrección manual',
+        revision: detail.body.revision,
+      })
       .expect(200);
     await importTakeout(db, storage, {
       ownerId,
+      importedBy,
       jobId: randomUUID(),
       parts: [sources],
     });
@@ -166,10 +193,38 @@ try {
       (await listing()).find(({ id }) => id === photo.id)?.description,
       'Corrección manual',
     );
+    await browser
+      .patch(`${prefix}/family/registration`)
+      .set(csrf)
+      .send({ enabled: true })
+      .expect(204);
+    await member
+      .post(`${prefix}/auth/web/register`)
+      .set(csrf)
+      .send({ ...memberCredentials, name: 'Familiar sintético' })
+      .expect(204);
+    const accounts = await browser.get(`${prefix}/family/accounts`).expect(200);
+    const familyMember = accounts.body.accounts.find(
+      ({ email }: { email: string }) => email === memberCredentials.email,
+    );
+    assert.ok(familyMember);
+    await browser
+      .post(`${prefix}/family/accounts/${familyMember.id}`)
+      .set(csrf)
+      .send({ action: 'approve' })
+      .expect(204);
+    const folder = await browser
+      .post(`${prefix}/albums/folders`)
+      .set(csrf)
+      .send({
+        name: 'Carpeta sintética',
+        permissions: [{ id: familyMember.id, level: 'view' }],
+      })
+      .expect(201);
     const created = await browser
       .post(`${prefix}/albums`)
       .set(csrf)
-      .send({ name: 'Recuperación sintética' })
+      .send({ name: 'Recuperación sintética', folderId: folder.body.id })
       .expect(201);
     record.album = created.body.id;
     await browser
@@ -177,6 +232,29 @@ try {
       .set(csrf)
       .send({ action: 'add', ids: items.map(({ id }) => id) })
       .expect(204);
+    await loginMember();
+    await member
+      .patch(`${prefix}/media/${photo.id}`)
+      .set(csrf)
+      .send({ favorite: true })
+      .expect(200);
+    const tag = await browser
+      .post(`${prefix}/media/tags`)
+      .set(csrf)
+      .send({ name: 'Recuperación sintética' })
+      .expect(201);
+    const edited = await browser.get(`${prefix}/media/${photo.id}`).expect(200);
+    await browser
+      .patch(`${prefix}/media/${photo.id}`)
+      .set(csrf)
+      .send({
+        revision: edited.body.revision,
+        tags: {
+          action: 'add',
+          selection: [{ id: tag.body.id, revision: tag.body.revision }],
+        },
+      })
+      .expect(200);
     for (let index = 0; index < items.length; index++)
       assert.equal(await processNext(db, storage), 'ready');
     for (const item of items) {
@@ -184,7 +262,13 @@ try {
         .get(`${prefix}/media/${item.id}/derivatives/thumbnail`)
         .expect(200);
     }
-    await exportLibrary(db, storage, ownerId, join(base, 'export-source'));
+    await exportLibrary(
+      db,
+      storage,
+      ownerId,
+      join(base, 'export-source'),
+      importedBy,
+    );
     await verifyLibraryExport(join(base, 'export-source'));
     await writeFile(recordPath, JSON.stringify(record), { flag: 'wx' });
     console.log(
@@ -196,13 +280,20 @@ try {
     );
   } else {
     assert.deepEqual(await inspectLibraryStorage(db, storage), {});
-    await exportLibrary(db, storage, ownerId, join(base, 'export-restored'));
+    await exportLibrary(
+      db,
+      storage,
+      ownerId,
+      join(base, 'export-restored'),
+      importedBy,
+    );
     await verifyLibraryExport(join(base, 'export-restored'));
     assert.deepEqual(
       await readFile(join(base, 'export-source', 'catalog.ndjson')),
       await readFile(join(base, 'export-restored', 'catalog.ndjson')),
     );
     const items = await listing();
+    await loginMember();
     const albumItems = await browser
       .get(`${prefix}/media`)
       .query({ album: record.album })
@@ -210,6 +301,24 @@ try {
     assert.deepEqual(
       albumItems.body.items.map(({ id }: { id: string }) => id).sort(),
       Object.keys(record.hashes).sort(),
+    );
+    const memberAlbumItems = await member
+      .get(`${prefix}/media`)
+      .query({ album: record.album })
+      .expect(200);
+    assert.deepEqual(
+      memberAlbumItems.body.items.map(({ id }: { id: string }) => id).sort(),
+      Object.keys(record.hashes).sort(),
+    );
+    const photo = items.find(({ originalName }) => originalName === 'foto.png');
+    assert.ok(photo);
+    const favorites = await member
+      .get(`${prefix}/media`)
+      .query({ view: 'favorites' })
+      .expect(200);
+    assert.deepEqual(
+      favorites.body.items.map(({ id }: { id: string }) => id),
+      [photo.id],
     );
     await rename(
       join(storage.root, 'derivatives'),

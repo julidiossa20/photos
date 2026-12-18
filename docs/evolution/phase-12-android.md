@@ -1,8 +1,8 @@
-# Fase 12 · Android
+# Android · etapa posterior
 
 ## Alcance
 
-Consulta la fase 12 en el [plan maestro](master-plan.md#5-plan-maestro-aprobado). Sus requisitos se detallarán en esta ficha cuando se autorice su diseño.
+Consulta la etapa posterior en el [plan maestro](master-plan.md#posterior--android). Sus requisitos se detallarán en esta ficha cuando se autorice su diseño.
 
 ## Seguimiento
 

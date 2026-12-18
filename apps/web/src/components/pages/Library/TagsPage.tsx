@@ -6,7 +6,7 @@ import {
 } from '@photos/shared';
 import { type FormEvent, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { api, errorMessage } from '../../../services/api';
+import { api, canManageLibrary, errorMessage } from '../../../services/api';
 import { Button } from '../../core/Button';
 import { Dialog } from '../../core/Dialog';
 import { Feedback } from '../../core/Feedback';
@@ -90,9 +90,11 @@ export function TagsPage() {
               setQuery(event.target.value);
             }}
           />
-          <Button onClick={() => setAction({ type: 'create' })}>
-            Crear etiqueta
-          </Button>
+          {canManageLibrary() && (
+            <Button onClick={() => setAction({ type: 'create' })}>
+              Crear etiqueta
+            </Button>
+          )}
         </div>
         {notice && <Feedback>{notice}</Feedback>}
         {error && (
@@ -121,20 +123,22 @@ export function TagsPage() {
                     </small>
                   </span>
                 </Link>
-                <div className={styles.actions}>
-                  <Button
-                    variant="secondary"
-                    onClick={() => setAction({ type: 'rename', tag })}
-                  >
-                    Renombrar
-                  </Button>
-                  <Button
-                    variant="subtle"
-                    onClick={() => setAction({ type: 'delete', tag })}
-                  >
-                    Eliminar
-                  </Button>
-                </div>
+                {canManageLibrary() && (
+                  <div className={styles.actions}>
+                    <Button
+                      variant="secondary"
+                      onClick={() => setAction({ type: 'rename', tag })}
+                    >
+                      Renombrar
+                    </Button>
+                    <Button
+                      variant="subtle"
+                      onClick={() => setAction({ type: 'delete', tag })}
+                    >
+                      Eliminar
+                    </Button>
+                  </div>
+                )}
               </li>
             ))}
           </ul>

@@ -83,6 +83,7 @@ export async function importTakeout(
   storage: StorageSettings,
   input: {
     ownerId: string;
+    importedBy?: string;
     jobId: string;
     parts: TakeoutPart[];
     signal?: AbortSignal;
@@ -130,12 +131,12 @@ export async function importTakeout(
     try {
       await sql.query(
         `
-        INSERT INTO import_jobs (id, owner_id, fingerprint, status, summary)
-        VALUES ($1, $2, $3, 'running', $4) ON CONFLICT (id) DO UPDATE
+        INSERT INTO import_jobs (id, owner_id, fingerprint, status, summary, imported_by)
+        VALUES ($1, $2, $3, 'running', $4, COALESCE($5::uuid, family_scope.actor())) ON CONFLICT (id) DO UPDATE
           SET fingerprint = EXCLUDED.fingerprint, summary = EXCLUDED.summary
           WHERE import_jobs.owner_id = EXCLUDED.owner_id AND import_jobs.fingerprint IS NULL
       `,
-        [job, owner, fingerprint, plan.summary],
+        [job, owner, fingerprint, plan.summary, input.importedBy ?? null],
       );
       const jobs: { fingerprint: string }[] = await sql.query(
         'SELECT fingerprint FROM import_jobs WHERE id = $1 AND owner_id = $2',
@@ -235,6 +236,7 @@ export async function importTakeout(
                   storage,
                   {
                     ownerId: owner,
+                    importedBy: input.importedBy,
                     sourceKey: `takeout:${job}:${hash(sourceId)}`,
                     originalName: item.name,
                     input: stream,

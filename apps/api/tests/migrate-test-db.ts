@@ -1,4 +1,6 @@
+import { randomUUID } from 'node:crypto';
 import type { DataSource } from 'typeorm';
+import { makeDataSource } from '../src/database/data-source.js';
 
 export async function migrateTestDatabase(db: DataSource) {
   const lock = db.createQueryRunner();
@@ -13,4 +15,52 @@ export async function migrateTestDatabase(db: DataSource) {
   } finally {
     await lock.release();
   }
+}
+
+export async function testDatabaseTemplate(url: string) {
+  if (new URL(url).pathname !== '/photos_test')
+    throw new Error('Se requiere photos_test.');
+  const control = await makeDataSource({
+    DATABASE_URL: url,
+    DB_POOL_MAX: 2,
+  }).initialize();
+  const address = (name: string) => {
+    const location = new URL(url);
+    location.pathname = `/${name}`;
+    return location.href;
+  };
+  const template = `photos_template_${randomUUID().replaceAll('-', '')}`;
+  await control.query(`CREATE DATABASE "${template}"`);
+  const model = await makeDataSource({
+    DATABASE_URL: address(template),
+    DB_POOL_MAX: 2,
+  }).initialize();
+  try {
+    await model.runMigrations();
+  } finally {
+    await model.destroy();
+  }
+  return {
+    async clone() {
+      const name = `photos_fixture_${randomUUID().replaceAll('-', '')}`;
+      await control.query(`CREATE DATABASE "${name}" TEMPLATE "${template}"`);
+      const url = address(name);
+      const db = await makeDataSource({
+        DATABASE_URL: url,
+        DB_POOL_MAX: 12,
+      }).initialize();
+      return {
+        db,
+        url,
+        async dispose() {
+          await db.destroy();
+          await control.query(`DROP DATABASE "${name}"`);
+        },
+      };
+    },
+    async dispose() {
+      await control.query(`DROP DATABASE "${template}"`);
+      await control.destroy();
+    },
+  };
 }

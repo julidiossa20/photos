@@ -6,6 +6,7 @@ import type {
 } from '@photos/shared';
 import type { DataSource, EntityManager } from 'typeorm';
 import { HttpError } from '../../common/errors.js';
+import { currentFamily } from '../family/scope.js';
 
 export async function lockTags(manager: EntityManager, owner: string) {
   await manager.query(
@@ -21,13 +22,17 @@ export async function listTags(
   offset: number,
 ) {
   const items: MediaTag[] = await db.query(
-    `SELECT tag.id, tag.name, tag.revision, count(item.id)::integer AS count FROM media_tags tag
-      LEFT JOIN media_tag_memberships membership ON (membership.owner_id, membership.tag_id) = (tag.owner_id, tag.id)
-      LEFT JOIN media item ON (item.owner_id, item.id) = (membership.owner_id, membership.media_id)
-        AND item.trashed_at IS NULL
-        AND (item.metadata->>'archived') IS DISTINCT FROM 'true'
-      WHERE tag.owner_id = $1 AND strpos(tag.normalized_name, $2) > 0
-      GROUP BY tag.id ORDER BY tag.normalized_name, tag.id LIMIT 51 OFFSET $3`,
+    `WITH page AS MATERIALIZED (
+      SELECT id, owner_id, name, normalized_name, revision FROM media_tags
+      WHERE owner_id = $1 AND strpos(normalized_name, $2) > 0
+      ORDER BY normalized_name, id LIMIT 51 OFFSET $3
+    )
+    SELECT tag.id, tag.name, tag.revision, (
+      SELECT count(*)::integer FROM public.media_tag_memberships membership
+      JOIN media item ON (item.owner_id, item.id) = (membership.owner_id, membership.media_id)
+      WHERE (membership.owner_id, membership.tag_id) = (tag.owner_id, tag.id)
+        AND item.trashed_at IS NULL AND (item.metadata->>'archived') IS DISTINCT FROM 'true'
+    ) AS count FROM page tag ORDER BY tag.normalized_name, tag.id`,
     [owner, term.toLowerCase().normalize('NFC').replace(/\s+/gu, ' '), offset],
   );
   return {
@@ -105,7 +110,7 @@ export async function previewTagRemoval(
         'UTF8')), 'hex') AS confirmation
     FROM media_tags tag LEFT JOIN media_tag_memberships member
       ON (member.owner_id, member.tag_id) = (tag.owner_id, tag.id)
-    WHERE tag.owner_id = $1 AND tag.id = $2 GROUP BY tag.id`,
+    WHERE tag.owner_id = $1 AND tag.id = $2 GROUP BY tag.id, tag.name, tag.revision`,
     [owner, id],
   );
   if (!preview) throw missingTag();
@@ -138,10 +143,10 @@ export async function deleteTag(
     );
     await manager.query(
       `INSERT INTO media_metadata_history(id, owner_id, media_id, actor_id, changes)
-      SELECT gen_random_uuid(), owner_id, media_id, owner_id,
+      SELECT gen_random_uuid(), owner_id, media_id, $3,
         jsonb_build_object('tags', jsonb_build_object('removed', tag_id))
       FROM media_tag_memberships WHERE owner_id = $1 AND tag_id = $2`,
-      [owner, id],
+      [owner, id, currentFamily()?.actor ?? owner],
     );
     const rows = await manager.query(
       'WITH removed AS (DELETE FROM media_tags WHERE owner_id = $1 AND id = $2 RETURNING id) SELECT id FROM removed',

@@ -38,6 +38,9 @@
   justify-content: flex-end;
   gap: 8px;
 }
+.topEnd > :is(a, details) {
+  flex-shrink: 0;
+}
 .brand {
   color: var(--text-primary);
   font-size: 19px;
@@ -219,6 +222,17 @@
   gap: 4px;
   padding: 8px;
 }
+.modeError {
+  position: absolute;
+  inset: calc(100% + var(--space-1)) var(--space-2) auto auto;
+  max-inline-size: calc(100% - 2 * var(--space-2));
+  overflow-wrap: anywhere;
+  padding: var(--space-2);
+  border: 1px solid var(--danger);
+  border-radius: var(--radius-small);
+  background: var(--surface);
+  color: var(--danger);
+}
 .mobileSearch,
 .bottom {
   display: none;
@@ -232,6 +246,7 @@
   gap: 20px;
 }
 .auth > section {
+  --panel-padding: clamp(1.25rem, 5vw, 2.5rem);
   width: min(100%, 400px);
 }
 @media (min-width: 768px) and (max-width: 1023px) {
@@ -276,6 +291,11 @@
   .topEnd {
     gap: 4px;
   }
+  .topEnd > a:not(:where(.mobileSearch)) {
+    inline-size: 44px;
+    min-block-size: 44px;
+    padding-inline: 0;
+  }
   .main {
     padding: 14px 12px calc(88px + env(safe-area-inset-bottom));
   }
@@ -309,6 +329,20 @@
     inset: auto 8px calc(100% + 8px) auto;
   }
 }
+.accessMode {
+  min-inline-size: 0;
+  max-inline-size: 14rem;
+  padding-inline: var(--space-2);
+}
+@media (max-width: 430px) {
+  .topbar .brand span {
+    display: none;
+  }
+  .accessMode {
+    max-inline-size: min(10rem, 42vw);
+    font-size: 0.875rem;
+  }
+}
 .uploadAssist {
   position: absolute;
   width: 1px;
@@ -316,4 +350,38 @@
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
+}
+.representationFields,
+.representationPicker {
+  display: grid;
+  gap: var(--space-2);
+  min-inline-size: 0;
+  padding: 0;
+  margin: 0;
+  border: 0;
+}
+.representationPicker :is(input, select) {
+  display: block;
+  width: 100%;
+}
+.representedAccount {
+  grid-column: 1 / -1;
+  justify-self: end;
+  margin: 0 0 var(--space-2);
+  color: var(--text-secondary);
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
+.selectedAccount {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 767px) {
+  .topbar:has(.representedAccount) {
+    flex-wrap: wrap;
+  }
+  .representedAccount {
+    flex: 0 0 100%;
+    text-align: end;
+  }
 }

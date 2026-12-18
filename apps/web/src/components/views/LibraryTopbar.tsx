@@ -4,7 +4,9 @@ import { Avatar } from '../core/Avatar';
 import { Button, ButtonLink } from '../core/Button';
 import { Icon } from '../core/Icon';
 import { IconButton } from '../core/IconButton';
+import { useFamilyStatus } from '../pages/Library/familyState';
 import { Brand } from './Brand';
+import { FamilyModeSelector } from './FamilyModeSelector';
 import styles from './LibraryLayout.module.css';
 
 function Appearance() {
@@ -59,6 +61,8 @@ export function LibraryTopbar({
 }) {
   const { pathname, search } = useLocation();
   const navigate = useNavigate();
+  const status = useFamilyStatus();
+  const displayName = status?.represented?.name ?? name;
   const query = new URLSearchParams(search);
   function find(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -97,6 +101,7 @@ export function LibraryTopbar({
         </form>
       </div>
       <div className={styles.topEnd}>
+        <FamilyModeSelector />
         <Link
           className={styles.mobileSearch}
           to="/library?search=1"
@@ -104,7 +109,11 @@ export function LibraryTopbar({
         >
           <Icon name="search" />
         </Link>
-        <ButtonLink to="/library/manage#upload" aria-label="Subir contenido">
+        <ButtonLink
+          variant="compact"
+          to="/library/manage#upload"
+          aria-label="Subir contenido"
+        >
           <Icon name="plus" /> <span className={styles.uploadLabel}>Subir</span>
           <span className={styles.uploadAssist}>Subir archivos</span>
         </ButtonLink>
@@ -118,13 +127,15 @@ export function LibraryTopbar({
             }
           }}
         >
-          <summary title={name} aria-label="Opciones de cuenta">
-            <Avatar name={name} />
+          <summary title={displayName} aria-label="Opciones de cuenta">
+            <Avatar name={displayName} />
           </summary>
           <div className={styles.menuPanel}>
-            <div className={styles.accountName}>{name}</div>
+            <div className={styles.accountName}>{displayName}</div>
             <Link to="/profile">Perfil</Link>
-            <Link to="/profile#sessions">Sesiones</Link>
+            {!status?.represented && (
+              <Link to="/profile#sessions">Sesiones</Link>
+            )}
             <Appearance />
             <Button
               type="button"
@@ -137,6 +148,9 @@ export function LibraryTopbar({
           </div>
         </details>
       </div>
+      {status?.represented && (
+        <p className={styles.representedAccount}>Como {displayName}</p>
+      )}
     </header>
   );
 }

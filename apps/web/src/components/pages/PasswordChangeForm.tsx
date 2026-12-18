@@ -8,13 +8,16 @@ import styles from './ProfilePage.module.css';
 
 export function PasswordChangeForm({
   managed = false,
+  minimum = 4,
   onChange,
   onSuccess,
 }: {
   managed?: boolean;
+  minimum?: number;
   onChange: (body: PasswordChange) => Promise<void>;
   onSuccess?: () => void;
 }) {
+  const [showPasswords, setShowPasswords] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [saved, setSaved] = useState(false);
@@ -31,10 +34,11 @@ export function PasswordChangeForm({
     });
     if (
       !parsed.success ||
+      parsed.data.newPassword.length < minimum ||
       parsed.data.newPassword !== data.get('confirmation')
     ) {
       setError(
-        'Comprueba que la nueva contraseña tenga al menos 12 caracteres y que coincida con la confirmación.',
+        `Comprueba que la nueva contraseña tenga al menos ${minimum} caracteres y que coincida con la confirmación.`,
       );
       return;
     }
@@ -60,7 +64,7 @@ export function PasswordChangeForm({
         name="currentPassword"
         label={managed ? 'Tu contraseña de administrador' : 'Contraseña actual'}
         autoComplete="current-password"
-        type="password"
+        type={showPasswords ? 'text' : 'password'}
         aria-describedby={error ? errorId : undefined}
         maxLength={128}
         disabled={busy}
@@ -72,12 +76,12 @@ export function PasswordChangeForm({
           managed ? 'Contraseña temporal de la cuenta' : 'Nueva contraseña'
         }
         autoComplete="new-password"
-        type="password"
+        type={showPasswords ? 'text' : 'password'}
         aria-describedby={error ? errorId : undefined}
-        minLength={12}
+        minLength={minimum}
         maxLength={128}
         disabled={busy}
-        hint="Usa al menos 12 caracteres."
+        hint={`Usa al menos ${minimum} caracteres.`}
         required
       />
       <InputField
@@ -88,13 +92,21 @@ export function PasswordChangeForm({
             : 'Confirmar nueva contraseña'
         }
         autoComplete="new-password"
-        type="password"
+        type={showPasswords ? 'text' : 'password'}
         aria-describedby={error ? errorId : undefined}
-        minLength={12}
+        minLength={minimum}
         maxLength={128}
         disabled={busy}
         required
       />
+      <label className={styles.togglePassword}>
+        <input
+          type="checkbox"
+          checked={showPasswords}
+          onChange={(event) => setShowPasswords(event.currentTarget.checked)}
+        />
+        Mostrar contraseñas
+      </label>
       {error && (
         <Feedback id={errorId} error>
           {error}

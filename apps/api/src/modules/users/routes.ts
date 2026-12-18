@@ -7,14 +7,19 @@ import type { Config } from '../../config/env.js';
 import { createRateLimiter } from '../../middlewares/rate-limit.js';
 import { csrf, secureTransport } from '../../middlewares/security.js';
 import { parseInput, validateRoute } from '../../middlewares/validation.js';
-import { changeAccountPassword } from '../auth/account-management.js';
+import {
+  changeAccountPassword,
+  isFamilyAdministrator,
+} from '../auth/account-management.js';
 import type { AuthService } from '../auth/service.js';
 import {
   authenticate,
   currentUser,
   requireRole,
 } from '../auth/session-middleware.js';
-import { getAdminAccess, getProfile } from './controller.js';
+import { requireOwnSession } from '../family/identity.js';
+import { familyContext, requireFamilyAdministrator } from '../family/scope.js';
+import { getAdminAccess } from './controller.js';
 
 export function usersRoutes(
   db: DataSource,
@@ -26,19 +31,50 @@ export function usersRoutes(
   const session = authenticate(service);
   const limit = createRateLimiter({ windowMs: 15 * 60_000, limit: 15 });
   const protectWeb = csrf(config);
-  const admin = requireRole('ADMIN');
+  const principal = requireRole('ADMIN');
+  const family = familyContext(db);
+  const admin: import('express').RequestHandler = (_req, _res, next) => {
+    requireFamilyAdministrator();
+    next();
+  };
 
-  router.get('/me', https, session, getProfile);
-  router.get('/admin', https, session, admin, getAdminAccess);
-  router.get('/admin/accounts', https, session, admin, async (req, res) => {
+  router.get('/me', https, authenticate(service, true), async (req, res) => {
     validateRoute(req);
     res.set('Cache-Control', 'private, no-store');
+    const user = currentUser(res.locals);
+    const administrator =
+      user.role !== 'ADMIN' &&
+      (await isFamilyAdministrator(db.manager, user.id));
     res.json(
-      await db.query(
-        "SELECT id, name, email FROM users WHERE role = 'USER' ORDER BY name, id LIMIT 100",
-      ),
+      administrator ? { ...user, administratorPasswordRequired: true } : user,
     );
   });
+  router.get(
+    '/admin',
+    https,
+    session,
+    principal,
+    family,
+    admin,
+    getAdminAccess,
+  );
+  router.get(
+    '/admin/accounts',
+    https,
+    session,
+    principal,
+    family,
+    admin,
+    async (req, res) => {
+      validateRoute(req);
+      res.set('Cache-Control', 'private, no-store');
+      res.json(
+        await db.query(
+          "SELECT id, name, email FROM users WHERE role = 'USER' ORDER BY name, id LIMIT 100",
+        ),
+      );
+    },
+  );
   router.post(
     '/me/password',
     https,
@@ -47,11 +83,12 @@ export function usersRoutes(
       if (req.get('authorization') === undefined) protectWeb(req, res, next);
       else next();
     },
-    session,
+    authenticate(service, true),
     async (req, res) => {
       validateRoute(req);
+      await requireOwnSession(db, res.locals);
       const user = currentUser(res.locals);
-      if (user.role === 'ADMIN')
+      if (user.role === 'ADMIN' && !user.passwordTemporary)
         throw new HttpError(
           403,
           'ADMIN_PASSWORD_MANAGED',
@@ -80,6 +117,8 @@ export function usersRoutes(
       else next();
     },
     session,
+    principal,
+    family,
     admin,
     async (req, res) => {
       parseInput(z.strictObject({}), req.query);

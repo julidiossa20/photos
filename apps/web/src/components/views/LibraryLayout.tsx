@@ -1,8 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
-import { Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAndroidBackButton } from '../../hooks/useAndroidBackButton';
 import { useSession } from '../../hooks/useSession';
-import { api, errorMessage } from '../../services/api';
+import {
+  api,
+  canManageLibrary,
+  errorMessage,
+  libraryRouteAllowed,
+} from '../../services/api';
 import { Feedback } from '../core/Feedback';
 import styles from './LibraryLayout.module.css';
 import { LibraryNavigation } from './LibraryNavigation';
@@ -11,6 +16,7 @@ import site from './SiteLayout.module.css';
 
 export function LibraryLayout() {
   const { session, clear } = useSession();
+  const mayManage = canManageLibrary();
   const navigate = useNavigate();
   const location = useLocation();
   const main = useRef<HTMLElement>(null);
@@ -28,6 +34,7 @@ export function LibraryLayout() {
       document.getElementById(location.hash.slice(1))?.scrollIntoView?.();
   }, [location.pathname, location.hash]);
   useEffect(() => {
+    if (!mayManage) return;
     const active = new AbortController();
     void api
       .mediaManagement(active.signal)
@@ -36,7 +43,7 @@ export function LibraryLayout() {
       })
       .catch(() => undefined);
     return () => active.abort();
-  }, []);
+  }, [mayManage]);
   if (session.state !== 'authenticated') return null;
   async function logout() {
     if (loggingOut) return;
@@ -64,10 +71,17 @@ export function LibraryLayout() {
         loggingOut={loggingOut}
         onLogout={() => void logout()}
       />
-      <LibraryNavigation bytes={bytes} admin={session.user.role === 'ADMIN'} />
+      <LibraryNavigation
+        bytes={mayManage ? bytes : undefined}
+        admin={mayManage}
+      />
       <main id="content" className={styles.main} tabIndex={-1} ref={main}>
         {error && <Feedback error>{error}</Feedback>}
-        <Outlet />
+        {!libraryRouteAllowed(location.pathname, location.search) ? (
+          <Navigate to="/library" replace />
+        ) : (
+          <Outlet />
+        )}
       </main>
     </div>
   );

@@ -25,11 +25,13 @@ export async function importLooseFiles(
   storage: StorageSettings,
   {
     ownerId,
+    importedBy,
     batchId,
     inputs,
     signal,
   }: {
     ownerId: string;
+    importedBy?: string;
     batchId: string;
     inputs: string[];
     signal?: AbortSignal;
@@ -57,6 +59,7 @@ export async function importLooseFiles(
         try {
           await registerOriginal(db, storage, {
             ownerId: owner,
+            importedBy,
             sourceKey: `loose:${batch}:${createHash('sha256').update(path).digest('hex')}`,
             originalName: basename(path),
             input: stream,

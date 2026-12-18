@@ -105,6 +105,7 @@ export async function listWebImports(
   owner: string,
   offset = 0,
   limit = 20,
+  id?: string,
 ) {
   return db.query<
     {
@@ -131,7 +132,7 @@ export async function listWebImports(
           'pending', counts.pending, 'cancelled', counts.cancelled) AS results
       FROM (SELECT * FROM import_jobs WHERE owner_id = $1 AND web_source IS NOT NULL
         AND web_source->'preparation'->>'phase' IS DISTINCT FROM 'preparing'
-        AND web_source->>'staging' IS DISTINCT FROM 'true'
+        AND web_source->>'staging' IS DISTINCT FROM 'true' AND ($4::uuid IS NULL OR id = $4)
         ORDER BY updated_at DESC, id DESC OFFSET $2 LIMIT $3) job
       CROSS JOIN LATERAL (
         SELECT count(*)::integer AS total,
@@ -147,7 +148,7 @@ export async function listWebImports(
         FROM import_entries WHERE job_id = job.id AND owner_id = $1
       ) counts
       ORDER BY job.updated_at DESC, job.id DESC`,
-    [owner, offset, limit],
+    [owner, offset, limit, id ?? null],
   );
 }
 

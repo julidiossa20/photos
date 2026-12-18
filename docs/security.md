@@ -12,7 +12,7 @@ Antes de renovar, la web marca la operación pendiente con un indicador local qu
 
 ## Operación
 
-Helmet, CORS con lista explícita, validación Zod, límite de 16 KiB, consultas parametrizadas y límites globales y de credenciales protegen HTTP. Los logs llevan un identificador de solicitud, método, código y duración. Excluyen cuerpos, credenciales y cabeceras privadas. Pino también tiene reglas de redacción. Express confía en el proxy configurado por IP. Nginx fija las cabeceras reenviadas en el enlace privado. Consulta [despliegue](deployment.md) para el punto de entrada TLS del anfitrión.
+Helmet, CORS con lista explícita, validación Zod, consultas parametrizadas y límites globales y de credenciales protegen HTTP. El límite general de JSON es de 16 KiB. La edición masiva de metadatos admite hasta 32 KiB tanto en Nginx como en Express. La importación tiene límites específicos. Los logs llevan un identificador de solicitud, método, código y duración. Excluyen cuerpos, credenciales y cabeceras privadas. Pino también tiene reglas de redacción. Express confía en el proxy configurado por IP. Nginx fija las cabeceras reenviadas en el enlace privado. Consulta [despliegue](deployment.md) para el punto de entrada TLS del anfitrión.
 
 Usa secretos aleatorios y separados por ambiente. Para rotar `JWT_SECRET`, actualiza el archivo seguro y recrea el contenedor. Los JWT anteriores dejan de ser válidos y las sesiones activas pueden renovar. Para invalidar también los refresh tokens, revoca las sesiones de forma explícita con una operación revisada. Ante una filtración de PostgreSQL, rota también las credenciales de los roles y revisa los accesos.
 
@@ -22,7 +22,17 @@ Consulta la [retención de sesiones](database.md#retención-de-sesiones) y las t
 
 ## Registro, sesiones y recuperación
 
-### Administrador inicial
+### Contraseñas familiares
+
+Las cuentas sin administración usan de 4 a 128 caracteres. Las cuentas administradoras requieren de 12 a 128. Una promoción revoca las sesiones y exige cambiar la contraseña antes de habilitar los privilegios. El cambio usa la política del rol vigente y vuelve a cerrar las sesiones de la cuenta.
+
+Argon2id sigue verificando las credenciales. Al límite existente por IP se suma una espera progresiva por identidad, con una sola verificación simultánea por identidad. La espera comienza en el tercer fallo y crece de un segundo a cinco minutos. El contador por identidad se guarda en PostgreSQL con una clave derivada del correo mediante HMAC. Vence tras 15 minutos sin fallos y se comparte entre procesos. La admisión también limita las verificaciones en curso y el volumen global. Las contraseñas familiares cortas son una decisión del propietario para una instalación privada. Limitar intentos reduce el riesgo de adivinación y siguen siendo posibles contraseñas predecibles o reutilizadas.
+
+Las vistas previas de solicitudes sirven derivados privados con `Cache-Control: private, no-store`. En Mi perfil el servidor vuelve a validar la sesión, la propiedad de la solicitud, los permisos de carpeta y el estado del original. Una vista previa de eliminación ignora únicamente la ocultación de esa solicitud.
+
+Para autorizar cartografía o geocodificación, revisa [qué datos se envían a cada proveedor](adr/025-cartografia-y-geocodificacion.md). Cada autorización se aplica en el servidor.
+
+## Administrador inicial
 
 1. Define `PHOTOS_ADMIN_EMAIL` y `PHOTOS_ADMIN_PASSWORD` en el archivo de entorno de la API. Elige una contraseña nueva de 12 a 128 caracteres y ponla entre comillas simples si contiene caracteres como `$`. Para el servidor privado, consulta [qué archivo usa cada instancia](deployment.md#servidor-privado-en-windows).
 2. Aplica la configuración al mismo entorno donde vas a entrar. En desarrollo del portátil, vuelve a ejecutar `npm run dev` para aplicar el `.env` de la raíz. En producción, recrea el servicio API con el archivo de entorno de esa instancia. Con la sesión cerrada, abre **Crear cuenta** y usa el correo y la contraseña de ese archivo.

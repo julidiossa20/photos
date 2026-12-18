@@ -1,7 +1,7 @@
 import { ApiError } from '@photos/api-client';
-import type { OrganizationEntry } from '@photos/shared';
-import { type FormEvent, useState } from 'react';
-import { api, errorMessage } from '../../../services/api';
+import type { FamilyPermissionChange, OrganizationEntry } from '@photos/shared';
+import { type FormEvent, useEffect, useState } from 'react';
+import { api, canManageLibrary, errorMessage } from '../../../services/api';
 import { Button } from '../../core/Button';
 import { Dialog } from '../../core/Dialog';
 import { Feedback } from '../../core/Feedback';
@@ -10,6 +10,7 @@ import {
   type FolderDestination,
   rootDestination,
 } from './CollectionPicker';
+import { FamilyPermissions, PermissionFields } from './FamilyMemberPermissions';
 import styles from './LibraryPage.module.css';
 
 type OrganizationTarget = Pick<
@@ -39,6 +40,35 @@ export function OrganizationDialog({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [choosingLocation, setChoosingLocation] = useState(false);
+  const manage = canManageLibrary();
+  const [people, setPeople] =
+    useState<{ id: string; name: string; email: string; level: null }[]>();
+  const [grants, setGrants] = useState<
+    Record<string, FamilyPermissionChange['level']>
+  >({});
+  const newRoot =
+    manage &&
+    operation.action === 'create' &&
+    operation.kind === 'folder' &&
+    !(destination ?? initialFolder).id;
+  useEffect(() => {
+    if (!newRoot) return;
+    const active = new AbortController();
+    void api.familyAccounts(active.signal).then(
+      ({ accounts }) => {
+        if (!active.signal.aborted)
+          setPeople(
+            accounts
+              .filter(({ state }) => state === 'active')
+              .map(({ id, name, email }) => ({ id, name, email, level: null })),
+          );
+      },
+      (failure) => {
+        if (!active.signal.aborted) setError(errorMessage(failure));
+      },
+    );
+    return () => active.abort();
+  }, [newRoot]);
   const [hasNewContents, setHasNewContents] = useState(false);
   const item = 'item' in operation ? operation.item : undefined;
   const kind = operation.action === 'create' ? operation.kind : item?.kind;
@@ -87,7 +117,14 @@ export function OrganizationDialog({
           };
           const created =
             operation.kind === 'folder'
-              ? await api.createFolder(input)
+              ? await api.createFolder({
+                  ...input,
+                  ...(newRoot && {
+                    permissions: Object.entries(grants).flatMap(
+                      ([id, level]) => (level ? [{ id, level }] : []),
+                    ),
+                  }),
+                })
               : await api.createAlbum(input);
           onSaved(
             operation.kind === 'folder' ? 'Carpeta creada.' : 'Álbum creado.',
@@ -124,7 +161,7 @@ export function OrganizationDialog({
     >
       {form ? (
         <div className={styles.albumForm}>
-          {operation.action === 'create' && (
+          {operation.action === 'create' && manage && (
             <div>
               <p>Ubicación: {(destination ?? initialFolder).label}</p>
               <Button
@@ -171,6 +208,22 @@ export function OrganizationDialog({
                 defaultValue={item?.description ?? ''}
               />
             </label>
+            {newRoot && (
+              <fieldset disabled={busy}>
+                <legend>Personas autorizadas</legend>
+                {people ? (
+                  <PermissionFields
+                    rows={people}
+                    changes={grants}
+                    onChange={(id, level) =>
+                      setGrants((previous) => ({ ...previous, [id]: level }))
+                    }
+                  />
+                ) : (
+                  !error && <Feedback>Cargando cuentas…</Feedback>
+                )}
+              </fieldset>
+            )}
             {error && <Feedback error>{error}</Feedback>}
             <div className={styles.actions}>
               <Button type="submit" disabled={busy}>
@@ -186,6 +239,12 @@ export function OrganizationDialog({
               </Button>
             </div>
           </form>
+          {manage &&
+            operation.action === 'edit' &&
+            operation.item.kind === 'folder' &&
+            operation.item.path.length === 0 && (
+              <FamilyPermissions folder={operation.item.id} />
+            )}
         </div>
       ) : (
         <div className={styles.albumForm}>
@@ -206,6 +265,11 @@ export function OrganizationDialog({
               {hasContents
                 ? `Elige adónde mover el contenido de «${item?.name}» antes de eliminar la carpeta.`
                 : `Se eliminará «${item?.name}». Las fotos y los vídeos quedarán en la biblioteca.`}
+            </p>
+          )}
+          {needsDestination && manage && (
+            <p>
+              Mover contenido puede ampliar quién ve sus fotografías y vídeos.
             </p>
           )}
           {needsDestination && (

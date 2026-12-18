@@ -3,17 +3,35 @@ import {
   type Album,
   albumInputSchema,
   albumUpdateSchema,
+  type MediaSearch,
 } from '@photos/shared';
 import { Router } from 'express';
-import type { DataSource } from 'typeorm';
+import type { DataSource, EntityManager } from 'typeorm';
 import { z } from 'zod';
 import { HttpError } from '../../common/errors.js';
 import type { Config } from '../../config/env.js';
 import { csrf, secureTransport } from '../../middlewares/security.js';
 import { parseInput } from '../../middlewares/validation.js';
 import type { AuthService } from '../auth/service.js';
-import { authenticate, currentUser } from '../auth/session-middleware.js';
-import { albumQuery, noAlbum } from './album-summary.js';
+import { authenticate } from '../auth/session-middleware.js';
+import {
+  requireOrganizeAlbum,
+  requireOrganizeFolder,
+} from '../family/permissions.js';
+import {
+  currentFamily,
+  familyContext,
+  libraryOwner,
+  requireFamilyAdministrator,
+} from '../family/scope.js';
+import { recordMediaActivity } from '../media/activity.js';
+import {
+  albumQuery,
+  noAlbum,
+  readAlbum,
+  smartAlbumMembership,
+  smartAlbumStats,
+} from './album-summary.js';
 import { addAlbumItems } from './membership.js';
 import {
   organizationMutation,
@@ -37,8 +55,36 @@ const originsQuery = `SELECT entry.job_id, entry.media_id,
   JOIN media ON media.owner_id = entry.owner_id AND media.id = entry.media_id
   WHERE entry.owner_id = $1 AND entry.status = 'finished' AND media.trashed_at IS NULL`;
 const annual = '^(Fotos del|Photos from) [0-9]{4}$';
+const albumList = z.strictObject({
+  manual: z.literal('1').optional(),
+  offset: z.coerce.number().int().min(0).max(100_000).default(0),
+});
 
-export function albumRoutes(db: DataSource, auth: AuthService, config: Config) {
+async function validateRules(
+  manager: EntityManager,
+  owner: string,
+  rules?: MediaSearch,
+) {
+  if (!rules?.tag && !rules?.inAlbum) return;
+  const [references]: { valid: boolean }[] = await manager.query(
+    `SELECT ($2::uuid IS NULL OR EXISTS (SELECT 1 FROM media_tags WHERE owner_id = $1 AND id = $2))
+      AND ($3::uuid IS NULL OR EXISTS (SELECT 1 FROM albums WHERE owner_id = $1 AND id = $3 AND rules IS NULL)) AS valid`,
+    [owner, rules.tag ?? null, rules.inAlbum ?? null],
+  );
+  if (!references?.valid)
+    throw new HttpError(
+      404,
+      'SMART_ALBUM_RULE_REFERENCE',
+      'No se encontró la etiqueta o el álbum de la regla.',
+    );
+}
+
+export function albumRoutes(
+  db: DataSource,
+  auth: AuthService,
+  config: Config,
+  familyDb?: DataSource,
+) {
   const router = Router();
   const csrfCheck = csrf(config);
   router.use(secureTransport(config), authenticate(auth), (req, res, next) => {
@@ -51,16 +97,19 @@ export function albumRoutes(db: DataSource, auth: AuthService, config: Config) {
       csrfCheck(req, res, next);
     else next();
   });
+  if (familyDb) router.use(familyContext(familyDb));
 
   mountOrganizationRoutes(router, db);
 
   router.get('/', async (req, res) => {
-    parseInput(empty, req.query);
-    const owner = currentUser(res.locals).id;
+    const { manual, offset } = parseInput(albumList, req.query);
+    const owner = libraryOwner(res.locals);
     res.json(
-      await db.query(`${albumQuery} ORDER BY item.name, item.id LIMIT 200`, [
-        owner,
-      ]),
+      await db.query(
+        `${albumQuery} AND ($2::text IS NULL OR item.rules IS NULL)
+          ORDER BY item.name, item.id LIMIT 200 OFFSET $3`,
+        [owner, manual ?? null, offset],
+      ),
     );
   });
 
@@ -68,12 +117,23 @@ export function albumRoutes(db: DataSource, auth: AuthService, config: Config) {
     parseInput(empty, req.query);
     const data = parseInput(albumInputSchema, req.body);
     const id = randomUUID();
-    const owner = currentUser(res.locals).id;
+    const owner = libraryOwner(res.locals);
     await organizationMutation(db, owner, async (manager) => {
+      await requireOrganizeFolder(manager, data.folderId);
+      if (data.rules && currentFamily()?.role === 'reader')
+        requireFamilyAdministrator();
       await requireFolder(manager, owner, data.folderId);
+      await validateRules(manager, owner, data.rules);
       await manager.query(
-        'INSERT INTO albums (id, owner_id, name, description, folder_id) VALUES ($1, $2, $3, $4, $5)',
-        [id, owner, data.name, data.description ?? null, data.folderId ?? null],
+        'INSERT INTO public.albums (id, owner_id, name, description, folder_id, rules) VALUES ($1, $2, $3, $4, $5, $6)',
+        [
+          id,
+          owner,
+          data.name,
+          data.description ?? null,
+          data.folderId ?? null,
+          data.rules ?? null,
+        ],
       );
     });
     const album: Album = {
@@ -83,6 +143,10 @@ export function albumRoutes(db: DataSource, auth: AuthService, config: Config) {
       coverId: null,
       count: 0,
       folderId: data.folderId ?? null,
+      ...(data.rules && {
+        rules: data.rules,
+        ...(await smartAlbumStats(db, owner, data.rules)),
+      }),
     };
     res.status(201).json(album);
   });
@@ -95,7 +159,7 @@ export function albumRoutes(db: DataSource, auth: AuthService, config: Config) {
       count(DISTINCT source.media_id)::integer AS count FROM (${originsQuery}) source
       WHERE source.folder IS NOT NULL AND source.folder !~* $2
       GROUP BY source.job_id, source.folder ORDER BY source.folder, source.job_id LIMIT 100`,
-        [currentUser(res.locals).id, annual],
+        [libraryOwner(res.locals), annual],
       ),
     );
   });
@@ -110,7 +174,7 @@ export function albumRoutes(db: DataSource, auth: AuthService, config: Config) {
       }),
       req.body,
     );
-    const owner = currentUser(res.locals).id;
+    const owner = libraryOwner(res.locals);
     const id = randomUUID();
     const count = await db.transaction(async (manager) => {
       const members: { media_id: string }[] = await manager.query(
@@ -141,32 +205,39 @@ export function albumRoutes(db: DataSource, auth: AuthService, config: Config) {
   router.get('/:id', async (req, res) => {
     const { id } = parseInput(params, req.params);
     parseInput(empty, req.query);
-    const albums: Album[] = await db.query(`${albumQuery} AND item.id = $2`, [
-      currentUser(res.locals).id,
-      id,
-    ]);
-    if (!albums[0]) throw noAlbum();
-    res.json(albums[0]);
+    res.json(await readAlbum(db, libraryOwner(res.locals), id));
   });
 
   router.patch('/:id', async (req, res) => {
     const { id } = parseInput(params, req.params);
     parseInput(empty, req.query);
     const changes = parseInput(albumUpdateSchema, req.body);
-    const owner = currentUser(res.locals).id;
+    const owner = libraryOwner(res.locals);
     await organizationMutation(db, owner, async (manager) => {
       const current: {
         name: string;
         description: string | null;
         cover_id: string | null;
         folder_id: string | null;
+        rules: MediaSearch | null;
       }[] = await manager.query(
-        'SELECT name, description, cover_id, folder_id FROM albums WHERE owner_id = $1 AND id = $2 FOR UPDATE',
+        'SELECT name, description, cover_id, folder_id, rules FROM albums WHERE owner_id = $1 AND id = $2 FOR UPDATE',
         [owner, id],
       );
       const item = current[0];
       if (!item) throw noAlbum();
+      if ((!item.rules && changes.rules) || (item.rules && changes.coverId))
+        throw smartAlbumMembership();
+      const root = await requireOrganizeAlbum(manager, owner, id);
+      if (
+        currentFamily()?.role === 'reader' &&
+        (changes.rules ||
+          (changes.folderId !== undefined &&
+            (await requireOrganizeFolder(manager, changes.folderId)) !== root))
+      )
+        requireFamilyAdministrator();
       await requireFolder(manager, owner, changes.folderId);
+      await validateRules(manager, owner, changes.rules);
       if (changes.coverId) {
         const found: unknown[] = await manager.query(
           `SELECT member.media_id FROM album_media member
@@ -184,7 +255,7 @@ export function albumRoutes(db: DataSource, auth: AuthService, config: Config) {
           );
       }
       await manager.query(
-        'UPDATE albums SET name = $3, description = $4, cover_id = $5, folder_id = $6, updated_at = now() WHERE owner_id = $1 AND id = $2',
+        'UPDATE albums SET name = $3, description = $4, cover_id = $5, folder_id = $6, rules = $7, updated_at = now() WHERE owner_id = $1 AND id = $2',
         [
           owner,
           id,
@@ -194,55 +265,82 @@ export function albumRoutes(db: DataSource, auth: AuthService, config: Config) {
             : changes.description,
           changes.coverId === undefined ? item.cover_id : changes.coverId,
           changes.folderId === undefined ? item.folder_id : changes.folderId,
+          changes.rules ?? item.rules,
         ],
       );
     });
-    const rows: Album[] = await db.query(`${albumQuery} AND item.id = $2`, [
-      owner,
-      id,
-    ]);
-    if (!rows[0]) throw noAlbum();
-    res.json(rows[0]);
+    res.json(await readAlbum(db, owner, id));
   });
 
   router.post('/:id/items', async (req, res) => {
     const { id } = parseInput(params, req.params);
     parseInput(empty, req.query);
     const changes = parseInput(membership, req.body);
-    const owner = currentUser(res.locals).id;
+    const owner = libraryOwner(res.locals);
     await db.transaction(async (manager) => {
       if (changes.action === 'add') {
         await addAlbumItems(manager, owner, [id], changes.ids);
         return;
       }
-      const album: unknown[] = await manager.query(
-        'SELECT id FROM albums WHERE owner_id = $1 AND id = $2 FOR UPDATE',
+      await requireOrganizeAlbum(manager, owner, id);
+      const [album]: { smart: boolean }[] = await manager.query(
+        'SELECT rules IS NOT NULL AS smart FROM albums WHERE owner_id = $1 AND id = $2 FOR UPDATE',
         [owner, id],
       );
-      if (!album.length) throw noAlbum();
+      if (!album) throw noAlbum();
+      if (album.smart) throw smartAlbumMembership();
       await manager.query(
         'UPDATE albums SET updated_at = now(), cover_id = CASE WHEN cover_id = ANY($3::uuid[]) THEN NULL ELSE cover_id END WHERE owner_id = $1 AND id = $2',
         [owner, id, changes.ids],
       );
-      await manager.query(
-        'DELETE FROM album_media WHERE owner_id = $1 AND album_id = $2 AND media_id = ANY($3::uuid[])',
+      const removed: { media_id: string }[] = await manager.query(
+        'WITH removed AS (DELETE FROM album_media WHERE owner_id = $1 AND album_id = $2 AND media_id = ANY($3::uuid[]) RETURNING media_id) SELECT media_id FROM removed',
         [owner, id, changes.ids],
+      );
+      await recordMediaActivity(
+        manager,
+        owner,
+        removed.map(({ media_id }) => media_id),
+        'referenceRemoved',
+        id,
+        null,
       );
     });
     res.status(204).end();
   });
 
   router.post('/:id/remove', async (req, res) => {
+    requireFamilyAdministrator();
     const { id } = parseInput(params, req.params);
     parseInput(empty, req.query);
     parseInput(z.strictObject({ confirm: z.literal(id) }), req.body);
-    const owner = currentUser(res.locals).id;
+    const owner = libraryOwner(res.locals);
     await organizationMutation(db, owner, async (manager) => {
-      const removed: { id: string }[] = await manager.query(
-        'WITH removed AS (DELETE FROM albums WHERE owner_id = $1 AND id = $2 RETURNING id) SELECT id FROM removed',
+      const [album]: { name: string }[] = await manager.query(
+        'SELECT name FROM albums WHERE owner_id = $1 AND id = $2 FOR UPDATE',
         [owner, id],
       );
-      if (!removed.length) throw noAlbum();
+      if (!album) throw noAlbum();
+      await manager.query(
+        `INSERT INTO public.media_metadata_history (id, owner_id, media_id, actor_id, changes)
+          SELECT gen_random_uuid(), owner_id, media_id, $3::uuid, $4::jsonb
+          FROM album_media WHERE owner_id = $1 AND album_id = $2`,
+        [
+          owner,
+          id,
+          currentFamily()?.actor ?? owner,
+          {
+            referenceRemoved: {
+              before: { id, name: album.name, kind: 'album' },
+              after: null,
+            },
+          },
+        ],
+      );
+      await manager.query(
+        'DELETE FROM albums WHERE owner_id = $1 AND id = $2',
+        [owner, id],
+      );
     });
     res.status(204).end();
   });

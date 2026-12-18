@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { api, errorMessage } from '../../../services/api';
+import { api, canManageLibrary, errorMessage } from '../../../services/api';
 import { Button } from '../../core/Button';
 import { Feedback } from '../../core/Feedback';
 import { Panel } from '../../core/Panel';
@@ -43,6 +43,9 @@ export function AlbumMediaPicker({
   return (
     <Panel>
       <h2>Añadir fotos y vídeos</h2>
+      {canManageLibrary() && (
+        <p>Añadir a este álbum puede ampliar quién ve las fotografías.</p>
+      )}
       {error && <Feedback error>{error}</Feedback>}
       {failure && <Feedback error>{failure}</Feedback>}
       {!page && !error && <Feedback>Cargando biblioteca…</Feedback>}

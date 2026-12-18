@@ -1,4 +1,5 @@
 import {
+  createHmac,
   createHash,
   randomBytes,
   randomUUID,
@@ -17,6 +18,7 @@ import { insertUserIfAbsent } from '../users/repository.js';
 import { revokeSession } from './account-management.js';
 import { bootstrapAdmin, readAdminPassword } from './bootstrap-admin.js';
 import { refreshTokens, sessions } from './entities.js';
+import { beginLogin } from './login-throttle.js';
 import { hashPassword } from './password.js';
 
 export type Channel = 'web' | 'android';
@@ -106,46 +108,83 @@ export function authService(db: DataSource, config: Config) {
           'REGISTRATION_CLOSED',
           'El registro está cerrado.',
         );
+      const [registration]: { enabled: boolean }[] = await db.query(
+        'SELECT enabled FROM family_registration WHERE singleton',
+      );
+      if (!registration?.enabled)
+        throw new HttpError(
+          403,
+          'REGISTRATION_CLOSED',
+          'El registro está cerrado.',
+        );
       const passwordHash = await hashPassword(password);
-      await insertUserIfAbsent(db, { name, email, passwordHash });
+      await insertUserIfAbsent(db, {
+        name,
+        email,
+        passwordHash,
+        state: 'pending',
+      });
     },
     async login({ email, password }: Login, channel: Channel) {
-      const user = await db
-        .getRepository(users)
-        .createQueryBuilder('account')
-        .addSelect('account.passwordHash')
-        .where('account.email = :email', { email })
-        .getOne();
-      dummyHash ??= hashPassword(randomBytes(32).toString('base64url'));
-      const fallback = await dummyHash;
-      const valid = await argon2.verify(
-        user?.passwordHash ?? fallback,
-        password,
-      );
-      if (!user || !valid) throw unauthorized();
-      return db.transaction(async (manager) => {
-        const [current]: { password_hash: string }[] = await manager.query(
-          'SELECT password_hash FROM users WHERE id = $1 FOR SHARE',
-          [user.id],
+      const identity = createHmac('sha256', jwtKey).update(email).digest('hex');
+      const finish = await beginLogin(db, identity);
+      let outcome: 'valid' | 'invalid' | undefined;
+      try {
+        const user = await db
+          .getRepository(users)
+          .createQueryBuilder('account')
+          .addSelect('account.passwordHash')
+          .where('account.email = :email', { email })
+          .getOne();
+        dummyHash ??= hashPassword(randomBytes(32).toString('base64url'));
+        const fallback = await dummyHash;
+        const valid = await argon2.verify(
+          user?.passwordHash ?? fallback,
+          password,
         );
-        if (current?.password_hash !== user.passwordHash) throw unauthorized();
-        const id = randomUUID();
-        const expiresAt = new Date(
-          Date.now() + config.REFRESH_TTL_SECONDS * 1000,
-        );
-        await manager.insert(sessions, {
-          id,
-          userId: user.id,
-          channel,
-          expiresAt,
+        if (!user || !valid) {
+          outcome = 'invalid';
+          throw unauthorized();
+        }
+        outcome = 'valid';
+        return await db.transaction(async (manager) => {
+          const [current]: { password_hash: string; state: string }[] =
+            await manager.query(
+              'SELECT password_hash, state FROM users WHERE id = $1 FOR UPDATE',
+              [user.id],
+            );
+          if (current?.password_hash !== user.passwordHash)
+            throw unauthorized();
+          if (current.state !== 'active')
+            throw new HttpError(
+              403,
+              'ACCOUNT_INACTIVE',
+              'Tu cuenta necesita aprobación o reactivación.',
+            );
+          await manager.query(
+            'UPDATE users SET last_access = now() WHERE id = $1',
+            [user.id],
+          );
+          const id = randomUUID();
+          const expiresAt = new Date(
+            Date.now() + config.REFRESH_TTL_SECONDS * 1000,
+          );
+          await manager.insert(sessions, {
+            id,
+            userId: user.id,
+            channel,
+            expiresAt,
+          });
+          const refreshToken = await issueRefresh(manager, id);
+          return {
+            accessToken: accessToken(user.id, id, channel, expiresAt),
+            refreshToken,
+            expiresAt,
+          };
         });
-        const refreshToken = await issueRefresh(manager, id);
-        return {
-          accessToken: accessToken(user.id, id, channel, expiresAt),
-          refreshToken,
-          expiresAt,
-        };
-      });
+      } finally {
+        await finish(outcome);
+      }
     },
     async refresh(token: string, channel: Channel) {
       const hash = digest(token);
@@ -158,6 +197,11 @@ export function authService(db: DataSource, config: Config) {
         });
         if (!session || session.revokedAt || session.expiresAt <= new Date())
           return null;
+        const account = await manager.findOneBy(users, {
+          id: session.userId,
+          state: 'active',
+        });
+        if (!account) return null;
 
         const current = await manager.findOneBy(refreshTokens, { hash });
         if (!current) return null;
@@ -218,7 +262,7 @@ export function authService(db: DataSource, config: Config) {
       const user = await db
         .getRepository(users)
         .findOneBy({ id: session.userId });
-      if (!user) throw unauthorized();
+      if (user?.state !== 'active') throw unauthorized();
       return { user: profile(user), sessionId: session.id };
     },
     listSessions(userId: string, current: string) {

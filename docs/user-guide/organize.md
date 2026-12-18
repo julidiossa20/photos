@@ -23,6 +23,15 @@ Revisa tus fotos a tu ritmo. En **Organizar**, puedes continuar donde quedaste o
 
 [Consulta los atajos del visor y de la revisión rápida](shortcuts.md).
 
+## Comparar y agrupar fotos
+
+1. Abre una foto desde **Fotografías**. En **Información → Similitudes y grupos**, pulsa **Buscar fotos similares**.
+2. Usa **Comparar** para ver ambas fotos juntas y revisar su resolución, tamaño, fecha y cámara. Las indicaciones **Posible ráfaga** y **Posible versión** son sugerencias.
+3. Marca las fotos que quieres reunir. Elige **Ráfaga**, **Versiones** o **Fotos similares**, selecciona una **Foto representativa** y pulsa **Guardar grupo**.
+4. Vuelve a **Organizar → Similitudes y grupos** para abrir los grupos, cambiar la representante o deshacer una agrupación.
+
+Cada foto puede estar en un grupo. Deshacer el grupo conserva los originales. Al importar archivos idénticos, Photos reutiliza el original de tu biblioteca.
+
 ### Detalles de la revisión y el progreso
 
 Las filas abren Fotografías con el filtro correspondiente.

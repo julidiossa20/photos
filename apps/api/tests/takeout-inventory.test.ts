@@ -93,6 +93,32 @@ describe('inventario Takeout de solo lectura', () => {
     });
   });
 
+  it('solo usa el título cuando el nombre complementario truncado coincide', async () => {
+    const input = await zip('gps.zip', [
+      { path: `${year}/Viaje por Colombia 01.jpg` },
+      { path: `${year}/Madrid.jpg` },
+      {
+        path: `${year}/Viaje por Colom.supplemental-meta.json`,
+        data: JSON.stringify({
+          title: 'Viaje por Colombia 01.jpg',
+          geoData: { latitude: 6.25, longitude: -75.57 },
+        }),
+      },
+      {
+        path: `${year}/Otra foto.supplemental-meta.json`,
+        data: JSON.stringify({
+          title: 'Madrid.jpg',
+          geoData: { latitude: 48.8566, longitude: 2.3522 },
+        }),
+      },
+    ]);
+    await expect(inspectTakeout([input])).resolves.toMatchObject({
+      matched: 1,
+      ambiguous: 1,
+      unmatchedMedia: 1,
+    });
+  });
+
   it.each([
     { path: '../escape.png' },
     { path: `${year}/link.png`, type: 0xa000 },

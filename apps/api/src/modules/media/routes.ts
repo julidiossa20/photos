@@ -1,16 +1,18 @@
-import type { Readable } from 'node:stream';
-import { pipeline } from 'node:stream/promises';
 import {
+  mediaAreaSchema,
   mediaPeriodSchema,
   mediaSearchFields,
   mediaTimelineScopeSchema,
   mediaTimelineTimeSchema,
   mediaUpdateSchema,
   mediaViews,
+  photoGroupInputSchema,
+  photoRepresentativeSchema,
   reviewLimit,
   reviewUpdateSchema,
+  validMediaSearchBounds,
 } from '@photos/shared';
-import { type Response, Router } from 'express';
+import { Router } from 'express';
 import type { DataSource } from 'typeorm';
 import { z } from 'zod';
 import { HttpError } from '../../common/errors.js';
@@ -18,23 +20,40 @@ import type { Config } from '../../config/env.js';
 import { csrf, secureTransport } from '../../middlewares/security.js';
 import { parseInput } from '../../middlewares/validation.js';
 import type { AuthService } from '../auth/service.js';
-import { authenticate, currentUser } from '../auth/session-middleware.js';
+import { authenticate } from '../auth/session-middleware.js';
+import {
+  currentFamily,
+  familyContext,
+  libraryOwner,
+  requireFamilyAdministrator,
+} from '../family/scope.js';
 import { importJobStatusSql } from '../imports/web-jobs.js';
-import { derivativeKinds, readDerivative } from '../processing/derivatives.js';
+import { derivativeKinds } from '../processing/derivatives.js';
 import { StorageError } from '../storage/errors.js';
+import { verifyOriginalBytes } from '../storage/integrity.js';
 import { openOriginal } from '../storage/originals.js';
+import { storageOverview } from '../storage/overview.js';
 import type { StorageSettings } from '../storage/volume.js';
 import {
   findMedia,
   listMedia,
   mediaCursorSchema,
-  publicMedia,
+  mediaDetail,
 } from './catalog.js';
+import { sendDerivative, sendMedia } from './delivery.js';
 import { editMedia, removeFromCatalog } from './manage.js';
+import { mountMaps, placesFilters } from './map-routes.js';
 import {
   mediaRequestLimit,
   mountMediaOrganization,
 } from './organization-routes.js';
+import {
+  changePhotoRepresentative,
+  createPhotoGroup,
+  listPhotoGroups,
+  removePhotoGroup,
+} from './photo-groups.js';
+import { listPhotoPlaces } from './places.js';
 import { readByteRange } from './range.js';
 import {
   nextReview,
@@ -49,19 +68,6 @@ import { uploadOriginal } from './upload.js';
 const params = z.strictObject({ id: z.uuid() });
 const empty = z.strictObject({});
 
-async function sendMedia(stream: Readable, response: Response) {
-  try {
-    await pipeline(stream, response);
-  } catch (error) {
-    if (
-      !response.destroyed ||
-      !(error instanceof Error) ||
-      !('code' in error) ||
-      error.code !== 'ERR_STREAM_PREMATURE_CLOSE'
-    )
-      throw error;
-  }
-}
 const listQuery = z
   .strictObject({
     ...mediaSearchFields,
@@ -70,6 +76,8 @@ const listQuery = z
     cursorId: z.uuid().optional(),
     view: z.enum(mediaViews).default('library'),
     album: z.uuid().optional(),
+    folder: z.uuid().optional(),
+    unorganized: z.literal('1').optional(),
     excludeAlbum: z.uuid().optional(),
     timeline: mediaTimelineScopeSchema.optional(),
     import: z.uuid().optional(),
@@ -83,7 +91,7 @@ const listQuery = z
       .optional(),
   })
   .refine((value) => Boolean(value.sortAt) === Boolean(value.cursorId))
-  .refine(({ from, to }) => !from || !to || from <= to)
+  .refine(validMediaSearchBounds)
   .refine(({ album, excludeAlbum }) => !(album && excludeAlbum))
   .refine(
     ({ review, need, view, album, excludeAlbum }) =>
@@ -107,12 +115,14 @@ export function mediaRoutes(
   auth: AuthService,
   config: Config,
   storage: StorageSettings,
+  familyDb?: DataSource,
 ) {
   const router = Router();
   router.use(secureTransport(config), authenticate(auth), (_req, res, next) => {
     res.set('Cache-Control', 'private, no-store');
     next();
   });
+  if (familyDb) router.use(familyContext(familyDb));
   const protectWebMutation = csrf(config);
   router.use((req, res, next) => {
     if (
@@ -132,12 +142,15 @@ export function mediaRoutes(
       cursorCapture,
       view,
       album,
+      folder,
+      unorganized,
       excludeAlbum,
       timeline,
       only,
       import: importId,
       ...search
     } = parseInput(listQuery, req.query);
+    if (unorganized) requireFamilyAdministrator();
     const cursor =
       sortAt && cursorId
         ? parseInput(mediaCursorSchema, {
@@ -150,7 +163,7 @@ export function mediaRoutes(
     res.json(
       await listMedia(
         db,
-        currentUser(res.locals).id,
+        libraryOwner(res.locals),
         limit,
         cursor,
         view,
@@ -160,6 +173,8 @@ export function mediaRoutes(
         timeline,
         only,
         importId,
+        folder,
+        unorganized === '1',
       ),
     );
   });
@@ -168,15 +183,134 @@ export function mediaRoutes(
 
   router.get('/timeline', async (req, res) => {
     parseInput(empty, req.query);
-    res.json(await summarizeMediaTimeline(db, currentUser(res.locals).id));
+    res.json(await summarizeMediaTimeline(db, libraryOwner(res.locals)));
+  });
+
+  router.get('/places', async (req, res) => {
+    const { area, ...filters } = parseInput(
+      placesFilters.extend({ area: mediaAreaSchema }),
+      req.query,
+    );
+    res.json(
+      await listPhotoPlaces(db, libraryOwner(res.locals), area, filters),
+    );
+  });
+  mountMaps(router, db, config);
+
+  router.get('/photo-groups', async (req, res) => {
+    const { cursor } = parseInput(
+      z.strictObject({ cursor: z.uuid().optional() }),
+      req.query,
+    );
+    res.json(await listPhotoGroups(db, libraryOwner(res.locals), cursor));
+  });
+
+  router.post('/photo-groups', async (req, res) => {
+    parseInput(empty, req.query);
+    const data = parseInput(photoGroupInputSchema, req.body);
+    await createPhotoGroup(db, libraryOwner(res.locals), data);
+    res.status(204).end();
+  });
+
+  router.patch('/photo-groups/:id', async (req, res) => {
+    const { id } = parseInput(params, req.params);
+    parseInput(empty, req.query);
+    const { representativeId } = parseInput(
+      photoRepresentativeSchema,
+      req.body,
+    );
+    await changePhotoRepresentative(
+      db,
+      libraryOwner(res.locals),
+      id,
+      representativeId,
+    );
+    res.status(204).end();
+  });
+
+  router.post('/photo-groups/:id/remove', async (req, res) => {
+    const { id } = parseInput(params, req.params);
+    parseInput(empty, req.query);
+    parseInput(z.strictObject({ confirm: z.literal(id) }), req.body);
+    await removePhotoGroup(db, libraryOwner(res.locals), id);
+    res.status(204).end();
+  });
+
+  router.get('/storage', mediaRequestLimit(12), async (req, res) => {
+    requireFamilyAdministrator();
+    parseInput(empty, req.query);
+    const request = new AbortController();
+    const abort = () => request.abort();
+    res.once('close', abort);
+    try {
+      const overview = await storageOverview(
+        db,
+        storage,
+        libraryOwner(res.locals),
+        request.signal,
+      );
+      if (!request.signal.aborted) res.json(overview);
+    } finally {
+      res.off('close', abort);
+    }
+  });
+
+  const checkingOriginals = new Set<string>();
+  router.post('/:id/integrity', mediaRequestLimit(12), async (req, res) => {
+    const { id } = parseInput(params, req.params);
+    parseInput(empty, req.query);
+    parseInput(empty, req.body ?? {});
+    const owner = libraryOwner(res.locals);
+    const item = await findMedia(db, owner, id);
+    if (res.destroyed) return;
+    if (checkingOriginals.has(owner))
+      throw new HttpError(
+        409,
+        'INTEGRITY_BUSY',
+        'Ya hay una comprobación en curso.',
+      );
+    checkingOriginals.add(owner);
+    const request = new AbortController();
+    const abort = () => request.abort();
+    res.once('close', abort);
+    try {
+      const original = await openOriginal(storage, owner, item.sha256);
+      const status = await verifyOriginalBytes(
+        original,
+        item.size_bytes,
+        item.sha256,
+        request.signal,
+      );
+      if (!request.signal.aborted) res.json({ status });
+    } catch (failure) {
+      if (request.signal.aborted) return;
+      if (
+        failure instanceof StorageError &&
+        failure.code === 'ORIGINAL_NOT_FOUND'
+      ) {
+        res.json({ status: 'missing' });
+        return;
+      }
+      throw new HttpError(
+        503,
+        'MEDIA_UNAVAILABLE',
+        'No se pudo leer el almacenamiento.',
+      );
+    } finally {
+      res.off('close', abort);
+      checkingOriginals.delete(owner);
+    }
   });
 
   router.get('/management', async (req, res) => {
     parseInput(empty, req.query);
-    const owner = currentUser(res.locals).id;
+    const owner = libraryOwner(res.locals);
     const [stats, jobs] = await Promise.all([
       db.query(
-        'SELECT count(*)::integer AS originals, COALESCE(sum(size_bytes), 0)::text AS bytes FROM media_objects WHERE owner_id = $1',
+        currentFamily()?.role === 'administrator' || !currentFamily()
+          ? 'SELECT count(*)::integer AS originals, COALESCE(sum(size_bytes), 0)::text AS bytes FROM media_objects WHERE owner_id = $1'
+          : `SELECT count(*)::integer AS originals, COALESCE(sum(original.size_bytes), 0)::text AS bytes
+              FROM media item JOIN media_objects original USING (owner_id, sha256) WHERE item.owner_id = $1`,
         [owner],
       ),
       db.query(
@@ -201,29 +335,68 @@ export function mediaRoutes(
   const reviewWrites = mediaRequestLimit(60);
   router.get('/review/summary', mediaRequestLimit(60), async (req, res) => {
     parseInput(empty, req.query);
-    res.json(await summarizeReview(db, currentUser(res.locals).id));
+    res.json(await summarizeReview(db, libraryOwner(res.locals)));
   });
   router.get('/review/next', reviewReads, async (req, res) => {
     const { after } = parseInput(
       z.strictObject({ after: z.uuid().optional() }),
       req.query,
     );
-    res.json(await nextReview(db, currentUser(res.locals).id, after));
+    res.json(await nextReview(db, libraryOwner(res.locals), after));
   });
   router.patch('/review/resume', mediaRequestLimit(60), async (req, res) => {
     const { id } = parseInput(params, req.body);
-    await saveReviewPosition(db, currentUser(res.locals).id, id);
+    await saveReviewPosition(db, libraryOwner(res.locals), id);
     res.status(204).end();
   });
   router.post('/review/status', reviewWrites, async (req, res) => {
     const update = parseInput(reviewUpdateSchema, req.body);
-    res.json(await updateReview(db, currentUser(res.locals).id, update));
+    res.json(await updateReview(db, libraryOwner(res.locals), update));
   });
 
   router.get('/:id', async (req, res) => {
     const { id } = parseInput(params, req.params);
     parseInput(empty, req.query);
-    res.json(publicMedia(await findMedia(db, currentUser(res.locals).id, id)));
+    res.json(mediaDetail(await findMedia(db, libraryOwner(res.locals), id)));
+  });
+
+  router.post('/:id/request-removal', async (req, res) => {
+    const { id } = parseInput(params, req.params);
+    parseInput(empty, req.query);
+    parseInput(empty, req.body ?? {});
+    const scope = currentFamily();
+    if (!scope || scope.role === 'administrator')
+      throw new HttpError(
+        403,
+        'FAMILY_ACCESS_DENIED',
+        'Solicita la eliminación desde Mi perfil.',
+      );
+    await db.transaction(async (manager) => {
+      const [existing] = await manager.query(
+        "SELECT id FROM public.family_removals WHERE owner_id = $1 AND media_id = $2 AND user_id = $3 AND state = 'pending'",
+        [scope.owner, id, scope.actor],
+      );
+      if (existing) return;
+      const [item] = await manager.query(
+        "SELECT COALESCE(metadata->>'title',metadata->>'originalName','Archivo') AS title FROM media WHERE owner_id = $1 AND id = $2",
+        [scope.owner, id],
+      );
+      if (!item)
+        throw new HttpError(
+          404,
+          'MEDIA_NOT_FOUND',
+          'No se encontró el archivo.',
+        );
+      await manager.query(
+        `INSERT INTO public.family_removals(owner_id,media_id,user_id,title,references_at_request)
+         VALUES ($1,$2,$3,$4,ARRAY(
+           SELECT album_id FROM album_media WHERE owner_id = $1 AND media_id = $2
+           UNION SELECT folder_id FROM family_folder_media WHERE owner_id = $1 AND media_id = $2
+         ))`,
+        [scope.owner, id, scope.actor, item.title],
+      );
+    });
+    res.sendStatus(204);
   });
 
   router.get('/:id/albums', async (req, res) => {
@@ -232,7 +405,7 @@ export function mediaRoutes(
       z.strictObject({ details: z.literal('1').optional() }),
       req.query,
     );
-    const owner = currentUser(res.locals).id;
+    const owner = libraryOwner(res.locals);
     await findMedia(db, owner, id);
     const rows: { id: string; name: string }[] = await db.query(
       `SELECT item.id, item.name FROM album_media member
@@ -248,12 +421,19 @@ export function mediaRoutes(
     '/:id',
     (req, res, next) => {
       const changes = parseInput(mediaUpdateSchema, req.body);
+      if (
+        Object.keys(changes).some(
+          (field) => field !== 'favorite' && field !== 'revision',
+        )
+      )
+        requireFamilyAdministrator();
       const metadataFields = [
         changes.title,
         changes.description,
         changes.captureDate,
         changes.capturedAt,
         changes.location,
+        changes.restoreLocation,
         changes.tags,
       ];
       if (metadataFields.some((value) => value !== undefined)) {
@@ -271,16 +451,43 @@ export function mediaRoutes(
       const { id } = parseInput(params, req.params);
       parseInput(empty, req.query);
       const changes = parseInput(mediaUpdateSchema, req.body);
-      res.json(
-        await editMedia(db, storage, currentUser(res.locals).id, id, changes),
-      );
+      const scope = currentFamily();
+      const owner = libraryOwner(res.locals);
+      if (scope && changes.favorite !== undefined) {
+        const { favorite, ...globalChanges } = changes;
+        await db.transaction(async (manager) => {
+          const [photo] = await manager.query(
+            'SELECT id FROM media WHERE owner_id = $1 AND id = $2',
+            [owner, id],
+          );
+          if (!photo)
+            throw new HttpError(
+              404,
+              'MEDIA_NOT_FOUND',
+              'No se encontró el archivo.',
+            );
+          await manager.query(
+            favorite
+              ? 'INSERT INTO public.family_favorites(owner_id,media_id,user_id) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING'
+              : 'DELETE FROM public.family_favorites WHERE owner_id = $1 AND media_id = $2 AND user_id = $3',
+            [owner, id, scope.actor],
+          );
+        });
+        res.json(
+          Object.keys(globalChanges).some((field) => field !== 'revision')
+            ? await editMedia(db, storage, owner, id, globalChanges)
+            : mediaDetail(await findMedia(db, owner, id)),
+        );
+        return;
+      }
+      res.json(await editMedia(db, storage, owner, id, changes));
     },
   );
 
   router.post('/:id/retry', async (req, res) => {
     const { id } = parseInput(params, req.params);
     parseInput(empty, req.query);
-    const owner = currentUser(res.locals).id;
+    const owner = libraryOwner(res.locals);
     await findMedia(db, owner, id);
     const rows: { count: number }[] = await db.query(
       `WITH updated AS (
@@ -302,7 +509,7 @@ export function mediaRoutes(
   router.get('/:id/location', async (req, res) => {
     const { id } = parseInput(params, req.params);
     parseInput(empty, req.query);
-    const item = await findMedia(db, currentUser(res.locals).id, id);
+    const item = await findMedia(db, libraryOwner(res.locals), id);
     const location = item.metadata.location;
     if (!location) {
       res.json(null);
@@ -315,14 +522,15 @@ export function mediaRoutes(
   router.get('/:id/similar', async (req, res) => {
     const { id } = parseInput(params, req.params);
     parseInput(empty, req.query);
-    res.json(await similarPhotos(db, currentUser(res.locals).id, id));
+    res.json(await similarPhotos(db, libraryOwner(res.locals), id));
   });
 
   router.post('/:id/purge', async (req, res) => {
+    requireFamilyAdministrator();
     const { id } = parseInput(params, req.params);
     parseInput(empty, req.query);
     parseInput(z.strictObject({ confirm: z.literal(id) }), req.body);
-    await removeFromCatalog(db, currentUser(res.locals).id, id);
+    await removeFromCatalog(db, libraryOwner(res.locals), id);
     res.status(204).end();
   });
 
@@ -332,7 +540,7 @@ export function mediaRoutes(
       req.params,
     );
     parseInput(empty, req.query);
-    const owner = currentUser(res.locals).id;
+    const owner = libraryOwner(res.locals);
     const media = await findMedia(db, owner, id);
     const unavailable = () =>
       new HttpError(
@@ -341,27 +549,14 @@ export function mediaRoutes(
         'La vista previa todavía no está disponible.',
       );
     if (media.processing_status !== 'ready') throw unavailable();
-    const derivative = await readDerivative(storage, owner, id, kind).catch(
-      () => {
-        throw unavailable();
-      },
-    );
-    res
-      .type('image/jpeg')
-      .set('Content-Length', String(derivative.size))
-      .set('X-Accel-Buffering', 'no');
-    if (req.method === 'HEAD') {
-      derivative.stream.destroy();
-      res.end();
-    } else {
-      await sendMedia(derivative.stream, res);
-    }
+    await sendDerivative(req, res, storage, owner, id, kind, unavailable);
   });
 
   router.get('/:id/original', async (req, res) => {
+    requireFamilyAdministrator();
     const { id } = parseInput(params, req.params);
     parseInput(empty, req.query);
-    const ownerId = currentUser(res.locals).id;
+    const ownerId = libraryOwner(res.locals);
     const item = await findMedia(db, ownerId, id);
     const size = Number(item.size_bytes);
     const header = req.get('if-range') ? undefined : req.get('range');

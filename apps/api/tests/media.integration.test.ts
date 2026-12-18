@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import {
+  cp,
   mkdir,
   mkdtemp,
   readFile,
@@ -18,6 +19,7 @@ import request from 'supertest';
 import type { DataSource } from 'typeorm';
 import {
   afterAll,
+  afterEach,
   beforeAll,
   beforeEach,
   describe,
@@ -36,10 +38,12 @@ import { AlbumFolders1760000013000 } from '../src/database/migrations/1760000013
 import { MediaOrganization1760000014000 } from '../src/database/migrations/1760000014000-media-organization.js';
 import { MetadataReview1760000015000 } from '../src/database/migrations/1760000015000-metadata-review.js';
 import { MediaReviewQueue1760000016000 } from '../src/database/migrations/1760000016000-media-review-queue.js';
+import { hashPassword } from '../src/modules/auth/password.js';
 import {
   exportLibrary,
   verifyLibraryExport,
 } from '../src/modules/backup/library.js';
+import { restoreLibrary } from '../src/modules/backup/restore.js';
 import { importLooseFiles } from '../src/modules/imports/loose-files.js';
 import { importTakeout } from '../src/modules/imports/takeout-import.js';
 import { registerOriginal } from '../src/modules/media/catalog.js';
@@ -56,7 +60,7 @@ import {
   initializeVolume,
   type StorageSettings,
 } from '../src/modules/storage/volume.js';
-import { migrateTestDatabase } from './migrate-test-db.js';
+import { testDatabaseTemplate } from './migrate-test-db.js';
 import { zipFixture } from './zip-fixture.js';
 
 const image = Buffer.from(
@@ -76,24 +80,47 @@ let app: Express;
 let config: Config;
 let storage: StorageSettings;
 
+let accountsInFixture = 0;
 async function account(email = `${randomUUID()}@example.test`) {
   const agent = request.agent(app);
-  const credentials = {
-    email,
-    password: 'passphrase-test-only',
-  };
-  await agent
-    .post(`${prefix}/auth/web/register`)
-    .set(csrf)
-    .send({ ...credentials, name: 'Prueba multimedia' })
-    .expect(204);
+  const credentials = { email, password: 'passphrase-test-only' };
+  const [family]: { id: string }[] = await db.query(
+    'SELECT id FROM libraries WHERE personal_owner IS NULL',
+  );
+  const main = accountsInFixture++ === 0;
+  if (!family) throw new Error('Falta el catálogo familiar.');
+  const id = main ? family.id : randomUUID();
+  await db.query(
+    "INSERT INTO users (id,email,name,password_hash,role,state) VALUES($1,$2,$3,$4,$5,'active')",
+    [
+      id,
+      email,
+      'Prueba multimedia',
+      await hashPassword(credentials.password),
+      main ? 'ADMIN' : 'USER',
+    ],
+  );
+  if (!main) {
+    await db.query(
+      "INSERT INTO family_members(library_id,user_id,role,accepted) VALUES($1,$2,'reader',true)",
+      [family.id, id],
+    );
+    await db.query('INSERT INTO libraries(id,personal_owner) VALUES($1,$1)', [
+      id,
+    ]);
+  }
   await agent
     .post(`${prefix}/auth/web/login`)
     .set(csrf)
     .send(credentials)
     .expect(204);
-  const profile = await agent.get(`${prefix}/users/me`).expect(200);
-  return { agent, credentials, id: profile.body.id as string };
+  if (main)
+    await agent
+      .patch(`${prefix}/family/mode`)
+      .set(csrf)
+      .send({ admin: true })
+      .expect(204);
+  return { agent, credentials, id };
 }
 
 function register(ownerId: string, sourceKey: string, data = image) {
@@ -110,9 +137,16 @@ function register(ownerId: string, sourceKey: string, data = image) {
 describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
   'Catálogo multimedia con PostgreSQL',
   () => {
+    let template: Awaited<ReturnType<typeof testDatabaseTemplate>>;
+    let fixture: Awaited<ReturnType<typeof template.clone>>;
     beforeAll(async () => {
-      if (!url || new URL(url).pathname !== '/photos_test')
-        throw new Error('El catálogo requiere PostgreSQL dedicado a pruebas.');
+      if (!url) throw new Error('Se requiere photos_test.');
+      template = await testDatabaseTemplate(url);
+    });
+    beforeEach(async () => {
+      accountsInFixture = 0;
+      fixture = await template.clone();
+      db = fixture.db;
       const root = await mkdtemp(
         join(await realpath(tmpdir()), 'photos-catalog-'),
       );
@@ -120,7 +154,7 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
       await initializeVolume(storage);
       config = readConfig({
         NODE_ENV: 'test',
-        DATABASE_URL: url,
+        DATABASE_URL: fixture.url,
         WEB_ORIGINS: origin,
         LOG_LEVEL: 'silent',
         JWT_SECRET: randomBytes(32).toString('base64url'),
@@ -128,16 +162,13 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
         MEDIA_VOLUME_ID: storage.volumeId,
         MEDIA_MAX_BYTES: String(storage.maxBytes),
       });
-      db = await makeDataSource(config).initialize();
-      await migrateTestDatabase(db);
-    });
-    beforeEach(() => {
       app = createApp(config, db).app;
     });
-    afterAll(async () => {
-      if (db?.isInitialized) await db.destroy();
+    afterEach(async () => {
+      await fixture?.dispose();
       if (storage) await rm(storage.root, { recursive: true, force: true });
     });
+    afterAll(async () => template?.dispose());
 
     it('organiza el catálogo activo, retoma entre sesiones y protege los cambios de revisión', async () => {
       const owner = await account();
@@ -177,6 +208,11 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
         .post(`${prefix}/auth/web/login`)
         .set(csrf)
         .send(owner.credentials)
+        .expect(204);
+      await secondSession
+        .patch(`${prefix}/family/mode`)
+        .set(csrf)
+        .send({ admin: true })
         .expect(204);
       expect(
         (await secondSession.get(`${path}/review/next`).expect(200)).body,
@@ -356,6 +392,11 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
         .set(csrf)
         .send(owner.credentials)
         .expect(204);
+      await other
+        .patch(`${prefix}/family/mode`)
+        .set(csrf)
+        .send({ admin: true })
+        .expect(204);
       const item = await register(owner.id, 'revision-individual');
       const path = `${prefix}/media/${item.id}`;
       const a = await owner.agent.get(path).expect(200);
@@ -389,7 +430,7 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
         "SELECT uuidv7(interval '-8 days') AS id",
       );
       await db.query(
-        "INSERT INTO media_metadata_batches(owner_id, id, fingerprint, result, expires_at) VALUES ($1,$2,'expired','{}',now() - interval '1 day')",
+        "INSERT INTO media_metadata_batches(owner_id, id, fingerprint, result, expires_at, actor_id) VALUES ($1,$2,'expired','{}',now() - interval '1 day',$1)",
         [owner.id, id],
       );
       const { body: review } = await owner.agent
@@ -518,7 +559,7 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
         .expect(201);
       const privateData = await outsider.agent
         .get(`${path}/${tag.id}/removal`)
-        .expect(404);
+        .expect(403);
       expect(JSON.stringify(privateData.body)).not.toContain(name);
       await outsider.agent.get(path).query({ q: name }).expect(200);
       for (let n = 0; n < 29; n += 1)
@@ -536,7 +577,7 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
         .post(path)
         .set(csrf)
         .send({ name: 'Mi etiqueta' })
-        .expect(201);
+        .expect(403);
       expect(JSON.stringify(log.mock.calls)).not.toContain(name);
       expect(JSON.stringify(log.mock.calls)).not.toContain(tag.id);
       log.mockRestore();
@@ -556,7 +597,7 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
       const blockedReview = await review(owner.agent);
       expect(blockedReview.status).toBe(429);
       expect(blockedReview.body.error.code).toBe('RATE_LIMITED');
-      await review(other.agent).expect(200);
+      await review(other.agent).expect(403);
 
       for (let index = 0; index < 60; index += 1)
         await list(owner.agent).expect(200);
@@ -775,7 +816,7 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
         .patch(`${path}/tags/${tag.id}`)
         .set(csrf)
         .send({ name: 'Ajena' })
-        .expect(404);
+        .expect(403);
       await other.agent.get(`${path}/${first.id}/metadata`).expect(404);
       const { body: review } = await owner.agent
         .post(`${path}/metadata/review`)
@@ -788,6 +829,11 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
         .post(`${prefix}/auth/web/login`)
         .set(csrf)
         .send(owner.credentials)
+        .expect(204);
+      await secondSession
+        .patch(`${prefix}/family/mode`)
+        .set(csrf)
+        .send({ admin: true })
         .expect(204);
       await secondSession
         .patch(`${path}/${second.id}`)
@@ -1216,8 +1262,7 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
         expect.objectContaining({ name: 'Takeout', kind: 'folder' }),
       ]);
       const selection = { sources: [list.body.sources[0].id] };
-      const hidden = await other.agent.get(path).expect(200);
-      expect(hidden.body).toMatchObject({ available: false, sources: [] });
+      await other.agent.get(path).expect(403);
       await other.agent
         .post(`${path}/start`)
         .set(csrf)
@@ -1324,7 +1369,7 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
           .set(csrf)
           .attach('part:0', data, 'parte.zip');
       await upload(owner.agent, 0, first).expect(204);
-      await upload(other.agent, 1, last).expect(404);
+      await upload(other.agent, 1, last).expect(403);
       await owner.agent
         .post(`${path}/archive/${id}/confirm`)
         .set(csrf)
@@ -1336,14 +1381,17 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
         .set(csrf)
         .send(owner.credentials)
         .expect(204);
+      await fresh
+        .patch(`${prefix}/family/mode`)
+        .set(csrf)
+        .send({ admin: true })
+        .expect(204);
       const before = await fresh.get(path).expect(200);
       expect(before.body.preparations[0]).toMatchObject({
         id,
         parts: [{ received: true }, { received: false }],
       });
-      expect(
-        (await other.agent.get(path).expect(200)).body.preparations,
-      ).toEqual([]);
+      await other.agent.get(path).expect(403);
       expect(
         (await fresh.get(`${prefix}/media`).expect(200)).body.items,
       ).toEqual([]);
@@ -1372,7 +1420,7 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
           expect.objectContaining({ result: 'incompatible', part: 1 }),
         ]),
       );
-      await other.agent.get(`${path}/${id}/entries`).expect(404);
+      await other.agent.get(`${path}/${id}/entries`).expect(403);
       expect(
         (await fresh.get(`${path}/history`).expect(200)).body,
       ).toMatchObject({
@@ -1386,9 +1434,7 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
         ],
         nextOffset: null,
       });
-      expect(
-        (await other.agent.get(`${path}/history`).expect(200)).body.items,
-      ).toEqual([]);
+      await other.agent.get(`${path}/history`).expect(403);
       const retained = join(
         storage.root,
         'imports',
@@ -1478,7 +1524,7 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
           { timeout: 5000 },
         )
         .toEqual({ status: 'finished', completed: 1, total: 1 });
-      expect((await other.agent.get(path).expect(200)).body.active).toBeNull();
+      await other.agent.get(path).expect(403);
       const original = await owner.agent.get(`${prefix}/media`).expect(200);
       expect(original.body.items).toMatchObject([
         { originalName: 'foto.png', capturedAt: '2020-09-13T12:26:40.000Z' },
@@ -1516,6 +1562,11 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
         .set(csrf)
         .send(owner.credentials)
         .expect(204);
+      await fresh
+        .patch(`${prefix}/family/mode`)
+        .set(csrf)
+        .send({ admin: true })
+        .expect(204);
       const path = `${prefix}/takeout`;
       const initial = await fresh.get(path).expect(200);
       expect(initial.body.jobs).toMatchObject([
@@ -1525,11 +1576,9 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
       expect((await fresh.get(management).expect(200)).body.jobs).toMatchObject(
         [{ id, status: 'interrupted', completed: 0 }],
       );
-      expect((await other.agent.get(management).expect(200)).body.jobs).toEqual(
-        [],
-      );
-      await other.agent.get(`${path}/${id}/entries`).expect(404);
-      await other.agent.post(`${path}/${id}/retry`).set(csrf).expect(404);
+      await other.agent.get(management).expect(403);
+      await other.agent.get(`${path}/${id}/entries`).expect(403);
+      await other.agent.post(`${path}/${id}/retry`).set(csrf).expect(403);
       await fresh.post(`${path}/${id}/retry`).expect(403);
       await fresh.post(`${path}/${id}/cancel`).set(csrf).expect(204);
       expect((await fresh.get(path).expect(200)).body.jobs[0].status).toBe(
@@ -1597,7 +1646,17 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
         .expect(413);
       expect(upload.body.error.code).toBe('MEDIA_TOO_LARGE');
       app = createApp({ ...config, MEDIA_MAX_BYTES: 1024 * 1024 }, db).app;
-      const uploader = await account();
+      const uploader = { agent: request.agent(app) };
+      await uploader.agent
+        .post(`${prefix}/auth/web/login`)
+        .set(csrf)
+        .send(owner.credentials)
+        .expect(204);
+      await uploader.agent
+        .patch(`${prefix}/family/mode`)
+        .set(csrf)
+        .send({ admin: true })
+        .expect(204);
       const created = await uploader.agent
         .post(`${prefix}/media/upload`)
         .set(headers)
@@ -1648,9 +1707,9 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
       );
       const destination = join(parent, 'export');
       try {
-        expect(await exportLibrary(db, storage, owner.id, destination)).toEqual(
-          { files: 3 },
-        );
+        expect(
+          await exportLibrary(db, storage, owner.id, destination, owner.id),
+        ).toEqual({ files: 3 });
         expect(await verifyLibraryExport(destination)).toEqual({ files: 3 });
         const catalog = await readFile(
           join(destination, 'catalog.ndjson'),
@@ -1711,7 +1770,884 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
       expect(originals).toHaveLength(1);
     });
 
-    it('devuelve fotos similares y posibles ráfagas solo al dueño', async () => {
+    it('fase 11.1 migra los accesos sin ampliar miembros ni trasladar originales privados', async () => {
+      const database = `photos_migration_${randomUUID().replaceAll('-', '')}`;
+      await db.query(`CREATE DATABASE "${database}"`);
+      const databaseUrl = new URL(config.DATABASE_URL);
+      databaseUrl.pathname = `/${database}`;
+      const settings = { ...config, DATABASE_URL: databaseUrl.href };
+      const old = makeDataSource(settings).setOptions({
+        migrations: db.migrations
+          .filter(
+            (migration) =>
+              Number(migration.constructor.name.slice(-13)) < 1760000022000,
+          )
+          .map((migration) => migration.constructor),
+      });
+      const next = makeDataSource(settings).setOptions({
+        migrations: db.migrations
+          .filter(
+            (migration) =>
+              Number(migration.constructor.name.slice(-13)) <= 1760000022000,
+          )
+          .map((migration) => migration.constructor),
+      });
+      try {
+        await old.initialize();
+        await old.runMigrations();
+        const owner = randomUUID();
+        const admin = randomUUID();
+        await old.query(
+          `INSERT INTO users (id, email, name, password_hash, role)
+          VALUES ($1,'older@example.test','Privada','fixture','USER'),
+          ($2,'admin@example.test','Administración','fixture','ADMIN')`,
+          [owner, admin],
+        );
+        const id = randomUUID();
+        const fullHash = createHash('sha256').update(image).digest('hex');
+        await old.query(
+          'INSERT INTO media_objects (owner_id, sha256, size_bytes, mime) VALUES ($1, $2, $3, $4)',
+          [owner, fullHash, image.length, 'image/png'],
+        );
+        await old.query(
+          'INSERT INTO media (id,owner_id,sha256,sort_at,metadata) VALUES ($1,$2,$3,now(),$4)',
+          [id, owner, fullHash, { originalName: 'previa.png' }],
+        );
+        const [family] = await old.query(
+          'SELECT id FROM libraries WHERE personal_owner IS NULL',
+        );
+        const album = randomUUID();
+        const restricted = randomUUID();
+        await old.query(
+          "INSERT INTO family_members (library_id, user_id, role, accepted) VALUES ($1, $2, 'reader', false)",
+          [family.id, owner],
+        );
+        await old.query(
+          "INSERT INTO albums (id, owner_id, name) VALUES ($1,$3,'Compartido'), ($2,$3,'Restringido')",
+          [album, restricted, family.id],
+        );
+        await old.query(
+          'INSERT INTO family_album_access (owner_id, album_id, members) VALUES ($1,$2,$3)',
+          [family.id, restricted, []],
+        );
+        await old.destroy();
+        await next.initialize();
+        await next.runMigrations();
+        expect(
+          await next.query(
+            'SELECT members FROM family_album_access WHERE owner_id = $1 AND album_id = $2',
+            [family.id, album],
+          ),
+        ).toEqual([{ members: [admin] }]);
+        expect(
+          await next.query(
+            'SELECT members FROM family_album_access WHERE owner_id = $1 AND album_id = $2',
+            [family.id, restricted],
+          ),
+        ).toEqual([{ members: [] }]);
+        expect(
+          await next.query('SELECT id, owner_id, sha256, metadata FROM media'),
+        ).toEqual([
+          {
+            id,
+            owner_id: owner,
+            sha256: fullHash,
+            metadata: { originalName: 'previa.png' },
+          },
+        ]);
+        expect(
+          await next.query(
+            'SELECT id, personal_owner FROM libraries WHERE personal_owner IS NOT NULL ORDER BY id',
+          ),
+        ).toEqual(
+          [owner, admin].sort().map((id) => ({ id, personal_owner: id })),
+        );
+        expect(
+          await next.query(
+            'SELECT user_id, role, accepted FROM family_members WHERE accepted',
+          ),
+        ).toEqual([{ user_id: admin, role: 'administrator', accepted: true }]);
+        expect(
+          await next.query(
+            'SELECT 1 FROM media JOIN libraries ON libraries.id = media.owner_id WHERE libraries.personal_owner IS NULL',
+          ),
+        ).toEqual([]);
+      } finally {
+        if (old.isInitialized) await old.destroy();
+        if (next.isInitialized) await next.destroy();
+        await db.query(`DROP DATABASE "${database}"`);
+      }
+    }, 30_000);
+
+    it('fase 09 verifica integridad, papelera e inventario de la cuenta', async () => {
+      const owner = await account();
+      const other = await account();
+      const first = await register(owner.id, 'disk-photo');
+      const second = await register(owner.id, 'disk-trash', alternate);
+      await register(other.id, 'disk-private');
+      const base = `${prefix}/media`;
+      const sha = createHash('sha256').update(image).digest('hex');
+      const original = join(
+        storage.root,
+        'originals',
+        owner.id,
+        sha.slice(0, 2),
+        sha,
+      );
+      const derived = join(storage.root, 'derivatives', owner.id, second.id);
+      await mkdir(derived, { recursive: true });
+      await writeFile(join(derived, 'thumbnail.jpg'), alternate);
+      const integrity = `${base}/${first.id}/integrity`;
+      await owner.agent.post(integrity).expect(403);
+      await other.agent.post(integrity).set(csrf).expect(403);
+      expect(
+        (await owner.agent.post(integrity).set(csrf).expect(200)).body.status,
+      ).toBe('ok');
+      const corrupted = Buffer.from(image);
+      corrupted[corrupted.length - 1] = (corrupted.at(-1) ?? 0) ^ 1;
+      await writeFile(original, corrupted);
+      expect(
+        (await owner.agent.post(integrity).set(csrf).expect(200)).body.status,
+      ).toBe('hash-mismatch');
+      await writeFile(original, image);
+
+      const trash = `${base}/${second.id}`;
+      await owner.agent
+        .patch(trash)
+        .set(csrf)
+        .send({ trashed: true })
+        .expect(200);
+      const { body: stats } = await owner.agent
+        .get(`${base}/storage`)
+        .expect(200);
+      expect(stats).toMatchObject({
+        photographs: { count: 2, bytes: image.length + alternate.length },
+        videos: { count: 0, bytes: 0 },
+        derivatives: { count: 1, bytes: alternate.length },
+        trash: { count: 1, bytes: alternate.length },
+        largest: [
+          expect.objectContaining({ id: first.id, trashed: false }),
+          expect.objectContaining({ id: second.id, trashed: true }),
+        ],
+      });
+      await other.agent.get(`${base}/storage`).expect(403);
+      await owner.agent
+        .patch(trash)
+        .set(csrf)
+        .send({ trashed: false })
+        .expect(200);
+      expect(
+        (await owner.agent.get(`${base}?view=trash`).expect(200)).body.items,
+      ).toEqual([]);
+      await owner.agent
+        .patch(trash)
+        .set(csrf)
+        .send({ trashed: true })
+        .expect(200);
+      await owner.agent
+        .post(`${trash}/purge`)
+        .set(csrf)
+        .send({ confirm: second.id })
+        .expect(204);
+      expect(
+        (await owner.agent.get(`${base}/storage`).expect(200)).body.unlinked,
+      ).toEqual({ count: 1, bytes: alternate.length });
+      const inventory = await inspectLibraryStorage(db, storage);
+      const unlinked = createHash('sha256').update(alternate).digest('hex');
+      expect(inventory.unreferencedOriginal?.examples).toContain(
+        `${owner.id}/${unlinked.slice(0, 2)}/${unlinked}`,
+      );
+      expect(inventory.orphanDerivative?.examples).toContain(
+        `${owner.id}/${second.id}/thumbnail.jpg`,
+      );
+      expect(
+        await readFile(
+          join(
+            storage.root,
+            'originals',
+            owner.id,
+            unlinked.slice(0, 2),
+            unlinked,
+          ),
+        ),
+      ).toEqual(alternate);
+      expect(await readFile(join(derived, 'thumbnail.jpg'))).toEqual(alternate);
+    });
+
+    it('fase 09 restaura un portable v1 completo en otro volumen y otra base', async () => {
+      const owner = await account();
+      const stranger = await account();
+      const first = await register(owner.id, 'portable-photo');
+      const second = await register(owner.id, 'portable-second', alternate);
+      const privatePhoto = await register(stranger.id, 'private-photo');
+      const albums = `${prefix}/albums`;
+      const media = `${prefix}/media`;
+      const { body: root } = await owner.agent
+        .post(`${albums}/folders`)
+        .set(csrf)
+        .send({ name: 'Viajes' })
+        .expect(201);
+      const { body: child } = await owner.agent
+        .post(`${albums}/folders`)
+        .set(csrf)
+        .send({ name: '2021', folderId: root.id })
+        .expect(201);
+      const { body: left } = await owner.agent
+        .post(albums)
+        .set(csrf)
+        .send({ name: 'Montaña', folderId: child.id })
+        .expect(201);
+      const { body: right } = await owner.agent
+        .post(albums)
+        .set(csrf)
+        .send({ name: 'Selección' })
+        .expect(201);
+      for (const id of [left.id, right.id])
+        await owner.agent
+          .post(`${albums}/${id}/items`)
+          .set(csrf)
+          .send({ action: 'add', ids: [first.id] })
+          .expect(204);
+      const { body: tag } = await owner.agent
+        .post(`${media}/tags`)
+        .set(csrf)
+        .send({ name: 'Sendero' })
+        .expect(201);
+      const original = `${media}/${first.id}`;
+      await owner.agent
+        .patch(original)
+        .set(csrf)
+        .send({
+          revision: 0,
+          title: 'Salida',
+          location: {
+            latitude: 40.416775123,
+            longitude: -3.703790123,
+            altitude: null,
+          },
+          captureDate: { precision: 'month', value: '2021-08' },
+          tags: {
+            action: 'add',
+            selection: [{ id: tag.id, revision: tag.revision }],
+          },
+        })
+        .expect(200);
+      const rules = { tag: tag.id, inAlbum: left.id, q: 'salida' };
+      const { body: smart } = await owner.agent
+        .post(albums)
+        .set(csrf)
+        .send({ name: 'Coincidencias', rules })
+        .expect(201);
+      await owner.agent
+        .post(`${media}/photo-groups`)
+        .set(csrf)
+        .send({
+          kind: 'versions',
+          memberIds: [first.id, second.id],
+          representativeId: first.id,
+        })
+        .expect(204);
+      await owner.agent
+        .patch(`${media}/${second.id}`)
+        .set(csrf)
+        .send({ trashed: true })
+        .expect(200);
+
+      const fixture = await mkdtemp(
+        join(await realpath(tmpdir()), 'photos-portable-restore-'),
+      );
+      const database = `photos_restore_${randomUUID().replaceAll('-', '')}`;
+      const backup = join(fixture, 'backup');
+      const legacy = join(fixture, 'legacy');
+      const destination = {
+        ...storage,
+        root: join(fixture, 'restored'),
+        volumeId: randomUUID(),
+      };
+      let restored: DataSource | undefined;
+      await db.query(`CREATE DATABASE "${database}"`);
+      try {
+        const parts = join(fixture, 'input');
+        const takeout = join(parts, 'Takeout', 'Google Fotos', 'Viaje');
+        await mkdir(takeout, { recursive: true });
+        const sidecar = Buffer.from(
+          JSON.stringify({
+            title: 'foto.png',
+            description: 'Procedencia sintética',
+          }),
+        );
+        await writeFile(join(takeout, 'foto.png'), image);
+        await writeFile(join(takeout, 'foto.png.json'), sidecar);
+        await importTakeout(db, storage, {
+          ownerId: owner.id,
+          jobId: randomUUID(),
+          parts: [parts],
+        });
+        const restoreUrl = new URL(config.DATABASE_URL);
+        restoreUrl.pathname = `/${database}`;
+        const restoredConfig = {
+          ...config,
+          DATABASE_URL: restoreUrl.toString(),
+          MEDIA_ROOT: destination.root,
+          MEDIA_VOLUME_ID: destination.volumeId,
+        };
+        restored = await makeDataSource(restoredConfig).initialize();
+        await restored.runMigrations();
+        await mkdir(destination.root);
+        await initializeVolume(destination);
+        const browser = request.agent(createApp(restoredConfig, restored).app);
+        const login = {
+          email: 'portfolio@example.test',
+          password: 'passphrase-test-only',
+        };
+        await browser
+          .post(`${prefix}/auth/web/register`)
+          .set(csrf)
+          .send({ ...login, name: 'Destino sintético' })
+          .expect(204);
+        await restored.query(
+          "UPDATE users SET state = 'active', role = 'ADMIN' WHERE email = $1",
+          [login.email],
+        );
+        await browser
+          .post(`${prefix}/auth/web/login`)
+          .set(csrf)
+          .send(login)
+          .expect(204);
+        await browser
+          .patch(`${prefix}/family/mode`)
+          .set(csrf)
+          .send({ admin: true })
+          .expect(204);
+        const [target] = await restored.query(
+          'SELECT id FROM libraries WHERE personal_owner IS NULL',
+        );
+        await exportLibrary(db, storage, owner.id, backup, owner.id);
+        expect((await verifyLibraryExport(backup)).files).toBe(6);
+        expect(
+          await restoreLibrary(restored, destination, target.id, backup),
+        ).toEqual({
+          originals: 2,
+          snapshots: { repaired: 2, failed: 0 },
+        });
+        await expect(
+          restoreLibrary(restored, destination, target.id, backup),
+        ).rejects.toThrow('vacío');
+        expect(
+          (
+            await browser
+              .get(`${albums}/organization`)
+              .query({ folderId: child.id })
+              .expect(200)
+          ).body,
+        ).toMatchObject({
+          breadcrumbs: [{ id: root.id }, { id: child.id }],
+          items: [expect.objectContaining({ id: left.id })],
+        });
+        for (const id of [left.id, right.id, smart.id]) {
+          const contents = await browser
+            .get(media)
+            .query({ album: id })
+            .expect(200);
+          expect(contents.body.items).toEqual([
+            expect.objectContaining({
+              id: first.id,
+              partialCapture: { precision: 'month', value: '2021-08' },
+            }),
+          ]);
+        }
+        expect(
+          (await browser.get(`${albums}/${smart.id}`).expect(200)).body.rules,
+        ).toEqual(rules);
+        expect(
+          (await browser.get(`${media}/photo-groups`).expect(200)).body.items,
+        ).toEqual([
+          expect.objectContaining({
+            kind: 'versions',
+            representativeId: first.id,
+            members: [expect.objectContaining({ id: first.id })],
+          }),
+        ]);
+        expect(
+          await restored.query(
+            'SELECT actor_id, changes FROM media_metadata_history WHERE owner_id = $1 AND media_id = $2',
+            [target.id, first.id],
+          ),
+        ).toEqual(
+          expect.arrayContaining([
+            expect.objectContaining({
+              actor_id: owner.id,
+              changes: expect.objectContaining({
+                title: expect.objectContaining({ after: 'Salida' }),
+              }),
+            }),
+            expect.objectContaining({
+              actor_id: owner.id,
+              changes: {
+                groupCreated: { before: null, after: expect.any(String) },
+              },
+            }),
+          ]),
+        );
+        expect(
+          (await browser.get(`${original}/original`).expect(200)).body,
+        ).toEqual(image);
+        expect(
+          (await browser.get(`${original}/map-location`).expect(200)).body
+            .location,
+        ).toEqual({
+          latitude: 40.416775123,
+          longitude: -3.703790123,
+          altitude: null,
+          source: 'user',
+        });
+        const [entry]: { sidecar_key: string }[] = await restored.query(
+          'SELECT sidecar_key FROM import_entries WHERE owner_id = $1 AND sidecar_key IS NOT NULL',
+          [target.id],
+        );
+        expect(entry?.sidecar_key.startsWith(`sources/${target.id}/`)).toBe(
+          true,
+        );
+        expect(
+          await readFile(join(destination.root, entry?.sidecar_key ?? '')),
+        ).toEqual(sidecar);
+        expect(
+          (await browser.get(`${media}?view=trash`).expect(200)).body.items,
+        ).toEqual([expect.objectContaining({ id: second.id })]);
+        await browser.get(`${media}/${privatePhoto.id}`).expect(404);
+
+        await cp(backup, legacy, { recursive: true });
+        const previousKinds = new Set([
+          'media',
+          'album',
+          'membership',
+          'source',
+          'import',
+          'entry',
+        ]);
+        const catalog = `${(
+          await readFile(join(legacy, 'catalog.ndjson'), 'utf8')
+        )
+          .trimEnd()
+          .split('\n')
+          .map((line) => JSON.parse(line))
+          .filter((row) => previousKinds.has(row.kind) && row.id !== smart.id)
+          .map((row) => {
+            const { folder_id: _folder, rules: _rules, ...previous } = row;
+            return JSON.stringify(previous);
+          })
+          .join('\n')}\n`;
+        const manifestPath = join(legacy, 'manifest.ndjson');
+        const manifest = (await readFile(manifestPath, 'utf8'))
+          .trimEnd()
+          .split('\n')
+          .map((line) => JSON.parse(line))
+          .map((entry) =>
+            entry.path === 'catalog.ndjson'
+              ? {
+                  ...entry,
+                  bytes: Buffer.byteLength(catalog),
+                  sha256: createHash('sha256').update(catalog).digest('hex'),
+                }
+              : entry,
+          );
+        await writeFile(join(legacy, 'catalog.ndjson'), catalog);
+        await writeFile(
+          manifestPath,
+          `${manifest.map((entry) => JSON.stringify(entry)).join('\n')}\n`,
+        );
+        expect((await verifyLibraryExport(legacy)).files).toBe(6);
+      } finally {
+        await restored?.destroy();
+        await db.query(`DROP DATABASE "${database}"`);
+        await rm(fixture, { recursive: true, force: true });
+      }
+    }, 30_000);
+
+    it('fase 08 agrupa coordenadas propias y actualiza el mapa al corregirlas', async () => {
+      const owner = await account();
+      const outsider = await account();
+      const first = await register(owner.id, 'places-first');
+      const second = await register(owner.id, 'places-second', alternate);
+      await register(outsider.id, 'places-private');
+      for (let count = 0; count < 3; count++)
+        expect(await processNext(db, storage)).toBe('ready');
+      const media = `${prefix}/media`;
+      const world = '-180,-90,180,90';
+      const groups = (area = world) =>
+        owner.agent.get(`${media}/places`).query({ area }).expect(200);
+      const firstGroups = await groups('-3,-2,3,2');
+      expect(firstGroups.headers['cache-control']).toBe('private, no-store');
+      expect(firstGroups.body).toEqual([
+        expect.objectContaining({
+          latitude: 0,
+          longitude: 2,
+          count: 2,
+          coincident: true,
+        }),
+      ]);
+      const cover = firstGroups.body[0].coverId as string;
+      expect([first.id, second.id]).toContain(cover);
+      await owner.agent
+        .get(`${media}/${cover}/derivatives/thumbnail`)
+        .expect(200);
+      await outsider.agent
+        .get(`${media}/${cover}/derivatives/thumbnail`)
+        .expect(404);
+      const { body: neighboring } = await owner.agent
+        .get(media)
+        .query({ area: firstGroups.body[0].area, kind: 'photo' })
+        .expect(200);
+      expect(
+        new Set(neighboring.items.map(({ id }: { id: string }) => id)),
+      ).toEqual(new Set([first.id, second.id]));
+      const { body: privateGroups } = await outsider.agent
+        .get(`${media}/places`)
+        .query({ area: world })
+        .expect(200);
+      expect(privateGroups).toEqual([]);
+      await request(app)
+        .get(`${media}/places`)
+        .query({ area: world })
+        .expect(401);
+      await owner.agent
+        .get(`${media}/places`)
+        .query({ area: '0,0,181,90' })
+        .expect(400);
+      await owner.agent.get(media).query({ area: '2,0,1,5' }).expect(200);
+
+      const photo = `${media}/${second.id}`;
+      const location = { latitude: 90, longitude: 180, altitude: null };
+      await outsider.agent.get(`${photo}/location`).expect(404);
+      await outsider.agent
+        .patch(photo)
+        .set(csrf)
+        .send({ revision: 0, location })
+        .expect(403);
+      await owner.agent
+        .patch(photo)
+        .set(csrf)
+        .send({
+          revision: 0,
+          location: { ...location, latitude: 91 },
+        })
+        .expect(400);
+      const { body: changed } = await owner.agent
+        .patch(photo)
+        .set(csrf)
+        .send({ revision: 0, location })
+        .expect(200);
+      expect(
+        (await owner.agent.get(`${photo}/location`).expect(200)).body,
+      ).toEqual(location);
+      expect((await groups()).body).toHaveLength(2);
+      const { body: edge } = await groups('179,89,180,90');
+      expect(edge).toEqual([
+        expect.objectContaining({ count: 1, sampleId: second.id }),
+      ]);
+      expect(
+        (await owner.agent.get(media).query({ area: edge[0].area }).expect(200))
+          .body.items,
+      ).toEqual([expect.objectContaining({ id: second.id })]);
+      const westPoint = {
+        latitude: 89.987654321,
+        longitude: -179.9999754321,
+        altitude: null,
+      };
+      await owner.agent
+        .patch(`${media}/${first.id}`)
+        .set(csrf)
+        .send({ revision: 0, location: westPoint })
+        .expect(200);
+      const wrapped = '179,89,-179,90';
+      expect((await groups(wrapped)).body).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            latitude: westPoint.latitude,
+            longitude: westPoint.longitude,
+            count: 1,
+            sampleId: first.id,
+          }),
+          expect.objectContaining({
+            latitude: 90,
+            longitude: 180,
+            count: 1,
+            sampleId: second.id,
+          }),
+        ]),
+      );
+      expect(
+        (await owner.agent.get(media).query({ area: wrapped }).expect(200)).body
+          .items,
+      ).toHaveLength(2);
+      await owner.agent
+        .patch(photo)
+        .set(csrf)
+        .send({ revision: changed.revision, location: null })
+        .expect(200);
+      expect((await groups()).body).toEqual([
+        expect.objectContaining({ count: 1, sampleId: first.id }),
+      ]);
+      const original = await owner.agent.get(`${photo}/original`).expect(200);
+      expect(original.body).toEqual(alternate);
+      await owner.agent
+        .patch(`${media}/${first.id}`)
+        .set(csrf)
+        .send({ archived: true })
+        .expect(200);
+      expect((await groups()).body).toEqual([]);
+    });
+
+    it('fase 07 combina búsqueda por texto y filtros, pagina y aísla los resultados', async () => {
+      const owner = await account();
+      const stranger = await account();
+      const first = await register(owner.id, 'upload:mountain');
+      const second = await register(owner.id, 'upload:alternate', alternate);
+      const privatePhoto = await register(stranger.id, 'upload:private');
+      const media = `${prefix}/media`;
+      const albums = `${prefix}/albums`;
+      const { body: collection } = await owner.agent
+        .post(albums)
+        .set(csrf)
+        .send({ name: 'Caminatas' })
+        .expect(201);
+      const { body: tag } = await owner.agent
+        .post(`${media}/tags`)
+        .set(csrf)
+        .send({ name: 'Montaña' })
+        .expect(201);
+      await owner.agent
+        .post(`${albums}/${collection.id}/items`)
+        .set(csrf)
+        .send({ action: 'add', ids: [first.id, second.id] })
+        .expect(204);
+      for (const id of [first.id, second.id]) {
+        await db.query(
+          'INSERT INTO media_tag_memberships (owner_id, media_id, tag_id) VALUES ($1, $2, $3)',
+          [owner.id, id, tag.id],
+        );
+      }
+      await db.query(
+        'UPDATE media SET metadata = metadata || $2::jsonb WHERE id = ANY($1::uuid[])',
+        [
+          [first.id, second.id, privatePhoto.id],
+          {
+            description: { text: 'Cordillera al amanecer', source: 'user' },
+            capturedAt: {
+              instant: null,
+              localTime: '2021-08-03T08:30:00',
+              offsetMinutes: null,
+              source: 'exif',
+            },
+            camera: {
+              make: 'Sintética',
+              model: 'Cordillera',
+              lens: null,
+              iso: null,
+              aperture: null,
+              exposureSeconds: null,
+              focalLengthMm: null,
+            },
+            deviceType: 'ANDROID_PHONE',
+            width: 800,
+            height: 600,
+          },
+        ],
+      );
+      const filters = {
+        q: 'amanecer',
+        tag: tag.id,
+        inAlbum: collection.id,
+        kind: 'photo',
+        origin: 'upload',
+        format: 'image/png',
+        camera: 'cordillera',
+        device: 'ANDROID_PHONE',
+        from: '2021-08-01',
+        to: '2021-08-31',
+        minWidth: 800,
+        minHeight: 600,
+        review: 'pending',
+      };
+      const { body: page } = await owner.agent
+        .get(media)
+        .query({ ...filters, limit: 1 })
+        .expect(200);
+      const { body: next } = await owner.agent
+        .get(media)
+        .query({
+          ...filters,
+          limit: 1,
+          cursorId: page.nextCursor.id,
+          sortAt: page.nextCursor.sortAt,
+        })
+        .expect(200);
+      expect(
+        new Set(
+          [...page.items, ...next.items].map(({ id }: { id: string }) => id),
+        ),
+      ).toEqual(new Set([first.id, second.id]));
+      expect(next.nextCursor).toBeNull();
+      expect(
+        (await owner.agent.get(media).query({ q: 'nombre.pn' }).expect(200))
+          .body.items,
+      ).toHaveLength(2);
+      expect(
+        (
+          await owner.agent
+            .get(media)
+            .query({ ...filters, minWidth: 801 })
+            .expect(200)
+        ).body.items,
+      ).toEqual([]);
+      await stranger.agent.get(media).query(filters).expect(403);
+      await owner.agent
+        .get(media)
+        .query({ minDuration: 2, maxDuration: 1 })
+        .expect(400);
+
+      const clip = join(storage.root, 'search-duration.mp4');
+      execFileSync(
+        'ffmpeg',
+        [
+          '-v',
+          'error',
+          '-f',
+          'lavfi',
+          '-i',
+          'color=s=32x32:r=1',
+          '-t',
+          '1',
+          '-c:v',
+          'libx264',
+          '-threads',
+          '1',
+          clip,
+        ],
+        { timeout: 10_000 },
+      );
+      const bytes = await readFile(clip);
+      const video = await registerOriginal(
+        db,
+        { ...storage, maxBytes: 16_384 },
+        {
+          ownerId: owner.id,
+          sourceKey: 'loose:test-clip',
+          originalName: 'clip.mp4',
+          input: Readable.from([bytes]),
+        },
+      );
+      const { body: videos } = await owner.agent
+        .get(media)
+        .query({
+          kind: 'video',
+          format: 'video/mp4',
+          origin: 'loose',
+          minDuration: 0,
+          maxDuration: 1,
+        })
+        .expect(200);
+      expect(videos.items.map(({ id }: { id: string }) => id)).toEqual([
+        video.id,
+      ]);
+      expect(
+        (await owner.agent.get(media).query({ minDuration: 2 }).expect(200))
+          .body.items,
+      ).toEqual([]);
+    });
+
+    it('fase 07 guarda, actualiza y protege las reglas de los álbumes inteligentes', async () => {
+      const owner = await account();
+      const stranger = await account();
+      const first = await register(owner.id, 'rules-first');
+      const second = await register(owner.id, 'rules-second', alternate);
+      const outsiderAlbumId = randomUUID();
+      await db.query(
+        "INSERT INTO albums(id,owner_id,name) VALUES($1,$2,'Histórico')",
+        [outsiderAlbumId, stranger.id],
+      );
+      const albums = `${prefix}/albums`;
+      const media = `${prefix}/media`;
+      await owner.agent
+        .patch(`${media}/${first.id}`)
+        .set(csrf)
+        .send({ revision: 0, title: 'Panorama' })
+        .expect(200);
+      const data = { name: 'Vistas', rules: { q: 'panorama', kind: 'photo' } };
+      await owner.agent.post(albums).send(data).expect(403);
+      await owner.agent
+        .post(albums)
+        .set(csrf)
+        .send({ ...data, rules: {} })
+        .expect(400);
+      await owner.agent
+        .post(albums)
+        .set(csrf)
+        .send({
+          ...data,
+          rules: { inAlbum: outsiderAlbumId },
+        })
+        .expect(404);
+      const { body: album } = await owner.agent
+        .post(albums)
+        .set(csrf)
+        .send(data)
+        .expect(201);
+      expect(album).toMatchObject({ rules: data.rules, count: 1 });
+      const url = `${albums}/${album.id}`;
+      const contents = () =>
+        owner.agent.get(media).query({ album: album.id }).expect(200);
+      expect(
+        (await contents()).body.items.map(({ id }: { id: string }) => id),
+      ).toEqual([first.id]);
+      await stranger.agent.get(url).expect(404);
+      await stranger.agent
+        .patch(url)
+        .set(csrf)
+        .send({ rules: { q: 'panorama' } })
+        .expect(404);
+      expect(
+        (await stranger.agent.get(media).query({ album: album.id }).expect(200))
+          .body.items,
+      ).toEqual([]);
+      await owner.agent
+        .post(`${url}/items`)
+        .set(csrf)
+        .send({ action: 'add', ids: [second.id] })
+        .expect(409);
+      await owner.agent
+        .patch(`${media}/${second.id}`)
+        .set(csrf)
+        .send({ revision: 0, description: 'Otro panorama' })
+        .expect(200);
+      expect((await owner.agent.get(url).expect(200)).body.count).toBe(2);
+      expect((await contents()).body.items).toHaveLength(2);
+      await owner.agent
+        .patch(url)
+        .set(csrf)
+        .send({ rules: { q: 'otro' } })
+        .expect(200);
+      expect(
+        (await contents()).body.items.map(({ id }: { id: string }) => id),
+      ).toEqual([second.id]);
+      await owner.agent
+        .patch(`${media}/${second.id}`)
+        .set(csrf)
+        .send({ revision: 1, archived: true })
+        .expect(200);
+      expect((await contents()).body.items).toEqual([]);
+      const { body: page } = await owner.agent
+        .get(`${albums}/organization`)
+        .expect(200);
+      expect(page.items).toContainEqual(
+        expect.objectContaining({ id: album.id, smart: true }),
+      );
+      expect(
+        (await owner.agent.get(albums).query({ manual: '1' }).expect(200)).body,
+      ).toEqual([]);
+    });
+
+    it('compara similitudes, guarda grupos manuales y conserva originales aislados', async () => {
       const owner = await account();
       const outsider = await account();
       const first = await register(owner.id, 'first');
@@ -1722,18 +2658,104 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
         [[first.id, second.id, remote.id]],
       );
       await db.query(
-        "UPDATE media SET metadata = jsonb_set(metadata, '{capturedAt}', jsonb_build_object('instant', '2020-01-01T10:00:00Z'::text)) WHERE id = ANY($1::uuid[])",
-        [[first.id, second.id]],
+        `UPDATE media SET metadata = metadata || jsonb_build_object(
+          'capturedAt', jsonb_build_object('instant', '2020-01-01T10:00:00Z'::text),
+          'width', CASE WHEN id = $1 THEN 1 ELSE 2 END
+        ) WHERE id IN ($1, $2)`,
+        [first.id, second.id],
       );
       const path = `${prefix}/media/${first.id}/similar`;
+      const groups = `${prefix}/media/photo-groups`;
       const response = await owner.agent.get(path).expect(200);
       expect(response.body).toEqual({
         available: true,
+        group: null,
         items: [
-          expect.objectContaining({ id: second.id, possibleBurst: true }),
+          expect.objectContaining({
+            id: second.id,
+            possibleBurst: true,
+            possibleVersion: true,
+            grouped: false,
+          }),
         ],
       });
       await outsider.agent.get(path).expect(404);
+      const input = {
+        kind: 'burst',
+        representativeId: first.id,
+        memberIds: [first.id, second.id],
+      };
+      await owner.agent.post(groups).send(input).expect(403);
+      await owner.agent
+        .post(groups)
+        .set(csrf)
+        .send({
+          ...input,
+          memberIds: [first.id, remote.id],
+        })
+        .expect(404);
+      const requests = await Promise.all([
+        owner.agent.post(groups).set(csrf).send(input),
+        owner.agent.post(groups).set(csrf).send(input),
+      ]);
+      expect(requests.map(({ status }) => status).sort()).toEqual([204, 409]);
+      const saved = await owner.agent.get(path).expect(200);
+      const group = saved.body.group;
+      expect(group).toMatchObject({
+        kind: 'burst',
+        representativeId: first.id,
+        members: expect.arrayContaining([
+          expect.objectContaining({ id: first.id }),
+          expect.objectContaining({ id: second.id }),
+        ]),
+      });
+      expect((await owner.agent.get(groups)).body.items).toEqual([group]);
+      expect((await outsider.agent.get(groups)).body.items).toEqual([]);
+      const update = `${groups}/${group.id}`;
+      await outsider.agent
+        .patch(update)
+        .set(csrf)
+        .send({ representativeId: remote.id })
+        .expect(403);
+      await owner.agent
+        .patch(update)
+        .set(csrf)
+        .send({ representativeId: remote.id })
+        .expect(404);
+      await owner.agent
+        .patch(update)
+        .set(csrf)
+        .send({ representativeId: second.id })
+        .expect(204);
+      expect((await owner.agent.get(path)).body.group.representativeId).toBe(
+        second.id,
+      );
+      await outsider.agent
+        .post(`${update}/remove`)
+        .set(csrf)
+        .send({ confirm: group.id })
+        .expect(403);
+      await owner.agent
+        .post(`${update}/remove`)
+        .set(csrf)
+        .send({ confirm: group.id })
+        .expect(204);
+      expect((await owner.agent.get(path)).body.group).toBeNull();
+      await owner.agent
+        .post(groups)
+        .set(csrf)
+        .send({ ...input, kind: 'versions' })
+        .expect(204);
+      expect((await owner.agent.get(path)).body.group.kind).toBe('versions');
+      for (const [id, content] of [
+        [first.id, image],
+        [second.id, alternate],
+      ] as const) {
+        const original = await owner.agent
+          .get(`${prefix}/media/${id}/original`)
+          .expect(200);
+        expect(original.body).toEqual(content);
+      }
     });
 
     it('deduplica registros concurrentes dentro del propietario y aísla las apariciones', async () => {
@@ -1766,7 +2788,7 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
         });
       await second.agent.get(`${prefix}/media/${left.id}/location`).expect(404);
       await second.agent.get(`${prefix}/media/${left.id}`).expect(404);
-      await second.agent.get(`${prefix}/media/${left.id}/original`).expect(404);
+      await second.agent.get(`${prefix}/media/${left.id}/original`).expect(403);
       await request(app).get(`${prefix}/media/${left.id}/original`).expect(401);
     });
 
@@ -1880,6 +2902,7 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
     it('reintenta el JSON cuando el original y el registro ya se confirmaron', async () => {
       const owner = await account();
       const blocked = join(storage.root, 'metadata', owner.id);
+      await mkdir(join(storage.root, 'metadata'), { recursive: true });
       await writeFile(blocked, 'obstáculo de prueba');
       const item = await register(owner.id, 'pending');
       expect(item.snapshotPending).toBe(true);
@@ -2165,7 +3188,7 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
         .patch(route)
         .set(csrf)
         .send({ title: 'Ajeno', revision: 0 })
-        .expect(404);
+        .expect(403);
       await owner.agent
         .patch(route)
         .set(csrf)
@@ -2254,7 +3277,7 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
         .post(`${route}/purge`)
         .set(csrf)
         .send({ confirm: id })
-        .expect(404);
+        .expect(403);
       await owner.agent
         .post(`${route}/purge`)
         .set(csrf)
@@ -2326,7 +3349,7 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
         .post(`${path}/${a}/items`)
         .set(csrf)
         .send({ action: 'remove', ids: [media.id] })
-        .expect(404);
+        .expect(403);
       await owner.agent
         .patch(`${path}/${a}`)
         .set(csrf)
@@ -2349,6 +3372,24 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
         .query({ album: b })
         .expect(200);
       expect(secondAlbum.body.items[0].id).toBe(media.id);
+      await owner.agent
+        .get(`${prefix}/media/${media.id}/activity`)
+        .expect(200)
+        .expect(({ body }) => {
+          expect(body.items).toEqual(
+            expect.arrayContaining([
+              expect.objectContaining({
+                action: 'referenceRemoved',
+                changes: {
+                  referenceRemoved: {
+                    before: { id: a, kind: 'album', name: 'Primero' },
+                    after: null,
+                  },
+                },
+              }),
+            ]),
+          );
+        });
       await owner.agent.get(`${prefix}/media/${media.id}/original`).expect(200);
     });
 
@@ -2552,7 +3593,7 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
       await move(agent, first, inner).expect(409);
       await move(agent, first, first).expect(409);
       await move(agent, first, randomUUID()).expect(404);
-      await move(outsider.agent, second, null).expect(404);
+      await move(outsider.agent, second, null).expect(403);
       await outsider.agent
         .get(`${root}/organization`)
         .query({ folderId: inner })
@@ -2633,6 +3674,11 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
         .post(`${prefix}/auth/web/login`)
         .set(csrf)
         .send(owner.credentials)
+        .expect(204);
+      await concurrent
+        .patch(`${prefix}/family/mode`)
+        .set(csrf)
+        .send({ admin: true })
         .expect(204);
       const added = (
         await concurrent

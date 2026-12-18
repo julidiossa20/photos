@@ -1,6 +1,7 @@
 import type { OrganizationEntry } from '@photos/shared';
 import { useRef } from 'react';
 import { Link } from 'react-router-dom';
+import { canManageLibrary } from '../../../services/api';
 import { Button } from '../../core/Button';
 import { Icon } from '../../core/Icon';
 import styles from './AlbumsPage.module.css';
@@ -23,6 +24,8 @@ export function OrganizationCard({
   onToggle(): void;
   onAction(action: OrganizationAction): void;
 }) {
+  const admin = canManageLibrary();
+  const manage = admin || item.canOrganize;
   const folder = item.kind === 'folder';
   const menu = useRef<HTMLDetailsElement>(null);
   const target = folder
@@ -37,14 +40,16 @@ export function OrganizationCard({
   }
   return (
     <article className={styles.album}>
-      <label className={styles.selection}>
-        <input
-          type="checkbox"
-          checked={selected}
-          onChange={onToggle}
-          aria-label={`Seleccionar ${item.name}`}
-        />
-      </label>
+      {manage && (
+        <label className={styles.selection}>
+          <input
+            type="checkbox"
+            checked={selected}
+            onChange={onToggle}
+            aria-label={`Seleccionar ${item.name}`}
+          />
+        </label>
+      )}
       <Link to={target} className={styles.albumLink} aria-label={item.name}>
         <div className={styles.cover} aria-hidden="true">
           {item.coverId ? (
@@ -58,7 +63,9 @@ export function OrganizationCard({
           <span>
             {folder
               ? `${item.folderCount} ${item.folderCount === 1 ? 'carpeta' : 'carpetas'} · ${item.albumCount} ${item.albumCount === 1 ? 'álbum' : 'álbumes'}`
-              : `${item.count} ${item.count === 1 ? 'elemento' : 'elementos'}`}
+              : item.smart
+                ? 'Álbum inteligente'
+                : `${item.count} ${item.count === 1 ? 'elemento' : 'elementos'}`}
           </span>
           {showPath && (
             <span>
@@ -73,44 +80,50 @@ export function OrganizationCard({
           )}
         </div>
       </Link>
-      <details
-        ref={menu}
-        className={styles.actions}
-        onKeyDown={(event) => {
-          if (event.key === 'Escape' && event.currentTarget.open) {
-            event.currentTarget.open = false;
-            event.currentTarget.querySelector('summary')?.focus();
-          }
-        }}
-      >
-        <summary aria-label={`Opciones de ${item.name}`}>
-          <Icon name="more" />
-        </summary>
-        <div className={styles.menu}>
-          {!folder && <Link to={`${target}&add=1`}>Añadir fotos y vídeos</Link>}
-          <Button
-            type="button"
-            variant="subtle"
-            onClick={() => choose({ action: 'edit', item })}
-          >
-            Editar
-          </Button>
-          <Button
-            type="button"
-            variant="subtle"
-            onClick={() => choose({ action: 'move', items: [item] })}
-          >
-            Mover
-          </Button>
-          <Button
-            type="button"
-            variant="danger"
-            onClick={() => choose({ action: 'remove', item })}
-          >
-            Eliminar {folder ? 'carpeta' : 'álbum'}
-          </Button>
-        </div>
-      </details>
+      {manage && (
+        <details
+          ref={menu}
+          className={styles.actions}
+          onKeyDown={(event) => {
+            if (event.key === 'Escape' && event.currentTarget.open) {
+              event.currentTarget.open = false;
+              event.currentTarget.querySelector('summary')?.focus();
+            }
+          }}
+        >
+          <summary aria-label={`Opciones de ${item.name}`}>
+            <Icon name="more" />
+          </summary>
+          <div className={styles.menu}>
+            {!folder && !item.smart && (
+              <Link to={`${target}&add=1`}>Añadir fotos y vídeos</Link>
+            )}
+            <Button
+              type="button"
+              variant="subtle"
+              onClick={() => choose({ action: 'edit', item })}
+            >
+              Editar
+            </Button>
+            <Button
+              type="button"
+              variant="subtle"
+              onClick={() => choose({ action: 'move', items: [item] })}
+            >
+              Mover
+            </Button>
+            {admin && (
+              <Button
+                type="button"
+                variant="danger"
+                onClick={() => choose({ action: 'remove', item })}
+              >
+                Eliminar {folder ? 'carpeta' : 'álbum'}
+              </Button>
+            )}
+          </div>
+        </details>
+      )}
     </article>
   );
 }

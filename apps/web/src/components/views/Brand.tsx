@@ -3,9 +3,9 @@ import styles from './LibraryLayout.module.css';
 
 export function Brand({ to = '/' }: { to?: string }) {
   return (
-    <Link className={styles.brand} to={to}>
+    <Link className={styles.brand} to={to} aria-label="Photos">
       <img src="/photos.svg" width="30" height="30" alt="" />
-      Photos
+      <span>Photos</span>
     </Link>
   );
 }

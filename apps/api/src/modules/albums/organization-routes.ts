@@ -9,7 +9,7 @@ import type { Router } from 'express';
 import type { DataSource } from 'typeorm';
 import { z } from 'zod';
 import { parseInput } from '../../middlewares/validation.js';
-import { currentUser } from '../auth/session-middleware.js';
+import { libraryOwner, requireFamilyAdministrator } from '../family/scope.js';
 import { addAlbumItems } from './membership.js';
 import {
   createFolder,
@@ -27,7 +27,7 @@ export function mountOrganizationRoutes(router: Router, db: DataSource) {
     res.json(
       await listOrganization(
         db,
-        currentUser(res.locals).id,
+        libraryOwner(res.locals),
         parseInput(organizationQuerySchema, req.query),
       ),
     );
@@ -36,7 +36,7 @@ export function mountOrganizationRoutes(router: Router, db: DataSource) {
     parseInput(empty, req.query);
     const id = await createFolder(
       db,
-      currentUser(res.locals).id,
+      libraryOwner(res.locals),
       parseInput(folderInputSchema, req.body),
     );
     res.status(201).json({ id });
@@ -46,13 +46,14 @@ export function mountOrganizationRoutes(router: Router, db: DataSource) {
     const { id } = parseInput(params, req.params);
     await editFolder(
       db,
-      currentUser(res.locals).id,
+      libraryOwner(res.locals),
       id,
       parseInput(folderUpdateSchema, req.body),
     );
     res.status(204).end();
   });
   router.post('/folders/:id/remove', async (req, res) => {
+    requireFamilyAdministrator();
     parseInput(empty, req.query);
     const { id } = parseInput(params, req.params);
     const { folderId } = parseInput(
@@ -62,14 +63,14 @@ export function mountOrganizationRoutes(router: Router, db: DataSource) {
       }),
       req.body,
     );
-    await removeFolder(db, currentUser(res.locals).id, id, folderId);
+    await removeFolder(db, libraryOwner(res.locals), id, folderId);
     res.status(204).end();
   });
   router.post('/organization/move', async (req, res) => {
     parseInput(empty, req.query);
     await moveOrganization(
       db,
-      currentUser(res.locals).id,
+      libraryOwner(res.locals),
       parseInput(organizationMoveSchema, req.body),
     );
     res.status(204).end();
@@ -77,7 +78,7 @@ export function mountOrganizationRoutes(router: Router, db: DataSource) {
   router.post('/organization/memberships', async (req, res) => {
     parseInput(empty, req.query);
     const { albumIds, mediaIds } = parseInput(addToAlbumsSchema, req.body);
-    const owner = currentUser(res.locals).id;
+    const owner = libraryOwner(res.locals);
     await db.transaction((manager) =>
       addAlbumItems(manager, owner, albumIds, mediaIds),
     );

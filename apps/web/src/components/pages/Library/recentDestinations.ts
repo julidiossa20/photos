@@ -7,6 +7,10 @@ const accounts = new Map<
   { albums: Destination[]; tags: Destination[] }
 >();
 
+export function clearRecentDestinations() {
+  accounts.clear();
+}
+
 export function useDestinationAccount() {
   const session = useContext(SessionContext)?.session;
   return session?.state === 'authenticated' ? session.user.id : undefined;

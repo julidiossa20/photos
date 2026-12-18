@@ -1,11 +1,13 @@
 import {
   type MediaItem,
+  type MediaLocation,
   type MediaTag,
   type MetadataPatch,
   metadataPatchSchema,
   partialCaptureSchema,
 } from '@photos/shared';
-import { type FormEvent, type ReactNode, useState } from 'react';
+import { type FormEvent, type ReactNode, useEffect, useState } from 'react';
+import { api } from '../../../services/api';
 import { Button } from '../../core/Button';
 import { Feedback } from '../../core/Feedback';
 import { formatPartialCapture } from './captureDate';
@@ -40,6 +42,62 @@ function EditField({ name, children }: { name: string; children: ReactNode }) {
       </label>
       {mode === 'set' && children}
     </div>
+  );
+}
+
+function LocationInputs({ item }: { item?: MediaItem }) {
+  const id = item?.hasLocation ? item.id : undefined;
+  const [location, setLocation] = useState<MediaLocation | null>();
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    if (!id) return;
+    const request = new AbortController();
+    void api.getMediaLocation(id, request.signal).then(
+      (value) => {
+        if (!request.signal.aborted) setLocation(value);
+      },
+      () => {
+        if (!request.signal.aborted) setFailed(true);
+      },
+    );
+    return () => request.abort();
+  }, [id]);
+
+  if (id && location === undefined && !failed)
+    return <Feedback>Cargando coordenadas…</Feedback>;
+  return (
+    <>
+      {failed && (
+        <Feedback error>
+          No se pudo leer la ubicación actual. Puedes introducir las
+          coordenadas.
+        </Feedback>
+      )}
+      <label>
+        Latitud
+        <input
+          name="latitude"
+          type="number"
+          required
+          min={-90}
+          max={90}
+          step="any"
+          defaultValue={location?.latitude}
+        />
+      </label>
+      <label>
+        Longitud
+        <input
+          name="longitude"
+          type="number"
+          required
+          min={-180}
+          max={180}
+          step="any"
+          defaultValue={location?.longitude}
+        />
+      </label>
+    </>
   );
 }
 
@@ -234,28 +292,7 @@ export function MetadataEditor({
             )}
           </EditField>
           <EditField name="location">
-            <label>
-              Latitud
-              <input
-                name="latitude"
-                type="number"
-                required
-                min={-90}
-                max={90}
-                step="any"
-              />
-            </label>
-            <label>
-              Longitud
-              <input
-                name="longitude"
-                type="number"
-                required
-                min={-180}
-                max={180}
-                step="any"
-              />
-            </label>
+            <LocationInputs item={item} />
           </EditField>
         </>
       )}

@@ -45,6 +45,13 @@ export function AuthForm({
         try {
           await api.login({ email, password });
         } catch (problem) {
+          if (
+            problem instanceof ApiError &&
+            problem.code === 'ACCOUNT_INACTIVE'
+          ) {
+            navigate('/login', { replace: true, state: { registered: true } });
+            return;
+          }
           if (problem instanceof ApiError && problem.status === 401) {
             setError(
               'No pudimos iniciar sesión con esos datos. Si ya tenías una cuenta, entra con tu contraseña anterior. Crear una cuenta no cambia una contraseña existente.',
@@ -80,12 +87,13 @@ export function AuthForm({
       <h1>{registering ? 'Crea tu cuenta' : 'Inicia sesión'}</h1>
       <p>
         {registering
-          ? 'Accede a tu espacio personal desde la web o Android.'
-          : 'Entra para ver tu panel y consultar tu perfil.'}
+          ? 'Solicita una cuenta para acceder a las fotografías familiares.'
+          : 'Entra para ver tus fotografías.'}
       </p>
       {!registering && registered && (
         <p role="status">
-          Solicitud de registro procesada. Ya puedes intentar iniciar sesión.
+          Solicitud recibida. Si es una cuenta nueva, espera a que la
+          administración la apruebe antes de iniciar sesión.
         </p>
       )}
       <form onSubmit={submit} aria-busy={sending}>
@@ -112,10 +120,14 @@ export function AuthForm({
           name="password"
           type={showPassword ? 'text' : 'password'}
           required
-          minLength={registering ? 12 : 1}
+          minLength={registering ? 4 : 1}
           maxLength={128}
           autoComplete={registering ? 'new-password' : 'current-password'}
-          hint={registering ? 'Usa al menos 12 caracteres.' : undefined}
+          hint={
+            registering
+              ? 'Usa al menos 4 caracteres. La cuenta administradora requiere 12.'
+              : undefined
+          }
         />
         <label className={styles.togglePassword}>
           <input

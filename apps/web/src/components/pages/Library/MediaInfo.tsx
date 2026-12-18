@@ -1,8 +1,4 @@
-import type {
-  MediaItem,
-  MediaLocation,
-  MediaOrganization,
-} from '@photos/shared';
+import type { MediaItem, MediaOrganization } from '@photos/shared';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api, errorMessage } from '../../../services/api';
@@ -12,7 +8,7 @@ import { Panel } from '../../core/Panel';
 import { HelpLink } from '../Help/HelpLink';
 import { formatPartialCapture } from './captureDate';
 import styles from './MediaViewer.module.css';
-import { metadataLabels } from './MetadataEditor';
+import { ViewerLocation } from './ViewerLocation';
 
 const localDate = new Intl.DateTimeFormat('es', {
   dateStyle: 'medium',
@@ -29,10 +25,15 @@ const conflictLabels = {
   description: 'descripción',
 };
 
-export function MediaInfo({ item }: { item: MediaItem }) {
-  const [location, setLocation] = useState<MediaLocation | null>();
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
+export function MediaInfo({
+  item,
+  manage,
+  onChange,
+}: {
+  item: MediaItem;
+  manage: boolean;
+  onChange(item: MediaItem): void;
+}) {
   const [organization, setOrganization] = useState<MediaOrganization>();
   const [organizationError, setOrganizationError] = useState('');
   const [retry, setRetry] = useState(0);
@@ -64,18 +65,20 @@ export function MediaInfo({ item }: { item: MediaItem }) {
     .filter(Boolean)
     .join(' ');
 
-  async function showLocation() {
-    setLoading(true);
-    setError('');
-    try {
-      setLocation(await api.getMediaLocation(item.id));
-    } catch (failure) {
-      setError(errorMessage(failure));
-    } finally {
-      setLoading(false);
-    }
-  }
-
+  const offset = item.captureOffsetMinutes;
+  const zone =
+    offset == null
+      ? null
+      : `UTC${offset >= 0 ? '+' : '−'}${String(Math.floor(Math.abs(offset) / 60)).padStart(2, '0')}:${String(Math.abs(offset) % 60).padStart(2, '0')}`;
+  const technical = item.technical;
+  const advanced = technical
+    ? [
+        ['ISO', technical.iso],
+        ['Exposición (s)', technical.exposureSeconds],
+        ['Apertura', technical.aperture],
+        ['Códec', technical.codec],
+      ].filter(([, value]) => value != null)
+    : [];
   return (
     <Panel>
       <h2>Datos del archivo</h2>
@@ -93,7 +96,10 @@ export function MediaInfo({ item }: { item: MediaItem }) {
       )}
       <dl className={styles.metadata}>
         <dt>Captura</dt>
-        <dd>{date}</dd>
+        <dd>
+          {date}
+          {zone && ` · ${zone}`}
+        </dd>
         {item.captureSource && (
           <>
             <dt>Procedencia</dt>
@@ -108,6 +114,8 @@ export function MediaInfo({ item }: { item: MediaItem }) {
         )}
         <dt>Archivo</dt>
         <dd>{item.originalName}</dd>
+        <dt>Formato</dt>
+        <dd>{item.mime.split('/')[1]?.toUpperCase()}</dd>
         <dt>Tamaño</dt>
         <dd>
           {new Intl.NumberFormat('es', { maximumFractionDigits: 1 }).format(
@@ -129,21 +137,32 @@ export function MediaInfo({ item }: { item: MediaItem }) {
             <dd>{item.durationSeconds.toFixed(1)} s</dd>
           </>
         )}
+        {item.orientation != null && item.orientation !== 1 && (
+          <>
+            <dt>Orientación EXIF</dt>
+            <dd>{item.orientation}</dd>
+          </>
+        )}
         {camera && (
           <>
             <dt>Cámara</dt>
             <dd>{camera}</dd>
           </>
         )}
-        {location && (
-          <>
-            <dt>Coordenadas</dt>
-            <dd>
-              {location.latitude.toFixed(6)}, {location.longitude.toFixed(6)}
-            </dd>
-          </>
-        )}
       </dl>
+      {!!advanced.length && (
+        <details>
+          <summary>Detalles técnicos</summary>
+          <dl className={styles.metadata}>
+            {advanced.map(([label, value]) => (
+              <div key={label}>
+                <dt>{label}</dt>
+                <dd>{value}</dd>
+              </div>
+            ))}
+          </dl>
+        </details>
+      )}
       <h3>Etiquetas</h3>
       {organizationError ? (
         <Feedback error>
@@ -167,36 +186,7 @@ export function MediaInfo({ item }: { item: MediaItem }) {
       ) : (
         <p role="status">Cargando etiquetas…</p>
       )}
-      {organization && organization.history.length > 0 && (
-        <details>
-          <summary>Historial de cambios</summary>
-          <ul>
-            {organization.history.map((event) => (
-              <li key={event.id}>
-                <time dateTime={event.changedAt}>
-                  {instantDate.format(new Date(event.changedAt))}
-                </time>
-                {' · '}
-                {event.fields
-                  .map((field) => metadataLabels[field] ?? field)
-                  .join(', ')}
-                {event.mode === 'batch' && ' · Edición masiva'}
-              </li>
-            ))}
-          </ul>
-        </details>
-      )}
-      {error && <Feedback error>{error}</Feedback>}
-      {item.hasLocation && location === undefined && (
-        <Button
-          type="button"
-          variant="secondary"
-          disabled={loading}
-          onClick={() => void showLocation()}
-        >
-          {loading ? 'Cargando ubicación…' : 'Mostrar ubicación'}
-        </Button>
-      )}
+      <ViewerLocation item={item} manage={manage} onChange={onChange} />
     </Panel>
   );
 }

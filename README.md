@@ -2,6 +2,8 @@
 
 Photos es una biblioteca personal de fotos y vídeos que puedes alojar en tu equipo.
 
+El [cierre técnico de Photos v1.0.0](docs/evolution/release-1.0.0.md) reúne la preparación de la primera versión web estable y las comprobaciones previas a su publicación.
+
 ## Qué abrir en el portátil
 
 | Entorno             | Dirección               | Uso                                      |

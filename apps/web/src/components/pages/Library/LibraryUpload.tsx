@@ -1,7 +1,12 @@
 import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useSession } from '../../../hooks/useSession';
-import { android, api, errorMessage } from '../../../services/api';
+import {
+  android,
+  api,
+  canManageLibrary,
+  errorMessage,
+} from '../../../services/api';
 import {
   clearPendingUploads,
   readPendingUploads,
@@ -38,9 +43,12 @@ function UploadQueue({
   owner: string;
   onImported?: () => void;
 }) {
+  const offlineQueue = android;
+  const manage = canManageLibrary();
+  const [folders, setFolders] = useState<{ id: string; name: string }[]>([]);
   const [files, setFiles] = useState<UploadItem[]>([]);
   const [uploading, setUploading] = useState(false);
-  const [restoring, setRestoring] = useState(android);
+  const [restoring, setRestoring] = useState(offlineQueue);
   const [keep, setKeep] = useState(false);
   const [queueError, setQueueError] = useState('');
   const [online, setOnline] = useState(navigator.onLine);
@@ -48,7 +56,20 @@ function UploadQueue({
   const pending = useRef<AbortController | null>(null);
   useEffect(() => () => pending.current?.abort(), []);
   useEffect(() => {
-    if (!android) return;
+    if (manage) return;
+    const active = new AbortController();
+    void api.listOrganization({ kind: 'folder' }, active.signal).then(
+      ({ items }) => {
+        if (!active.signal.aborted) setFolders(items);
+      },
+      (failure) => {
+        if (!active.signal.aborted) setQueueError(errorMessage(failure));
+      },
+    );
+    return () => active.abort();
+  }, [manage]);
+  useEffect(() => {
+    if (!offlineQueue) return;
     let active = true;
     void readPendingUploads(owner)
       .then((items) => {
@@ -94,6 +115,9 @@ function UploadQueue({
   async function upload(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (pending.current) return;
+    const suggested = new FormData(event.currentTarget)
+      .getAll('folder')
+      .map(String);
     const request = new AbortController();
     pending.current = request;
     setUploading(true);
@@ -103,7 +127,7 @@ function UploadQueue({
       const waiting = files.filter(
         ({ state, id }) => state !== 'done' && !saved.current.has(id),
       );
-      if (android && keep && waiting.length) {
+      if (offlineQueue && keep && waiting.length) {
         try {
           await savePendingUploads(owner, waiting);
           for (const { id } of waiting) saved.current.add(id);
@@ -118,7 +142,7 @@ function UploadQueue({
         if (request.signal.aborted || !navigator.onLine) break;
         if (item.state === 'done') continue;
         try {
-          await api.uploadFile(item.file, item.id, request.signal);
+          await api.uploadFile(item.file, item.id, request.signal, suggested);
           imported = true;
           if (saved.current.has(item.id)) {
             try {
@@ -161,6 +185,23 @@ function UploadQueue({
     <Panel className={styles.panel}>
       <form className={styles.form} onSubmit={(event) => void upload(event)}>
         <h2>Subir archivos</h2>
+        {!manage && (
+          <p>
+            La administración revisará tus aportaciones antes de publicarlas.
+          </p>
+        )}
+        {!manage && folders.length > 0 && (
+          <fieldset disabled={uploading}>
+            <legend>Sugerir carpetas de destino (opcional)</legend>
+            {folders.map(({ id, name }) => (
+              <div key={id}>
+                <label>
+                  <input type="checkbox" name="folder" value={id} /> {name}
+                </label>
+              </div>
+            ))}
+          </fieldset>
+        )}
         <p>
           Para conservar las fechas y los JSON de una exportación completa, usa{' '}
           <Link to="/library/manage">Importar desde Google Fotos</Link>.
@@ -192,7 +233,7 @@ function UploadQueue({
             event.currentTarget.value = '';
           }}
         />
-        {android && (
+        {offlineQueue && (
           <label>
             <input
               type="checkbox"
@@ -251,7 +292,7 @@ function UploadQueue({
                   ? 'Reintentar pendientes'
                   : 'Subir archivos'}
           </Button>
-          {android && files.length > 0 && !uploading && (
+          {offlineQueue && files.length > 0 && !uploading && (
             <Button
               type="button"
               variant="secondary"

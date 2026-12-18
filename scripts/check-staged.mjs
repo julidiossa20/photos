@@ -1,66 +1,86 @@
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve, sep } from 'node:path';
+import { delimiter, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
-const paths = execFileSync(
-  'git',
-  ['diff', '--cached', '--name-only', '--diff-filter=ACMR', '-z'],
-  { cwd: root, encoding: 'utf8' },
-)
-  .split('\0')
-  .filter(Boolean);
+const snapshot = mkdtempSync(join(tmpdir(), 'photos-staged-'));
 
-if (paths.length > 0) {
-  const tempRoot = resolve(tmpdir());
-  const snapshot = mkdtempSync(join(tempRoot, 'photos-staged-'));
-  try {
-    // Biome's --staged selects names from the index but reads the working tree.
-    execFileSync(
-      'git',
-      [
-        '-c',
-        'core.autocrlf=false',
-        '-c',
-        'core.eol=lf',
-        'checkout-index',
-        '--all',
-        `--prefix=${snapshot.replaceAll('\\', '/')}/`,
-      ],
-      { cwd: root, stdio: 'inherit' },
-    );
+try {
+  const windows = process.platform === 'win32';
+  const npm = windows
+    ? [
+        process.env.npm_execpath,
+        ...[
+          dirname(process.execPath),
+          ...(process.env.PATH ?? '').split(delimiter),
+        ]
+          .filter(Boolean)
+          .map((directory) =>
+            join(directory, 'node_modules', 'npm', 'bin', 'npm-cli.js'),
+          ),
+      ].find((candidate) => candidate && existsSync(candidate))
+    : undefined;
+  if (windows && !npm)
+    throw new Error('No se encontró npm junto a Node ni en PATH.');
 
-    const biome = join(
-      root,
-      'node_modules',
-      '@biomejs',
-      'biome',
-      'bin',
-      'biome',
+  execFileSync(
+    'git',
+    [
+      '-c',
+      'core.autocrlf=false',
+      '-c',
+      'core.eol=lf',
+      'checkout-index',
+      '--all',
+      `--prefix=${snapshot.replaceAll('\\', '/')}/`,
+    ],
+    { cwd: root, stdio: 'inherit' },
+  );
+
+  function runCheck(label, args, allowWasm = false) {
+    const result = spawnSync(
+      npm ? process.execPath : 'npm',
+      npm ? [npm, ...args] : args,
+      { cwd: snapshot, encoding: 'utf8', maxBuffer: 32 * 1024 * 1024 },
     );
-    for (const command of ['format', 'lint']) {
-      const result = spawnSync(
-        process.execPath,
-        [
-          biome,
-          command,
-          '--no-errors-on-unmatched',
-          '--error-on-warnings',
-          ...paths.map((path) => `./${path}`),
-        ],
-        { cwd: snapshot, stdio: 'inherit' },
-      );
-      if (result.error) throw result.error;
-      if (result.status !== 0) {
-        process.exitCode = result.status ?? 1;
-        break;
-      }
+    if (result.error || result.signal || result.status !== 0) {
+      if (
+        windows &&
+        allowWasm &&
+        /spawnSync [^\r\n]*[\\/]@biomejs[\\/][^\r\n]*[\\/]biome\.exe (?:UNKNOWN|EACCES|EPERM)(?:\r?\n|$)/.test(
+          result.stderr ?? '',
+        )
+      )
+        return false;
+      process.stdout.write(result.stdout ?? '');
+      process.stderr.write(result.stderr ?? '');
+      const reason = result.error?.message ?? result.signal ?? result.status;
+      throw new Error(`${label} falló (${reason}).`);
     }
-  } finally {
-    if (snapshot.startsWith(`${tempRoot}${sep}photos-staged-`)) {
-      rmSync(snapshot, { recursive: true, force: true });
-    }
+    console.log(`${label}: correcto.`);
+    return true;
   }
+
+  // Use only the staged source, configuration and lockfile.
+  runCheck('Instalación de dependencias del índice', [
+    'ci',
+    '--prefer-offline',
+    '--no-audit',
+    '--no-fund',
+  ]);
+  if (runCheck('Formato', ['run', 'format:check'], true)) {
+    runCheck('Lint', ['run', 'lint']);
+  } else {
+    console.log('Windows impidió iniciar Biome. Se utiliza Biome WebAssembly.');
+    runCheck('Formato y lint (Biome WebAssembly)', ['run', 'check:biome-wasm']);
+  }
+  runCheck('TypeScript', ['run', 'typecheck']);
+  runCheck('Pruebas rápidas', ['run', 'test:quick']);
+} catch (error) {
+  console.error(error instanceof Error ? error.message : error);
+  process.exitCode = 1;
+} finally {
+  rmSync(snapshot, { recursive: true, force: true, maxRetries: 3 });
 }

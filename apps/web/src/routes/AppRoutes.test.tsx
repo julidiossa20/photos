@@ -22,6 +22,11 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 beforeEach(() => {
+  vi.spyOn(api, 'familyStatus').mockResolvedValue({
+    role: 'administrator',
+    admin: true,
+    epoch: '0',
+  });
   vi.spyOn(api, 'mediaTimeline').mockResolvedValue({ months: [], undated: 0 });
 });
 function show(path: string, session: Session) {
@@ -119,7 +124,7 @@ describe('Rutas iniciales', () => {
       },
     });
     fireEvent.click(
-      screen.getByRole('link', { name: 'Ayuda sobre Organizar' }),
+      await screen.findByRole('link', { name: 'Ayuda sobre Organizar' }),
     );
     expect(
       await screen.findByRole('heading', { name: 'Organizar tu biblioteca' }),
@@ -326,7 +331,7 @@ describe('Rutas iniciales', () => {
     ).toBe(true);
     // Another session moves a file across the cursor and imports an eligible file.
     const importedWhileReading = photo('importado-durante-lectura');
-    await act(() =>
+    await act(async () =>
       secondPage.resolve({
         items: [moved, oldLast, importedWhileReading],
         nextCursor: null,
@@ -340,7 +345,7 @@ describe('Rutas iniciales', () => {
     );
     await waitFor(() => expect(update).toHaveBeenCalledTimes(1));
     catalogue = [...catalogue, photo('importado-después-de-confirmar')];
-    await act(() =>
+    await act(async () =>
       firstBatch.resolve({
         items: first.map(({ id }) => ({
           id,
@@ -586,6 +591,12 @@ describe('Rutas iniciales', () => {
         createdAt: '2025-01-01T00:00:00Z',
       },
     });
+    const selected = await screen.findByRole('radio', {
+      name: /Google Fotos — Carpeta exportada/,
+    });
+    expect(document.querySelectorAll('input[type="file"]')).toHaveLength(0);
+    fireEvent.click(selected);
+    expect(document.querySelectorAll('input[type="file"]')).toHaveLength(1);
     const directory = await screen.findByLabelText(
       'Seleccionar carpeta de Takeout',
     );
@@ -604,7 +615,9 @@ describe('Rutas iniciales', () => {
         `file:${encodeURIComponent('Takeout/Google\u00a0Fotos/Viaje/foto.png')}`,
       ),
     ).toEqual(file);
-    await screen.findByRole('heading', { name: 'Importar desde Google Fotos' });
+    await screen.findByRole('heading', {
+      name: 'Importar fotografías y vídeos',
+    });
   });
   it('reanuda la última importación interrumpida y solicita su cancelación', async () => {
     vi.spyOn(api, 'mediaManagement').mockResolvedValue({
@@ -706,6 +719,26 @@ describe('Rutas iniciales', () => {
     expect(password.hasAttribute('aria-describedby')).toBe(false);
   });
 
+  it('confirma una solicitud de cuenta pendiente sin mostrarla como error', async () => {
+    vi.spyOn(api, 'register').mockResolvedValue();
+    vi.spyOn(api, 'login').mockRejectedValue(
+      new ApiError(403, 'ACCOUNT_INACTIVE', 'Aprobación pendiente.'),
+    );
+    show('/register', { state: 'anonymous' });
+    fireEvent.change(await screen.findByLabelText('Nombre'), {
+      target: { value: 'Ada' },
+    });
+    fireEvent.change(screen.getByLabelText('Correo electrónico'), {
+      target: { value: 'ada@example.test' },
+    });
+    fireEvent.change(screen.getByLabelText('Contraseña'), {
+      target: { value: 'passphrase-test' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Crear cuenta' }));
+    expect(await screen.findByText(/Solicitud recibida/)).toBeTruthy();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
   it('exhibe el estado de carga de una ruta privada', () => {
     show('/dashboard', { state: 'loading' });
     expect(screen.getByRole('status').textContent).toContain('Comprobando');
@@ -721,10 +754,10 @@ describe('Rutas iniciales', () => {
     const name = screen.getByLabelText('Nombre');
     const email = screen.getByLabelText('Correo electrónico');
     const password = screen.getByLabelText('Contraseña');
-    const hint = screen.getByText('Usa al menos 12 caracteres.');
+    const hint = screen.getByText(/Usa al menos 4 caracteres/);
     expect(password.getAttribute('aria-describedby')).toBe(hint.id);
     expect(password.getAttribute('autocomplete')).toBe('new-password');
-    expect(password.getAttribute('minlength')).toBe('12');
+    expect(password.getAttribute('minlength')).toBe('4');
 
     fireEvent.change(name, { target: { value: 'Ada' } });
     fireEvent.change(email, { target: { value: 'ada@example.test' } });
@@ -739,7 +772,7 @@ describe('Rutas iniciales', () => {
     expect(screen.getByRole('button', { name: 'Crear cuenta' })).toBeTruthy();
   });
 
-  it('presenta el perfil de la cuenta autenticada', () => {
+  it('presenta el perfil de la cuenta autenticada', async () => {
     vi.spyOn(api, 'listSessions').mockResolvedValue([]);
     show('/profile', {
       state: 'authenticated',
@@ -751,7 +784,7 @@ describe('Rutas iniciales', () => {
         createdAt: '2025-01-01T00:00:00Z',
       },
     });
-    expect(screen.getByRole('heading', { name: 'Perfil' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'Perfil' })).toBeTruthy();
     expect(screen.getByText('ada@example.test')).toBeTruthy();
     expect(screen.getByText('Miembro de la familia')).toBeTruthy();
     expect(
@@ -762,19 +795,121 @@ describe('Rutas iniciales', () => {
     ).toBeNull();
   });
 
+  it('pide cambiar la contraseña temporal antes de cargar la biblioteca', async () => {
+    show('/library', {
+      state: 'authenticated',
+      user: {
+        id: 'temporary',
+        name: 'Ada',
+        email: 'ada@example.test',
+        role: 'USER',
+        createdAt: '2025-01-01T00:00:00Z',
+        passwordTemporary: true,
+        administratorPasswordRequired: true,
+      },
+    });
+
+    const heading = screen.getByRole('heading', {
+      name: 'Cambia tu contraseña temporal',
+    });
+    expect(heading.closest('main')?.contains(screen.getByText('Photos'))).toBe(
+      true,
+    );
+    expect(
+      screen.getByLabelText('Nueva contraseña').getAttribute('minlength'),
+    ).toBe('12');
+    expect(api.familyStatus).not.toHaveBeenCalled();
+  });
+
+  it('permite cambiar con el teclado entre aportaciones y solicitudes', async () => {
+    vi.spyOn(api, 'myFamilyContributions').mockResolvedValue({
+      items: [],
+      next: null,
+    });
+    vi.spyOn(api, 'myRemovals').mockResolvedValue([]);
+    show('/library/family', {
+      state: 'authenticated',
+      user: {
+        id: 'family-activity',
+        name: 'Ada',
+        email: 'ada@example.test',
+        role: 'USER',
+        createdAt: '2025-01-01T00:00:00Z',
+      },
+    });
+    await screen.findByText('No hay aportaciones con este estado.');
+    const contributions = screen.getByRole('tab', { name: 'Mis aportaciones' });
+    contributions.focus();
+    fireEvent.keyDown(contributions, { key: 'ArrowRight' });
+
+    const requests = screen.getByRole('tab', {
+      name: 'Mis solicitudes de eliminación',
+      selected: true,
+    });
+    expect(document.activeElement).toBe(requests);
+    expect(
+      screen.getByRole('tabpanel', { name: 'Mis solicitudes de eliminación' })
+        .textContent,
+    ).toContain('No hay solicitudes con este estado.');
+  });
+
   it('distingue sesiones y conserva la recuperación de cuentas exclusivamente para administración', async () => {
     const expiresAt = '2027-01-26T00:00:00Z';
     vi.spyOn(api, 'listSessions').mockResolvedValue([
       { id: 'local', current: true, expiresAt, channel: 'web' },
       { id: 'remote', current: false, expiresAt, channel: 'android' },
     ]);
-    vi.spyOn(api, 'managedAccounts').mockResolvedValue([
-      { id: 'family', name: 'Mariana', email: 'mariana@example.test' },
-    ]);
+    vi.spyOn(api, 'familyStatus').mockResolvedValue({
+      role: 'administrator',
+      admin: true,
+      epoch: '0',
+    });
+    vi.spyOn(api, 'familyAccounts').mockResolvedValue({
+      registrationEnabled: false,
+      registrationAllowed: true,
+      counts: { contributions: 0, removals: 0, unorganized: 0 },
+      accounts: [
+        {
+          id: 'family',
+          name: 'Mariana',
+          email: 'mariana@example.test',
+          role: 'reader',
+          installationRole: 'USER',
+          protected: false,
+          accepted: true,
+          state: 'active',
+          lastAccess: null,
+        },
+      ],
+      history: [
+        {
+          id: 'history-upload',
+          action: 'represented_write POST /api/v1/media/upload',
+          createdAt: expiresAt,
+          actor: 'Ada Administradora',
+          target: 'Mariana',
+        },
+        {
+          id: 'history-organize',
+          action: 'represented_write POST /api/v1/family/albums/audit-id/items',
+          createdAt: expiresAt,
+          actor: 'Ada Administradora',
+          target: 'Mariana',
+        },
+      ],
+    });
+    vi.spyOn(api, 'familyTree').mockResolvedValue({
+      folders: [],
+      albums: [],
+    });
+    vi.spyOn(api, 'familyContributions').mockResolvedValue({
+      items: [],
+      next: null,
+    });
     const revoke = vi.spyOn(api, 'revokeSession').mockResolvedValue(undefined);
     const pending = deferred<void>();
     const reset = vi
-      .spyOn(api, 'resetAccountPassword')
+      .spyOn(api, 'updateFamilyAccount')
       .mockReturnValue(pending.promise);
     show('/profile', {
       state: 'authenticated',
@@ -786,7 +921,7 @@ describe('Rutas iniciales', () => {
         createdAt: '2025-01-01T00:00:00Z',
       },
     });
-    expect(screen.getByText('Administrador', { exact: true })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'Perfil' })).toBeTruthy();
     expect(
       screen.queryByLabelText('Contraseña actual', { exact: true }),
     ).toBeNull();
@@ -796,8 +931,19 @@ describe('Rutas iniciales', () => {
       screen.getByRole('button', { name: 'Cerrar sesión remota' }),
     );
     await waitFor(() => expect(revoke).toHaveBeenCalledWith('remote'));
-    const select = await screen.findByLabelText('Cuenta que quieres recuperar');
-    fireEvent.change(select, { target: { value: 'family' } });
+    const control = screen.getAllByRole('link', {
+      name: 'Centro de control',
+    })[0];
+    if (!control) throw new Error('Falta el Centro de control');
+    fireEvent.click(control);
+    await screen.findByRole('heading', { name: 'Centro de control' });
+    fireEvent.change(await screen.findByLabelText('Usuario', { exact: true }), {
+      target: { value: 'family' },
+    });
+    fireEvent.click(screen.getByRole('tab', { name: 'Seguridad' }));
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Restablecer contraseña' }),
+    );
     const current = screen.getByLabelText('Tu contraseña de administrador');
     const password = screen.getByLabelText('Contraseña temporal de la cuenta');
     const confirmation = screen.getByLabelText('Confirmar contraseña temporal');
@@ -807,7 +953,11 @@ describe('Rutas iniciales', () => {
     fireEvent.change(password, { target: { value: 'temporal-test-only' } });
     fireEvent.change(confirmation, { target: { value: 'otro-test-only' } });
     fireEvent.submit(form);
-    expect(await screen.findByRole('alert')).toBeTruthy();
+    expect(
+      await screen.findByText(
+        'Comprueba que la nueva contraseña tenga al menos 4 caracteres y que coincida con la confirmación.',
+      ),
+    ).toBeTruthy();
     expect(reset).not.toHaveBeenCalled();
     fireEvent.change(confirmation, { target: { value: 'temporal-test-only' } });
     fireEvent.submit(form);
@@ -816,11 +966,24 @@ describe('Rutas iniciales', () => {
         .disabled,
     ).toBe(true);
     expect(reset).toHaveBeenCalledWith('family', {
+      action: 'reset_password',
       currentPassword: 'actual-test-only',
-      newPassword: 'temporal-test-only',
+      password: 'temporal-test-only',
     });
     await act(() => pending.resolve());
     expect(await screen.findByText(/Contraseña guardada/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('tab', { name: 'Historial' }));
+    expect(
+      screen.getByText(
+        'Aportación enviada en representación · Ada Administradora → Mariana',
+      ),
+    ).toBeTruthy();
+    expect(
+      screen.getByText(
+        'Contenido de álbum organizado en representación · Ada Administradora → Mariana',
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByText(/\/api\/v1|audit-id/)).toBeNull();
   });
 
   it('prepara un archivo desde la biblioteca y lo incorpora solo al confirmar', async () => {
@@ -862,11 +1025,18 @@ describe('Rutas iniciales', () => {
         createdAt: '2025-01-01T00:00:00Z',
       },
     });
-    expect(screen.getByRole('heading', { name: 'Fotografías' })).toBeTruthy();
+    expect(
+      await screen.findByRole('heading', { name: 'Fotografías' }),
+    ).toBeTruthy();
     fireEvent.click(screen.getByRole('link', { name: 'Subir contenido' }));
     const file = new File(['bytes'], 'synthetic.png', { type: 'image/png' });
     fireEvent.change(await screen.findByLabelText('Seleccionar archivos'), {
       target: { files: [file] },
+    });
+    await act(async () => {
+      fireEvent.click(
+        screen.getByRole('button', { name: 'Analizar archivos' }),
+      );
     });
     expect(
       await screen.findByText(/1 fotos y 0 vídeos compatibles/),
@@ -880,9 +1050,11 @@ describe('Rutas iniciales', () => {
         }) as HTMLInputElement
       ).checked,
     ).toBe(true);
-    fireEvent.click(
-      screen.getByRole('button', { name: 'Iniciar importación' }),
-    );
+    await act(async () => {
+      fireEvent.click(
+        screen.getByRole('button', { name: 'Iniciar importación' }),
+      );
+    });
     expect(confirm).toHaveBeenCalledWith('preparation', { tagIds: [] });
   });
   it('pagina la biblioteca y abre el visor con navegación entre elementos', async () => {
@@ -961,6 +1133,7 @@ describe('Rutas iniciales', () => {
         },
       ],
     });
+    vi.spyOn(api, 'mediaReferences').mockResolvedValue([]);
     const membership = vi.spyOn(api, 'mediaAlbumDetails').mockResolvedValue([]);
     const add = vi.spyOn(api, 'addToAlbums').mockImplementation(async () => {
       membership.mockResolvedValue([{ id: 'travel', name: 'Viaje' }]);
@@ -999,19 +1172,25 @@ describe('Rutas iniciales', () => {
     expect(
       await screen.findByRole('heading', { name: 'Foto sintética' }),
     ).toBeTruthy();
+
     fireEvent.click(screen.getByRole('button', { name: 'Información' }));
     expect(screen.getByText('64 × 48')).toBeTruthy();
+    fireEvent.click(screen.getByRole('tab', { name: 'Organización' }));
     fireEvent.click(await screen.findByRole('checkbox', { name: 'Viaje' }));
     fireEvent.click(screen.getByRole('button', { name: 'Añadir a 1 álbum' }));
     expect(await screen.findByRole('link', { name: 'Viaje' })).toBeTruthy();
     expect(add).toHaveBeenCalledWith(['travel'], [first.id]);
+    membership.mockResolvedValue([]);
     fireEvent.keyDown(window, { key: 'ArrowRight' });
     expect(
       await screen.findByRole('heading', { name: 'Otra foto' }),
     ).toBeTruthy();
 
-    membership.mockResolvedValue([]);
-    fireEvent.click(screen.getByRole('button', { name: 'Información' }));
+    expect(
+      screen
+        .getByRole('tab', { name: 'Organización' })
+        .getAttribute('aria-selected'),
+    ).toBe('true');
     const unchecked = await screen.findByRole<HTMLInputElement>('checkbox', {
       name: 'Viaje',
     });
@@ -1023,10 +1202,11 @@ describe('Rutas iniciales', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Añadir a 1 álbum' }));
     expect(add).toHaveBeenLastCalledWith(['travel'], [second.id]);
 
+    membership.mockResolvedValue([{ id: 'travel', name: 'Viaje' }]);
     fireEvent.keyDown(window, { key: 'ArrowLeft' });
     await screen.findByRole('heading', { name: 'Foto sintética' });
     membership.mockResolvedValue([{ id: 'travel', name: 'Viaje' }]);
-    fireEvent.click(screen.getByRole('button', { name: 'Información' }));
+
     await screen.findByRole('link', { name: 'Viaje' });
     membership.mockClear();
     await act(async () => pending.resolve());
@@ -1037,7 +1217,7 @@ describe('Rutas iniciales', () => {
     membership.mockReturnValueOnce(lateRead.promise);
     fireEvent.keyDown(window, { key: 'ArrowRight' });
     await screen.findByRole('heading', { name: 'Otra foto' });
-    fireEvent.click(screen.getByRole('button', { name: 'Información' }));
+
     await waitFor(() =>
       expect(membership).toHaveBeenCalledWith(
         second.id,
@@ -1047,7 +1227,7 @@ describe('Rutas iniciales', () => {
     const signal = membership.mock.lastCall?.[1];
     fireEvent.keyDown(window, { key: 'ArrowLeft' });
     await screen.findByRole('heading', { name: 'Foto sintética' });
-    fireEvent.click(screen.getByRole('button', { name: 'Información' }));
+
     await screen.findByRole('link', { name: 'Viaje' });
     await act(async () =>
       lateRead.resolve([{ id: 'old', name: 'Álbum de otra foto' }]),

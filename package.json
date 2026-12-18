@@ -1,6 +1,6 @@
 {
   "name": "photos-monorepo",
-  "version": "0.6.0",
+  "version": "1.0.0",
   "private": true,
   "type": "module",
   "license": "UNLICENSED",
@@ -22,9 +22,10 @@
     "build": "npm run build:packages && npm run build -w @photos/api -w @photos/web",
     "build:web": "npm run build:packages && npm run build -w @photos/web",
     "build:api": "npm run build:packages && npm run build -w @photos/api",
-    "lint": "biome lint . --error-on-warnings",
+    "lint": "node scripts/lint.mjs",
     "format": "biome format --write .",
     "format:check": "biome format .",
+    "check:biome-wasm": "node scripts/check-biome-wasm.mjs",
     "typecheck": "npm run build:packages && npm run typecheck -w @photos/api -w @photos/web",
     "test": "npm run build:packages && vitest run",
     "test:web": "npm run build:packages && vitest run apps/web packages/api-client",
@@ -44,6 +45,7 @@
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.9",
+    "@biomejs/wasm-nodejs": "2.6.9",
     "@types/node": "^24.0.0",
     "tsx": "^4.20.0",
     "typescript": "~5.9.3",

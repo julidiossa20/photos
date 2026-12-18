@@ -1,10 +1,13 @@
 export const helpArticleIds = [
   'account',
   'library',
+  'places',
   'albums',
   'metadata',
   'organize',
   'imports',
+  'storage',
+  'family',
   'examples',
   'shortcuts',
   'faq',

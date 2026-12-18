@@ -2,14 +2,29 @@
 
 ## Fase actual
 
-| Punto            | Estado                                                                                                                                                                                                   |
-| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Fase             | 05 · Importaciones inteligentes y centro de ayuda                                                                                                                                                        |
-| Versión objetivo | `v0.6.0`                                                                                                                                                                                                 |
-| Desarrollo       | Preparación de archivos y ZIP por partes, destinos confirmados, historial privado y ayuda actualizada. [Ficha de la fase](phase-05-smart-imports.md)                                                     |
-| Pendiente        | Revisión independiente y aprobación. Medición de incorporación de 10.000 y de espacio con un lote grande representativo.                                                                                 |
-| Pruebas          | [Matriz de cierre](phase-05-smart-imports.md#matriz-de-cierre), [mediciones](phase-05-smart-imports.md#mediciones-con-datos-sintéticos) y [capturas](phase-05-smart-imports.md#evidencias-en-navegador). |
-| Siguiente tarea  | Revisar las evidencias y resolver las observaciones de esta fase.                                                                                                                                        |
+| Punto             | Estado                                                                                                                      |
+| ----------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| Fase              | 11.1 · Consolidación definitiva de la biblioteca familiar                                                                   |
+| Objetivo del plan | `v1.0.0` · Primera versión estable de las fases 00–11                                                                       |
+| Desarrollo        | Catálogo central, permisos de carpeta principal, modos de sesión y moderación. [Modelo definitivo](phase-11-final-model.md) |
+| Pruebas           | [Validación focalizada de la fase](phase-11-family-library.md#validación-focalizada)                                        |
+| Pendiente         | Revisión independiente y aprobación del propietario. [Correcciones diferidas](pending-fixes.md)                             |
+
+La [consolidación 00–11](consolidation-00-11.md) registra las correcciones transversales, las mediciones y la restauración coordinada. El [cierre técnico de v1.0.0](release-1.0.0.md) queda para la última revisión independiente y la autorización de publicación.
+
+El [selector de cuentas familiares](phase-11-final-model.md#comprobación-de-una-cuenta-familiar) permite verificar las asignaciones desde la sesión administrativa. La ampliación forma parte de la revisión de la fase 11.1.
+
+El pulido web sobre `be3cc55` se registra en [Consolidación 00–11](consolidation-00-11.md#pulido-web-posterior-a-be3cc55). La fase 11 sigue abierta para revisión y aprobación.
+
+La ampliación de [Lugares](phase-08-places.md#ampliación-en-la-consolidación-0011) forma parte de la consolidación final 00–11. La fase 12 de gestión documental espera la autorización del propietario. Home es la propuesta de fase 13. Android e inteligencia multimedia local quedan para etapas posteriores.
+
+[Puesta en funcionamiento de Lugares](phase-08-places.md#puesta-en-funcionamiento). Reparación del esquema, activación sencilla del mapa detallado y reconocimiento aproximado local.
+
+[Auditoría de coordenadas GPS](phase-08-places.md#integridad-de-coordenadas-gps). Correcciones verificadas con datos sintéticos. Falta revisar las fotografías señaladas en el catálogo del propietario.
+
+El desarrollo funcional web de las fases 00–11 queda presentado para revisión independiente y aprobación. La validación en producción y la evaluación de Android mantienen sus propios pendientes. [Resultado de la consolidación](consolidation-00-11.md#consolidación-final) · [Registro de validaciones pendientes](pending-fixes.md#pendientes-para-después-de-la-consolidación-web)
+
+La [auditoría web posterior](web-audit-00-11.md) añade pruebas de navegador y API aislados, una restauración coordinada con el modelo familiar vigente, mediciones de catálogo a 100.000 registros y las correcciones de acceso, actividad familiar y Nginx. Queda presentada para revisión independiente.
 
 ## Fases anteriores
 
@@ -18,5 +33,17 @@ La base funcional y el diseño se aprobaron en **v0.1.0**. Las fases **00** (con
 La **fase 03** (etiquetas y metadatos, objetivo `v0.4.0`) está **aprobada técnicamente**. El cierre registró 109 pruebas en Docker con PostgreSQL 18, además de formato, lint, tipos y compilación. [Evidencias de la fase 03](phase-03-tags-metadata.md#cierre-técnico)
 
 La **fase 04** (Centro de organización) está **aprobada técnicamente** y la versión local del proyecto es `0.5.0`. La revisión del progreso y la selección masiva comprobó la concurrencia con dos sesiones HTTP y la barra en Chromium. [Evidencias de la fase 04](phase-04-organization.md#cierre-técnico)
+
+La **fase 05** (Importaciones inteligentes y centro de ayuda, objetivo `v0.6.0`) está **aprobada para continuar**. Las validaciones y mejoras diferidas constan en el [registro único](pending-fixes.md). [Evidencias de la fase 05](phase-05-smart-imports.md#matriz-de-cierre)
+
+La **fase 06** (Duplicados y agrupaciones, objetivo `v0.7.0`) está **aprobada para continuar**. [Validación focalizada](phase-06-duplicates.md#validación-focalizada)
+
+La **fase 07** (Búsqueda y exploración, objetivo `v0.8.0`) está **aprobada para continuar**. [Validación focalizada](phase-07-search-explore.md#validación-focalizada)
+
+La **fase 08** (Lugares y mapas, objetivo `v0.9.0`) está **aprobada para continuar**. [Validación focalizada](phase-08-places.md#validación-focalizada)
+
+La **fase 09** (Almacenamiento y conservación, objetivo `v0.10.0`) está **aprobada para continuar**. [Validación focalizada](phase-09-storage.md#validación-focalizada)
+
+La **fase 10** está **aprobada en su validación web mínima**. La auditoría web y el cierre técnico aportan la evidencia adicional para la revisión de estabilidad. [Comprobación de integración](phase-10-web-validation.md) · [Auditoría web](web-audit-00-11.md)
 
 El [plan maestro](master-plan.md#5-plan-maestro-aprobado) conserva el orden y las versiones objetivo. El [índice de fichas](README.md#índice) enlaza el alcance y las evidencias de cada fase.
