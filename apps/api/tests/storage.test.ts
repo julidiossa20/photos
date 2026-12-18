@@ -135,7 +135,7 @@ describe('volumen multimedia', () => {
       MEDIA_VOLUME_ID: settings.volumeId,
     });
     const db = makeDataSource(config);
-    vi.spyOn(db, 'query').mockResolvedValue([]);
+    vi.spyOn(db, 'query').mockResolvedValue([{ family: true }]);
     const { app } = createApp(config, db);
     const response = await request(app).get('/api/v1/ready').expect(503);
     expect(response.body.error.code).toBe('NOT_READY');

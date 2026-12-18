@@ -14,13 +14,15 @@ La base local de desarrollo consultada registraba la migración `FamilyAccess176
 
 Para el selector de cuentas, la prueba HTTP usa PostgreSQL 18 con el rol `photos_app` y compara la misma cuenta en sesión propia y en representación. Cubre galería, búsqueda, favoritos, álbumes, carpetas, aportaciones y solicitudes. Comprueba el rechazo de un contexto anterior, revocación, suspensión, caducidad, atribución de escrituras y bloqueo de los controles de seguridad. En Chromium se compararon navegación y controles, se marcó un favorito visible en la sesión real y se abrió el artículo de Ayuda. El cambio desde el visor conserva un recuerdo autorizado y vuelve a **Fotografías** si se pierde el acceso, también en otra pestaña de la misma sesión. Las capturas usan datos sintéticos. [Selector](../evidence/phase-11/selector-cuenta-familiar.png) · [Visor](../evidence/phase-11/cuenta-familiar-en-visor.png) · [Perfil móvil](../evidence/phase-11/cuenta-familiar-perfil-movil.png)
 
+La fase se integra en Photos v1.0.0. El [cierre técnico](release-1.0.0.md) registra las comprobaciones adicionales de instalación y representación para la última revisión.
+
 ## Historial sustituido
 
 Las secciones siguientes documentan el modelo previo y conservan sus evidencias históricas. Para operar Photos, aplica el [modelo definitivo](phase-11-final-model.md).
 
 ### Alcance
 
-Versión objetivo `v1.1.0`. La validación integral de la fase 10 y las correcciones acumuladas siguen diferidas.
+En la planificación anterior, esta fase tenía como objetivo `v1.1.0`.
 
 | Acción en la biblioteca familiar                  | Administrador | Colaborador | Lector |
 | ------------------------------------------------- | ------------- | ----------- | ------ |

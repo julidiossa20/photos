@@ -135,13 +135,15 @@ El desarrollo seguirá las siguientes fases.
 - [ ] **Fase 07 — v0.8.0 — Búsqueda y exploración.**
 - [ ] **Fase 08 — v0.9.0 — Lugares y mapas.**
 - [ ] **Fase 09 — v0.10.0 — Almacenamiento y conservación.**
-- [ ] **Fase 10 — v1.0.0 — Validación integral y versión web estable.**
+- [ ] **Fase 10 — Validación web integral.**
+- [ ] **Fase 11 — Biblioteca familiar compartida.**
+- [ ] **Photos v1.0.0 — Primera versión estable, cierre de las fases 00–11.**
 
 #### Etapa 2 · Evolución posterior a la versión web estable
 
-- [ ] **Fase 11 — v1.1.0 — Biblioteca familiar compartida.**
-- [ ] **Fase 12 — v1.2.0 — Android.**
-- [ ] **Fase 13 — v1.3.0 — Inteligencia multimedia local.**
+- [ ] **Fase 12 — Gestión documental.**
+- [ ] **Fase 13 propuesta — Home.**
+- [ ] **Posteriores — Android e inteligencia multimedia local.**
 
 Cada casilla se marca tras la aprobación del desarrollo por el usuario. El [seguimiento](progress.md) registra el estado y enlaza las evidencias.
 
@@ -258,7 +260,7 @@ Organizar será el punto de entrada para revisar conjuntos que incorporen las si
 - **06 · Duplicados y agrupaciones**. Revisar duplicados exactos, similares, ráfagas y versiones editadas. Comparar archivos, elegir un representante y actuar sobre el grupo.
 - **07 · Búsqueda y exploración**. Abrir filtros combinados, álbumes inteligentes y procedencias en Organizar. Incluir capturas de pantalla y otros tipos cuando los datos permitan identificarlos de forma fiable.
 - **09 · Almacenamiento y conservación**. Revisar archivos grandes y problemas de integridad en originales o derivados. Conservar el estado de revisión al exportar en formato portable.
-- **13 · Inteligencia multimedia local**. Incorporar sugerencias sobre calidad, desenfoque, contenido, personas, documentos, eventos y recuerdos a la misma revisión.
+- **Etapa posterior · Inteligencia multimedia local**. Incorporar sugerencias sobre calidad, desenfoque, contenido, personas, documentos, eventos y recuerdos a la misma revisión.
 
 ### Fase 05 — Importaciones inteligentes
 
@@ -407,9 +409,17 @@ Utilizar una cantidad representativa de archivos físicos sin generar cientos de
 
 Objetivo: operar un único catálogo familiar con cuentas individuales, autorización por carpeta principal, aportaciones revisadas y solicitudes de eliminación. El administrador comienza en Mi perfil y activa el modo Administrador para gestionar toda la biblioteca.
 
-La [ficha de fase](phase-11-family-library.md) conserva los antecedentes. Las decisiones aprobadas de la fase 11.1 se detallan en el [modelo definitivo](phase-11-final-model.md). La [consolidación de las fases web](consolidation-00-11.md) reúne las evidencias de preparación para Android. La revisión de esta fase precede a la autorización de Android.
+La [ficha de fase](phase-11-family-library.md) conserva los antecedentes. Las decisiones aprobadas de la fase 11.1 se detallan en el [modelo definitivo](phase-11-final-model.md). La [consolidación de las fases web](consolidation-00-11.md) y el [cierre técnico de v1.0.0](release-1.0.0.md) reúnen la evidencia para la última revisión independiente.
 
-### Fase 12 — Android
+### Fase 12 — Gestión documental
+
+Organizar y conservar documentos en Photos. El alcance, los formatos y el flujo de trabajo se definirán después de autorizar la fase.
+
+### Fase 13 propuesta — Home
+
+La propuesta queda para revisión después de la fase documental. Su objetivo y alcance requieren aprobación.
+
+### Posterior — Android
 
 Objetivo: incorporar automáticamente nuevos recuerdos desde dispositivos móviles.
 
@@ -425,9 +435,9 @@ Alcance:
 - Reproducción y descarga.
 - Pruebas en dispositivos reales.
 
-Esta fase se desarrollará después de estabilizar la aplicación web y definir la biblioteca familiar.
+El trabajo de Android queda para una etapa posterior.
 
-### Fase 13 — Inteligencia multimedia local
+### Posterior — Inteligencia multimedia local
 
 Objetivo: facilitar la organización mediante procesamiento inteligente.
 
@@ -558,7 +568,7 @@ Usa la [lista de comprobación por fase](README.md#lista-de-comprobación-por-fa
 
 ## 8. Política de versionado
 
-Las versiones objetivo sirven para planificar. El usuario administra [el versionado y la publicación](../versioning.md). La primera versión web estable es v1.0.0 y requiere cumplir los criterios de la fase 10. Cualquier cambio de alcance, orden o numeración requiere aprobación del usuario.
+Las versiones objetivo sirven para planificar. El usuario administra [el versionado y la publicación](../versioning.md). La primera versión web estable, v1.0.0, cierra las fases 00–11. La revisión independiente y la autorización del propietario preceden a la publicación y al comienzo de la fase 12.
 
 ## 9. Diseño visual
 

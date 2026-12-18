@@ -37,6 +37,8 @@ El selector **Modo de acceso** aparece en las cuentas administradoras. **Mi perf
 
 En **Perfil** verás los datos del familiar. Los controles de contraseña y sesiones se reservan para la cuenta autenticada. El cambio de modo afecta a tu sesión de Photos y conserva las sesiones del familiar en sus dispositivos.
 
+Al volver a **Administrador**, abre **Centro de control → Historial** para consultar las acciones realizadas en representación. Cada entrada indica qué se hizo, quién realizó el cambio y para qué cuenta.
+
 ![Búsqueda y confirmación de una cuenta familiar desde el selector de acceso](../evidence/web-audit/selector-escritorio-claro.png)
 
 Desde **Centro de control**, abre **Usuarios**, busca por nombre o correo y elige una cuenta. En **General** puedes ver el estado y el último acceso o cambiar el rol de una cuenta elegible. En **Permisos** puedes editar las carpetas principales y ver una muestra y el total de fotos y vídeos disponibles en **Mi perfil** para esa persona. **Seguridad** reúne contraseñas temporales, cierre de sesiones y suspensión.

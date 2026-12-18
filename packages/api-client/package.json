@@ -1,6 +1,6 @@
 {
   "name": "@photos/api-client",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
   "type": "module",
   "exports": {
@@ -10,6 +10,6 @@
     }
   },
   "dependencies": {
-    "@photos/shared": "0.1.0"
+    "@photos/shared": "1.0.0"
   }
 }

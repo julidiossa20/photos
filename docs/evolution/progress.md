@@ -5,18 +5,18 @@
 | Punto             | Estado                                                                                                                      |
 | ----------------- | --------------------------------------------------------------------------------------------------------------------------- |
 | Fase              | 11.1 · Consolidación definitiva de la biblioteca familiar                                                                   |
-| Objetivo del plan | `v1.1.0`                                                                                                                    |
+| Objetivo del plan | `v1.0.0` · Primera versión estable de las fases 00–11                                                                       |
 | Desarrollo        | Catálogo central, permisos de carpeta principal, modos de sesión y moderación. [Modelo definitivo](phase-11-final-model.md) |
 | Pruebas           | [Validación focalizada de la fase](phase-11-family-library.md#validación-focalizada)                                        |
 | Pendiente         | Revisión independiente y aprobación del propietario. [Correcciones diferidas](pending-fixes.md)                             |
 
-La [consolidación 00–11](consolidation-00-11.md) registra las correcciones transversales, las mediciones y la restauración coordinada. La revisión de la fase precede a la autorización de Android.
+La [consolidación 00–11](consolidation-00-11.md) registra las correcciones transversales, las mediciones y la restauración coordinada. El [cierre técnico de v1.0.0](release-1.0.0.md) queda para la última revisión independiente y la autorización de publicación.
 
 El [selector de cuentas familiares](phase-11-final-model.md#comprobación-de-una-cuenta-familiar) permite verificar las asignaciones desde la sesión administrativa. La ampliación forma parte de la revisión de la fase 11.1.
 
 El pulido web sobre `be3cc55` se registra en [Consolidación 00–11](consolidation-00-11.md#pulido-web-posterior-a-be3cc55). La fase 11 sigue abierta para revisión y aprobación.
 
-La ampliación de [Lugares](phase-08-places.md#ampliación-en-la-consolidación-0011) forma parte de la consolidación final 00–11. La revisión de la fase 11 sigue siendo la entrada a Android.
+La ampliación de [Lugares](phase-08-places.md#ampliación-en-la-consolidación-0011) forma parte de la consolidación final 00–11. La fase 12 de gestión documental espera la autorización del propietario. Home es la propuesta de fase 13. Android e inteligencia multimedia local quedan para etapas posteriores.
 
 [Puesta en funcionamiento de Lugares](phase-08-places.md#puesta-en-funcionamiento). Reparación del esquema, activación sencilla del mapa detallado y reconocimiento aproximado local.
 
@@ -44,6 +44,6 @@ La **fase 08** (Lugares y mapas, objetivo `v0.9.0`) está **aprobada para contin
 
 La **fase 09** (Almacenamiento y conservación, objetivo `v0.10.0`) está **aprobada para continuar**. [Validación focalizada](phase-09-storage.md#validación-focalizada)
 
-La **fase 10** está **aprobada en su validación web mínima**. La validación integral y la declaración de estabilidad siguen diferidas. [Comprobación de integración](phase-10-web-validation.md)
+La **fase 10** está **aprobada en su validación web mínima**. La auditoría web y el cierre técnico aportan la evidencia adicional para la revisión de estabilidad. [Comprobación de integración](phase-10-web-validation.md) · [Auditoría web](web-audit-00-11.md)
 
 El [plan maestro](master-plan.md#5-plan-maestro-aprobado) conserva el orden y las versiones objetivo. El [índice de fichas](README.md#índice) enlaza el alcance y las evidencias de cada fase.

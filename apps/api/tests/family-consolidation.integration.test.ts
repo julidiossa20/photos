@@ -10,6 +10,7 @@ import { createApp } from '../src/app.js';
 import { readConfig } from '../src/config/env.js';
 import { makeDataSource } from '../src/database/data-source.js';
 import { LocalMapRecognition1760000029000 } from '../src/database/migrations/1760000029000-local-map-recognition.js';
+import { lockFamily } from '../src/modules/family/scope.js';
 import { registerOriginal } from '../src/modules/media/catalog.js';
 import { processNextGeocode } from '../src/modules/media/geocoding.js';
 import { reviewGpsBatch } from '../src/modules/media/gps-repair.js';
@@ -66,21 +67,25 @@ it.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
         'DO $role$ BEGIN CREATE ROLE photos_app; EXCEPTION WHEN duplicate_object THEN NULL; END $role$',
       );
       await migrateTestDatabase(db);
-      const deployment = await readFile(
-        new URL('../../../docs/deployment.md', import.meta.url),
+      const grants = await readFile(
+        new URL(
+          '../../../infrastructure/postgres/photos-app-grants.sql',
+          import.meta.url,
+        ),
         'utf8',
       );
-      const grants = deployment.match(
-        /GRANT USAGE ON SCHEMA public TO photos_app;[\s\S]*?(?=\\q)/,
-      )?.[0];
-      if (!grants)
-        throw new Error('Faltan las concesiones publicadas de photos_app.');
-      await db.query(grants);
       await restricted.initialize();
+      const { app } = createApp(config, restricted);
+      await request(app).get(`${prefix}/ready`).expect(503);
+      await db.query(grants);
+      await request(app).get(`${prefix}/ready`).expect(200);
       expect(await restricted.query('SELECT current_user AS role')).toEqual([
         { role: 'photos_app' },
       ]);
-      const { app } = createApp(config, restricted);
+      await db.query('REVOKE USAGE ON SCHEMA family_scope FROM photos_app');
+      await request(app).get(`${prefix}/ready`).expect(503);
+      await db.query(grants);
+      await request(app).get(`${prefix}/ready`).expect(200);
       const create = async (name: string) => {
         const agent = request.agent(app);
         const credentials = {
@@ -330,6 +335,86 @@ it.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
           ['represented_write PATCH %'],
         ),
       ).toEqual([{ actor_id: admin.id, target_id: first.id }]);
+      await admin.agent
+        .post(`${prefix}/auth/sessions/${randomUUID()}/revoke`)
+        .set(represented)
+        .expect(403);
+      const { body: representedFolder } = await admin.agent
+        .post(`${prefix}/albums/folders`)
+        .set(represented)
+        .send({ name: 'Carpeta en representación', folderId: left })
+        .expect(201);
+      await admin.agent
+        .post(`${prefix}/albums/folders`)
+        .set(represented)
+        .send({ name: 'Fuera del permiso Organizar', folderId: right })
+        .expect(403);
+      const { body: representedAlbum } = await admin.agent
+        .post(`${prefix}/albums`)
+        .set(represented)
+        .send({
+          name: 'Álbum en representación',
+          folderId: representedFolder.id,
+        })
+        .expect(201);
+      await admin.agent
+        .post(`${prefix}/albums/${representedAlbum.id}/items`)
+        .set(represented)
+        .send({ action: 'add', ids: [photo] })
+        .expect(204);
+      await admin.agent
+        .patch(`${prefix}/albums/folders/${representedFolder.id}`)
+        .set(represented)
+        .send({ name: 'Carpeta reorganizada' })
+        .expect(204);
+      await admin.agent
+        .patch(`${prefix}/albums/${representedAlbum.id}`)
+        .set(represented)
+        .send({ name: 'Álbum reorganizado' })
+        .expect(200);
+      await first.agent
+        .get(`${prefix}/albums/${representedAlbum.id}`)
+        .expect(200)
+        .expect(({ body }) => expect(body.name).toBe('Álbum reorganizado'));
+      await second.agent
+        .get(`${prefix}/albums/${representedAlbum.id}`)
+        .expect(404);
+      const uploadId = randomUUID();
+      await admin.agent
+        .post(`${prefix}/media/upload`)
+        .set(represented)
+        .set('Content-Type', 'application/octet-stream')
+        .set('X-Photos-Filename', 'representacion.png')
+        .set('X-Photos-Upload-Id', uploadId)
+        .send(image)
+        .expect(202);
+      const sha256 = createHash('sha256').update(image).digest('hex');
+      expect(
+        await db.query(
+          'SELECT user_id, sha256, state FROM family_contributions WHERE source_key = $1',
+          [`upload:${uploadId}`],
+        ),
+      ).toEqual([{ user_id: first.id, sha256, state: 'pending' }]);
+      expect(
+        await db.query(
+          'SELECT actor_id, target_id FROM family_admin_history WHERE action = ANY($1)',
+          [
+            [
+              'represented_write POST /api/v1/media/upload',
+              'represented_write POST /api/v1/albums/folders',
+              'represented_write POST /api/v1/albums/',
+              `represented_write POST /api/v1/albums/${representedAlbum.id}/items`,
+              `represented_write PATCH /api/v1/albums/folders/${representedFolder.id}`,
+              `represented_write PATCH /api/v1/albums/${representedAlbum.id}`,
+            ],
+          ],
+        ),
+      ).toEqual(
+        Array.from({ length: 6 }, () => ({
+          actor_id: admin.id,
+          target_id: first.id,
+        })),
+      );
       const otherAdminSession = request.agent(app);
       await otherAdminSession
         .post(`${prefix}/auth/web/login`)
@@ -352,7 +437,49 @@ it.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
         [{ id: left, level: 'organize' }],
         otherAdminSession,
       );
-      await select(asFirst.contextId, second.id);
+      const [{ id: libraryId }] = await db.query(
+        'SELECT id FROM libraries WHERE personal_owner IS NULL',
+      );
+      const gate = db.createQueryRunner();
+      await gate.startTransaction();
+      const waiting = async (count: number) => {
+        await vi.waitFor(
+          async () => {
+            const [locks] = await db.query(
+              `SELECT count(*)::integer AS total FROM pg_stat_activity
+             WHERE datname=current_database() AND wait_event_type='Lock' AND wait_event='advisory'`,
+            );
+            expect(locks.total).toBe(count);
+          },
+          { timeout: 5000 },
+        );
+      };
+      try {
+        await lockFamily(gate.manager, libraryId);
+        const switching = admin.agent
+          .patch(`${prefix}/family/mode`)
+          .set(represented)
+          .send({ admin: false, userId: second.id })
+          .then((response) => response);
+        await waiting(1);
+        const writing = admin.agent
+          .patch(`${prefix}/media/${photo}`)
+          .set(represented)
+          .send({ favorite: false })
+          .then((response) => response);
+        await waiting(2);
+        await gate.commitTransaction();
+        const [changed, stale] = await Promise.all([switching, writing]);
+        expect(changed.status).toBe(204);
+        expect(stale.status).toBe(409);
+        expect(
+          (await first.agent.get(`${prefix}/media?view=favorites`).expect(200))
+            .body.items,
+        ).toHaveLength(1);
+      } finally {
+        if (gate.isTransactionActive) await gate.rollbackTransaction();
+        await gate.release();
+      }
       const asSecond = await state();
       await admin.agent
         .get(`${prefix}/albums/${album}`)

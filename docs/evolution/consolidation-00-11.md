@@ -44,7 +44,7 @@ Chromium recorrió la biblioteca con datos sintéticos en modo Administrador, Mi
 
 La suite focalizada de autenticación, familia y catálogo pasó 54 pruebas con PostgreSQL 18. El caso familiar usa las concesiones publicadas de `photos_app` y comprueba el rechazo de una contraseña corta en la promoción, la revocación de una vista previa y la autorización de las pestañas. La restauración portable recuperó tanto el historial previo de metadatos como el evento de agrupación añadido en este pulido.
 
-Los criterios que requieren seguimiento se mantienen en el [registro único](pending-fixes.md). La revisión de la fase 11 precede a la autorización de Android.
+Los criterios que requieren seguimiento se mantienen en el [registro único](pending-fixes.md). La planificación vigente organiza los trabajos posteriores a v1.0.0. [Plan maestro](master-plan.md#5-plan-maestro-aprobado)
 
 ## Lugares y calidad posterior a 4ecfe6d
 

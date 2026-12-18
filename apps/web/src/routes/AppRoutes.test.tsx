@@ -881,7 +881,22 @@ describe('Rutas iniciales', () => {
           lastAccess: null,
         },
       ],
-      history: [],
+      history: [
+        {
+          id: 'history-upload',
+          action: 'represented_write POST /api/v1/media/upload',
+          createdAt: expiresAt,
+          actor: 'Ada Administradora',
+          target: 'Mariana',
+        },
+        {
+          id: 'history-organize',
+          action: 'represented_write POST /api/v1/family/albums/audit-id/items',
+          createdAt: expiresAt,
+          actor: 'Ada Administradora',
+          target: 'Mariana',
+        },
+      ],
     });
     vi.spyOn(api, 'familyTree').mockResolvedValue({
       folders: [],
@@ -957,6 +972,18 @@ describe('Rutas iniciales', () => {
     });
     await act(() => pending.resolve());
     expect(await screen.findByText(/Contraseña guardada/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('tab', { name: 'Historial' }));
+    expect(
+      screen.getByText(
+        'Aportación enviada en representación · Ada Administradora → Mariana',
+      ),
+    ).toBeTruthy();
+    expect(
+      screen.getByText(
+        'Contenido de álbum organizado en representación · Ada Administradora → Mariana',
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByText(/\/api\/v1|audit-id/)).toBeNull();
   });
 
   it('prepara un archivo desde la biblioteca y lo incorpora solo al confirmar', async () => {

@@ -18,8 +18,11 @@ Este directorio recoge los requisitos, decisiones y evidencias de la evolución 
 - [11 · Biblioteca familiar compartida](phase-11-family-library.md)
 - [11.1 · Modelo definitivo de la biblioteca familiar](phase-11-final-model.md)
 - [Consolidación de las fases 00–11](consolidation-00-11.md)
-- [12 · Android](phase-12-android.md)
-- [13 · Inteligencia multimedia local](phase-13-local-intelligence.md)
+- [Cierre técnico de Photos v1.0.0](release-1.0.0.md)
+- [12 · Gestión documental](master-plan.md#fase-12--gestión-documental)
+- [13 propuesta · Home](master-plan.md#fase-13-propuesta--home)
+- [Posterior · Android](phase-12-android.md)
+- [Posterior · Inteligencia multimedia local](phase-13-local-intelligence.md)
 
 ## Cómo retomar el trabajo
 

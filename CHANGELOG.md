@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 1.0.0 · Pendiente de publicación
+
+- Primera versión web estable de Photos. Reúne las fases 00–11.
+- La instalación crea el rol restringido antes de migrar y aplica las mismas concesiones explícitas en instalaciones nuevas y existentes. Disponibilidad comprueba el esquema familiar y el acceso de la API.
+- El historial administrativo describe en español las aportaciones, los favoritos y la organización realizada en representación.
+- CI verifica los cambios en `develop` y `main`, además de las solicitudes de cambio.
+
 - El cambio obligatorio de contraseña temporal usa el mismo diseño que el acceso. La actividad familiar distingue sus pestañas y admite navegación por teclado. El selector muestra el nombre completo de la cuenta representada, también en móvil.
 - Álbumes y Perfil se cargan al entrar en sus vistas. El ensayo sintético de recuperación verifica el catálogo familiar vigente y el permiso heredado del álbum restaurado.
 - Nginx aplica el mismo límite de 32 KiB que la API a la edición masiva de metadatos.

@@ -2,7 +2,7 @@
 
 ## Alcance
 
-El cierre mínimo comprueba un recorrido integrado en la web. La validación integral del [plan maestro](master-plan.md#5-plan-maestro-aprobado) se retoma después de la fase 11. La estabilidad de `v1.0.0` queda pendiente de esa validación.
+El cierre mínimo comprueba un recorrido integrado en la web. Las comprobaciones posteriores de la versión estable se documentan en la [auditoría web](web-audit-00-11.md) y en el [cierre técnico de v1.0.0](release-1.0.0.md).
 
 Se reutilizan los resultados vigentes de formato, tipos, compilación y restauración de la [fase 09](phase-09-storage.md#validación-focalizada).
 
