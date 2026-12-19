@@ -2,6 +2,24 @@ import type { HelpArticle, HelpElement, HelpNode } from './helpTypes.ts';
 
 export const helpGoals = [
   {
+    title: 'Asignar acceso a una aplicación',
+    icon: 'settings',
+    article: 'authentication',
+    anchor: 'asignar-aplicaciones',
+  },
+  {
+    title: 'Planificar las comidas de la semana',
+    icon: 'calendar',
+    article: 'home',
+    anchor: 'planificar-comidas',
+  },
+  {
+    title: 'Guardar documentos',
+    icon: 'upload',
+    article: 'documents',
+    anchor: 'subir-e-importar-documentos',
+  },
+  {
     title: 'Administrar cuentas familiares',
     icon: 'settings',
     article: 'family',

@@ -36,8 +36,15 @@ const watch = spawn(
     stdio: 'inherit',
   },
 );
-
-for (const child of [web, watch]) {
+const frontends = ['documents', 'auth', 'home'].map((name) =>
+  spawn(
+    process.execPath,
+    [process.env.npm_execpath, 'run', 'dev', '-w', `@photos/${name}-web`],
+    { stdio: 'inherit' },
+  ),
+);
+const children = [web, ...frontends, watch];
+for (const child of children) {
   child.once('error', (error) => {
     console.error(error.message);
     stop(1);
@@ -48,7 +55,7 @@ for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => stop(0));
 
 function stop(code) {
   process.exitCode ??= code;
-  for (const child of [web, watch]) {
+  for (const child of children) {
     if (child.exitCode === null && child.signalCode === null) child.kill();
   }
 }

@@ -34,6 +34,9 @@ import { LoginThrottle1760000027000 } from './migrations/1760000027000-login-thr
 import { MapSettings1760000028000 } from './migrations/1760000028000-map-settings.js';
 import { LocalMapRecognition1760000029000 } from './migrations/1760000029000-local-map-recognition.js';
 import { FamilySessionContext1760000030000 } from './migrations/1760000030000-family-session-context.js';
+import { Documents1760000031000 } from './migrations/1760000031000-documents.js';
+import { ApplicationAccess1760000032000 } from './migrations/1760000032000-application-access.js';
+import { Home1760000033000 } from './migrations/1760000033000-home.js';
 
 export function makeDataSource(
   config: Pick<Config, 'DATABASE_URL' | 'DB_POOL_MAX'>,
@@ -79,6 +82,9 @@ export function makeDataSource(
       MapSettings1760000028000,
       LocalMapRecognition1760000029000,
       FamilySessionContext1760000030000,
+      Documents1760000031000,
+      ApplicationAccess1760000032000,
+      Home1760000033000,
     ],
   });
 }

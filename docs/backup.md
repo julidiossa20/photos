@@ -32,7 +32,11 @@ Al finalizar, comprueba los álbumes, el historial y Papelera. El worker genera 
 
 ## Copia coordinada
 
-1. Detén la entrada de escritura, los importadores y el worker. Mantén PostgreSQL disponible para el dump.
+La copia coordinada conserva Photos y Documents, incluidas las cuentas, permisos, aportaciones, solicitudes, historial, texto indexado y estados. Un original compartido aparece una sola vez en el volumen. El formato portable v1 sigue siendo una exportación de Photos y conserva su lector y restauración.
+
+Authentication y Home se recuperan con el mismo dump. Conserva el esquema `home` y las asignaciones `application_access` junto a las tablas históricas. Verifica los pagos vinculados y las asignaciones documentales tras restaurar y antes de reabrir el acceso. El ensayo integral con los datos de Home queda pendiente.
+
+1. Detén la entrada de escritura, los importadores, el worker y `document-renderer`. Mantén PostgreSQL disponible para el dump.
 2. Usa `pg_dump --format=custom` con el rol de respaldo. En Windows, escribe el archivo dentro del contenedor antes de copiarlo para preservar su formato binario. [Comandos PostgreSQL](database.md#respaldo-y-restauración).
 3. Copia el volumen privado completo desde su montaje. Conserva propietario, permisos y el marcador `.photos-volume`. Guarda el dump, el volumen y la configuración de esa misma captura. Protege las copias con cifrado y conserva al menos una copia en otro disco.
 4. Genera hashes de los artefactos de respaldo y guarda una exportación verificada de las bibliotecas que quieras contrastar después de restaurar.
@@ -43,6 +47,8 @@ Al finalizar, comprueba los álbumes, el historial y Papelera. El worker genera 
 2. Ejecuta `storage check`, comprueba `/api/v1/ready` y exporta una biblioteca restaurada. Comprueba SHA-256 de originales, metadatos, membresías y referencias de importación contra la copia verificada.
 3. Prueba inicio de sesión, miniaturas, reproducción y una descarga autenticada. Puedes ejecutar `processing retry <propietario> <id>` y el worker para regenerar derivados.
 4. Para una recuperación de producción, rota el secreto JWT y revoca las sesiones recuperadas antes de admitir tráfico. Haz este cambio en la instalación restaurada. Documenta el tiempo de recuperación y el estado del respaldo antes de retirar una copia anterior.
+
+Tras recuperar una copia anterior a Documents, aplica las migraciones y concesiones antes de arrancar la API nueva. Para regenerar vistas y texto documental de una biblioteca restaurada ejecuta `node apps/api/dist/modules/processing/cli.js retry-documents UUID_BIBLIOTECA` con el worker detenido y luego arráncalo. El volumen temporal `document-jobs` puede empezar vacío. Una tarea restaurada que figure en curso volverá a estar disponible para reintento tras vencer su plazo.
 
 ### Ensayo reproducible con datos sintéticos
 

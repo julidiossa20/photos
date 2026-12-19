@@ -1283,6 +1283,9 @@ it.skipIf(!url)(
       'FamilyRuntimeCleanup1760000025000',
       'FamilyVisibilitySets1760000026000',
       'FamilySessionContext1760000030000',
+      'Documents1760000031000',
+      'ApplicationAccess1760000032000',
+      'Home1760000033000',
     ]);
     const before = makeDataSource(config).setOptions({
       migrations: db.migrations

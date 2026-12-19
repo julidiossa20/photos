@@ -103,8 +103,12 @@ services:
     <<: *api
     mem_limit: 1536m
     profiles: [processing]
+    environment:
+      <<: *api-env
+      DOCUMENT_JOBS_ROOT: /var/lib/photos/document-jobs
     volumes:
       - media:/var/lib/photos/media
+      - document-jobs:/var/lib/photos/document-jobs
     command:
       [
         'node',
@@ -118,6 +122,25 @@ services:
     networks: [data]
     restart: unless-stopped
     stop_grace_period: 45s
+
+  document-renderer:
+    profiles: [processing]
+    build:
+      context: .
+      dockerfile: infrastructure/documents/Dockerfile
+    logging: *log
+    network_mode: none
+    read_only: true
+    security_opt: *security
+    cap_drop: [ALL]
+    cpus: '1.0'
+    mem_limit: 768m
+    pids_limit: 96
+    tmpfs:
+      - /tmp:size=384m,mode=1777,noexec,nosuid,nodev
+    volumes:
+      - document-jobs:/var/lib/photos/document-jobs
+    restart: unless-stopped
 
   web:
     build:
@@ -146,6 +169,7 @@ services:
 volumes:
   db:
   media:
+  document-jobs:
 
 networks:
   data:

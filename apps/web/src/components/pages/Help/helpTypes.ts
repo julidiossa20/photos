@@ -1,5 +1,6 @@
 export const helpArticleIds = [
   'account',
+  'authentication',
   'library',
   'places',
   'albums',
@@ -8,6 +9,8 @@ export const helpArticleIds = [
   'imports',
   'storage',
   'family',
+  'documents',
+  'home',
   'examples',
   'shortcuts',
   'faq',

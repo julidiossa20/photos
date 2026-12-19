@@ -1,0 +1,193 @@
+.home-header {
+  padding: var(--space-3) clamp(1rem, 4vw, 2.5rem);
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+}
+.home-header,
+.home-actions,
+.home-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+.home-header strong {
+  font-size: 1.2rem;
+}
+.home-nav {
+  display: flex;
+  overflow-x: auto;
+  gap: var(--space-2);
+  background: var(--surface);
+  padding: var(--space-2) clamp(1rem, 4vw, 2.5rem);
+  border-bottom: 1px solid var(--border);
+}
+.home-nav a {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  white-space: nowrap;
+  gap: var(--space-2);
+  padding-inline: var(--space-3);
+  color: var(--text-primary);
+  text-decoration: none;
+  border-radius: var(--radius-small);
+}
+.home-nav a:hover,
+.home-nav a[aria-current] {
+  background: var(--primary-subtle);
+  color: var(--on-primary-subtle);
+}
+.home-main {
+  width: min(100%, 83rem);
+  margin-inline: auto;
+  padding: clamp(1rem, 3vw, 2.5rem);
+}
+.home-panels {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+  gap: var(--space-4);
+  align-items: start;
+}
+.home-section,
+.home-fields {
+  display: grid;
+  gap: var(--space-3);
+}
+.home-section {
+  margin-block: var(--space-4);
+}
+.home-fields > label:not(.home-check) {
+  display: grid;
+  gap: var(--space-1);
+}
+.home-fields :is(select, textarea) {
+  width: 100%;
+}
+.home-fields textarea {
+  min-height: 6rem;
+  resize: vertical;
+}
+.home-check {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.home-toolbar {
+  margin-block-end: var(--space-3);
+}
+.home-toolbar h1,
+.home-toolbar h2,
+.home-card h3 {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.home-card {
+  min-width: 0;
+}
+.home-card > p {
+  overflow-wrap: anywhere;
+}
+.home-card img {
+  width: 100%;
+  height: 10rem;
+  object-fit: cover;
+  border-radius: var(--radius-small);
+}
+.home-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr));
+  gap: var(--space-3);
+}
+.home-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.home-list li {
+  padding: var(--space-2) 0;
+  border-bottom: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
+.home-muted {
+  color: var(--text-secondary);
+}
+.home-value {
+  font-size: clamp(1.25rem, 3vw, 2rem);
+  font-weight: 680;
+  overflow-wrap: anywhere;
+}
+.home-metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: var(--space-3);
+}
+.home-metrics dt {
+  color: var(--text-secondary);
+}
+.home-metrics dd {
+  margin: 0;
+}
+.home-checklist .home-bought {
+  text-decoration: line-through;
+  color: var(--text-secondary);
+}
+.home-ingredients {
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: var(--space-3);
+}
+.home-ingredient {
+  display: grid;
+  grid-template-columns: 2fr repeat(3, 1fr);
+  gap: var(--space-2);
+  margin-block-end: var(--space-3);
+}
+.home-ingredient button {
+  grid-column: 1 / -1;
+  justify-self: start;
+}
+.home-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: start;
+}
+.home-table :is(th, td) {
+  padding: var(--space-2);
+  border-bottom: 1px solid var(--border);
+}
+.home-money-warning {
+  color: var(--danger);
+}
+.home-money-near {
+  color: var(--warning);
+}
+.home-calendar {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: var(--space-2);
+}
+.home-calendar article {
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-small);
+  min-height: 5rem;
+  background: var(--surface);
+}
+.home-calendar h3 {
+  margin: 0 0 var(--space-2);
+}
+@media (max-width: 600px) {
+  .home-ingredient {
+    grid-template-columns: 1fr 1fr;
+  }
+  .home-header > .home-actions {
+    justify-content: flex-start;
+  }
+  .home-calendar {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+  }
+}

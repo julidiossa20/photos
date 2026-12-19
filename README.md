@@ -2,6 +2,8 @@
 
 Photos es una biblioteca personal de fotos y vídeos que puedes alojar en tu equipo.
 
+El monorepo incorpora Authentication para el acceso común, Documents para el archivo documental y Home para la organización doméstica. Entra por `/auth/` en el mismo origen para elegir entre las aplicaciones autorizadas. El desarrollo de Documents y Home queda pendiente de validación integral. [Arquitectura](docs/architecture.md) · [Guía de usuario](docs/user-guide/README.md)
+
 El [cierre técnico de Photos v1.0.0](docs/evolution/release-1.0.0.md) reúne la preparación de la primera versión web estable y las comprobaciones previas a su publicación.
 
 ## Qué abrir en el portátil
@@ -23,7 +25,7 @@ npm ci
 npm run dev
 ```
 
-Entra en `http://localhost:5173`. Vite actualiza React al guardar. Docker recompila y reinicia la API y el worker cuando guardas cambios en el backend. PostgreSQL corre en Docker en tu portátil. El comando prepara `.env` si falta y aplica las migraciones al arrancar. Si cambias `.env`, vuelve a ejecutar `npm run dev`.
+Entra en `http://localhost:5173/auth/`. El proxy de desarrollo sirve las cuatro interfaces desde ese origen. Vite actualiza React al guardar. Docker recompila y reinicia la API y el worker cuando guardas cambios en el backend. PostgreSQL corre en Docker en tu portátil. El comando prepara `.env` si falta y aplica las migraciones al arrancar. Si cambias `.env`, vuelve a ejecutar `npm run dev`.
 
 Si Vite indica que el puerto 5173 ya está en uso, cierra la sesión anterior de Photos y vuelve a arrancar.
 

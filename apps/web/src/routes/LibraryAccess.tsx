@@ -1,6 +1,6 @@
 import type { FamilyStatus } from '@photos/shared';
 import { useEffect, useState } from 'react';
-import { Outlet } from 'react-router-dom';
+import { Outlet, useLocation } from 'react-router-dom';
 import { Button } from '../components/core/Button';
 import { Feedback } from '../components/core/Feedback';
 import { FamilyContext } from '../components/pages/Library/familyState';
@@ -15,6 +15,7 @@ import {
 } from '../services/api';
 
 export function LibraryAccess() {
+  const { pathname } = useLocation();
   const [status, setStatus] = useState<FamilyStatus>();
   const [error, setError] = useState('');
   const [attempt, retry] = useState(0);
@@ -104,6 +105,17 @@ export function LibraryAccess() {
       </main>
     );
   if (!status) return <Feedback>Consultando el acceso familiar…</Feedback>;
+  if (
+    /^\/(?:library|dashboard)(?:\/|$)/.test(pathname) &&
+    status.applications &&
+    !status.applications.includes('photos')
+  )
+    return (
+      <main>
+        <Feedback>Esta cuenta no tiene acceso a Photos.</Feedback>
+        <a href="/auth/">Ver las aplicaciones disponibles</a>
+      </main>
+    );
   return (
     <FamilyContext.Provider value={status}>
       <Outlet

@@ -1,0 +1,28 @@
+﻿{
+  "name": "@photos/ui",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./Button": "./src/Button.tsx",
+    "./Panel": "./src/Panel.tsx",
+    "./InputField": "./src/InputField.tsx",
+    "./Dialog": "./src/Dialog.tsx",
+    "./Feedback": "./src/Feedback.tsx",
+    "./AppSwitcher": "./src/AppSwitcher.tsx",
+    "./Avatar": "./src/Avatar.tsx",
+    "./PasswordChangeForm": "./src/PasswordChangeForm.tsx",
+    "./AccountSessions": "./src/AccountSessions.tsx",
+    "./useAppearance": "./src/useAppearance.ts",
+    "./Icon": "./src/Icon.tsx",
+    "./IconButton": "./src/IconButton.tsx",
+    "./theme.css": "./src/theme.css"
+  },
+  "dependencies": {
+    "@photos/shared": "1.0.0"
+  },
+  "peerDependencies": {
+    "react": "^19.2.0",
+    "react-router-dom": "^7.9.0"
+  }
+}

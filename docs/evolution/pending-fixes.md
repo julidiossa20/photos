@@ -2,6 +2,20 @@
 
 Registro único de correcciones y validaciones. Las evidencias y límites constan en la [consolidación 00–11](consolidation-00-11.md).
 
+## Documents
+
+- Medir lotes físicos, escaneos difíciles y documentos con decenas de páginas en el equipo de referencia. Revisar consumo transitorio e impacto en el worker de Photos.
+- Completar la fidelidad de tablas, fuentes y hojas de cálculo, además del recorrido con lector de pantalla y dispositivos físicos.
+- Verificar recuperación física y puesta en funcionamiento con configuración de producción tras la revisión independiente. [Ficha y evidencias de Documents](phase-12-documents.md)
+
+## Authentication y Home
+
+- Validar las migraciones, las concesiones explícitas, el cierre y renovación de sesiones, la revocación en las tres aplicaciones, los enlaces directos y la representación con cambios simultáneos de identidad.
+- Verificar pagos y recurrencia en cierres de mes, importes decimales, copias de menús, listas generadas, referencias cruzadas revocadas y restauración conjunta con datos del hogar.
+- Ejecutar la suite completa, la comprobación de accesibilidad y la revisión visual de los cuatro frontends. Medir carga y recuperación con recursos representativos. [Ficha de Home](phase-13-home.md)
+
+## Photos
+
 | Identificador | Estado                | Evidencia o trabajo pendiente                                                                                                                                                  |
 | ------------- | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | F05-001       | Integrado en F10-003  | Volumen físico y tiempos de incorporación. La matriz medida usa filas sintéticas. Queda la carga de 10.000 originales representativos.                                         |

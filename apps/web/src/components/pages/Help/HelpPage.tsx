@@ -23,7 +23,10 @@ const categories: {
   entries: HelpArticleId[];
 }[] = [
   { title: 'Primeros pasos', icon: 'settings', entries: ['account'] },
+  { title: 'Authentication', icon: 'settings', entries: ['authentication'] },
   { title: 'Biblioteca', icon: 'photos', entries: ['library'] },
+  { title: 'Documents', icon: 'folder', entries: ['documents'] },
+  { title: 'Home', icon: 'calendar', entries: ['home'] },
   {
     title: 'Organización',
     icon: 'albums',
@@ -79,7 +82,7 @@ function HelpIndex() {
       <header className={styles.intro}>
         <PageHeading
           title="¿En qué podemos ayudarte?"
-          description="Busca una respuesta o elige lo que quieres hacer en Photos."
+          description="Busca una respuesta sobre cuentas, recuerdos, documentos o el hogar."
         />
         {/* biome-ignore lint/a11y/useSemanticElements: role remains available in WebViews without the search element. */}
         <form

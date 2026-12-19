@@ -2,6 +2,10 @@
 
 El [README](../README.md#qué-abrir-en-el-portátil) reúne los tres entornos del portátil. Esta guía cubre la actualización del servidor privado y la puesta en marcha de producción.
 
+Nginx sirve Authentication en `/auth/`, Documents en `/documents/`, Home en `/home/` y Photos en sus rutas habituales. Al actualizar desde v1.0.0, prepara una copia coordinada, conserva el rol `photos_app`, aplica las migraciones y vuelve a ejecutar las concesiones publicadas. El perfil `processing` arranca el worker y `document-renderer`. Este último usa un volumen temporal propio y arranca sin red. Sin el perfil, las cargas se guardan y la preparación de vistas y texto queda pendiente. [Procesamiento y límites de Documents](evolution/phase-12-documents.md)
+
+Tras actualizar una instalación, entra en Authentication como administrador para conceder Documents o Home a los familiares que deban usarlos. Usa el Centro de control para las concesiones de carpetas. El acceso a Photos conserva el alcance de la instalación anterior.
+
 ## Servidor privado en Windows
 
 En este portátil, `D:\Server` contiene el portal, Nginx y los complementos de Docker Compose. Desde el portal se administran Photos Dev, Photos de producción y Portainer. El proceso de control arranca al iniciar sesión en Windows con la cuenta propietaria de Docker Desktop.
@@ -82,7 +86,7 @@ Tras preparar el entorno, arranca los servicios. Para actualizar una instalació
 
 ```powershell
 docker compose @prod up -d --wait db
-docker compose @prod stop web api worker
+docker compose @prod stop web api worker document-renderer
 docker compose @prod run --rm --build migrate
 Get-Content -Raw -LiteralPath 'infrastructure/postgres/photos-app-grants.sql' |
   docker compose @prod exec -T db psql -X -v ON_ERROR_STOP=1 -U photos_owner -d photos

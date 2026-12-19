@@ -124,12 +124,24 @@ export default function StoragePage() {
               <Usage
                 label="Originales"
                 item={{
-                  count: data.photographs.count + data.videos.count,
-                  bytes: data.photographs.bytes + data.videos.bytes,
+                  count:
+                    data.photographs.count +
+                    data.videos.count +
+                    (data.documents?.count ?? 0),
+                  bytes:
+                    data.photographs.bytes +
+                    data.videos.bytes +
+                    (data.documents?.bytes ?? 0),
                 }}
               />
               <Usage label="Fotografías" item={data.photographs} />
               <Usage label="Vídeos" item={data.videos} />
+              {data.documents && (
+                <Usage
+                  label="Originales exclusivos de Documents"
+                  item={data.documents}
+                />
+              )}
               {data.derivatives ? (
                 <Usage
                   label="Miniaturas y vistas previas"

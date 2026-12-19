@@ -1,5 +1,7 @@
 import type {
   AccountSession,
+  ApplicationAccount,
+  ApplicationId,
   Album,
   AlbumInput,
   AlbumOrigin,
@@ -310,6 +312,47 @@ export function createApi({
   }
 
   return {
+    applicationAccounts: (signal?: AbortSignal) =>
+      authenticated<ApplicationAccount[]>(
+        '/auth/applications/accounts',
+        {},
+        signal,
+      ),
+    setApplicationAccess: (
+      userId: string,
+      application: ApplicationId,
+      enabled: boolean,
+    ) =>
+      authenticated<void>(
+        `/auth/applications/accounts/${encodeURIComponent(userId)}`,
+        {
+          method: 'PATCH',
+          body: JSON.stringify({ application, enabled }),
+        },
+      ),
+    home<T>(
+      path: '' | `/${string}` | `?${string}`,
+      options: RequestInit = {},
+      signal?: AbortSignal,
+    ) {
+      return authenticated<T>(`/home${path}`, options, signal);
+    },
+    homeLedgerUrl(month: string) {
+      return `${baseUrl}/home/ledger.csv?${new URLSearchParams({ month, ...(familyContext ? { _context: familyContext } : {}) })}`;
+    },
+    documents<T>(
+      path: '' | `/${string}` | `?${string}`,
+      options: RequestInit = {},
+      signal?: AbortSignal,
+    ) {
+      return authenticated<T>(`/documents${path}`, options, signal, 120_000);
+    },
+    documentUrl(id: string, asset: 'original' | `pages/${number}`) {
+      const context = familyContext
+        ? `?_context=${encodeURIComponent(familyContext)}`
+        : '';
+      return `${baseUrl}/documents/${encodeURIComponent(id)}/${asset}${context}`;
+    },
     suspendFamilyRequests() {
       familyRequests.abort();
     },

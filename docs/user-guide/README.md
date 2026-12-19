@@ -17,6 +17,9 @@ En escritorio, abre **Gestionar → Ayuda**. En móvil, abre **Más → Ayuda**.
 | Revisar espacio, integridad, Papelera o copias             | [Almacenamiento y copias](storage.md)                                    |
 | Aportar fotos, solicitar eliminaciones o gestionar accesos | [Biblioteca familiar](family.md)                                         |
 | Resolver una duda rápida                                   | [Preguntas frecuentes](faq.md)                                           |
+| Guardar, buscar o descargar documentos familiares          | [Documentos](documents.md)                                               |
+| Entrar o administrar el acceso a aplicaciones              | [Authentication](authentication.md)                                      |
+| Planificar comidas, compras y cuentas del hogar            | [Home](home.md)                                                          |
 
 Las imágenes de referencia se tomaron en Photos con datos sintéticos. Algunos iconos o detalles visuales pertenecen a versiones anteriores. Sigue los nombres y pasos de esta guía para la interfaz actual.
 

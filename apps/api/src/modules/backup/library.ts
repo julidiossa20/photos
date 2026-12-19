@@ -38,7 +38,7 @@ const rows = [
     'folder',
     `WITH RECURSIVE tree AS (
       SELECT id, parent_id, name, description, created_at, updated_at, 0 AS depth
-      FROM album_folders WHERE owner_id = $1 AND parent_id IS NULL
+      FROM album_folders WHERE owner_id = $1 AND application = 'photos' AND parent_id IS NULL
       UNION ALL
       SELECT folder.id, folder.parent_id, folder.name, folder.description,
         folder.created_at, folder.updated_at, tree.depth + 1

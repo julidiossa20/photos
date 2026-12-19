@@ -1,0 +1,41 @@
+# Documentos
+
+[Volver a la guía](README.md)
+
+Guarda contratos, facturas, certificados y digitalizaciones en la misma cuenta familiar. Abre el selector de aplicaciones y elige **Documents**. Para volver a tus fotos, elige **Photos** en ese mismo menú.
+
+## Subir e importar documentos
+
+1. Abre **Subir** y elige la carpeta de destino. Si administras la biblioteca y aún no hay carpetas, crea una primero.
+2. Selecciona archivos, arrástralos a la zona de carga o elige una carpeta del equipo. Activa la conservación de subcarpetas si tu cuenta puede organizarlas.
+3. Revisa el resultado de cada archivo. Puedes cancelar o reintentar en la misma ventana. Para continuar tras recargar la misma pestaña, abre **Subir** y vuelve a elegir los archivos. La aplicación comprueba las incorporaciones que ya quedaron guardadas.
+
+Para guardar facturas de varios años, elige la carpeta que contiene todos los años y conserva su estructura. Los archivos con el mismo nombre pueden convivir. Los originales idénticos comparten espacio y cada entrada conserva su nombre y su ubicación.
+
+## Organizar documentos
+
+Abre **Carpetas** y usa el botón de nueva carpeta para crear un nivel principal o una subcarpeta. Usa la ruta superior para volver a la carpeta anterior. Abre un documento y elige **Editar datos y destino** para cambiar su nombre, descripción, fecha, etiquetas o ubicación. Usa la selección múltiple para mover o archivar varios documentos.
+
+Pulsa **Añadir a Favoritos** para volver a encontrar un documento desde **Favoritos**. Usa **Archivo** para guardar documentos fuera de la vista principal. El administrador puede mover documentos a **Papelera** y restaurarlos. Los miembros pueden solicitar la retirada de un documento que ven.
+
+## Leer y descargar
+
+Abre un documento para ver su ficha. En un PDF usa los botones de página o las flechas izquierda y derecha cuando la vista previa tiene el foco. Puedes ajustar al ancho, ampliar o entrar en pantalla completa. Las imágenes se muestran en el mismo visor. Los documentos ofimáticos compatibles se convierten localmente para su lectura.
+
+Usa **Descargar original** para guardar el archivo exacto que se subió. Si la vista previa tarda o falla, la descarga sigue disponible con el acceso correspondiente. **Historial** muestra los cambios disponibles. Usa **Tab** para recorrer controles y **Escape** para cerrar un diálogo.
+
+## Buscar dentro de documentos
+
+Escribe un nombre, una etiqueta o una palabra del contenido. Puedes acotar por formato, fecha o tamaño. Por ejemplo, busca «electricidad» para encontrar una factura aunque su nombre sea genérico. El sistema lee PDF de texto, documentos ofimáticos y digitalizaciones en español e inglés. La preparación tarda más en documentos largos o escaneados y la calidad depende de la imagen.
+
+## Dar acceso a la familia
+
+Primero concede Documents a la cuenta desde [Authentication](authentication.md#asignar-aplicaciones). Después, en **Centro de control**, asigna **Consultar** u **Organizar** a una carpeta principal de Documents. La asignación se aplica a sus subcarpetas. Consultar permite ver y descargar documentos publicados. Organizar también permite gestionar el contenido de esa rama.
+
+Las aportaciones de familiares pasan por revisión. En **Mis aportaciones** puedes consultar el envío. El administrador puede aprobarlo o rechazarlo en **Aportaciones pendientes**. Antes de mover un documento sensible, comprueba quién tiene acceso a la carpeta de destino. Cierra sesión al terminar en un equipo compartido.
+
+## Formatos y recuperación
+
+Se admiten PDF, JPEG, PNG, TXT, CSV, DOCX, XLSX, PPTX, ODT, ODS y ODP. Los archivos de texto y CSV se conservan para descarga y se pueden buscar por contenido. El límite general es de 50 MiB por documento y el de TXT y CSV es de 8 MiB. Los formatos antiguos DOC, XLS y PPT y los TIFF requieren conversión previa.
+
+Editar, archivar o enviar a Papelera conserva el original. Si pierdes acceso a un documento, consulta al administrador para que revise el permiso o lo restaure desde Papelera. Quien administra el servidor puede respaldar conjuntamente los documentos y recuerdos mediante la [copia integral](../backup.md).

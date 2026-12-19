@@ -1,3 +1,4 @@
+import { allowedApplications } from '@photos/auth';
 import {
   accountPasswordSchema,
   administratorPasswordSchema,
@@ -58,6 +59,16 @@ async function ownPreviewContext(
   const member = await effectiveContext(manager, locals);
   if (member.owner !== owner) throw unavailable();
   const actor = member.target ?? currentUser(locals).id;
+  if (
+    !(
+      await allowedApplications(
+        manager,
+        actor,
+        !member.target && member.role === 'administrator',
+      )
+    ).includes('photos')
+  )
+    throw denied();
   await manager.query(
     "SELECT set_config('photos.family_owner', $1, true), set_config('photos.family_actor', $2, true)",
     [owner, actor],
@@ -168,7 +179,34 @@ export function familyRoutes(
       epoch: member.epoch,
       contextId: member.contextId,
       represented: member.represented,
+      applications: await allowedApplications(
+        db,
+        member.target ?? currentUser(res.locals).id,
+        !member.target && member.role === 'administrator',
+      ),
     });
+  });
+
+  router.use(async (req, res, next) => {
+    if (
+      /^\/(?:my-contributions|my-removals|tree|destinations|contributions|removals|references)(?:\/|$)/.test(
+        req.path,
+      )
+    ) {
+      const member = await effectiveContext(db, res.locals);
+      const actor = member.target ?? currentUser(res.locals).id;
+      if (
+        !(
+          await allowedApplications(
+            db,
+            actor,
+            !member.target && member.role === 'administrator',
+          )
+        ).includes('photos')
+      )
+        throw denied();
+    }
+    next();
   });
 
   router.get('/mode/accounts', async (req, res) => {
@@ -458,7 +496,7 @@ export function familyRoutes(
           [owner, id],
         );
         const folders = await manager.query(
-          `SELECT folder.id, folder.name, permission.level
+          `SELECT folder.id, folder.name, permission.level, folder.application
         FROM album_folders folder LEFT JOIN family_root_permissions permission
           ON permission.owner_id = folder.owner_id AND permission.folder_id = folder.id AND permission.user_id = $2
         WHERE folder.owner_id = $1 AND folder.parent_id IS NULL ORDER BY lower(folder.name), folder.id`,
@@ -605,7 +643,7 @@ export function familyRoutes(
     res.json(
       await adminTransaction(db, res.locals, async (manager, owner) => ({
         folders: await manager.query(
-          'SELECT id, parent_id AS "parentId", name FROM album_folders WHERE owner_id = $1 ORDER BY name,id',
+          'SELECT id, parent_id AS "parentId", name FROM album_folders WHERE owner_id = $1 AND application=\'photos\' ORDER BY name,id',
           [owner],
         ),
         albums: await manager.query(
@@ -627,7 +665,7 @@ export function familyRoutes(
       async (manager, owner) => {
         const [counts] = await manager.query(
           `WITH RECURSIVE tree AS (
-          SELECT id, id AS root FROM album_folders WHERE owner_id = $1 AND parent_id IS NULL
+          SELECT id, id AS root FROM album_folders WHERE owner_id = $1 AND parent_id IS NULL AND application='photos'
           UNION ALL SELECT child.id, tree.root FROM album_folders child JOIN tree ON child.parent_id = tree.id
             WHERE child.owner_id = $1
         ), roots AS (
@@ -746,7 +784,8 @@ export function familyRoutes(
             'MEDIA_TRASHED',
             'Restaura la fotografía antes de aprobar la aportación.',
           );
-        for (const id of data.folders) await requireRoot(manager, owner, id);
+        for (const id of data.folders)
+          await requireRoot(manager, owner, id, 'photos');
         const albums = await manager.query(
           'SELECT id FROM albums WHERE owner_id = $1 AND id = ANY($2::uuid[]) AND rules IS NULL',
           [owner, data.albums],
@@ -919,7 +958,7 @@ export function familyRoutes(
           );
         } else {
           for (const folder of data.rehome)
-            await requireRoot(manager, owner, folder);
+            await requireRoot(manager, owner, folder, 'photos');
           await manager.query(
             'INSERT INTO family_folder_media(owner_id,folder_id,media_id) SELECT $1,unnest($3::uuid[]),$2 ON CONFLICT DO NOTHING',
             [owner, photo, data.rehome],
@@ -967,7 +1006,7 @@ export function familyRoutes(
       );
       if (photos.length !== data.photos.length) throw unavailable();
       for (const folder of data.folders)
-        await requireRoot(manager, owner, folder);
+        await requireRoot(manager, owner, folder, 'photos');
       await manager.query(
         `WITH inserted AS (
           INSERT INTO family_folder_media (owner_id,folder_id,media_id)

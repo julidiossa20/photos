@@ -11,6 +11,18 @@ services:
           path: ./apps/api/src
         - action: rebuild
           path: ./packages/shared/src
+        - action: rebuild
+          path: ./packages/documents-api/src
+        - action: rebuild
+          path: ./packages/auth/src
+        - action: rebuild
+          path: ./packages/server-core/src
+        - action: rebuild
+          path: ./packages/storage/src
+        - action: rebuild
+          path: ./apps/auth-api/src
+        - action: rebuild
+          path: ./apps/home-api/src
   worker:
     develop: *watch-backend
   web:
