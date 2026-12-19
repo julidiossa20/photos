@@ -75,8 +75,7 @@ function DocumentView({ id, admin }: { id: string; admin: boolean }) {
   }, [item?.processing]);
   useEffect(() => {
     if (
-      !item ||
-      item.processing !== 'ready' ||
+      item?.processing !== 'ready' ||
       item.trashed ||
       !['text/plain', 'text/csv'].includes(item.mime)
     )

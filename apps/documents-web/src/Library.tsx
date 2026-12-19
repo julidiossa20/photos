@@ -183,7 +183,7 @@ export function Library({
               {title}
             </Link>
           ))}
-        <a href="/help/documents">
+        <a href="/auth/help?section=documents">
           <Icon name="help" />
           Ayuda de Documents
         </a>

@@ -157,13 +157,28 @@ export function createApi({
     ) {
       headers.set('Authorization', `Bearer ${accessToken}`);
     }
+    const requestSignal = signal ? AbortSignal.any([signal, timeout]) : timeout;
     const response = await fetcher(base + path, {
       ...options,
       headers,
       credentials: auth.kind === 'web' ? 'same-origin' : 'omit',
       cache: 'no-store',
       redirect: 'error',
-      signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+      signal: requestSignal,
+    }).catch((error: unknown) => {
+      if (requestSignal.aborted && requestSignal.reason === timeout.reason)
+        throw new ApiError(
+          408,
+          'REQUEST_TIMEOUT',
+          'El servidor tardó demasiado en responder. Vuelve a intentarlo.',
+        );
+      if (!requestSignal.aborted && error instanceof TypeError)
+        throw new ApiError(
+          503,
+          'NETWORK_ERROR',
+          'No pudimos conectar con el servidor. Vuelve a intentarlo.',
+        );
+      throw error;
     });
     if (!response.ok) {
       const body: Partial<ApiFailure> | null = await response

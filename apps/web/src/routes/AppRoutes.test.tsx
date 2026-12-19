@@ -113,7 +113,7 @@ describe('Rutas iniciales', () => {
       states: { pending: 0, reviewed: 0, deferred: 0 },
       needs: { album: 0, tags: 0, capture: 0, location: 0 },
     });
-    show('/library/organize', {
+    const session: Session = {
       state: 'authenticated',
       user: {
         id: 'help-test',
@@ -122,10 +122,18 @@ describe('Rutas iniciales', () => {
         role: 'USER',
         createdAt: '2025-01-01T00:00:00Z',
       },
-    });
-    fireEvent.click(
-      await screen.findByRole('link', { name: 'Ayuda sobre Organizar' }),
-    );
+    };
+    const library = show('/library/organize', session);
+    const destination = (
+      await screen.findByRole(
+        'link',
+        { name: 'Ayuda sobre Organizar' },
+        { timeout: 5000 },
+      )
+    ).getAttribute('href');
+    expect(destination).toBe('/auth/help/organize');
+    library.unmount();
+    show('/help/organize', session);
     expect(
       await screen.findByRole('heading', { name: 'Organizar tu biblioteca' }),
     ).toBeTruthy();

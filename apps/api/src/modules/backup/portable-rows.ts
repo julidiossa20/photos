@@ -10,6 +10,7 @@ import { hash } from './portable-files.js';
 
 const uuid = z.uuid();
 const date = z.iso.datetime();
+const deletedAt = { deleted_at: date.nullable().optional() };
 const document = z.record(z.string(), z.unknown());
 const revision = z.number().int().nonnegative();
 const name = z.string().min(1).max(120);
@@ -198,9 +199,15 @@ export const portableRow = z.discriminatedUnion('kind', [
     retired_at: date,
   }),
   z.object({ kind: z.literal('home_setting'), currency: z.string().length(3) }),
-  z.object({ kind: z.literal('home_category'), id: uuid, name: label }),
+  z.object({
+    kind: z.literal('home_category'),
+    id: uuid,
+    name: label,
+    ...deletedAt,
+  }),
   z.object({
     kind: z.literal('home_recipe'),
+    ...deletedAt,
     id: uuid,
     name: label,
     description: words,
@@ -216,6 +223,7 @@ export const portableRow = z.discriminatedUnion('kind', [
   }),
   z.object({
     kind: z.literal('home_meal'),
+    ...deletedAt,
     id: uuid,
     title: label,
     day: z.iso.date(),
@@ -225,9 +233,15 @@ export const portableRow = z.discriminatedUnion('kind', [
     notes: words,
     favorite: z.boolean(),
   }),
-  z.object({ kind: z.literal('home_shopping_list'), id: uuid, name: label }),
+  z.object({
+    kind: z.literal('home_shopping_list'),
+    id: uuid,
+    name: label,
+    ...deletedAt,
+  }),
   z.object({
     kind: z.literal('home_shopping_item'),
+    ...deletedAt,
     id: uuid,
     list_id: uuid,
     name: label,
@@ -239,6 +253,7 @@ export const portableRow = z.discriminatedUnion('kind', [
   }),
   z.object({
     kind: z.literal('home_bill'),
+    ...deletedAt,
     id: uuid,
     series_id: uuid,
     name: label,
@@ -257,6 +272,7 @@ export const portableRow = z.discriminatedUnion('kind', [
   }),
   z.object({
     kind: z.literal('home_movement'),
+    ...deletedAt,
     id: uuid,
     movement_kind: z.enum(['income', 'expense']),
     day: z.iso.date(),
@@ -272,6 +288,7 @@ export const portableRow = z.discriminatedUnion('kind', [
   }),
   z.object({
     kind: z.literal('home_budget'),
+    ...deletedAt,
     id: uuid,
     month: z.iso.date(),
     category_id: uuid,
@@ -279,6 +296,7 @@ export const portableRow = z.discriminatedUnion('kind', [
   }),
   z.object({
     kind: z.literal('home_goal'),
+    ...deletedAt,
     id: uuid,
     name: label,
     description: words,
@@ -289,6 +307,7 @@ export const portableRow = z.discriminatedUnion('kind', [
   }),
   z.object({
     kind: z.literal('home_contribution'),
+    ...deletedAt,
     id: uuid,
     goal_id: uuid,
     amount,
@@ -300,6 +319,7 @@ export const portableRow = z.discriminatedUnion('kind', [
   }),
   z.object({
     kind: z.literal('home_event'),
+    ...deletedAt,
     id: uuid,
     title: label,
     day: z.iso.date(),

@@ -396,7 +396,8 @@ function FlowComparison({ snapshot }: { snapshot: Snapshot }) {
   const selected = snapshot.summary.at(-1);
   const received = cents(selected?.income);
   const spent = cents(selected?.expenses);
-  const max = received > spent ? received : spent;
+  let max = received;
+  if (spent > max) max = spent;
   return (
     <Panel className="home-comparison">
       <h2>Ingresos y gastos del mes</h2>
@@ -1123,7 +1124,7 @@ export function App() {
             }))}
           />
           <a href="/auth/">Cuenta</a>
-          <a href="/help/home">Ayuda</a>
+          <a href="/auth/help?section=home">Ayuda</a>
           <label>
             Apariencia{' '}
             <select

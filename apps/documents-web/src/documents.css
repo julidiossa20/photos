@@ -223,6 +223,7 @@
   text-decoration: none;
   color: var(--text-primary);
   overflow-wrap: anywhere;
+  box-shadow: var(--shadow);
 }
 .documents-folder:hover {
   border-color: var(--primary);
@@ -588,9 +589,6 @@ pre.documents-text {
   padding-block: var(--space-2);
   border-block-end: 1px solid var(--border);
   overflow-wrap: anywhere;
-}
-.documents-folder {
-  box-shadow: var(--shadow);
 }
 .documents-toolbar {
   padding-block-start: var(--space-4);

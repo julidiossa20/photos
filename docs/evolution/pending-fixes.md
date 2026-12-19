@@ -10,9 +10,8 @@ Registro único de correcciones y validaciones. Las evidencias y límites consta
 
 ## Authentication y Home
 
-- Validar las migraciones, las concesiones explícitas, el cierre y renovación de sesiones, la revocación en las tres aplicaciones, los enlaces directos y la representación con cambios simultáneos de identidad.
-- Verificar pagos y recurrencia en cierres de mes, importes decimales, copias de menús, listas generadas, referencias cruzadas revocadas y restauración conjunta con datos del hogar.
-- Ejecutar la suite completa, la comprobación de accesibilidad y la revisión visual de los cuatro frontends. Medir carga y recuperación con recursos representativos. [Ficha de Home](phase-13-home.md)
+- Repetir los recorridos de inicio de sesión, accesos, representación y enlaces directos con TLS y el proxy de referencia. Los recorridos de Chromium se ejecutaron con Vite y Docker en loopback.
+- Completar la matriz de accesibilidad con teclado, lectores de pantalla y dispositivos físicos. Medir carga y recuperación con recursos representativos. [Ficha de Home](phase-13-home.md)
 
 ## Photos
 

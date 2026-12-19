@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- El centro de ayuda web se abre desde el portal de Authentication y reúne Photos, Documents, Home y Mi cuenta.
+- Home carga sus secciones con los parámetros que requiere cada consulta. Las aplicaciones muestran en español los errores de conexión.
+- La recuperación portable conserva los tipos de grupos, los movimientos y retiros de Home, y los pagos revertidos. El desempaquetado integral prepara los directorios que requiere la API.
+
 - Authentication concentra el acceso web, la selección de aplicaciones y la gestión de cuentas, contraseñas y sesiones. Documents y Home requieren una concesión por cuenta familiar.
 - Home incorpora menús, recetas, compras, movimientos, facturas, presupuestos, metas, calendario e informes domésticos. Puede vincular documentos e imágenes autorizados.
 - Nginx sirve cuatro frontends desde el mismo origen y monta los backends en el proceso Express existente.

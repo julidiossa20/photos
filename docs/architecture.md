@@ -24,7 +24,7 @@ flowchart LR
 
 `PageHeading` y `Feedback` comparten encabezados y estados entre rutas. La pantalla `/library` mantiene el formulario multimedia junto a sus estilos y reutiliza el cliente autenticado. La navegación usa enlaces semánticos y los tokens respetan el tema del sistema.
 
-La ruta autenticada `/help` carga los artículos y el índice generados desde la guía Markdown. La búsqueda se ejecuta en el cliente y las imágenes se sirven con la aplicación. [ADR 022](adr/022-centro-de-ayuda.md)
+Authentication sirve el centro de ayuda web en la ruta autenticada `/auth/help`. Photos, Documents y Home enlazan a su sección en el mismo origen. Los artículos, el índice y los ejemplos se generan desde la guía Markdown. [ADR 022](adr/022-centro-de-ayuda.md)
 
 `apps/documents-web` compila otro frontend y sirve sus rutas desde `/documents/` en el mismo origen. Comparte con Photos el cliente Fetch, los contratos y los componentes de `packages/ui`. `packages/documents-api` define las rutas, validación y reglas documentales. `apps/api` las monta en el mismo servidor Express con la sesión, el contexto familiar y el almacenamiento existentes. [ADR 026](adr/026-catalogo-documental.md)
 

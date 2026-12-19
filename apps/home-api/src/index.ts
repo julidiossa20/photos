@@ -328,12 +328,11 @@ export function homeRoutes({ db, scope, error }: Options) {
       for (const group of groups) {
         const parameters: unknown[] = [owner];
         const bind = (value: unknown) => `$${parameters.push(value)}`;
-        const application = bind(group === 'recipes' ? photos : documents);
         const columns =
           group === 'movements' || group === 'bills'
-            ? `to_jsonb(item) - 'document_id' || jsonb_build_object('document_id',CASE WHEN ${application} AND EXISTS (SELECT 1 FROM family_scope.documents doc WHERE doc.id=item.document_id AND doc.state='published' AND doc.trashed_at IS NULL) THEN item.document_id END)`
+            ? `to_jsonb(item) - 'document_id' || jsonb_build_object('document_id',CASE WHEN ${bind(documents)}::boolean AND EXISTS (SELECT 1 FROM family_scope.documents doc WHERE doc.id=item.document_id AND doc.state='published' AND doc.trashed_at IS NULL) THEN item.document_id END)`
             : group === 'recipes'
-              ? `to_jsonb(item) - 'picture_id' || jsonb_build_object('picture_id',CASE WHEN ${application} AND EXISTS (SELECT 1 FROM family_scope.media photo WHERE photo.id=item.picture_id AND photo.trashed_at IS NULL) THEN item.picture_id END)`
+              ? `to_jsonb(item) - 'picture_id' || jsonb_build_object('picture_id',CASE WHEN ${bind(photos)}::boolean AND EXISTS (SELECT 1 FROM family_scope.media photo WHERE photo.id=item.picture_id AND photo.trashed_at IS NULL) THEN item.picture_id END)`
               : 'to_jsonb(item)';
         const dated: Partial<Record<Screen, string>> = {
           meals: 'day',

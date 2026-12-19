@@ -125,13 +125,52 @@ try {
       );
     }
   }
-  await page.goto('/help/documents');
+  await page.goto('/auth/help?section=documents');
+  const sections = page.getByRole('navigation', { name: 'Secciones de ayuda' });
+  for (const section of ['Photos', 'Documents', 'Home', 'Mi cuenta']) {
+    await sections.getByRole('link', { name: section, exact: true }).waitFor();
+  }
+  await page.getByRole('searchbox').fill('original');
+  await page.getByRole('heading', { name: 'Resultados de ayuda' }).waitFor();
+  await page.goto('/auth/help/documents');
   await page
     .getByRole('heading', { name: 'Subir e importar documentos' })
     .waitFor();
+  await page.getByRole('link', { name: 'Aplicaciones', exact: true }).click();
+  await page.getByRole('link', { name: /^Home/ }).click();
+  const homeNavigation = page.getByRole('navigation', { name: 'Home' });
+  for (const section of [
+    'Inicio',
+    'Menús',
+    'Recetas',
+    'Compras',
+    'Gastos e ingresos',
+    'Facturas',
+    'Presupuestos',
+    'Metas',
+    'Calendario',
+    'Configuración',
+  ]) {
+    await homeNavigation
+      .getByRole('link', { name: section, exact: true })
+      .click();
+    await page
+      .getByRole('heading', { name: section, exact: true })
+      .first()
+      .waitFor();
+  }
+  await page.getByRole('link', { name: 'Ayuda', exact: true }).click();
+  await page.waitForURL(/\/auth\/help\?section=home$/);
+  await page
+    .getByRole('link', { name: 'Planificar las comidas de la semana' })
+    .waitFor();
+  assert.equal(
+    await page.getByRole('heading', { name: 'Aprende con un ejemplo' }).count(),
+    0,
+  );
   assert.deepEqual(fail, []);
   console.log(
-    'Chromium: dos aplicaciones, sesión, carga múltiple, descarga, favoritos, ayuda, seis tamaños y dos temas.',
+    'Chromium: cuatro aplicaciones, sesión compartida, carga y descarga de Documents, navegación de Home y ayuda global.',
   );
 } finally {
   await browser.close();

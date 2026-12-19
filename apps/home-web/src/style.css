@@ -34,11 +34,6 @@
   text-decoration: none;
   border-radius: var(--radius-small);
 }
-.home-nav a:hover,
-.home-nav a[aria-current] {
-  background: var(--primary-subtle);
-  color: var(--on-primary-subtle);
-}
 .home-main {
   width: min(100%, 83rem);
   margin-inline: auto;
@@ -57,10 +52,6 @@
 }
 .home-section {
   margin-block: var(--space-4);
-}
-.home-fields > label:not(.home-check) {
-  display: grid;
-  gap: var(--space-1);
 }
 .home-fields :is(select, textarea) {
   width: 100%;
@@ -276,6 +267,15 @@
   gap: var(--space-3);
 }
 .home-comparison label {
+  display: grid;
+  gap: var(--space-1);
+}
+.home-nav a:hover,
+.home-nav a[aria-current] {
+  background: var(--primary-subtle);
+  color: var(--on-primary-subtle);
+}
+.home-fields > label:not(.home-check) {
   display: grid;
   gap: var(--space-1);
 }

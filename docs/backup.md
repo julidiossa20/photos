@@ -51,6 +51,16 @@ Authentication y Home se recuperan con el mismo dump y, en la exportación porta
 3. Copia el volumen privado completo desde su montaje. Conserva propietario, permisos y el marcador `.photos-volume`. Guarda el dump, el volumen y la configuración de esa misma captura. Protege las copias con cifrado y conserva al menos una copia en otro disco.
 4. Genera hashes de los artefactos de respaldo y guarda una exportación verificada de las bibliotecas que quieras contrastar después de restaurar.
 
+Con los servicios de escritura detenidos, la CLI puede empaquetar el dump y el volumen juntos. El destino debe ser un directorio nuevo fuera del volumen. Antes de restaurar PostgreSQL, verifica y desempaqueta la copia en un directorio nuevo.
+
+```sh
+node apps/api/dist/modules/backup/cli.js export-ecosystem /respaldo/postgres.dump /respaldo/copia --offline
+node apps/api/dist/modules/backup/cli.js verify-ecosystem /respaldo/copia
+node apps/api/dist/modules/backup/cli.js unpack-ecosystem /respaldo/copia /respaldo/restauracion --offline
+```
+
+El desempaquetado prepara `postgres.dump`, el directorio `volume` y el indicador `restore.ready`. Aplica al volumen restaurado la propiedad del usuario de la API y conserva su marcador `.photos-volume`.
+
 ## Ensayo de restauración
 
 1. Usa un proyecto Compose, base, volumen y puerto independientes. Restaura el dump con `pg_restore --exit-on-error` en la base vacía. Copia el volumen a su nuevo montaje antes de arrancar la API y conserva su UUID de configuración.

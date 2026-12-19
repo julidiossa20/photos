@@ -112,7 +112,7 @@ const householdRows = [
     'document',
     `SELECT item.id, item.sha256, item.folder_id, item.submitted_by, item.upload_id, item.original_name,
       item.mime, object.size_bytes::text AS size_bytes, item.source_path, item.name, item.description,
-      item.document_date, item.tags, item.state, item.created_at, item.updated_at, item.archived_at, item.trashed_at
+      to_char(item.document_date, 'YYYY-MM-DD') AS document_date, item.tags, item.state, item.created_at, item.updated_at, item.archived_at, item.trashed_at
       FROM documents item JOIN media_objects object ON object.owner_id=item.owner_id AND object.sha256=item.sha256
       WHERE item.owner_id = $1 ORDER BY item.id`,
   ],
@@ -154,53 +154,58 @@ const householdRows = [
   ['home_setting', 'SELECT currency FROM home.settings WHERE owner_id = $1'],
   [
     'home_category',
-    'SELECT id, name FROM home.categories WHERE owner_id = $1 AND deleted_at IS NULL ORDER BY id',
+    'SELECT id, name, deleted_at FROM home.categories WHERE owner_id = $1 ORDER BY id',
   ],
   [
     'home_recipe',
     `SELECT id, name, description, servings, minutes, category, tags, steps, notes, ingredients,
-      picture_id, favorite FROM home.recipes WHERE owner_id = $1 AND deleted_at IS NULL ORDER BY id`,
+      picture_id, favorite, deleted_at FROM home.recipes WHERE owner_id = $1 ORDER BY id`,
   ],
   [
     'home_meal',
-    'SELECT id, title, day, slot, recipe_id, servings, notes, favorite FROM home.meals WHERE owner_id = $1 AND deleted_at IS NULL ORDER BY day, id',
+    `SELECT id, title, to_char(day, 'YYYY-MM-DD') AS day, slot, recipe_id, servings, notes, favorite, deleted_at
+      FROM home.meals WHERE owner_id = $1 ORDER BY day, id`,
   ],
   [
     'home_shopping_list',
-    'SELECT id, name FROM home.shopping_lists WHERE owner_id = $1 AND deleted_at IS NULL ORDER BY id',
+    'SELECT id, name, deleted_at FROM home.shopping_lists WHERE owner_id = $1 ORDER BY id',
   ],
   [
     'home_shopping_item',
-    'SELECT id, list_id, name, quantity, unit, category, bought, generation_key FROM home.shopping_items WHERE owner_id = $1 AND deleted_at IS NULL ORDER BY list_id, id',
+    'SELECT id, list_id, name, quantity, unit, category, bought, generation_key, deleted_at FROM home.shopping_items WHERE owner_id = $1 ORDER BY list_id, id',
   ],
   [
     'home_bill',
-    `SELECT id, series_id, name, category_id, provider, amount::text AS amount, period, issued, due, paid,
-      notes, document_id, recurrence, repeat_day, generated_from FROM home.bills
-      WHERE owner_id = $1 AND deleted_at IS NULL ORDER BY due, id`,
+    `SELECT id, series_id, name, category_id, provider, amount::text AS amount, period,
+      to_char(issued, 'YYYY-MM-DD') AS issued, to_char(due, 'YYYY-MM-DD') AS due, to_char(paid, 'YYYY-MM-DD') AS paid,
+      notes, document_id, recurrence, repeat_day, generated_from, deleted_at FROM home.bills
+      WHERE owner_id = $1 ORDER BY due, id`,
   ],
   [
     'home_movement',
-    `SELECT id, kind AS movement_kind, day, amount::text AS amount, category_id, description, method, notes,
-      document_id, bill_id, actor_id, effective_id FROM home.movements
-      WHERE owner_id = $1 AND deleted_at IS NULL ORDER BY day, id`,
+    `SELECT id, kind AS movement_kind, to_char(day, 'YYYY-MM-DD') AS day, amount::text AS amount, category_id, description, method, notes,
+      document_id, bill_id, actor_id, effective_id, deleted_at FROM home.movements
+      WHERE owner_id = $1 ORDER BY day, id`,
   ],
   [
     'home_budget',
-    'SELECT id, month, category_id, amount::text AS amount FROM home.budgets WHERE owner_id = $1 AND deleted_at IS NULL ORDER BY month, id',
+    `SELECT id, to_char(month, 'YYYY-MM-DD') AS month, category_id, amount::text AS amount, deleted_at
+      FROM home.budgets WHERE owner_id = $1 ORDER BY month, id`,
   ],
   [
     'home_goal',
-    'SELECT id, name, description, target::text AS target, due, icon, status FROM home.goals WHERE owner_id = $1 AND deleted_at IS NULL ORDER BY id',
+    `SELECT id, name, description, target::text AS target, to_char(due, 'YYYY-MM-DD') AS due, icon, status, deleted_at
+      FROM home.goals WHERE owner_id = $1 ORDER BY id`,
   ],
   [
     'home_contribution',
-    `SELECT id, goal_id, amount::text AS amount, day, notes, kind AS contribution_kind, actor_id, effective_id
-      FROM home.contributions WHERE owner_id = $1 AND deleted_at IS NULL ORDER BY day, id`,
+    `SELECT id, goal_id, amount::text AS amount, to_char(day, 'YYYY-MM-DD') AS day, notes, kind AS contribution_kind, actor_id, effective_id, deleted_at
+      FROM home.contributions WHERE owner_id = $1 ORDER BY day, id`,
   ],
   [
     'home_event',
-    'SELECT id, title, day, notes FROM home.events WHERE owner_id = $1 AND deleted_at IS NULL ORDER BY day, id',
+    `SELECT id, title, to_char(day, 'YYYY-MM-DD') AS day, notes, deleted_at
+      FROM home.events WHERE owner_id = $1 ORDER BY day, id`,
   ],
   [
     'home_activity',
@@ -257,7 +262,10 @@ export async function exportLibrary(
   };
   const write = async (key: string, stream: Readable) => {
     artifact.shape.path.parse(key);
-    if (written.has(key)) return;
+    if (written.has(key)) {
+      stream.destroy();
+      return;
+    }
     written.add(key);
     const result = await digest(stream, join(root, key));
     if (

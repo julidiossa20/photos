@@ -244,6 +244,11 @@ export async function unpackEcosystem(source: string, destination: string) {
     await mkdir(dirname(path), { recursive: true, mode: 0o700 });
     match(entry, await digest(await readArtifact(root, entry.path, dev), path));
   }
+  for (const directory of ['originals', 'temporary'])
+    await mkdir(join(target, 'volume', directory), {
+      recursive: true,
+      mode: 0o700,
+    });
   await rename(join(target, 'restore.partial'), join(target, 'restore.ready'));
   return checked;
 }

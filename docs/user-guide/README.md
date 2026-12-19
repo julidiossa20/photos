@@ -1,8 +1,8 @@
-# Guía de usuario de Photos
+# Guía de usuario de Photos, Documents, Home y Mi cuenta
 
-Photos es la biblioteca familiar de fotos y vídeos. Puedes guardar originales, buscar recuerdos por fecha y organizarlos en álbumes y etiquetas. Esta guía también se puede consultar dentro de Photos después de iniciar sesión.
+Después de iniciar sesión, abre **Ayuda** en el portal de aplicaciones. Puedes buscar en toda la guía o elegir **Photos**, **Documents**, **Home** o **Mi cuenta** para acotar la búsqueda.
 
-En escritorio, abre **Gestionar → Ayuda**. En móvil, abre **Más → Ayuda**. Elige una tarea como **Crear un álbum** o escribe lo que necesitas, por ejemplo «recuperar recuerdos». Puedes seguir un ejemplo guiado sin cambiar tu biblioteca o abrir la ayuda de la pantalla en la que estás trabajando.
+Desde Photos, abre **Gestionar → Ayuda** en escritorio o **Más → Ayuda** en móvil. Documents y Home tienen un enlace **Ayuda** en su navegación. Elige una tarea como **Crear un álbum** o busca «recuperar recuerdos». Puedes seguir los ejemplos guiados sin cambiar tu biblioteca.
 
 | Quiero…                                                    | Dónde empezar                                                            |
 | ---------------------------------------------------------- | ------------------------------------------------------------------------ |

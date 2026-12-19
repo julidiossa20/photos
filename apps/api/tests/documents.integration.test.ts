@@ -7,6 +7,11 @@ import { expect, it } from 'vitest';
 import { createApp } from '../src/app.js';
 import { readConfig } from '../src/config/env.js';
 import { makeDataSource } from '../src/database/data-source.js';
+import {
+  exportLibrary,
+  verifyLibraryExport,
+} from '../src/modules/backup/library.js';
+import { restoreLibrary } from '../src/modules/backup/restore.js';
 import { processDocuments } from '../src/modules/documents/processing.js';
 import { initializeVolume } from '../src/modules/storage/volume.js';
 import { testDatabaseTemplate } from './migrate-test-db.js';
@@ -18,7 +23,7 @@ const origin = 'http://localhost:5173';
 const headers = { Origin: origin, 'X-CSRF-Protection': '1' };
 
 it.skipIf(!url)(
-  'protege el catálogo y las escrituras de Documents con el rol restringido',
+  'protege Documents y Home con el rol restringido y verifica su exportación familiar',
   async () => {
     if (!url) throw new Error('Se requiere una base de pruebas dedicada.');
     const template = await testDatabaseTemplate(url);
@@ -112,6 +117,60 @@ it.skipIf(!url)(
         .send({ action: 'approve' })
         .expect(204);
       await member.login();
+      const home = `${prefix}/home`;
+      await member.agent.get(home).expect(403);
+      for (const view of [
+        'start',
+        'meals',
+        'recipes',
+        'shopping',
+        'money',
+        'bills',
+        'budgets',
+        'goals',
+        'calendar',
+        'settings',
+      ]) {
+        await admin.agent.get(home).query({ view }).expect(200);
+      }
+      const bill = (
+        await admin.agent
+          .post(`${home}/bills`)
+          .set(headers)
+          .send({
+            name: 'Agua de prueba',
+            amount: '3200',
+            due: '2026-01-31',
+            recurrence: 1,
+          })
+          .expect(201)
+      ).body.id;
+      const pay = () =>
+        admin.agent
+          .post(`${home}/bills/${bill}/pay`)
+          .set(headers)
+          .send({ day: '2026-01-31', method: 'Prueba' });
+      expect(
+        (await Promise.all([pay(), pay()])).map(({ status }) => status).sort(),
+      ).toEqual([204, 409]);
+      await admin.agent
+        .post(`${home}/bills/${bill}/reverse`)
+        .set(headers)
+        .send({ keepNext: false })
+        .expect(200, { next: 'withdrawn' });
+      await pay().expect(204);
+      expect(
+        await db.query(
+          'SELECT count(*)::int AS active FROM home.movements WHERE bill_id=$1 AND deleted_at IS NULL',
+          [bill],
+        ),
+      ).toEqual([{ active: 1 }]);
+      expect(
+        await db.query(
+          'SELECT due::text FROM home.bills WHERE generated_from=$1 AND deleted_at IS NULL',
+          [bill],
+        ),
+      ).toEqual([{ due: '2026-02-28' }]);
       await admin.agent
         .patch(`${prefix}/auth/applications/accounts/${member.id}`)
         .set(headers)
@@ -210,6 +269,44 @@ it.skipIf(!url)(
           Buffer.from('Otro contenido'),
         ).expect(201)
       ).body.id;
+      await admin.agent
+        .patch(`${prefix}/auth/applications/accounts/${member.id}`)
+        .set(headers)
+        .send({ application: 'home', enabled: true })
+        .expect(204);
+      await member.agent.get(home).expect(200);
+      await setAccess(null);
+      const relatedMovement = {
+        amount: '2200',
+        kind: 'expense',
+        day: '2026-01-31',
+        description: 'Factura documental',
+        document_id: document,
+      };
+      await member.agent
+        .post(`${home}/movements`)
+        .set(headers)
+        .send(relatedMovement)
+        .expect(404);
+      const { id: movement } = (
+        await admin.agent
+          .post(`${home}/movements`)
+          .set(headers)
+          .send(relatedMovement)
+          .expect(201)
+      ).body;
+      const related = async (agent: typeof admin.agent) =>
+        (
+          await agent
+            .get(home)
+            .query({ view: 'money', month: '2026-01-01' })
+            .expect(200)
+        ).body.data.movements.find((row: { id: string }) => row.id === movement)
+          ?.document_id;
+      expect(await related(admin.agent)).toBe(document);
+      expect(await related(member.agent)).toBeNull();
+      await setAccess('view');
+      expect(await related(member.agent)).toBe(document);
       expect(second).not.toBe(document);
       const duplicate: string = (
         await upload(admin.agent, 'copia.txt', bytes).expect(201)
@@ -346,6 +443,76 @@ it.skipIf(!url)(
           .items,
       ).toEqual([]);
       await download(admin.agent, document).expect(200);
+      const [{ id: owner }] = await db.query(
+        'SELECT id FROM libraries WHERE personal_owner IS NULL',
+      );
+      const backup = await mkdtemp(join(tmpdir(), 'photos-ecosystem-'));
+      try {
+        const portable = join(backup, 'family');
+        await exportLibrary(db, storage, owner, portable, admin.id);
+        expect((await verifyLibraryExport(portable)).files).toBeGreaterThan(1);
+        const catalog = (
+          await readFile(join(portable, 'catalog.ndjson'), 'utf8')
+        )
+          .trim()
+          .split('\n')
+          .map((line) => JSON.parse(line));
+        expect(catalog).toEqual(
+          expect.arrayContaining([
+            expect.objectContaining({
+              kind: 'home_movement',
+              bill_id: bill,
+              deleted_at: expect.any(String),
+            }),
+            expect.objectContaining({
+              kind: 'home_movement',
+              id: movement,
+              document_id: document,
+            }),
+          ]),
+        );
+        const destination = await template.clone();
+        try {
+          for (const { account } of await db.query(
+            'SELECT row_to_json(item) AS account FROM users item',
+          )) {
+            await destination.db.query(
+              'INSERT INTO users SELECT * FROM json_populate_record(NULL::users, $1::json)',
+              [JSON.stringify(account)],
+            );
+          }
+          const [{ id: library }] = await destination.db.query(
+            'SELECT id FROM libraries WHERE personal_owner IS NULL',
+          );
+          const restored = {
+            ...storage,
+            root: join(backup, 'volume'),
+            volumeId: randomUUID(),
+          };
+          await mkdir(restored.root);
+          await initializeVolume(restored);
+          await restoreLibrary(destination.db, restored, library, portable);
+          expect(
+            await destination.db.query(
+              'SELECT kind, deleted_at IS NULL AS active FROM home.movements WHERE bill_id=$1 ORDER BY active',
+              [bill],
+            ),
+          ).toEqual([
+            { kind: 'expense', active: false },
+            { kind: 'expense', active: true },
+          ]);
+          expect(
+            await destination.db.query(
+              'SELECT content FROM document_processing WHERE document_id=$1',
+              [document],
+            ),
+          ).toEqual([{ content: 'palabra singular electricidad' }]);
+        } finally {
+          await destination.dispose();
+        }
+      } finally {
+        await rm(backup, { recursive: true, force: true });
+      }
     } finally {
       if (restricted.isInitialized) await restricted.destroy();
       await fixture.dispose();

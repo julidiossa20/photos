@@ -50,6 +50,7 @@ const tables = {
   home_event: 'home.events',
 } as const;
 const ownerless = new Set([
+  'document_processing',
   'document_favorite',
   'document_removal',
   'document_history',
@@ -67,7 +68,7 @@ async function insert(
     ownerless.has(rowKind)
       ? Object.entries(fields)
       : Object.entries({ owner_id: owner, ...fields })
-  ).filter(([column, value]) => column !== 'kind' && value !== undefined);
+  ).filter(([, value]) => value !== undefined);
   const columns = entries.map(([column]) => column).join(', ');
   const parameters = entries.map((_, index) => `$${index + 1}`).join(', ');
   await manager.query(
@@ -94,8 +95,15 @@ async function emptyDestination(manager: EntityManager, owner: string) {
         JOIN documents item ON item.id=favorite.document_id AND item.owner_id = $1)
       OR EXISTS (SELECT 1 FROM home.settings WHERE owner_id = $1)
       OR EXISTS (SELECT 1 FROM home.recipes WHERE owner_id = $1)
+      OR EXISTS (SELECT 1 FROM home.meals WHERE owner_id = $1)
+      OR EXISTS (SELECT 1 FROM home.shopping_lists WHERE owner_id = $1)
+      OR EXISTS (SELECT 1 FROM home.categories WHERE owner_id = $1)
       OR EXISTS (SELECT 1 FROM home.bills WHERE owner_id = $1)
-      OR EXISTS (SELECT 1 FROM home.movements WHERE owner_id = $1) AS occupied`,
+      OR EXISTS (SELECT 1 FROM home.movements WHERE owner_id = $1)
+      OR EXISTS (SELECT 1 FROM home.budgets WHERE owner_id = $1)
+      OR EXISTS (SELECT 1 FROM home.goals WHERE owner_id = $1)
+      OR EXISTS (SELECT 1 FROM home.events WHERE owner_id = $1)
+      OR EXISTS (SELECT 1 FROM home.activity WHERE owner_id = $1) AS occupied`,
     [owner],
   );
   if (contents?.occupied)
@@ -324,6 +332,7 @@ export async function restoreLibrary(
                 ingredients: JSON.stringify(row.ingredients),
                 picture_id: row.picture_id,
                 favorite: row.favorite,
+                deleted_at: row.deleted_at,
               },
               'home_recipe',
             );

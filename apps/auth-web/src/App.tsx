@@ -1,9 +1,9 @@
 import { ApiError, createApi } from '@photos/api-client';
 import {
   API_PREFIX,
+  type ApplicationAccount,
   applicationDetails,
   applicationIds,
-  type ApplicationAccount,
   type FamilyStatus,
   loginSchema,
   registerSchema,
@@ -19,8 +19,23 @@ import { InputField } from '@photos/ui/InputField';
 import { Panel } from '@photos/ui/Panel';
 import { PasswordChangeForm } from '@photos/ui/PasswordChangeForm';
 import { useAppearance } from '@photos/ui/useAppearance';
-import { type FormEvent, useEffect, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import {
+  type FormEvent,
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useState,
+} from 'react';
+import {
+  Link,
+  Route,
+  Routes,
+  useLocation,
+  useSearchParams,
+} from 'react-router-dom';
+
+const HelpPage = lazy(() => import('./help/HelpPage'));
 
 const api = createApi({ baseUrl: API_PREFIX, auth: { kind: 'web' } });
 const errorMessage = (cause: unknown) =>
@@ -153,17 +168,17 @@ function Accounts() {
   const [query, setQuery] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  async function refresh() {
+  const refresh = useCallback(async () => {
     const [accounts, applications] = await Promise.all([
       api.familyAccounts(),
       api.applicationAccounts(),
     ]);
     setData(accounts);
     setEntries(applications);
-  }
+  }, []);
   useEffect(() => {
     void refresh().catch((failure) => setError(errorMessage(failure)));
-  }, []);
+  }, [refresh]);
   async function change(work: () => Promise<unknown>) {
     setBusy(true);
     setError('');
@@ -443,7 +458,7 @@ export function App() {
   const [chooser, setChooser] = useState(false);
   const [people, setPeople] = useState<{ id: string; name: string }[]>([]);
   const [person, setPerson] = useState('');
-  async function load(signal?: AbortSignal) {
+  const load = useCallback(async (signal?: AbortSignal) => {
     try {
       const account = await api.me(signal);
       if (signal?.aborted) return;
@@ -464,7 +479,7 @@ export function App() {
     } finally {
       if (!signal?.aborted) setLoading(false);
     }
-  }
+  }, []);
   useEffect(() => {
     const request = new AbortController();
     function changed(event: StorageEvent) {
@@ -486,7 +501,7 @@ export function App() {
       window.removeEventListener('focus', focus);
       window.removeEventListener('pageshow', cached);
     };
-  }, []);
+  }, [load]);
   async function sessionChange(work: () => Promise<unknown>) {
     try {
       await work();
@@ -500,6 +515,8 @@ export function App() {
     }
   }
   const view = params.get('view');
+  const { pathname } = useLocation();
+  const showingHelp = pathname === '/help' || pathname.startsWith('/help/');
   return (
     <>
       <header className="auth-top">
@@ -511,7 +528,7 @@ export function App() {
             <Link to="/">Aplicaciones</Link>
             {!family?.represented && <Link to="/?view=profile">Perfil</Link>}
             {family?.admin && <Link to="/?view=accounts">Cuentas</Link>}
-            <a href="/help/authentication">Ayuda</a>
+            <Link to="/help?section=account">Ayuda</Link>
             <label>
               Apariencia{' '}
               <select
@@ -540,7 +557,11 @@ export function App() {
           <AccessForm
             key={view}
             register={view === 'register'}
-            complete={() => window.location.replace('/auth/')}
+            complete={() =>
+              window.location.replace(
+                showingHelp ? window.location.href : '/auth/',
+              )
+            }
           />
         ) : user.passwordTemporary ||
           (view === 'profile' && !family?.represented) ? (
@@ -567,6 +588,36 @@ export function App() {
               />
             )}
           </Panel>
+        ) : showingHelp ? (
+          <Routes>
+            <Route
+              path="help/:article?"
+              element={
+                <Suspense fallback={<p role="status">Cargando la ayuda…</p>}>
+                  <HelpPage
+                    portal
+                    allowDestination={(path) => {
+                      if (path.startsWith('/auth/'))
+                        return !family?.represented;
+                      if (path.startsWith('/documents/'))
+                        return !!family?.applications?.includes('documents');
+                      if (path.startsWith('/home/'))
+                        return !!family?.applications?.includes('home');
+                      return (
+                        !!family?.applications?.includes('photos') &&
+                        (!!family.admin ||
+                          ![
+                            '/library/organize',
+                            '/library/tags',
+                            '/library/storage',
+                          ].includes(path))
+                      );
+                    }}
+                  />
+                </Suspense>
+              }
+            />
+          </Routes>
         ) : view === 'accounts' && family?.admin ? (
           <Accounts />
         ) : (

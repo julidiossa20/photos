@@ -56,6 +56,8 @@ El piloto sintético en Debian Bookworm midió 0,10 s y 21,2 MiB de RSS para ras
 
 ## Validación y alcance pendiente
 
+En la estabilización de `develop`, Chromium verificó la carga múltiple, la descarga y los favoritos desde el mismo origen de Authentication, Photos y Home. El worker de Compose completó OCR en JPG y PDF y extracción de texto en DOCX con datos sintéticos. Los ensayos de copia integral y portable conservaron el SHA-256 de los originales y recuperaron el texto indexado.
+
 - PostgreSQL 18 verificó la instalación con un inicio de sesión real como `photos_app`, la disponibilidad con concesiones incompletas, la revocación, las descargas, la separación de catálogos y la atribución durante la representación. La actualización aislada desde el esquema de v1.0.0 conservó los identificadores y referencias de una carpeta y un original de Photos.
 - Chromium comprobó la sesión compartida, la carga múltiple, la descarga, favoritos y ayuda. Se verificó el ancho de ambas aplicaciones en 1920 × 1080, 1440 × 900, 1366 × 768, 768 × 1024, 390 × 844 y 360 × 800, en claro y oscuro.
 - El ensayo coordinado restauró una foto, un vídeo y dos documentos en otra base y directorio. Verificó las cuatro huellas SHA-256, el acceso heredado de la cuenta familiar, las etiquetas y el historial de Documents y la regeneración de los derivados multimedia de Photos. El tramo de verificación tardó 3,05 s con el volumen sintético.

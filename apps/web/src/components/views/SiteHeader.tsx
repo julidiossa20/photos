@@ -40,21 +40,17 @@ export function SiteHeader({
                 {loggingOut ? 'Cerrando…' : 'Cerrar sesión'}
               </Button>
             </>
+          ) : android ? (
+            <>
+              <NavLink to="/login">Iniciar sesión</NavLink>
+              <ButtonLink variant="compact" to="/register">
+                Crear cuenta
+              </ButtonLink>
+            </>
           ) : (
             <>
-              {android ? (
-                <>
-                  <NavLink to="/login">Iniciar sesión</NavLink>
-                  <ButtonLink variant="compact" to="/register">
-                    Crear cuenta
-                  </ButtonLink>
-                </>
-              ) : (
-                <>
-                  <a href="/auth/">Iniciar sesión</a>
-                  <a href="/auth/?view=register">Crear cuenta</a>
-                </>
-              )}
+              <a href="/auth/">Iniciar sesión</a>
+              <a href="/auth/?view=register">Crear cuenta</a>
             </>
           )}
         </nav>

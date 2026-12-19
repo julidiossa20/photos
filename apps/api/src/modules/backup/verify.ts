@@ -138,11 +138,16 @@ async function verifyCatalog(library: PortableLibrary, index: DatabaseSync) {
         remember(row.kind, row.id);
         break;
       case 'document_processing':
-      case 'document_favorite':
-      case 'document_removal':
-      case 'document_history':
         requireReference(has('document', row.document_id));
         remember(row.kind, row.document_id);
+        break;
+      case 'document_favorite':
+      case 'document_removal':
+        requireReference(has('document', row.document_id));
+        remember(row.kind, `${row.document_id}:${row.user_id}`);
+        break;
+      case 'document_history':
+        requireReference(has('document', row.document_id));
         break;
       case 'document_folder_retirement':
         requireReference(has('document_folder', row.folder_id));
@@ -152,7 +157,7 @@ async function verifyCatalog(library: PortableLibrary, index: DatabaseSync) {
         remember(row.kind, 'settings');
         break;
       case 'application_access':
-        remember(row.kind, row.user_id, row.application);
+        remember(row.kind, `${row.user_id}:${row.application}`);
         break;
       case 'home_category':
         remember(row.kind, row.id);
@@ -202,10 +207,6 @@ async function verifyCatalog(library: PortableLibrary, index: DatabaseSync) {
         remember(row.kind, row.id);
         break;
       case 'home_activity':
-        remember(
-          row.kind,
-          JSON.stringify([row.entity, row.resource_id, row.operation]),
-        );
         break;
       case 'entry': {
         const prefix = `sources/${owner}/${row.job_id}/`;
