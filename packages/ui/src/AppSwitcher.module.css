@@ -1,0 +1,40 @@
+.switcher {
+  position: relative;
+}
+.switcher summary {
+  cursor: pointer;
+  list-style: none;
+  display: grid;
+  place-items: center;
+  inline-size: 40px;
+  block-size: 40px;
+  border-radius: var(--radius-small);
+}
+.switcher summary::-webkit-details-marker {
+  display: none;
+}
+.switcher nav {
+  position: absolute;
+  inset-inline-end: 0;
+  margin-block-start: var(--space-2);
+  z-index: 20;
+  display: grid;
+  min-inline-size: 10rem;
+  padding: var(--space-2);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+}
+.switcher a {
+  display: block;
+  padding: var(--space-3);
+  border-radius: var(--radius-small);
+  color: var(--text-primary);
+  text-decoration: none;
+}
+.switcher summary:hover,
+.switcher a:hover,
+.switcher a[aria-current='page'] {
+  background: var(--surface-hover);
+}

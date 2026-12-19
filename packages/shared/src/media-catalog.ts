@@ -171,6 +171,7 @@ export type MediaManagement = {
 export type StorageOverview = {
   photographs: { count: number; bytes: number };
   videos: { count: number; bytes: number };
+  documents?: { count: number; bytes: number };
   derivatives: { count: number; bytes: number } | null;
   trash: { count: number; bytes: number };
   unlinked: { count: number; bytes: number };

@@ -1,0 +1,20 @@
+.progress {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.progress progress {
+  flex: 1;
+  min-block-size: 0.6rem;
+  accent-color: var(--primary);
+}
+.progress[data-tone='warning'] progress {
+  accent-color: var(--warning);
+}
+.progress[data-tone='danger'] progress {
+  accent-color: var(--danger);
+}
+.progress span {
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}

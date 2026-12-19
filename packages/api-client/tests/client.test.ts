@@ -142,6 +142,18 @@ describe('Cliente Fetch', () => {
     ).toHaveLength(1);
   });
 
+  it('explica un fallo de conexión sin reenviar la solicitud', async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>(async () => {
+      throw new TypeError('Failed to fetch');
+    });
+    const api = createApi({ baseUrl: '/api/v1', auth: { kind: 'web' }, fetch });
+    await expect(api.me()).rejects.toMatchObject({
+      code: 'NETWORK_ERROR',
+      message: 'No pudimos conectar con el servidor. Vuelve a intentarlo.',
+    });
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
   it('evita repetir una renovación web cuya respuesta se perdió', async () => {
     const fetch = vi.fn<typeof globalThis.fetch>(async (url) => {
       if (String(url).endsWith('/refresh'))

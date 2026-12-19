@@ -1,5 +1,6 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
-import type { FamilyRole } from '@photos/shared';
+import { allowedApplications, lockFamily } from '@photos/auth';
+import type { ApplicationId, FamilyRole } from '@photos/shared';
 import type { RequestHandler } from 'express';
 import type { DataSource, EntityManager, QueryRunner } from 'typeorm';
 import { HttpError } from '../../common/errors.js';
@@ -18,6 +19,8 @@ type FamilyScope = {
   epoch: string;
   intake: boolean;
   write: boolean;
+  application: ApplicationId;
+  applications: ApplicationId[];
 };
 type TransactionWork = (manager: EntityManager) => Promise<unknown>;
 type Isolation = Parameters<DataSource['transaction']>[0];
@@ -46,16 +49,32 @@ const effectiveRole = (
     ? 'administrator'
     : 'reader';
 
-export function familyContext(db: DataSource): RequestHandler {
+export function familyContext(
+  db: DataSource,
+  application: ApplicationId = 'photos',
+): RequestHandler {
   return async (req, res, next) => {
     const authenticated = currentUser(res.locals).id;
     const member = await effectiveContext(db, res.locals);
     const role = effectiveRole(member);
+    const actor = member.target ?? authenticated;
+    const applications = await allowedApplications(
+      db,
+      actor,
+      !member.target && member.role === 'administrator',
+    );
+    if (!applications.includes(application))
+      throw new HttpError(
+        403,
+        'APPLICATION_ACCESS_DENIED',
+        'Esta aplicación no está disponible para esta cuenta.',
+      );
     const write = req.method !== 'GET' && req.method !== 'HEAD';
     const base = req.baseUrl.toLowerCase();
     const path = req.path.toLowerCase().replace(/\/$/, '') || '/';
     const media = base.endsWith('/media');
     const albums = base.endsWith('/albums');
+    const documents = base.endsWith('/documents');
     const intake = media && req.method === 'POST' && path === '/upload';
     const personal =
       media &&
@@ -81,7 +100,8 @@ export function familyContext(db: DataSource): RequestHandler {
             req.query.import !== undefined)) ||
         (albums && path === '/origins'));
     const adminOnly =
-      managementRead || (write && !intake && !personal && !organization);
+      application === 'photos' &&
+      (managementRead || (write && !intake && !personal && !organization));
     if (adminOnly && role !== 'administrator') throw forbidden();
     requestScope.run(
       {
@@ -89,28 +109,26 @@ export function familyContext(db: DataSource): RequestHandler {
         epoch: member.epoch,
         role,
         contextId: member.contextId,
-        actor: member.target ?? authenticated,
+        actor,
         authenticated,
         locals: res.locals,
         write,
         intake,
         audited: false,
-        action: `represented_write ${req.method} ${base}${path}`,
+        application,
+        applications,
+        action: documents
+          ? 'represented_document_change'
+          : application === 'home'
+            ? 'represented_home_change'
+            : `represented_write ${req.method} ${base}${path}`,
       },
       next,
     );
   };
 }
 
-export async function lockFamily(
-  manager: Pick<EntityManager, 'query'>,
-  owner: string,
-) {
-  await manager.query(
-    "SELECT pg_advisory_xact_lock(hashtextextended('photos.family:' || $1::text, 0))",
-    [owner],
-  );
-}
+export { lockFamily };
 
 async function setScope(query: QueryRunner['query'], scope: FamilyScope) {
   if (scope.write) await lockFamily({ query }, scope.owner);
@@ -125,6 +143,13 @@ async function setScope(query: QueryRunner['query'], scope: FamilyScope) {
     member.contextId !== scope.contextId
   )
     throw forbidden();
+  const access = await allowedApplications(
+    { query },
+    scope.actor,
+    !member.target && member.role === 'administrator',
+  );
+  if (!access.includes(scope.application)) throw forbidden();
+  scope.applications = access;
   await query(
     `SELECT set_config('search_path', 'family_scope, public', true),
         set_config('photos.family_owner', $1, true),

@@ -30,6 +30,8 @@ export function PermissionFields({
           <fieldset key={entry.id} className={styles.permissionRow}>
             <legend>
               <Icon name={entry.email ? 'info' : 'folder'} /> {entry.name}
+              {entry.application &&
+                ` · ${entry.application === 'photos' ? 'Photos' : 'Documents'}`}
               {entry.email && ` · ${entry.email}`}
             </legend>
             <div className={styles.permissionChoices}>

@@ -61,7 +61,7 @@ export async function storageOverview(
   const [results, largest, derivatives] = await Promise.all([
     db.query<
       {
-        kind: 'photographs' | 'videos' | 'trash' | 'unlinked';
+        kind: 'photographs' | 'videos' | 'documents' | 'trash' | 'unlinked';
         count: number;
         bytes: string;
       }[]
@@ -69,10 +69,18 @@ export async function storageOverview(
       `SELECT usage.kind, count(*)::integer AS count, sum(object.size_bytes)::text AS bytes
         FROM media_objects object LEFT JOIN media item
           ON item.owner_id = object.owner_id AND item.sha256 = object.sha256
+        CROSS JOIN LATERAL (
+          SELECT count(*)::int AS linked, COALESCE(bool_and(doc.trashed_at IS NOT NULL),false) AS trashed
+          FROM public.documents doc WHERE doc.owner_id=object.owner_id AND doc.sha256=object.sha256
+        ) documents
         CROSS JOIN LATERAL (VALUES
-          (CASE WHEN object.mime LIKE 'image/%' THEN 'photographs' ELSE 'videos' END),
-          (CASE WHEN item.trashed_at IS NOT NULL THEN 'trash' END),
-          (CASE WHEN item.id IS NULL THEN 'unlinked' END)
+          (CASE WHEN item.id IS NULL AND documents.linked>0 THEN 'documents'
+            WHEN object.mime LIKE 'image/%' THEN 'photographs'
+            WHEN object.mime LIKE 'video/%' THEN 'videos' END),
+          (CASE WHEN (item.id IS NOT NULL OR documents.linked>0)
+            AND (item.id IS NULL OR item.trashed_at IS NOT NULL)
+            AND (documents.linked=0 OR documents.trashed) THEN 'trash' END),
+          (CASE WHEN item.id IS NULL AND documents.linked=0 THEN 'unlinked' END)
         ) usage(kind)
         WHERE object.owner_id = $1 AND usage.kind IS NOT NULL GROUP BY usage.kind`,
       [owner],
@@ -96,6 +104,7 @@ export async function storageOverview(
   return {
     photographs: usage(totals.get('photographs')),
     videos: usage(totals.get('videos')),
+    documents: usage(totals.get('documents')),
     trash: usage(totals.get('trash')),
     unlinked: usage(totals.get('unlinked')),
     derivatives,

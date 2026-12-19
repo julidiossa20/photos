@@ -1,0 +1,37 @@
+﻿{
+  "name": "@photos/ui",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./Button": "./src/Button.tsx",
+    "./Panel": "./src/Panel.tsx",
+    "./InputField": "./src/InputField.tsx",
+    "./SearchField": "./src/SearchField.tsx",
+    "./SelectField": "./src/SelectField.tsx",
+    "./CheckboxField": "./src/CheckboxField.tsx",
+    "./Dialog": "./src/Dialog.tsx",
+    "./ConfirmDialog": "./src/ConfirmDialog.tsx",
+    "./Feedback": "./src/Feedback.tsx",
+    "./EmptyState": "./src/EmptyState.tsx",
+    "./Pagination": "./src/Pagination.tsx",
+    "./ProgressBar": "./src/ProgressBar.tsx",
+    "./Tabs": "./src/Tabs.tsx",
+    "./PageHeading": "./src/PageHeading.tsx",
+    "./AppSwitcher": "./src/AppSwitcher.tsx",
+    "./Avatar": "./src/Avatar.tsx",
+    "./PasswordChangeForm": "./src/PasswordChangeForm.tsx",
+    "./AccountSessions": "./src/AccountSessions.tsx",
+    "./useAppearance": "./src/useAppearance.ts",
+    "./Icon": "./src/Icon.tsx",
+    "./IconButton": "./src/IconButton.tsx",
+    "./theme.css": "./src/theme.css"
+  },
+  "dependencies": {
+    "@photos/shared": "1.0.0"
+  },
+  "peerDependencies": {
+    "react": "^19.2.0",
+    "react-router-dom": "^7.9.0"
+  }
+}

@@ -142,7 +142,7 @@ El desarrollo seguirá las siguientes fases.
 #### Etapa 2 · Evolución posterior a la versión web estable
 
 - [ ] **Fase 12 — Gestión documental.**
-- [ ] **Fase 13 propuesta — Home.**
+- [ ] **Fase 13 — Home. Desarrollo pendiente de validación.**
 - [ ] **Posteriores — Android e inteligencia multimedia local.**
 
 Cada casilla se marca tras la aprobación del desarrollo por el usuario. El [seguimiento](progress.md) registra el estado y enlaza las evidencias.
@@ -413,11 +413,11 @@ La [ficha de fase](phase-11-family-library.md) conserva los antecedentes. Las de
 
 ### Fase 12 — Gestión documental
 
-Organizar y conservar documentos en Photos. El alcance, los formatos y el flujo de trabajo se definirán después de autorizar la fase.
+Organizar y conservar documentos mediante Documents, con sesión y almacenamiento compartidos con Photos. La [ficha de fase](phase-12-documents.md) recoge las decisiones aplicadas, los límites y la validación.
 
-### Fase 13 propuesta — Home
+### Fase 13 — Home
 
-La propuesta queda para revisión después de la fase documental. Su objetivo y alcance requieren aprobación.
+Organizar el hogar mediante planificación de menús, compras, movimientos, facturas, presupuestos, metas y calendario. Authentication gestiona el acceso explícito a la aplicación. La ficha de fase registra el desarrollo y la validación pendiente. [Fase 13](phase-13-home.md)
 
 ### Posterior — Android
 

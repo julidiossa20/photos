@@ -1,7 +1,7 @@
 import type { FileIntegrity, StorageOverview } from '@photos/shared';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { api, errorMessage } from '../../../services/api';
+import { android, api, errorMessage } from '../../../services/api';
 import { Button, ButtonLink } from '../../core/Button';
 import { Feedback } from '../../core/Feedback';
 import { PageHeading } from '../../core/PageHeading';
@@ -124,12 +124,24 @@ export default function StoragePage() {
               <Usage
                 label="Originales"
                 item={{
-                  count: data.photographs.count + data.videos.count,
-                  bytes: data.photographs.bytes + data.videos.bytes,
+                  count:
+                    data.photographs.count +
+                    data.videos.count +
+                    (data.documents?.count ?? 0),
+                  bytes:
+                    data.photographs.bytes +
+                    data.videos.bytes +
+                    (data.documents?.bytes ?? 0),
                 }}
               />
               <Usage label="Fotografías" item={data.photographs} />
               <Usage label="Vídeos" item={data.videos} />
+              {data.documents && (
+                <Usage
+                  label="Originales exclusivos de Documents"
+                  item={data.documents}
+                />
+              )}
               {data.derivatives ? (
                 <Usage
                   label="Miniaturas y vistas previas"
@@ -206,7 +218,8 @@ export default function StoragePage() {
         </p>
         <ButtonLink
           variant="secondary"
-          to="/help/storage#inventario-exportación-y-respaldos"
+          to={`${android ? '' : '/auth'}/help/storage#inventario-exportación-y-respaldos`}
+          reloadDocument={!android}
         >
           Ver inventario y respaldo
         </ButtonLink>

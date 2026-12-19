@@ -29,6 +29,14 @@ const status = {
   rejected: 'Rechazada',
 };
 const historyLabels: Record<string, string> = {
+  represented_document_change: 'Cambio en Documentos en representación',
+  represented_home_change: 'Cambio en Home en representación',
+  application_granted_photos: 'Acceso a Photos concedido',
+  application_revoked_photos: 'Acceso a Photos retirado',
+  application_granted_documents: 'Acceso a Documents concedido',
+  application_revoked_documents: 'Acceso a Documents retirado',
+  application_granted_home: 'Acceso a Home concedido',
+  application_revoked_home: 'Acceso a Home retirado',
   representation_started: 'Inicio de representación',
   representation_ended: 'Fin de representación',
   approve: 'Cuenta aprobada',

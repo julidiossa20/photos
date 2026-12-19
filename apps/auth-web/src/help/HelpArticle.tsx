@@ -1,10 +1,9 @@
 import { images } from 'virtual:photos-help';
+import { ButtonLink } from '@photos/ui/Button';
+import { Icon } from '@photos/ui/Icon';
+import { PageHeading } from '@photos/ui/PageHeading';
 import { createElement, type ReactNode, useEffect } from 'react';
 import { Link } from 'react-router-dom';
-import { libraryRouteAllowed } from '../../../services/api';
-import { ButtonLink } from '../../core/Button';
-import { Icon } from '../../core/Icon';
-import { PageHeading } from '../../core/PageHeading';
 import styles from './HelpPage.module.css';
 import { HelpTutorial } from './HelpTutorial';
 import { exampleParts, isFeaturedExample } from './helpTopics';
@@ -24,6 +23,9 @@ const destinations: Partial<Record<HelpArticleId, [string, string]>> = {
   storage: ['/library/storage', 'Abrir Almacenamiento'],
   family: ['/library/family', 'Ver mis aportaciones y solicitudes'],
   account: ['/profile', 'Ir a Perfil'],
+  authentication: ['/auth/?view=profile', 'Abrir Mi cuenta'],
+  documents: ['/documents/', 'Abrir Documents'],
+  home: ['/home/', 'Abrir Home'],
   examples: ['/library', 'Ir a Fotografías'],
 };
 
@@ -113,9 +115,13 @@ function renderNodes(nodes: HelpNode[], examples?: Article): ReactNode[] {
 export function HelpArticle({
   article,
   hash,
+  allowDestination,
+  portal,
 }: {
   article: Article;
   hash: string;
+  allowDestination(path: string): boolean;
+  portal: boolean;
 }) {
   useEffect(() => {
     if (!hash) return;
@@ -134,7 +140,10 @@ export function HelpArticle({
     return () => cancelAnimationFrame(frame);
   }, [article.sections, hash]);
 
-  const destination = destinations[article.id];
+  const destination: readonly [string, string] | undefined =
+    article.id === 'account' && portal
+      ? ['/auth/?view=profile', 'Ir a Perfil']
+      : destinations[article.id];
   return (
     <div className={styles.articleLayout}>
       <nav className={styles.breadcrumb} aria-label="Ruta de Ayuda">
@@ -163,11 +172,17 @@ export function HelpArticle({
           article.nodes,
           article.id === 'examples' ? article : undefined,
         )}
-        {destination && libraryRouteAllowed(destination[0], '') && (
+        {destination && allowDestination(destination[0]) && (
           <footer>
-            <ButtonLink to={destination[0]}>
-              {destination[1]} <Icon name="next" />
-            </ButtonLink>
+            {portal ? (
+              <a href={destination[0]}>
+                {destination[1]} <Icon name="next" />
+              </a>
+            ) : (
+              <ButtonLink to={destination[0]}>
+                {destination[1]} <Icon name="next" />
+              </ButtonLink>
+            )}
           </footer>
         )}
       </article>

@@ -6,6 +6,8 @@ import type {
   AlbumUpdate,
   AndroidTokens,
   ApiFailure,
+  ApplicationAccount,
+  ApplicationId,
   FamilyPermissionChange,
   FamilyPermissionPage,
   FamilyRole,
@@ -142,7 +144,8 @@ export function createApi({
       headers.set('Content-Type', 'application/json');
     if (
       auth.kind === 'web' &&
-      (options.method === 'POST' || options.method === 'PATCH')
+      options.method &&
+      !['GET', 'HEAD', 'OPTIONS'].includes(options.method)
     )
       headers.set('X-CSRF-Protection', '1');
     if (
@@ -154,13 +157,28 @@ export function createApi({
     ) {
       headers.set('Authorization', `Bearer ${accessToken}`);
     }
+    const requestSignal = signal ? AbortSignal.any([signal, timeout]) : timeout;
     const response = await fetcher(base + path, {
       ...options,
       headers,
       credentials: auth.kind === 'web' ? 'same-origin' : 'omit',
       cache: 'no-store',
       redirect: 'error',
-      signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+      signal: requestSignal,
+    }).catch((error: unknown) => {
+      if (requestSignal.aborted && requestSignal.reason === timeout.reason)
+        throw new ApiError(
+          408,
+          'REQUEST_TIMEOUT',
+          'El servidor tardó demasiado en responder. Vuelve a intentarlo.',
+        );
+      if (!requestSignal.aborted && error instanceof TypeError)
+        throw new ApiError(
+          503,
+          'NETWORK_ERROR',
+          'No pudimos conectar con el servidor. Vuelve a intentarlo.',
+        );
+      throw error;
     });
     if (!response.ok) {
       const body: Partial<ApiFailure> | null = await response
@@ -310,6 +328,48 @@ export function createApi({
   }
 
   return {
+    applicationAccounts: (signal?: AbortSignal) =>
+      authenticated<ApplicationAccount[]>(
+        '/auth/applications/accounts',
+        {},
+        signal,
+      ),
+    setApplicationAccess: (
+      userId: string,
+      application: ApplicationId,
+      enabled: boolean,
+    ) =>
+      authenticated<void>(
+        `/auth/applications/accounts/${encodeURIComponent(userId)}`,
+        {
+          method: 'PATCH',
+          body: JSON.stringify({ application, enabled }),
+        },
+      ),
+    home<T>(
+      path: '' | `/${string}` | `?${string}`,
+      options: RequestInit = {},
+      signal?: AbortSignal,
+    ) {
+      return authenticated<T>(`/home${path}`, options, signal);
+    },
+    homeLedgerUrl(month: string) {
+      return `${baseUrl}/home/ledger.csv?${new URLSearchParams({ month, ...(familyContext ? { _context: familyContext } : {}) })}`;
+    },
+    documents<T>(
+      path: '' | `/${string}` | `?${string}`,
+      options: RequestInit = {},
+      signal?: AbortSignal,
+      deadline = 120_000,
+    ) {
+      return authenticated<T>(`/documents${path}`, options, signal, deadline);
+    },
+    documentUrl(id: string, asset: 'original' | `pages/${number}`) {
+      const context = familyContext
+        ? `?_context=${encodeURIComponent(familyContext)}`
+        : '';
+      return `${baseUrl}/documents/${encodeURIComponent(id)}/${asset}${context}`;
+    },
     suspendFamilyRequests() {
       familyRequests.abort();
     },

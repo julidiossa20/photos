@@ -1,8 +1,8 @@
 import { ApiError } from '@photos/api-client';
 import { loginSchema, registerSchema } from '@photos/shared';
 import type { FormEvent } from 'react';
-import { useRef, useState } from 'react';
-import { Link, Navigate, useNavigate } from 'react-router-dom';
+import { useEffect, useRef, useState } from 'react';
+import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { useSession } from '../../../hooks/useSession';
 import { api, errorMessage } from '../../../services/api';
 import { Button } from '../../core/Button';
@@ -23,6 +23,16 @@ export function AuthForm({
   const [showPassword, setShowPassword] = useState(false);
   const submissionPending = useRef(false);
   const navigate = useNavigate();
+  const [query] = useSearchParams();
+  const documents = query.get('app') === 'documents';
+  useEffect(() => {
+    if (
+      documents &&
+      session.state === 'authenticated' &&
+      !session.user.passwordTemporary
+    )
+      window.location.replace('/documents/');
+  }, [documents, session]);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -61,7 +71,7 @@ export function AuthForm({
           throw problem;
         }
         await reload();
-        navigate('/library', { replace: true });
+        if (!documents) navigate('/library', { replace: true });
       } else {
         const parsed = loginSchema.safeParse(values);
         if (!parsed.success) {
@@ -70,7 +80,7 @@ export function AuthForm({
         }
         await api.login(parsed.data);
         await reload();
-        navigate('/library', { replace: true });
+        if (!documents) navigate('/library', { replace: true });
       }
     } catch (problem) {
       setError(errorMessage(problem));
@@ -81,7 +91,11 @@ export function AuthForm({
   }
 
   if (session.state === 'authenticated')
-    return <Navigate to="/library" replace />;
+    return documents && !session.user.passwordTemporary ? (
+      <p role="status">Abriendo Documents…</p>
+    ) : (
+      <Navigate to="/library" replace />
+    );
   return (
     <Panel className={styles.card}>
       <h1>{registering ? 'Crea tu cuenta' : 'Inicia sesión'}</h1>

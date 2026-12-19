@@ -38,7 +38,7 @@ const rows = [
     'folder',
     `WITH RECURSIVE tree AS (
       SELECT id, parent_id, name, description, created_at, updated_at, 0 AS depth
-      FROM album_folders WHERE owner_id = $1 AND parent_id IS NULL
+      FROM album_folders WHERE owner_id = $1 AND application = 'photos' AND parent_id IS NULL
       UNION ALL
       SELECT folder.id, folder.parent_id, folder.name, folder.description,
         folder.created_at, folder.updated_at, tree.depth + 1
@@ -91,6 +91,128 @@ const rows = [
   ],
 ] as const;
 
+// The family (ecosystem) portable export adds the Documents catalog, the
+// complete Home schema and the per-application access grants on top of the
+// Photos catalog. Originals are shared through media_objects by SHA-256, so
+// each physical file is written once.
+const householdRows = [
+  [
+    'document_folder',
+    `WITH RECURSIVE tree AS (
+      SELECT id, parent_id, application, name, description, created_at, updated_at, 0 AS depth
+      FROM album_folders WHERE owner_id = $1 AND application = 'documents' AND parent_id IS NULL
+      UNION ALL
+      SELECT folder.id, folder.parent_id, folder.application, folder.name, folder.description,
+        folder.created_at, folder.updated_at, tree.depth + 1
+      FROM tree JOIN album_folders folder ON folder.owner_id = $1 AND folder.application = 'documents'
+        AND folder.parent_id = tree.id
+    ) SELECT id, parent_id, application, name, description, created_at, updated_at FROM tree ORDER BY depth, id`,
+  ],
+  [
+    'document',
+    `SELECT item.id, item.sha256, item.folder_id, item.submitted_by, item.upload_id, item.original_name,
+      item.mime, object.size_bytes::text AS size_bytes, item.source_path, item.name, item.description,
+      to_char(item.document_date, 'YYYY-MM-DD') AS document_date, item.tags, item.state, item.created_at, item.updated_at, item.archived_at, item.trashed_at
+      FROM documents item JOIN media_objects object ON object.owner_id=item.owner_id AND object.sha256=item.sha256
+      WHERE item.owner_id = $1 ORDER BY item.id`,
+  ],
+  [
+    'document_processing',
+    `SELECT job.document_id, job.status, job.page_count, job.content, job.text_status, job.total_pages
+      FROM document_processing job JOIN documents item ON item.id=job.document_id AND item.owner_id=$1
+      ORDER BY job.document_id`,
+  ],
+  [
+    'document_favorite',
+    `SELECT favorite.document_id, favorite.user_id FROM document_favorites favorite
+      JOIN documents item ON item.id=favorite.document_id AND item.owner_id=$1
+      ORDER BY favorite.document_id, favorite.user_id`,
+  ],
+  [
+    'document_removal',
+    `SELECT request.document_id, request.user_id, request.state, request.created_at FROM document_removals request
+      JOIN documents item ON item.id=request.document_id AND item.owner_id=$1
+      ORDER BY request.document_id, request.user_id`,
+  ],
+  [
+    'document_history',
+    `SELECT event.document_id, event.actor_id, event.effective_id, event.action, event.created_at
+      FROM document_history event JOIN documents item ON item.id=event.document_id AND item.owner_id=$1
+      ORDER BY event.id`,
+  ],
+  [
+    'document_folder_retirement',
+    'SELECT folder_id, root_id, actor_id, retired_at FROM document_folder_retirements WHERE owner_id = $1 ORDER BY folder_id',
+  ],
+  [
+    'application_access',
+    `SELECT access.user_id, access.application, access.enabled FROM application_access access
+      JOIN family_members member ON member.user_id=access.user_id
+      JOIN libraries library ON library.id=member.library_id AND library.id=$1
+      ORDER BY access.user_id, access.application`,
+  ],
+  ['home_setting', 'SELECT currency FROM home.settings WHERE owner_id = $1'],
+  [
+    'home_category',
+    'SELECT id, name, deleted_at FROM home.categories WHERE owner_id = $1 ORDER BY id',
+  ],
+  [
+    'home_recipe',
+    `SELECT id, name, description, servings, minutes, category, tags, steps, notes, ingredients,
+      picture_id, favorite, deleted_at FROM home.recipes WHERE owner_id = $1 ORDER BY id`,
+  ],
+  [
+    'home_meal',
+    `SELECT id, title, to_char(day, 'YYYY-MM-DD') AS day, slot, recipe_id, servings, notes, favorite, deleted_at
+      FROM home.meals WHERE owner_id = $1 ORDER BY day, id`,
+  ],
+  [
+    'home_shopping_list',
+    'SELECT id, name, deleted_at FROM home.shopping_lists WHERE owner_id = $1 ORDER BY id',
+  ],
+  [
+    'home_shopping_item',
+    'SELECT id, list_id, name, quantity, unit, category, bought, generation_key, deleted_at FROM home.shopping_items WHERE owner_id = $1 ORDER BY list_id, id',
+  ],
+  [
+    'home_bill',
+    `SELECT id, series_id, name, category_id, provider, amount::text AS amount, period,
+      to_char(issued, 'YYYY-MM-DD') AS issued, to_char(due, 'YYYY-MM-DD') AS due, to_char(paid, 'YYYY-MM-DD') AS paid,
+      notes, document_id, recurrence, repeat_day, generated_from, deleted_at FROM home.bills
+      WHERE owner_id = $1 ORDER BY due, id`,
+  ],
+  [
+    'home_movement',
+    `SELECT id, kind AS movement_kind, to_char(day, 'YYYY-MM-DD') AS day, amount::text AS amount, category_id, description, method, notes,
+      document_id, bill_id, actor_id, effective_id, deleted_at FROM home.movements
+      WHERE owner_id = $1 ORDER BY day, id`,
+  ],
+  [
+    'home_budget',
+    `SELECT id, to_char(month, 'YYYY-MM-DD') AS month, category_id, amount::text AS amount, deleted_at
+      FROM home.budgets WHERE owner_id = $1 ORDER BY month, id`,
+  ],
+  [
+    'home_goal',
+    `SELECT id, name, description, target::text AS target, to_char(due, 'YYYY-MM-DD') AS due, icon, status, deleted_at
+      FROM home.goals WHERE owner_id = $1 ORDER BY id`,
+  ],
+  [
+    'home_contribution',
+    `SELECT id, goal_id, amount::text AS amount, to_char(day, 'YYYY-MM-DD') AS day, notes, kind AS contribution_kind, actor_id, effective_id, deleted_at
+      FROM home.contributions WHERE owner_id = $1 ORDER BY day, id`,
+  ],
+  [
+    'home_event',
+    `SELECT id, title, to_char(day, 'YYYY-MM-DD') AS day, notes, deleted_at
+      FROM home.events WHERE owner_id = $1 ORDER BY day, id`,
+  ],
+  [
+    'home_activity',
+    'SELECT entity, resource_id, operation, actor_id, effective_id, created_at FROM home.activity WHERE owner_id = $1 ORDER BY id',
+  ],
+] as const;
+
 export async function exportLibrary(
   db: DataSource,
   storage: StorageSettings,
@@ -129,6 +251,8 @@ export async function exportLibrary(
   const staging = join(root, 'manifest.partial');
   const manifest = await open(staging, 'wx', 0o600);
   let count = 0;
+  const family = Boolean(actor);
+  const written = new Set<string>();
   const record = async (
     path: string,
     result: { bytes: number; sha256: string },
@@ -138,6 +262,11 @@ export async function exportLibrary(
   };
   const write = async (key: string, stream: Readable) => {
     artifact.shape.path.parse(key);
+    if (written.has(key)) {
+      stream.destroy();
+      return;
+    }
+    written.add(key);
     const result = await digest(stream, join(root, key));
     if (
       key.startsWith('originals/') &&
@@ -148,7 +277,11 @@ export async function exportLibrary(
   };
   try {
     await manifest.writeFile(
-      `${JSON.stringify({ version: 1, ownerId: owner })}\n`,
+      `${JSON.stringify(
+        family
+          ? { version: 2, ownerId: owner, scope: 'family' }
+          : { version: 1, ownerId: owner },
+      )}\n`,
     );
     const catalog = await open(join(root, 'catalog.ndjson'), 'wx', 0o600);
     try {
@@ -159,7 +292,12 @@ export async function exportLibrary(
           actor,
         ]);
         if (!accounts.length) throw new Error('La biblioteca no existe.');
-        for (const [kind, query] of rows) {
+        for (const [kind, query] of family
+          ? ([...rows, ...householdRows] as readonly (readonly [
+              string,
+              string,
+            ])[])
+          : (rows as readonly (readonly [string, string])[])) {
           await manager.query(
             `DECLARE backup_rows NO SCROLL CURSOR FOR ${query}`,
             [owner],
@@ -185,6 +323,12 @@ export async function exportLibrary(
                   (await openOriginal(storage, owner, sha)).stream,
                 );
               }
+              if (kind === 'document')
+                await write(
+                  `originals/${hash.parse(data.sha256)}`,
+                  (await openOriginal(storage, owner, hash.parse(data.sha256)))
+                    .stream,
+                );
             }
           }
           await manager.query('CLOSE backup_rows');

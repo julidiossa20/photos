@@ -4,12 +4,23 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 COPY apps/api/package.json apps/api/
 COPY apps/web/package.json apps/web/
+COPY apps/documents-web/package.json apps/documents-web/
+COPY packages/auth/package.json packages/auth/
+COPY packages/server-core/package.json packages/server-core/
+COPY packages/storage/package.json packages/storage/
+COPY apps/auth-api/package.json apps/auth-api/
+COPY apps/auth-web/package.json apps/auth-web/
+COPY apps/home-api/package.json apps/home-api/
+COPY apps/home-web/package.json apps/home-web/
 COPY packages/shared/package.json packages/shared/
 COPY packages/api-client/package.json packages/api-client/
+COPY packages/documents-api/package.json packages/documents-api/
+COPY packages/ui/package.json packages/ui/
 RUN npm ci
 COPY tsconfig.base.json ./
 COPY packages/ packages/
 COPY apps/web/ apps/web/
+COPY apps/auth-web/ apps/auth-web/
 COPY docs/user-guide/ docs/user-guide/
 COPY docs/evidence/ docs/evidence/
 ARG VITE_ANDROID_API_ORIGIN

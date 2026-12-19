@@ -2,7 +2,19 @@
 
 ## Unreleased
 
-## 1.0.0 · Pendiente de publicación
+- El centro de ayuda web se abre desde el portal de Authentication y reúne Photos, Documents, Home y Mi cuenta.
+- Home carga sus secciones con los parámetros que requiere cada consulta. Las aplicaciones muestran en español los errores de conexión.
+- La recuperación portable conserva los tipos de grupos, los movimientos y retiros de Home, y los pagos revertidos. El desempaquetado integral prepara los directorios que requiere la API.
+
+- Authentication concentra el acceso web, la selección de aplicaciones y la gestión de cuentas, contraseñas y sesiones. Documents y Home requieren una concesión por cuenta familiar.
+- Home incorpora menús, recetas, compras, movimientos, facturas, presupuestos, metas, calendario e informes domésticos. Puede vincular documentos e imágenes autorizados.
+- Nginx sirve cuatro frontends desde el mismo origen y monta los backends en el proceso Express existente.
+
+- Documents incorpora un catálogo y un árbol independientes con sesión, permisos, componentes y almacenamiento físico compartidos con Photos.
+- La biblioteca documental incorpora cargas por lotes, carpetas, etiquetas, favoritos, moderación, Archivo y Papelera, con descarga de originales según la carpeta autorizada.
+- El procesamiento local prepara páginas PDF y Office, extrae texto y aplica OCR en español e inglés. La recuperación coordinada incluye el catálogo documental.
+
+## 1.0.0
 
 - Primera versión web estable de Photos. Reúne las fases 00–11.
 - La instalación crea el rol restringido antes de migrar y aplica las mismas concesiones explícitas en instalaciones nuevas y existentes. Disponibilidad comprueba el esquema familiar y el acceso de la API.

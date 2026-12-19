@@ -116,7 +116,7 @@ export async function registerOriginal(
         if (contribution && suggestedFolders.length) {
           const allowed = await manager.query(
             `SELECT folder.id FROM public.album_folders folder
-              WHERE folder.owner_id = $1 AND folder.parent_id IS NULL AND folder.id = ANY($2::uuid[])
+              WHERE folder.owner_id = $1 AND folder.parent_id IS NULL AND folder.application='photos' AND folder.id = ANY($2::uuid[])
                 AND family_scope.folder_level(folder.id) IS NOT NULL`,
             [ownerId, suggestedFolders],
           );

@@ -1,4 +1,5 @@
 import { Link, NavLink } from 'react-router-dom';
+import { android } from '../../services/api';
 import { Button, ButtonLink } from '../core/Button';
 import styles from './SiteHeader.module.css';
 
@@ -23,7 +24,11 @@ export function SiteHeader({
         <nav className={styles.navigation} aria-label="Navegación principal">
           {authenticated ? (
             <>
-              <NavLink to="/dashboard">Panel</NavLink>
+              {android ? (
+                <NavLink to="/dashboard">Panel</NavLink>
+              ) : (
+                <a href="/auth/">Aplicaciones</a>
+              )}
               <NavLink to="/library">Biblioteca</NavLink>
               <NavLink to="/profile">Perfil</NavLink>
               <Button
@@ -35,12 +40,17 @@ export function SiteHeader({
                 {loggingOut ? 'Cerrando…' : 'Cerrar sesión'}
               </Button>
             </>
-          ) : (
+          ) : android ? (
             <>
               <NavLink to="/login">Iniciar sesión</NavLink>
               <ButtonLink variant="compact" to="/register">
                 Crear cuenta
               </ButtonLink>
+            </>
+          ) : (
+            <>
+              <a href="/auth/">Iniciar sesión</a>
+              <a href="/auth/?view=register">Crear cuenta</a>
             </>
           )}
         </nav>

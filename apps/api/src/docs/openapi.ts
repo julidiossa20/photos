@@ -166,6 +166,13 @@ function collectionMutation(
 }
 
 const mediaSecurity = { security: collectionSecurity, tags: ['Biblioteca'] };
+const documentSecurity = { security: collectionSecurity, tags: ['Documents'] };
+const documentId = {
+  in: 'path',
+  name: 'id',
+  required: true,
+  schema: { type: 'string', format: 'uuid' },
+};
 const photoReference = {
   id: collectionId.schema,
   title: { type: ['string', 'null'] },
@@ -238,6 +245,167 @@ export const openApi = {
   info: { title: 'Photos API', version: '1.0.0' },
   servers: [{ url: API_PREFIX }],
   paths: {
+    '/auth/applications': {
+      get: {
+        security: collectionSecurity,
+        tags: ['Authentication'],
+        summary: 'Aplicaciones autorizadas de la identidad efectiva',
+        responses: {
+          '200': response('Aplicaciones disponibles'),
+          '403': error,
+        },
+      },
+    },
+    '/auth/applications/accounts': {
+      get: {
+        security: collectionSecurity,
+        tags: ['Authentication'],
+        summary: 'Asignaciones por cuenta familiar',
+        responses: { '200': response('Cuentas y aplicaciones'), '403': error },
+      },
+    },
+    '/auth/applications/accounts/{id}': {
+      parameters: [documentId],
+      patch: {
+        security: collectionSecurity,
+        tags: ['Authentication'],
+        summary: 'Concede o retira una aplicación',
+        responses: { '204': response('Asignación guardada'), '403': error },
+      },
+    },
+    '/home': {
+      get: {
+        security: collectionSecurity,
+        tags: ['Home'],
+        summary: 'Datos domésticos del hogar para el periodo',
+        responses: {
+          '200': response('Registros e informes de Home'),
+          '403': error,
+        },
+      },
+    },
+    '/home/bills/{id}/pay': {
+      parameters: [documentId],
+      post: {
+        security: collectionSecurity,
+        tags: ['Home'],
+        summary: 'Registra el pago y crea su gasto asociado',
+        responses: { '204': response('Pago registrado'), '404': error },
+      },
+    },
+    '/home/ledger.csv': {
+      get: {
+        security: collectionSecurity,
+        tags: ['Home'],
+        summary: 'Exporta los movimientos del periodo',
+        responses: { '200': response('Archivo CSV'), '403': error },
+      },
+    },
+    '/documents': {
+      get: {
+        ...documentSecurity,
+        summary: 'Lista y busca documentos autorizados',
+        description:
+          'Admite q, folder, view, order, format, tag, dateFrom, dateTo, addedFrom, addedTo, minSize, maxSize y offset. La consulta q incluye texto extraído. La respuesta contiene items y nextOffset.',
+        responses: { '200': response('Página de resultados'), '403': error },
+      },
+    },
+    '/documents/folders': {
+      get: {
+        ...documentSecurity,
+        summary: 'Lista carpetas documentales autorizadas',
+        responses: { '200': response('Carpetas documentales') },
+      },
+      post: {
+        ...documentSecurity,
+        summary: 'Crea una carpeta documental',
+        responses: {
+          '201': response('Identificador de la carpeta'),
+          '403': error,
+        },
+      },
+    },
+    '/documents/folders/{id}': {
+      parameters: [documentId],
+      patch: {
+        ...documentSecurity,
+        summary: 'Renombra, describe o mueve una carpeta documental',
+        responses: { '204': response('Carpeta actualizada'), '409': error },
+      },
+    },
+    '/documents/upload': {
+      post: {
+        ...documentSecurity,
+        summary: 'Incorpora un original o presenta una aportación',
+        description:
+          'Envía bytes de aplicación octet-stream con X-Photos-Filename y un UUID X-Photos-Upload-Id para reintentos. La consulta requiere folder y permite sourcePath y preserveFolders=1.',
+        requestBody: {
+          required: true,
+          content: {
+            'application/octet-stream': {
+              schema: { type: 'string', format: 'binary' },
+            },
+          },
+        },
+        responses: {
+          '201': response('Original incorporado'),
+          '202': response('Aportación pendiente'),
+          '422': error,
+        },
+      },
+    },
+    '/documents/batch': {
+      patch: {
+        ...documentSecurity,
+        summary: 'Actualiza hasta 100 documentos en una transacción',
+        responses: { '204': response('Selección actualizada') },
+      },
+    },
+    '/documents/{id}': {
+      parameters: [documentId],
+      get: {
+        ...documentSecurity,
+        summary: 'Consulta la ficha documental',
+        responses: { '200': response('Ficha documental'), '404': error },
+      },
+      patch: {
+        ...documentSecurity,
+        summary: 'Actualiza datos, favoritos o estado del documento',
+        responses: { '204': response('Documento actualizado') },
+      },
+    },
+    '/documents/{id}/history': {
+      parameters: [documentId],
+      get: {
+        ...documentSecurity,
+        summary: 'Lista acciones e identidades del historial',
+        responses: { '200': response('Historial visible') },
+      },
+    },
+    '/documents/{id}/original': {
+      parameters: [documentId],
+      get: {
+        ...documentSecurity,
+        summary: 'Descarga el archivo original autorizado',
+        responses: { '200': response('Archivo adjunto'), '404': error },
+      },
+    },
+    '/documents/{id}/pages/{page}': {
+      parameters: [
+        documentId,
+        {
+          in: 'path',
+          name: 'page',
+          required: true,
+          schema: { type: 'integer', minimum: 1, maximum: 100 },
+        },
+      ],
+      get: {
+        ...documentSecurity,
+        summary: 'Abre una página de la vista previa autorizada',
+        responses: { '200': response('Imagen'), '404': error },
+      },
+    },
     '/family': {
       get: {
         ...mediaSecurity,

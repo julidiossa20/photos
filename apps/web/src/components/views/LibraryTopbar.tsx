@@ -1,5 +1,8 @@
+import { applicationDetails } from '@photos/shared';
+import { AppSwitcher } from '@photos/ui/AppSwitcher';
 import { type FormEvent, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { android } from '../../services/api';
 import { Avatar } from '../core/Avatar';
 import { Button, ButtonLink } from '../core/Button';
 import { Icon } from '../core/Icon';
@@ -101,6 +104,15 @@ export function LibraryTopbar({
         </form>
       </div>
       <div className={styles.topEnd}>
+        {!android && (
+          <AppSwitcher
+            current="photos"
+            destinations={(status?.applications ?? ['photos']).map((id) => ({
+              id,
+              ...applicationDetails[id],
+            }))}
+          />
+        )}
         <FamilyModeSelector />
         <Link
           className={styles.mobileSearch}
@@ -132,7 +144,11 @@ export function LibraryTopbar({
           </summary>
           <div className={styles.menuPanel}>
             <div className={styles.accountName}>{displayName}</div>
-            <Link to="/profile">Perfil</Link>
+            {android ? (
+              <Link to="/profile">Perfil</Link>
+            ) : (
+              <a href="/auth/?view=profile">Perfil</a>
+            )}
             {!status?.represented && (
               <Link to="/profile#sessions">Sesiones</Link>
             )}

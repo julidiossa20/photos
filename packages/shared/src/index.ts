@@ -252,3 +252,5 @@ export type TakeoutDestinations = {
 };
 export * from './media-organization.js';
 export * from './media-review.js';
+export * from './documents.js';
+export * from './ecosystem.js';

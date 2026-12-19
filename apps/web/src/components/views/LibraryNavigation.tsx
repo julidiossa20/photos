@@ -1,5 +1,9 @@
 import { Link, useLocation } from 'react-router-dom';
-import { libraryCapabilities, libraryRouteAllowed } from '../../services/api';
+import {
+  android,
+  libraryCapabilities,
+  libraryRouteAllowed,
+} from '../../services/api';
 import { Icon, type IconName } from '../core/Icon';
 import styles from './LibraryLayout.module.css';
 
@@ -66,6 +70,17 @@ export function LibraryNavigation({
   function link(label: string, href: string, icon: IconName) {
     const [path = '', query] = href.split('?');
     if (!libraryRouteAllowed(path, query ?? '')) return null;
+    if (href === '/help' && !android)
+      return (
+        <a
+          key={href}
+          href="/auth/help?section=photos"
+          className={styles.navItem}
+        >
+          <Icon name={icon} />
+          <span>{label}</span>
+        </a>
+      );
     if (href === '/library/manage' && libraryCapabilities().ownContributions) {
       label = 'Mis aportaciones y solicitudes';
       href = '/library/family';

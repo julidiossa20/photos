@@ -339,7 +339,7 @@
     display: none;
   }
   .accessMode {
-    max-inline-size: min(10rem, 42vw);
+    max-inline-size: min(10rem, 34vw);
     font-size: 0.875rem;
   }
 }

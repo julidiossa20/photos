@@ -41,7 +41,7 @@ export function configureHttp(app: Express, config: Config) {
       origin: (origin, callback) =>
         callback(null, origin !== undefined && allowedOrigins.has(origin)),
       credentials: true,
-      methods: ['GET', 'POST', 'PATCH'],
+      methods: ['GET', 'POST', 'PATCH', 'DELETE'],
       allowedHeaders: [
         'Content-Type',
         'Authorization',
@@ -59,8 +59,14 @@ export function configureHttp(app: Express, config: Config) {
   });
   const json = express.json({ limit: '16kb' });
   const metadataBatchJson = express.json({ limit: '32kb' });
+  const homeJson = express.json({ limit: '96kb' });
   const archiveManifestJson = express.json({ limit: '208kb' });
   app.use((req, res, next) => {
+    if (
+      req.path.startsWith(`${API_PREFIX}/home/`) &&
+      ['POST', 'PATCH'].includes(req.method)
+    )
+      return homeJson(req, res, next);
     if (req.method === 'POST') {
       const path = req.path
         .replace(/\/$/, '')

@@ -1,18 +1,16 @@
 .heading {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: end;
-  flex-wrap: wrap;
-  gap: var(--space-4);
-  margin-bottom: var(--space-6);
+  gap: var(--space-3);
 }
-.heading h1,
-.heading p {
+.heading h1 {
   margin: 0;
-  overflow-wrap: anywhere;
 }
 .heading p {
-  margin-top: var(--space-2);
+  margin: var(--space-1) 0 0;
+  color: var(--text-secondary);
 }
 .actions {
   display: flex;

@@ -2,13 +2,21 @@
 
 ## Fase actual
 
+**Authentication, Documents (12) y Home (13).** Estabilización del conjunto en `develop` para revisión independiente. Photos mantiene el alcance publicado de v1.0.0. [Fase 12](phase-12-documents.md) · [Fase 13](phase-13-home.md) · [Arquitectura de identidad](../adr/027-authentication-y-home.md)
+
+Chromium recorrió las cuatro aplicaciones desde un origen común usando Docker y Vite. El cierre corrigió la redirección de Nginx en la ruta de datos de Home, el enlace de parámetros en PostgreSQL y la ayuda centralizada. Una recuperación integral aislada comprobó inicio de sesión, disponibilidad, SHA-256 y enlaces entre aplicaciones. El ensayo portable v2 recuperó datos de Home y texto indexado de Documents. Los resultados emplean cuentas, documentos y fotografías sintéticos. [Validaciones pendientes](pending-fixes.md#authentication-y-home)
+
+La suite de Compose superó 171 pruebas en 27 archivos con PostgreSQL dedicado e integraciones habilitadas. El formato, el lint, la comprobación de tipos y la compilación finalizaron correctamente. La restauración portable v1 también pasó en otra base y volumen.
+
+## Cierre web v1.0.0
+
 | Punto             | Estado                                                                                                                      |
 | ----------------- | --------------------------------------------------------------------------------------------------------------------------- |
 | Fase              | 11.1 · Consolidación definitiva de la biblioteca familiar                                                                   |
 | Objetivo del plan | `v1.0.0` · Primera versión estable de las fases 00–11                                                                       |
 | Desarrollo        | Catálogo central, permisos de carpeta principal, modos de sesión y moderación. [Modelo definitivo](phase-11-final-model.md) |
 | Pruebas           | [Validación focalizada de la fase](phase-11-family-library.md#validación-focalizada)                                        |
-| Pendiente         | Revisión independiente y aprobación del propietario. [Correcciones diferidas](pending-fixes.md)                             |
+| Publicación       | v1.0.0 publicada por el propietario. [Correcciones diferidas](pending-fixes.md)                                             |
 
 La [consolidación 00–11](consolidation-00-11.md) registra las correcciones transversales, las mediciones y la restauración coordinada. El [cierre técnico de v1.0.0](release-1.0.0.md) queda para la última revisión independiente y la autorización de publicación.
 
@@ -16,7 +24,7 @@ El [selector de cuentas familiares](phase-11-final-model.md#comprobación-de-una
 
 El pulido web sobre `be3cc55` se registra en [Consolidación 00–11](consolidation-00-11.md#pulido-web-posterior-a-be3cc55). La fase 11 sigue abierta para revisión y aprobación.
 
-La ampliación de [Lugares](phase-08-places.md#ampliación-en-la-consolidación-0011) forma parte de la consolidación final 00–11. La fase 12 de gestión documental espera la autorización del propietario. Home es la propuesta de fase 13. Android e inteligencia multimedia local quedan para etapas posteriores.
+La ampliación de [Lugares](phase-08-places.md#ampliación-en-la-consolidación-0011) forma parte de la consolidación final 00–11. Android e inteligencia multimedia local quedan para etapas posteriores.
 
 [Puesta en funcionamiento de Lugares](phase-08-places.md#puesta-en-funcionamiento). Reparación del esquema, activación sencilla del mapa detallado y reconocimiento aproximado local.
 

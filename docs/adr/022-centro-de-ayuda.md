@@ -2,7 +2,7 @@
 
 ## Decisión
 
-La ruta `/help` y sus artículos requieren sesión. La navegación de escritorio y el menú **Más** en móvil enlazan al índice. Las funciones principales enlazan al apartado pertinente.
+Authentication sirve `/auth/help` y sus artículos después de iniciar sesión. El buscador admite toda la guía o una sección de Photos, Documents, Home o Mi cuenta. Las aplicaciones enlazan a su sección o al artículo pertinente. Nginx redirige los enlaces web anteriores de `/help` al portal. Android puede abrir la ayuda incluida en su WebView.
 
 Vite compila los capítulos de `docs/user-guide` con `markdown-it` 15.0.3, una dependencia de compilación con licencia MIT y tipos incluidos. Conserva tablas, listas y enlaces de la guía sin mantener un segundo formato editorial. El parser se ejecuta al construir el frontend y la instalación reportó cero vulnerabilidades conocidas.
 

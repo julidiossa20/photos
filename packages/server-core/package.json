@@ -1,0 +1,14 @@
+{
+  "name": "@photos/server-core",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./*": "./dist/*.js"
+  },
+  "dependencies": {
+    "express": "^5.1.0",
+    "express-rate-limit": "^8.1.0",
+    "zod": "^4.1.13"
+  }
+}
