@@ -8,11 +8,11 @@ El [cierre técnico de Photos v1.0.0](docs/evolution/release-1.0.0.md) reúne la
 
 ## Qué abrir en el portátil
 
-| Entorno             | Dirección               | Uso                                      |
-| ------------------- | ----------------------- | ---------------------------------------- |
-| Desarrollo          | `http://localhost:5173` | Programar y ver los cambios al guardar   |
-| Preproducción local | `http://localhost:8082` | Probar en Docker la aplicación compilada |
-| Producción local    | `http://localhost:8080` | Probar la configuración de producción    |
+| Entorno             | Dirección                     | Uso                                      |
+| ------------------- | ----------------------------- | ---------------------------------------- |
+| Desarrollo          | `http://localhost:5173/auth/` | Programar y ver los cambios al guardar   |
+| Preproducción local | `http://localhost:8082`       | Probar en Docker la aplicación compilada |
+| Producción local    | `http://localhost:8080`       | Probar la configuración de producción    |
 
 Cada entorno tiene su propio PostgreSQL y sus propias fotos. Si abres varios a la vez, usa perfiles distintos del navegador para mantener separadas las sesiones de `localhost`.
 
@@ -25,9 +25,9 @@ npm ci
 npm run dev
 ```
 
-Entra en `http://localhost:5173/auth/`. El proxy de desarrollo sirve las cuatro interfaces desde ese origen. Vite actualiza React al guardar. Docker recompila y reinicia la API y el worker cuando guardas cambios en el backend. PostgreSQL corre en Docker en tu portátil. El comando prepara `.env` si falta y aplica las migraciones al arrancar. Si cambias `.env`, vuelve a ejecutar `npm run dev`.
+Entra en `http://localhost:5173/auth/` y elige una aplicación. Las cuatro interfaces comparten origen y sesión. Vite actualiza componentes y estilos al guardar. TypeScript recompila los paquetes compartidos y Docker Watch actualiza la API, el worker y el renderizador cuando cambian sus fuentes. El comando prepara `.env` si falta y aplica las migraciones al arrancar. [Guía de desarrollo](docs/development.md)
 
-Si Vite indica que el puerto 5173 ya está en uso, cierra la sesión anterior de Photos y vuelve a arrancar.
+Si el comando indica que un puerto está ocupado, cierra el otro proceso de desarrollo y vuelve a arrancar. Si editas `.env`, detén el comando con **Ctrl+C** y ejecútalo de nuevo.
 
 Pulsa **Ctrl+C** para salir de Vite y de la vigilancia. Para apagar también los contenedores de desarrollo sin perder los datos:
 

@@ -1,8 +1,4 @@
-import type {
-  DocumentFolder,
-  DocumentItem,
-  DocumentPage,
-} from '@photos/shared';
+import type { DocumentFolder, DocumentPage } from '@photos/shared';
 import { Button } from '@photos/ui/Button';
 import { Dialog } from '@photos/ui/Dialog';
 import { EmptyState } from '@photos/ui/EmptyState';
@@ -14,6 +10,7 @@ import { Panel } from '@photos/ui/Panel';
 import { type FormEvent, useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { api, json, message } from './api';
+import { format, sizeLabel } from './documentLabels';
 import { Upload } from './Upload';
 
 const navigation = [
@@ -26,15 +23,6 @@ const navigation = [
   ['review', 'Aportaciones pendientes', 'check'],
   ['removals', 'Solicitudes de eliminación', 'trash'],
 ] satisfies [string, string, IconName][];
-export function format(item: Pick<DocumentItem, 'originalName'>) {
-  return item.originalName.split('.').at(-1)?.toUpperCase() ?? 'ARCHIVO';
-}
-export function sizeLabel(bytes: number) {
-  return bytes >= 1024 ** 2
-    ? `${(bytes / 1024 ** 2).toLocaleString('es', { maximumFractionDigits: 1 })} MB`
-    : `${Math.ceil(bytes / 1024)} KB`;
-}
-
 export function Library({
   admin,
   context = '',

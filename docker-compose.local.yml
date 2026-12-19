@@ -4,9 +4,17 @@ services:
   api:
     environment:
       TRUSTED_PROXIES: 172.30.107.10
-      WEB_ORIGINS: ${WEB_ORIGINS:?Configura los orígenes web},http://127.0.0.1:8081,http://localhost:8081
+      WEB_ORIGINS: http://localhost:5173
     develop: &watch-backend
       watch:
+        - action: rebuild
+          path: ./apps/api/Dockerfile
+        - action: rebuild
+          path: ./tsconfig.base.json
+        - action: rebuild
+          path: ./package.json
+        - action: rebuild
+          path: ./package-lock.json
         - action: rebuild
           path: ./apps/api/src
         - action: rebuild
@@ -25,6 +33,11 @@ services:
           path: ./apps/home-api/src
   worker:
     develop: *watch-backend
+  document-renderer:
+    develop:
+      watch:
+        - action: rebuild
+          path: ./infrastructure/documents
   web:
     ports: !override
       - '127.0.0.1:8081:8080'

@@ -2,11 +2,32 @@
 
 Para editar desde un clon, usa [`npm run dev`](../README.md#1-desarrollo-con-recarga). Vite se ejecuta en el portátil y Docker arranca PostgreSQL, la API y el procesamiento multimedia en el proyecto `photos-local`.
 
+## Desarrollo con una sola sesión
+
+1. Ejecuta `npm run dev` desde la raíz y espera el enlace de inicio.
+2. Abre `http://localhost:5173/auth/`. Desde el selector de aplicaciones puedes pasar a Photos, Documents y Home con la misma sesión. Los enlaces de ayuda también usan este origen.
+3. Guarda los cambios y observa Vite en el navegador o Docker Watch en la terminal.
+
+| Cambio                                    | Qué sucede al guardar                                                                                                          |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| Componentes React y CSS                   | Vite aplica HMR o React Fast Refresh en la pestaña abierta.                                                                    |
+| `packages/shared` o `packages/api-client` | TypeScript actualiza `dist`. Vite vuelve a servir los módulos cambiados y puede recargar la página si el módulo no admite HMR. |
+| Fuentes de la API y paquetes del servidor | Docker Watch recompila y reinicia los servicios de backend. Una petición durante el reinicio puede fallar.                     |
+| Fuentes de `infrastructure/documents`     | Docker Watch reconstruye el renderizador documental.                                                                           |
+
+El servidor de entrada reenvía HTTP y WebSocket de Vite para cada aplicación. El navegador mantiene sus peticiones y conexiones de HMR en `localhost:5173`. Docker publica su proxy de API en loopback y el comando resuelve ese puerto al arrancar. Compose local autoriza `http://localhost:5173` para las escrituras autenticadas. Los nombres `localhost` y `127.0.0.1` tienen cookies distintas.
+
+Para comprobar la conexión de HMR, abre **Red → WS** en las herramientas del navegador. La conexión de cada aplicación debe usar el puerto 5173 y su ruta `__vite_hmr`. Si guardas un cambio y no llega, revisa la salida de TypeScript o Docker Watch, según el archivo. Tras editar `.env`, ejecuta de nuevo `npm run dev`. **Ctrl+C** cierra Vite y los vigilantes, y los contenedores conservan los volúmenes.
+
+Si Compose informa que el proyecto `photos-local` ya tiene una vigilancia activa, cierra la sesión anterior de desarrollo. Si informa un PID, comprueba que corresponde a Docker Watch de ese proyecto antes de cerrarlo.
+
+En un entorno aislado con una cuenta sintética, ejecuta `node apps/documents-web/tests/browser-smoke.mjs` con `PHOTOS_BROWSER_ORIGIN=http://localhost:5173`, `PHOTOS_BROWSER_ADMIN_EMAIL` y `PHOTOS_BROWSER_ADMIN_PASSWORD`. Chromium comprueba la sesión compartida, la ayuda y las cuatro conexiones HMR.
+
 - Usa `PascalCase` para componentes y tipos y `camelCase` para funciones. Mantén módulos pequeños por responsabilidad y valida los contratos de entrada en el límite HTTP.
-- Añade contratos en `packages/shared` cuando ambas aplicaciones los utilicen. Tras editar paquetes compartidos, ejecuta `npm run build:packages` o reinicia el proceso de desarrollo. Los proyectos TypeScript comparten `tsconfig.base.json`.
+- Añade contratos en `packages/shared` cuando los utilicen varios consumidores. Los proyectos TypeScript comparten `tsconfig.base.json`.
 - Elige dependencias por uso demostrado, mantenimiento, seguridad, licencia y coste. `npm install -w @photos/api <paquete>` modifica la API y conserva el lockfile común. Usa `npm ci` para builds repetibles y revisa `npm audit` sin aplicar actualizaciones mayores automáticas.
 - Usa pruebas de unidad para el cliente, React Testing Library para rutas y formularios, Supertest para HTTP y PostgreSQL dedicado para sesiones. El perfil Compose `test` trae su propio PostgreSQL. La ejecución local sin `TEST_DATABASE_URL` omite las pruebas que requieren la base.
-- Antes de entregar, ejecuta formato, tipos, lint, pruebas y compilación. Vite usa 5173 y reenvía las peticiones a la API por el puerto local 8081. La [tabla de entornos](../README.md#qué-abrir-en-el-portátil) indica dónde abrir la aplicación.
+- Antes de entregar, ejecuta formato, tipos, lint, pruebas y compilación. La [tabla de entornos](../README.md#qué-abrir-en-el-portátil) indica dónde abrir cada entorno.
 
 Biome aplica lint y formato desde la raíz. El comando de lint revisa el informe JSON de Biome y falla también ante diagnósticos informativos. Usa `npm run lint` para revisar el código, `npm run format` para formatearlo y `npm run format:check` para comprobar el formato. Las reglas de hooks son errores. TypeScript comprueba los tipos por separado con `npm run typecheck`.
 

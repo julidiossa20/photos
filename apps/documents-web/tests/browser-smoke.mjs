@@ -6,9 +6,8 @@ const origin = process.env.PHOTOS_BROWSER_ORIGIN;
 const email = process.env.PHOTOS_BROWSER_ADMIN_EMAIL;
 const password = process.env.PHOTOS_BROWSER_ADMIN_PASSWORD;
 const address = new URL(origin ?? 'about:blank');
-assert.equal(
-  address.hostname,
-  '127.0.0.1',
+assert(
+  ['localhost', '127.0.0.1'].includes(address.hostname),
   'Usa una instalación aislada en loopback.',
 );
 assert(
@@ -25,6 +24,15 @@ const context = await browser.newContext({
   viewport: { width: 1440, height: 900 },
 });
 const page = await context.newPage();
+const webSockets = new Set();
+page.on('websocket', (socket) => {
+  socket.on('framereceived', ({ payload }) => {
+    if (payload === '{"type":"connected"}') {
+      const { origin, pathname } = new URL(socket.url());
+      webSockets.add(origin + pathname);
+    }
+  });
+});
 const fail = [];
 page.on('pageerror', (error) => fail.push(error.message));
 const headers = { Origin: origin, 'X-CSRF-Protection': '1' };
@@ -168,6 +176,30 @@ try {
     await page.getByRole('heading', { name: 'Aprende con un ejemplo' }).count(),
     0,
   );
+  if (origin === 'http://localhost:5173') {
+    const cookies = await context.cookies();
+    assert(
+      cookies.some(
+        ({ name, domain, httpOnly, sameSite }) =>
+          name === 'photos_access' &&
+          domain === 'localhost' &&
+          httpOnly &&
+          sameSite === 'Strict',
+      ),
+    );
+    const oldHelp = await context.request.get('/help/documents?from=bookmark', {
+      maxRedirects: 0,
+    });
+    assert.equal(oldHelp.status(), 308);
+    assert.equal(
+      oldHelp.headers().location,
+      '/auth/help/documents?from=bookmark',
+    );
+    const sockets = ['', '/auth', '/documents', '/home'].map(
+      (base) => `ws://localhost:5173${base}/__vite_hmr`,
+    );
+    assert.deepEqual([...webSockets].sort(), sockets.sort());
+  }
   assert.deepEqual(fail, []);
   console.log(
     'Chromium: cuatro aplicaciones, sesión compartida, carga y descarga de Documents, navegación de Home y ayuda global.',

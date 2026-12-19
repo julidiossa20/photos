@@ -12,7 +12,7 @@ import { Panel } from '@photos/ui/Panel';
 import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
 import { api, json, message } from './api';
-import { format, sizeLabel } from './Library';
+import { format, sizeLabel } from './documentLabels';
 import { TextPreview } from './TextPreview';
 
 const events: Record<string, string> = {

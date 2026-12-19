@@ -8,6 +8,7 @@ export default defineConfig(({ mode }) => {
   const values = loadEnv(mode, root, ['VITE_', 'PORT', 'DEV_API_TARGET']);
   return {
     base: '/documents/',
+    envDir: root,
     plugins: [react()],
     server: {
       host: '127.0.0.1',

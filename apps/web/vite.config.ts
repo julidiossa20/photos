@@ -26,12 +26,6 @@ export default defineConfig(({ mode }) => {
       port: 5173,
       strictPort: true,
       proxy: {
-        '/auth': { target: 'http://127.0.0.1:5175', ws: true },
-        '/home': { target: 'http://127.0.0.1:5176', ws: true },
-        '/documents': {
-          target: 'http://127.0.0.1:5174',
-          ws: true,
-        },
         '/api': {
           target:
             values.DEV_API_TARGET ||
