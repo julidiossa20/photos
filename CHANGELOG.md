@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- La ayuda global incorpora ejemplos guiados de cuentas, documentos y Home, con enlaces desde el visor y las secciones del hogar.
+
 - El centro de ayuda web se abre desde el portal de Authentication y reúne Photos, Documents, Home y Mi cuenta.
 - Home carga sus secciones con los parámetros que requiere cada consulta. Las aplicaciones muestran en español los errores de conexión.
 - La recuperación portable conserva los tipos de grupos, los movimientos y retiros de Home, y los pagos revertidos. El desempaquetado integral prepara los directorios que requiere la API.

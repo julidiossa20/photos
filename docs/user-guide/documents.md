@@ -10,17 +10,23 @@ Guarda contratos, facturas, certificados y digitalizaciones en la misma cuenta f
 2. Selecciona archivos, arrástralos a la zona de carga o elige una carpeta del equipo. Activa la conservación de subcarpetas si tu cuenta puede organizarlas.
 3. Revisa el resultado de cada archivo. Puedes cancelar o reintentar en la misma ventana. Para continuar tras recargar la misma pestaña, abre **Subir** y vuelve a elegir los archivos. La aplicación comprueba las incorporaciones que ya quedaron guardadas.
 
+**Resultado.** Una factura de ejemplo aparece en su carpeta y, cuando termina la lectura, puedes buscarla por palabras del contenido.
+
 Para guardar facturas de varios años, elige la carpeta que contiene todos los años y conserva su estructura. Los archivos con el mismo nombre pueden convivir. Los originales idénticos comparten espacio y cada entrada conserva su nombre y su ubicación.
 
 ## Organizar documentos
 
-Abre **Carpetas** y usa el botón de nueva carpeta para crear un nivel principal o una subcarpeta. Usa la ruta superior para volver a la carpeta anterior. Abre un documento y elige **Editar datos y destino** para cambiar su nombre, descripción, fecha, etiquetas o ubicación. Usa la selección múltiple para mover o archivar varios documentos.
+Pulsa **Carpeta** desde Documentos para crear una carpeta principal, o desde una carpeta existente para crear una subcarpeta. Usa la ruta superior para volver al nivel anterior. Abre un documento y elige **Editar datos y destino** para cambiar su nombre, descripción, fecha, etiquetas o ubicación. Usa la selección múltiple para mover o archivar varios documentos.
 
 Pulsa **Añadir a Favoritos** para volver a encontrar un documento desde **Favoritos**. Usa **Archivo** para guardar documentos fuera de la vista principal. El administrador puede mover documentos a **Papelera** y restaurarlos. Los miembros pueden solicitar la retirada de un documento que ven.
 
 ## Leer y descargar
 
-Abre un documento para ver su ficha. En un PDF usa los botones de página o las flechas izquierda y derecha cuando la vista previa tiene el foco. Puedes ajustar al ancho, ampliar o entrar en pantalla completa. Las imágenes se muestran en el mismo visor. Los documentos ofimáticos compatibles se convierten localmente para su lectura.
+1. Abre un PDF de ejemplo. Avanza con los botones del visor o con las flechas izquierda y derecha cuando la vista tenga el foco.
+2. Usa el ajuste al ancho, el zoom o la pantalla completa para leer los detalles.
+3. Pulsa **Descargar original** para guardar el mismo archivo que se subió.
+
+**Resultado.** Puedes leer un PDF de varias páginas y guardar una copia del original. Las imágenes y los documentos ofimáticos compatibles se muestran en el mismo visor.
 
 Usa **Descargar original** para guardar el archivo exacto que se subió. Si la vista previa tarda o falla, la descarga sigue disponible con el acceso correspondiente. **Historial** muestra los cambios disponibles. Usa **Tab** para recorrer controles y **Escape** para cerrar un diálogo.
 
@@ -36,7 +42,7 @@ Las aportaciones de familiares pasan por revisión. En **Mis aportaciones** pued
 
 ## Formatos y recuperación
 
-Se admiten PDF, JPEG, PNG, TXT, CSV, DOCX, XLSX, PPTX, ODT, ODS y ODP. Los archivos de texto y CSV se conservan para descarga y se pueden buscar por contenido. El límite general por documento es configurable en el servidor (`DOCUMENT_MAX_BYTES`, 256 MiB por omisión) y el de TXT y CSV es de 8 MiB. Los formatos antiguos DOC, XLS y PPT y los TIFF requieren conversión previa.
+Se admiten PDF, JPEG, PNG, TXT, CSV, DOCX, XLSX, PPTX, ODT, ODS y ODP. Los archivos de texto y CSV tienen vista previa cuando termina el procesamiento. Puedes buscarlos por contenido y descargar el original. El límite general por documento es configurable en el servidor (`DOCUMENT_MAX_BYTES`, 256 MiB por omisión) y el de TXT y CSV es de 8 MiB. Los formatos antiguos DOC, XLS y PPT y los TIFF requieren conversión previa.
 
 Un original demasiado grande o complejo para procesar se conserva igualmente. El visor informa el estado real: preparando, vista previa disponible, texto indexado por completo o parcialmente, texto no disponible o procesamiento fallido. Cuando falla, pulsa **Reintentar procesamiento** para volver a intentarlo sin peligro para el original. Los PDF muy largos muestran la vista previa de las primeras páginas y el recuento total; el texto indexado puede ser parcial y la búsqueda cubre solo esa parte.
 

@@ -443,6 +443,27 @@ it.skipIf(!url)(
           .items,
       ).toEqual([]);
       await download(admin.agent, document).expect(200);
+      const branch = `${documents}/folders/${rootId}`;
+      const impact = (await admin.agent.get(`${branch}/impact`).expect(200))
+        .body;
+      expect(impact.folders).toBe(1);
+      expect(impact.documents).toBeGreaterThan(0);
+      await admin.agent
+        .post(`${branch}/retire`)
+        .set(headers)
+        .send({ ...impact, documents: impact.documents - 1 })
+        .expect(409);
+      await admin.agent
+        .post(`${branch}/retire`)
+        .set(headers)
+        .send(impact)
+        .expect(204);
+      await download(admin.agent, document).expect(404);
+      await admin.agent.post(`${branch}/restore`).set(headers).expect(204);
+      const recovered = await download(admin.agent, document).expect(200);
+      expect(createHash('sha256').update(recovered.body).digest('hex')).toBe(
+        createHash('sha256').update(bytes).digest('hex'),
+      );
       const [{ id: owner }] = await db.query(
         'SELECT id FROM libraries WHERE personal_owner IS NULL',
       );

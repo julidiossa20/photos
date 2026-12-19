@@ -109,6 +109,21 @@ export function isFeaturedExample(anchor: string) {
   return featuredExamples.includes(anchor);
 }
 
+const guidedSections: Partial<Record<HelpArticle['id'], readonly string[]>> = {
+  examples: featuredExamples,
+  authentication: ['entrar-y-elegir-una-aplicación', 'asignar-aplicaciones'],
+  documents: ['subir-e-importar-documentos', 'leer-y-descargar'],
+  home: [
+    'planificar-comidas',
+    'preparar-la-lista-de-compras',
+    'pagar-y-dar-seguimiento-a-facturas',
+  ],
+};
+
+export function isGuidedSection(article: HelpArticle['id'], anchor: string) {
+  return guidedSections[article]?.includes(anchor) ?? false;
+}
+
 export function exampleParts(nodes: HelpNode[], anchor: string) {
   const start = nodes.findIndex(
     (node) => typeof node !== 'string' && node.id === anchor,
@@ -152,10 +167,12 @@ export function validateHelpTopics(articles: HelpArticle[]) {
       throw new Error(
         `La tarea «${goal.title}» necesita un apartado de ayuda.`,
       );
-  const article = articles.find(({ id }) => id === 'examples');
-  for (const anchor of featuredExamples)
-    if (!article || !exampleParts(article.nodes, anchor)?.image)
-      throw new Error(
-        `El ejemplo ${anchor} necesita pasos, resultado y una captura.`,
-      );
+  for (const [id, anchors] of Object.entries(guidedSections)) {
+    const article = articles.find((item) => item.id === id);
+    for (const anchor of anchors) {
+      const parts = article && exampleParts(article.nodes, anchor);
+      if (!parts || (id === 'examples' && !parts.image))
+        throw new Error(`El ejemplo ${anchor} necesita pasos y resultado.`);
+    }
+  }
 }

@@ -181,6 +181,9 @@ function DocumentView({ id, admin }: { id: string; admin: boolean }) {
           </p>
         </div>
         <div className="documents-actions">
+          <a href="/auth/help/documents#leer-y-descargar">
+            <Icon name="help" /> Ayuda del visor
+          </a>
           {state?.previous && (
             <Link to={`/view/${state.previous}`} state={{ from, next: id }}>
               Documento anterior

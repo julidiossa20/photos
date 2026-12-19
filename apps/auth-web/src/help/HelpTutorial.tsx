@@ -16,7 +16,7 @@ export function HelpTutorial({
   return (
     <Panel className={styles.tutorial}>
       <strong>Ejemplo guiado</strong>
-      <p>Practica con datos de ejemplo. Tu biblioteca no cambia.</p>
+      <p>Recorre los pasos con datos de ejemplo.</p>
       <progress
         aria-label="Progreso del ejemplo"
         value={Math.min(step + 1, steps.length)}

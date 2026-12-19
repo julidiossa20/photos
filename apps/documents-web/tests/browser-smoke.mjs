@@ -21,6 +21,9 @@ assert(
 const browser = await chromium.launch();
 const context = await browser.newContext({
   baseURL: origin,
+  ignoreHTTPSErrors:
+    address.protocol === 'https:' &&
+    process.env.PHOTOS_BROWSER_ALLOW_SELF_SIGNED === '1',
   viewport: { width: 1440, height: 900 },
 });
 const page = await context.newPage();
@@ -167,8 +170,35 @@ try {
       .first()
       .waitFor();
   }
+  await homeNavigation
+    .getByRole('link', { name: 'Recetas', exact: true })
+    .click();
+  await page.getByRole('button', { name: 'Añadir', exact: true }).click();
+  const recipe = `Receta de prueba ${randomUUID().slice(-5)}`;
+  const recipeDialog = page.getByRole('dialog');
+  await recipeDialog.getByLabel('Nombre', { exact: true }).fill(recipe);
+  await recipeDialog.getByLabel('Raciones', { exact: true }).fill('4');
+  await recipeDialog
+    .getByRole('button', { name: 'Guardar', exact: true })
+    .click();
+  await page.getByRole('heading', { name: recipe }).waitFor();
+  const recipeCard = page.locator('.home-card').filter({ hasText: recipe });
+  await recipeCard.getByRole('button', { name: 'Editar', exact: true }).click();
+  await recipeDialog
+    .getByLabel('Nombre', { exact: true })
+    .fill(`${recipe} editada`);
+  await recipeDialog
+    .getByRole('button', { name: 'Guardar', exact: true })
+    .click();
+  await recipeDialog.waitFor({ state: 'hidden' });
+  await page.reload();
+  await page
+    .getByRole('heading', { name: `${recipe} editada`, exact: true })
+    .waitFor();
   await page.getByRole('link', { name: 'Ayuda', exact: true }).click();
-  await page.waitForURL(/\/auth\/help\?section=home$/);
+  await page.waitForURL(/\/auth\/help\/home#planificar-comidas$/);
+  await page.getByRole('heading', { name: 'Planificar comidas' }).waitFor();
+  await page.goto('/auth/help?section=home');
   await page
     .getByRole('link', { name: 'Planificar las comidas de la semana' })
     .waitFor();
@@ -176,6 +206,41 @@ try {
     await page.getByRole('heading', { name: 'Aprende con un ejemplo' }).count(),
     0,
   );
+  for (const article of ['authentication', 'documents', 'home']) {
+    await page.goto(`/auth/help/${article}`);
+    const progress = page.getByRole('progressbar').first();
+    await progress.waitFor();
+    const tutorial = progress.locator('..');
+    const steps = Number(await progress.getAttribute('max'));
+    assert(steps > 1);
+    for (let step = 1; step < steps; step++) {
+      const next = tutorial.getByRole('button', {
+        name: 'Siguiente',
+        exact: true,
+      });
+      await next.focus();
+      await page.keyboard.press('Space');
+      await tutorial
+        .getByText(`Paso ${step + 1} de ${steps}`, { exact: true })
+        .waitFor();
+    }
+    await tutorial
+      .getByRole('button', { name: 'Ver resultado', exact: true })
+      .click();
+    await tutorial.getByText('Resultado esperado', { exact: true }).waitFor();
+  }
+  if (address.protocol === 'https:') {
+    const cookies = await context.cookies();
+    assert(
+      cookies.some(
+        ({ name, secure, httpOnly, sameSite }) =>
+          name === 'photos_access' &&
+          secure &&
+          httpOnly &&
+          sameSite === 'Strict',
+      ),
+    );
+  }
   if (origin === 'http://localhost:5173') {
     const cookies = await context.cookies();
     assert(

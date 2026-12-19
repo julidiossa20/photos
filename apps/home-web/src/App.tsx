@@ -57,6 +57,16 @@ const groups: Record<string, Group[]> = {
   goals: ['goals', 'contributions'],
   calendar: ['events'],
 };
+const helpTopics: Partial<Record<string, string>> = {
+  meals: 'planificar-comidas',
+  recipes: 'planificar-comidas',
+  shopping: 'preparar-la-lista-de-compras',
+  money: 'registrar-gastos-e-ingresos',
+  budgets: 'organizar-presupuestos',
+  bills: 'pagar-y-dar-seguimiento-a-facturas',
+  goals: 'organizar-metas-y-eventos',
+  calendar: 'organizar-metas-y-eventos',
+};
 const slot = (value: unknown) =>
   mealSlots[value as keyof typeof mealSlots] ?? 'Comida';
 const text = (value: unknown) => (typeof value === 'string' ? value : '');
@@ -1124,7 +1134,15 @@ export function App() {
             }))}
           />
           <a href="/auth/">Cuenta</a>
-          <a href="/auth/help?section=home">Ayuda</a>
+          <a
+            href={
+              helpTopics[current]
+                ? `/auth/help/home#${helpTopics[current]}`
+                : '/auth/help?section=home'
+            }
+          >
+            Ayuda
+          </a>
           <label>
             Apariencia{' '}
             <select

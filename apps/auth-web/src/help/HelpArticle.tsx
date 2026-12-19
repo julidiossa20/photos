@@ -6,7 +6,7 @@ import { createElement, type ReactNode, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import styles from './HelpPage.module.css';
 import { HelpTutorial } from './HelpTutorial';
-import { exampleParts, isFeaturedExample } from './helpTopics';
+import { exampleParts, isGuidedSection } from './helpTopics';
 import type {
   HelpArticle as Article,
   HelpArticleId,
@@ -29,9 +29,10 @@ const destinations: Partial<Record<HelpArticleId, [string, string]>> = {
   examples: ['/library', 'Ir a Fotografías'],
 };
 
-function renderNodes(nodes: HelpNode[], examples?: Article): ReactNode[] {
-  const tutorials = examples?.sections.flatMap(({ anchor }) => {
-    const parts = isFeaturedExample(anchor) && exampleParts(nodes, anchor);
+function renderNodes(nodes: HelpNode[], article?: Article): ReactNode[] {
+  const tutorials = article?.sections.flatMap(({ anchor }) => {
+    const parts =
+      isGuidedSection(article.id, anchor) && exampleParts(nodes, anchor);
     return parts ? [{ anchor, ...parts }] : [];
   });
   return nodes.map((node, key): ReactNode => {
@@ -168,10 +169,7 @@ export function HelpArticle({
         </details>
       </nav>
       <article className={styles.article} key={article.id}>
-        {renderNodes(
-          article.nodes,
-          article.id === 'examples' ? article : undefined,
-        )}
+        {renderNodes(article.nodes, article)}
         {destination && allowDestination(destination[0]) && (
           <footer>
             {portal ? (
