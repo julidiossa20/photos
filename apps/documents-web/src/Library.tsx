@@ -5,9 +5,11 @@ import type {
 } from '@photos/shared';
 import { Button } from '@photos/ui/Button';
 import { Dialog } from '@photos/ui/Dialog';
+import { EmptyState } from '@photos/ui/EmptyState';
 import { Feedback } from '@photos/ui/Feedback';
 import { Icon, type IconName } from '@photos/ui/Icon';
 import { InputField } from '@photos/ui/InputField';
+import { Pagination } from '@photos/ui/Pagination';
 import { Panel } from '@photos/ui/Panel';
 import { type FormEvent, useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
@@ -51,6 +53,11 @@ export function Library({
   const [notice, setNotice] = useState('');
   const [upload, setUpload] = useState(false);
   const [folderDialog, setFolderDialog] = useState<'new' | 'edit'>();
+  const [retired, setRetired] = useState<{ id: string; name: string }[]>([]);
+  const [impact, setImpact] = useState<{
+    folders: number;
+    documents: number;
+  }>();
   const [layout, setLayout] = useState<'grid' | 'list'>('grid');
   const [selected, setSelected] = useState<string[]>([]);
   const [batch, setBatch] = useState<
@@ -77,11 +84,19 @@ export function Library({
     void Promise.all([
       api.documents<DocumentFolder[]>('/folders', {}, controller.signal),
       api.documents<DocumentPage>(`?${bound}`, {}, controller.signal),
+      admin && view === 'trash'
+        ? api.documents<{ id: string; name: string }[]>(
+            '/folders/retired',
+            {},
+            controller.signal,
+          )
+        : Promise.resolve([]),
     ]).then(
-      ([nextFolders, nextPage]) => {
+      ([nextFolders, nextPage, removed]) => {
         if (!controller.signal.aborted) {
           setFolders(nextFolders);
           setPage(nextPage);
+          setRetired(removed);
         }
       },
       (failure) => {
@@ -89,7 +104,7 @@ export function Library({
       },
     );
     return () => controller.abort();
-  }, [bound, revision]);
+  }, [bound, revision, admin, view]);
   function select(key: string, value: string) {
     const next = new URLSearchParams(params);
     if (value) next.set(key, value);
@@ -205,6 +220,21 @@ export function Library({
                 Editar carpeta
               </Button>
             )}
+            {admin && active && (
+              <Button
+                variant="subtle"
+                disabled={busy}
+                onClick={() => {
+                  void api
+                    .documents<{ folders: number; documents: number }>(
+                      `/folders/${active.id}/impact`,
+                    )
+                    .then(setImpact, (failure) => setError(message(failure)));
+                }}
+              >
+                Retirar carpeta
+              </Button>
+            )}
             <Button disabled={!folders.length} onClick={() => setUpload(true)}>
               <Icon name="upload" />
               Subir
@@ -232,6 +262,34 @@ export function Library({
               ))}
             </div>
           </section>
+        )}
+        {view === 'trash' && retired.length > 0 && (
+          <Panel>
+            <h2>Carpetas retiradas</h2>
+            <ul className="documents-retired">
+              {retired.map((folder) => (
+                <li key={folder.id}>
+                  <span>{folder.name}</span>
+                  <Button
+                    disabled={busy}
+                    variant="secondary"
+                    onClick={() =>
+                      void mutate(
+                        () =>
+                          api.documents(
+                            `/folders/${folder.id}/restore`,
+                            json('POST', {}),
+                          ),
+                        'Carpeta recuperada.',
+                      )
+                    }
+                  >
+                    Restaurar
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          </Panel>
         )}
         <section>
           <div className="documents-toolbar">
@@ -344,18 +402,18 @@ export function Library({
           {notice && <Feedback>{notice}</Feedback>}
           {!page && !error && <Feedback>Cargando documentos…</Feedback>}
           {page && list.length === 0 && (
-            <Panel>
-              <h3>
-                {query
+            <EmptyState
+              title={
+                query
                   ? 'No encontramos documentos'
-                  : 'Todavía no hay documentos en esta vista'}
-              </h3>
-              <p>
-                {query
+                  : 'Todavía no hay documentos en esta vista'
+              }
+              description={
+                query
                   ? 'Prueba otra palabra o elimina algún filtro.'
-                  : 'Los documentos que correspondan a esta vista aparecerán aquí.'}
-              </p>
-            </Panel>
+                  : 'Los documentos que correspondan a esta vista aparecerán aquí.'
+              }
+            />
           )}
           {selected.length > 0 && (
             <div className="documents-selection documents-actions">
@@ -477,29 +535,12 @@ export function Library({
               </li>
             ))}
           </ul>
-          <div className="documents-actions">
-            {Number(params.get('offset')) > 0 && (
-              <Button
-                variant="secondary"
-                onClick={() =>
-                  select(
-                    'offset',
-                    String(Math.max(0, Number(params.get('offset')) - 30)),
-                  )
-                }
-              >
-                Anterior
-              </Button>
-            )}
-            {page?.nextOffset != null && (
-              <Button
-                variant="secondary"
-                onClick={() => select('offset', String(page.nextOffset))}
-              >
-                Siguiente
-              </Button>
-            )}
-          </div>
+          <Pagination
+            offset={Number(params.get('offset')) || 0}
+            nextOffset={page?.nextOffset ?? null}
+            onPage={(value) => select('offset', String(value))}
+            summary={`${list.length} documentos en esta página`}
+          />
         </section>
       </main>
       {upload && (
@@ -559,6 +600,35 @@ export function Library({
             {error && <Feedback error>{error}</Feedback>}
             <Button disabled={busy}>Guardar</Button>
           </form>
+        </Dialog>
+      )}
+      {impact && active && (
+        <Dialog
+          title={`Retirar ${active.name}`}
+          onClose={() => setImpact(undefined)}
+        >
+          <p>
+            La carpeta contiene {impact.folders} subcarpetas y{' '}
+            {impact.documents} documentos. Podrás restaurar la rama desde
+            Papelera con sus permisos y originales.
+          </p>
+          {error && <Feedback error>{error}</Feedback>}
+          <Button
+            variant="danger"
+            disabled={busy}
+            onClick={() =>
+              void mutate(async () => {
+                await api.documents(
+                  `/folders/${active.id}/retire`,
+                  json('POST', impact),
+                );
+                setImpact(undefined);
+                setParams({ view: 'trash' });
+              }, 'Carpeta retirada.')
+            }
+          >
+            Retirar carpeta
+          </Button>
         </Dialog>
       )}
       {batch && (

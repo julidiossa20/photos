@@ -13,6 +13,7 @@ import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
 import { api, json, message } from './api';
 import { format, sizeLabel } from './Library';
+import { TextPreview } from './TextPreview';
 
 const events: Record<string, string> = {
   uploaded: 'Documento incorporado',
@@ -48,6 +49,7 @@ function DocumentView({ id, admin }: { id: string; admin: boolean }) {
   const [confirm, setConfirm] = useState<{ action: string; title: string }>();
   const [seeHistory, setSeeHistory] = useState(false);
   const [history, setHistory] = useState<DocumentHistory[]>([]);
+  const [preview, setPreview] = useState<{ content: string }>();
   const frame = useRef<HTMLDivElement>(null);
   const from = state?.from ?? '/';
   // biome-ignore lint/correctness/useExhaustiveDependencies: Processing and mutations refresh the current document.
@@ -71,6 +73,29 @@ function DocumentView({ id, admin }: { id: string; admin: boolean }) {
     const timer = setInterval(() => reload((value) => value + 1), 4000);
     return () => clearInterval(timer);
   }, [item?.processing]);
+  useEffect(() => {
+    if (
+      !item ||
+      item.processing !== 'ready' ||
+      item.trashed ||
+      !['text/plain', 'text/csv'].includes(item.mime)
+    )
+      return;
+    if (item.state !== 'published' && !(admin && item.state === 'pending'))
+      return;
+    const request = new AbortController();
+    void api
+      .documents<{ content: string }>(`/${id}/text`, {}, request.signal)
+      .then(
+        (result) => {
+          if (!request.signal.aborted) setPreview(result);
+        },
+        (failure) => {
+          if (!request.signal.aborted) setError(message(failure));
+        },
+      );
+    return () => request.abort();
+  }, [admin, id, item]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: History follows document mutations.
   useEffect(() => {
     if (!edit && !seeHistory) return;
@@ -218,6 +243,23 @@ function DocumentView({ id, admin }: { id: string; admin: boolean }) {
                     <option value="200">200 %</option>
                   </select>
                 </label>
+                <label>
+                  Página{' '}
+                  <input
+                    type="number"
+                    min={1}
+                    max={pages}
+                    value={page}
+                    onChange={(event) => {
+                      const target = event.currentTarget.valueAsNumber;
+                      if (Number.isFinite(target))
+                        setPage(
+                          Math.max(1, Math.min(pages, Math.trunc(target))),
+                        );
+                    }}
+                    style={{ inlineSize: '6rem' }}
+                  />
+                </label>
                 <Button
                   variant="secondary"
                   onClick={() => {
@@ -250,6 +292,11 @@ function DocumentView({ id, admin }: { id: string; admin: boolean }) {
                   width={`${zoom}%`}
                 />
               </section>
+            ) : preview ? (
+              <TextPreview
+                content={preview.content}
+                csv={item.mime === 'text/csv'}
+              />
             ) : (
               <div className="documents-preview-state">
                 <Icon name="archive" />
@@ -281,6 +328,36 @@ function DocumentView({ id, admin }: { id: string; admin: boolean }) {
         </div>
         <Panel>
           <h2>Información</h2>
+          <p>Original conservado.</p>
+          {item.textStatus === 'complete' && (
+            <p>Texto indexado completamente.</p>
+          )}
+          {item.textStatus === 'partial' && (
+            <p>
+              Texto indexado parcialmente. La búsqueda cubre solo la parte
+              procesada.
+            </p>
+          )}
+          {item.textStatus === 'unavailable' && (
+            <p>Texto sin indexar. Puedes descargar el original.</p>
+          )}
+          {!!item.totalPages && item.totalPages > pages && pages > 0 && (
+            <p>
+              Vista previa de {pages} de {item.totalPages} páginas.
+            </p>
+          )}
+          {pages > 0 &&
+            item.canOrganize &&
+            (item.textStatus === 'partial' ||
+              item.textStatus === 'unavailable') && (
+              <Button
+                variant="secondary"
+                disabled={busy}
+                onClick={() => void change({ action: 'retry' })}
+              >
+                Reintentar procesamiento
+              </Button>
+            )}
           <dl className="documents-facts">
             <dt>Nombre original</dt>
             <dd>{item.originalName}</dd>

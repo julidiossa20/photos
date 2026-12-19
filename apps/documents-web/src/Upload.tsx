@@ -1,5 +1,6 @@
 import type { DocumentFolder } from '@photos/shared';
 import { Button } from '@photos/ui/Button';
+import { CheckboxField } from '@photos/ui/CheckboxField';
 import { Dialog } from '@photos/ui/Dialog';
 import { Feedback } from '@photos/ui/Feedback';
 import { Icon } from '@photos/ui/Icon';
@@ -159,6 +160,7 @@ export function Upload({
               },
             },
             active.signal,
+            600_000,
           );
           setItems((previous) =>
             previous.map((entry) =>
@@ -278,15 +280,12 @@ export function Upload({
             publicados.
           </p>
         )}
-        <label className="documents-check">
-          <input
-            type="checkbox"
-            checked={preserve}
-            disabled={busy || done > 0}
-            onChange={(event) => setPreserve(event.currentTarget.checked)}
-          />{' '}
-          Conservar subcarpetas si puedo organizarlas
-        </label>
+        <CheckboxField
+          label="Conservar subcarpetas si puedo organizarlas"
+          checked={preserve}
+          disabled={busy || done > 0}
+          onChange={(event) => setPreserve(event.currentTarget.checked)}
+        />
         {items.length > 0 && (
           <>
             <label>

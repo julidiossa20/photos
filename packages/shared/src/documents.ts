@@ -21,6 +21,8 @@ export type DocumentItem = {
   state: 'published' | 'pending' | 'rejected';
   processing: 'pending' | 'queued' | 'ready' | 'failed';
   pageCount: number | null;
+  totalPages?: number | null;
+  textStatus?: 'unknown' | 'complete' | 'partial' | 'unavailable';
   favorite: boolean;
   archived: boolean;
   trashed: boolean;

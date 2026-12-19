@@ -2,11 +2,17 @@ import { ApiError } from '@photos/api-client';
 import { applicationDetails, type FamilyStatus } from '@photos/shared';
 import { AppSwitcher } from '@photos/ui/AppSwitcher';
 import { Button } from '@photos/ui/Button';
+import { CheckboxField } from '@photos/ui/CheckboxField';
+import { ConfirmDialog } from '@photos/ui/ConfirmDialog';
 import { Dialog } from '@photos/ui/Dialog';
+import { EmptyState } from '@photos/ui/EmptyState';
 import { Feedback } from '@photos/ui/Feedback';
 import { Icon, type IconName } from '@photos/ui/Icon';
 import { InputField } from '@photos/ui/InputField';
 import { Panel } from '@photos/ui/Panel';
+import { ProgressBar } from '@photos/ui/ProgressBar';
+import { SearchField } from '@photos/ui/SearchField';
+import { SelectField } from '@photos/ui/SelectField';
 import { useAppearance } from '@photos/ui/useAppearance';
 import { type FormEvent, useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
@@ -19,13 +25,14 @@ import {
   money,
   type Snapshot,
   today,
+  withLists,
 } from './client';
 import {
   type Group,
   labels,
   mealSlots,
-  recordName,
   RecordForm,
+  recordName,
 } from './RecordForm';
 
 const sections = [
@@ -60,24 +67,37 @@ const offset = (date: string, days: number) => {
   axis.setUTCDate(axis.getUTCDate() + days);
   return axis.toISOString().slice(0, 10);
 };
+const weekStart = (date: string) => {
+  const axis = new Date(`${date}T12:00:00Z`);
+  const weekday = axis.getUTCDay();
+  return offset(date, weekday === 0 ? -6 : 1 - weekday);
+};
+const shiftMonth = (month: string, count: number) => {
+  const axis = new Date(`${month}-01T12:00:00Z`);
+  axis.setUTCMonth(axis.getUTCMonth() + count);
+  return axis.toISOString().slice(0, 7);
+};
+const monthLength = (month: string) =>
+  new Date(
+    Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5, 7)), 0),
+  ).getUTCDate();
 
 type DialogState =
   | { kind: 'edit'; group: Group; item?: Partial<Item> }
   | { kind: 'remove'; group: Group; item: Item }
   | { kind: 'pay'; item: Item }
+  | { kind: 'reverse'; item: Item }
+  | { kind: 'history'; group: Group; item: Item }
   | { kind: 'copy' }
   | { kind: 'generate'; list: Item };
 function Percent({ value, total }: { value: bigint; total: bigint }) {
-  const ratio = total > 0n ? (value * 100n) / total : 0n;
+  const ratio = total > 0n ? Number((value * 10000n) / total) / 100 : 0;
   return (
-    <div>
-      <progress
-        aria-label="Progreso"
-        max={100}
-        value={Number(ratio > 100n ? 100n : ratio)}
-      />{' '}
-      <span>{ratio.toString()} %</span>
-    </div>
+    <ProgressBar
+      label="Progreso"
+      value={Math.round(ratio)}
+      tone={ratio >= 100 ? 'danger' : ratio >= 80 ? 'warning' : 'default'}
+    />
   );
 }
 function ShortList({ items, empty }: { items: string[]; empty: string }) {
@@ -89,6 +109,85 @@ function ShortList({ items, empty }: { items: string[]; empty: string }) {
     </ul>
   ) : (
     <p className="home-muted">{empty}</p>
+  );
+}
+function History({ group, id }: { group: Group; id: string }) {
+  const [rows, setRows] =
+    useState<
+      {
+        id: string;
+        operation: string;
+        createdAt: string;
+        actor: string | null;
+        effective: string | null;
+      }[]
+    >();
+  const [next, setNext] = useState<number | null>(null);
+  const [error, setError] = useState('');
+  const [attempt, retry] = useState(0);
+  useEffect(() => {
+    const request = new AbortController();
+    void api
+      .home<
+        | {
+            items: {
+              id: string;
+              operation: string;
+              createdAt: string;
+              actor: string | null;
+              effective: string | null;
+            }[];
+            nextOffset: number | null;
+          }
+        | {
+            id: string;
+            operation: string;
+            createdAt: string;
+            actor: string | null;
+            effective: string | null;
+          }[]
+      >(`/history/${group}/${id}?offset=${attempt * 100}`, {}, request.signal)
+      .then(
+        (result) => {
+          if (request.signal.aborted) return;
+          const page = Array.isArray(result) ? result : result.items;
+          setNext(Array.isArray(result) ? null : result.nextOffset);
+          setRows((previous) =>
+            attempt ? [...(previous ?? []), ...page] : page,
+          );
+        },
+        (failure) => {
+          if (!request.signal.aborted) setError(message(failure));
+        },
+      );
+    return () => request.abort();
+  }, [group, id, attempt]);
+  const names: Record<string, string> = {
+    created: 'Creación',
+    updated: 'Edición',
+    removed: 'Registro corregido',
+    paid: 'Pago registrado',
+    paid_reversed: 'Pago revertido',
+    recurrence_withdrawn: 'Vencimiento retirado',
+    payment_voided: 'Gasto del pago anulado',
+  };
+  if (error) return <Feedback error>{error}</Feedback>;
+  if (!rows) return <Feedback>Cargando historial…</Feedback>;
+  return (
+    <>
+      <ShortList
+        empty="Todavía no hay acciones en el historial."
+        items={rows.map(
+          (row) =>
+            `${names[row.operation] ?? 'Actualización'} · ${row.actor ?? 'Cuenta'}${row.effective && row.effective !== row.actor ? ` como ${row.effective}` : ''} · ${new Date(row.createdAt).toLocaleString('es')}`,
+        )}
+      />
+      {next !== null && (
+        <Button variant="secondary" onClick={() => retry((value) => value + 1)}>
+          Cargar más historial
+        </Button>
+      )}
+    </>
   );
 }
 function Ingredients({ recipe }: { recipe: Item }) {
@@ -156,13 +255,9 @@ function Dashboard({
   snapshot: Snapshot;
   edit(group: Group, item?: Partial<Item>): void;
 }) {
-  const { data, currency, byCategory, goalTotals } = snapshot;
+  const { data, currency, goalTotals, attention } = snapshot;
   const period = snapshot.summary.at(-1);
   const spent = cents(period?.expenses);
-  const planned = data.budgets.reduce(
-    (sum, item) => sum + cents(item.amount),
-    0n,
-  );
   const pending = data.bills.filter((item) => !item.paid);
   const moment = today();
   const nextMeals = data.meals.filter((item) => smallDate(item.day) >= moment);
@@ -172,23 +267,42 @@ function Dashboard({
     ['Saldo mensual', money(cents(period?.income) - spent, currency)],
     [
       'Presupuesto disponible',
-      data.budgets.length
-        ? money(
-            planned -
-              byCategory
-                .filter((category) =>
-                  data.budgets.some(
-                    (item) => item.category_id === category.category_id,
-                  ),
-                )
-                .reduce((sum, category) => sum + cents(category.amount), 0n),
-            currency,
-          )
+      attention?.available != null
+        ? money(cents(attention.available), currency)
         : 'Sin presupuesto',
     ],
   ];
   return (
     <div className="home-section">
+      <section className="home-today">
+        <div>
+          <h2>Hoy en casa</h2>
+          <p>
+            {new Intl.DateTimeFormat('es', { dateStyle: 'full' }).format(
+              new Date(),
+            )}
+          </p>
+        </div>
+        <div className="home-actions">
+          <Button onClick={() => edit('movements')}>
+            Registrar movimiento
+          </Button>
+          <Button variant="secondary" onClick={() => edit('meals')}>
+            Planificar comida
+          </Button>
+        </div>
+        <div className="home-attention">
+          <Link to="/?view=bills">
+            <strong>{attention?.overdue ?? 0}</strong> vencidas
+          </Link>
+          <Link to="/?view=bills">
+            <strong>{attention?.upcoming ?? 0}</strong> por vencer esta semana
+          </Link>
+          <Link to="/?view=shopping">
+            <strong>{attention?.shopping ?? 0}</strong> por comprar
+          </Link>
+        </div>
+      </section>
       <dl className="home-metrics">
         {metrics.map(([label, value]) => (
           <Panel key={label}>
@@ -198,7 +312,7 @@ function Dashboard({
         ))}
       </dl>
       <div className="home-panels">
-        <Panel>
+        <Panel className="home-menu-card">
           <h2>Menú de hoy</h2>
           <ShortList
             items={nextMeals
@@ -217,7 +331,9 @@ function Dashboard({
           <Link to="/?view=meals">Abrir menús</Link>
         </Panel>
         <Panel>
-          <h2>Facturas por pagar</h2>
+          <h2>
+            Facturas por pagar{attention ? ` · ${attention.pending}` : ''}
+          </h2>
           <ShortList
             items={pending
               .slice(0, 6)
@@ -256,17 +372,44 @@ function Dashboard({
           {!data.goals.length && <p>No hay metas configuradas.</p>}
           <Link to="/?view=goals">Abrir metas</Link>
         </Panel>
+        <Panel>
+          <h2>Próximos eventos</h2>
+          <ShortList
+            items={data.events
+              .filter((item) => smallDate(item.day) >= moment)
+              .slice(0, 5)
+              .map((item) => `${item.day} · ${recordName(item)}`)}
+            empty="No hay eventos próximos en el periodo."
+          />
+          <Link to="/?view=calendar">Abrir calendario</Link>
+        </Panel>
       </div>
       <div className="home-actions">
-        <Button onClick={() => edit('movements')}>Registrar movimiento</Button>
-        <Button variant="secondary" onClick={() => edit('meals')}>
-          Planificar comida
-        </Button>
         <Button variant="secondary" onClick={() => edit('bills')}>
           Añadir factura
         </Button>
       </div>
     </div>
+  );
+}
+function FlowComparison({ snapshot }: { snapshot: Snapshot }) {
+  const selected = snapshot.summary.at(-1);
+  const received = cents(selected?.income);
+  const spent = cents(selected?.expenses);
+  const max = received > spent ? received : spent;
+  return (
+    <Panel className="home-comparison">
+      <h2>Ingresos y gastos del mes</h2>
+      <label>
+        Ingresos · {money(received, snapshot.currency)}
+        <progress max={100} value={max ? Number((received * 100n) / max) : 0} />
+      </label>
+      <label>
+        Gastos · {money(spent, snapshot.currency)}
+        <progress max={100} value={max ? Number((spent * 100n) / max) : 0} />
+      </label>
+      <strong>Saldo {money(received - spent, snapshot.currency)}</strong>
+    </Panel>
   );
 }
 function Calendar({
@@ -280,50 +423,115 @@ function Calendar({
   edit(group: Group, item?: Partial<Item>): void;
   mode: 'meals' | 'calendar';
 }) {
-  const [range, setRange] = useState('month');
-  const [selected, setSelected] = useState(today());
+  const [params, setParams] = useSearchParams();
+  const requested = params.get('range');
+  const range = ['day', 'week', 'month'].includes(requested ?? '')
+    ? String(requested)
+    : mode === 'meals'
+      ? 'week'
+      : 'month';
+  const moment = /^\d{4}-\d{2}-\d{2}$/.test(params.get('date') ?? '')
+    ? String(params.get('date'))
+    : today();
   const month = period.slice(0, 7);
-  const anchor = selected.startsWith(month) ? selected : period;
-  const days = (
+  // A week always renders seven complete days, even across two months.
+  const anchor = moment.startsWith(month) ? moment : `${month}-01`;
+  const days =
     range === 'day'
       ? [anchor]
-      : Array.from({ length: range === 'week' ? 7 : 31 }, (_, index) =>
-          offset(range === 'week' ? anchor : period, index),
-        )
-  ).filter((date) => date.startsWith(month));
+      : range === 'week'
+        ? Array.from({ length: 7 }, (_, index) =>
+            offset(weekStart(anchor), index),
+          )
+        : Array.from({ length: monthLength(month) }, (_, index) =>
+            offset(`${month}-01`, index),
+          );
+  function move(direction: number) {
+    const next =
+      range === 'month'
+        ? `${shiftMonth(month, direction)}-01`
+        : offset(
+            range === 'week' ? weekStart(anchor) : anchor,
+            direction * (range === 'week' ? 7 : 1),
+          );
+    setParams({
+      ...Object.fromEntries(params),
+      date: next,
+      month: next.slice(0, 7),
+    });
+  }
   const { data } = snapshot;
   return (
     <>
       <div className="home-actions">
+        <SelectField
+          label="Vista"
+          value={range}
+          onChange={(event) =>
+            setParams({
+              ...Object.fromEntries(params),
+              range: event.currentTarget.value,
+            })
+          }
+        >
+          <option value="day">Día</option>
+          <option value="week">Semana</option>
+          <option value="month">Mes</option>
+        </SelectField>
+        <Button variant="secondary" onClick={() => move(-1)}>
+          <Icon name="previous" /> Anterior
+        </Button>
+        <Button variant="secondary" onClick={() => move(1)}>
+          Siguiente <Icon name="next" />
+        </Button>
         <label>
-          Vista{' '}
-          <select
-            value={range}
-            onChange={(event) => setRange(event.currentTarget.value)}
-          >
-            <option value="day">Día</option>
-            <option value="week">Semana</option>
-            <option value="month">Mes</option>
-          </select>
+          Fecha{' '}
+          <input
+            type="date"
+            value={anchor}
+            onChange={(event) => {
+              const value = event.currentTarget.value;
+              if (value)
+                setParams({
+                  ...Object.fromEntries(params),
+                  date: value,
+                  month: value.slice(0, 7),
+                });
+            }}
+          />
         </label>
-        {range !== 'month' && (
-          <label>
-            Fecha{' '}
-            <input
-              type="date"
-              value={anchor}
-              min={period}
-              max={`${month}-31`}
-              onChange={(event) => setSelected(event.currentTarget.value)}
-            />
-          </label>
-        )}
       </div>
-      <div className="home-calendar">
+      <div className={`home-calendar home-calendar-${range}`}>
         {days.map((date) => {
           const meals = data.meals.filter(
             (item) => smallDate(item.day) === date,
           );
+          const events = [
+            ...data.events
+              .filter((item) => smallDate(item.day) === date)
+              .map((item) => ({
+                label: recordName(item),
+                kind: 'Evento',
+                item,
+                group: 'events' as const,
+              })),
+            ...data.bills
+              .filter((item) => smallDate(item.due) === date)
+              .map((item) => ({
+                label: recordName(item),
+                kind: 'Factura',
+                item,
+                group: 'bills' as const,
+              })),
+            ...data.goals
+              .filter((item) => smallDate(item.due) === date)
+              .map((item) => ({
+                label: recordName(item),
+                kind: 'Meta',
+                item,
+                group: 'goals' as const,
+              })),
+          ];
           return (
             <article key={date}>
               <h3>
@@ -340,20 +548,27 @@ function Calendar({
                 )}
               />
               {mode === 'calendar' && (
-                <ShortList
-                  empty="Sin eventos"
-                  items={[
-                    ...data.events
-                      .filter((item) => smallDate(item.day) === date)
-                      .map(recordName),
-                    ...data.bills
-                      .filter((item) => smallDate(item.due) === date)
-                      .map((item) => `Factura · ${item.name}`),
-                    ...data.goals
-                      .filter((item) => smallDate(item.due) === date)
-                      .map((item) => `Meta · ${item.name}`),
-                  ]}
-                />
+                <ul className="home-calendar-events">
+                  {events.map(({ kind, label, item, group }) => (
+                    <li key={item.id}>
+                      {group === 'events' ? (
+                        <button
+                          type="button"
+                          className="home-text-button"
+                          onClick={() => edit(group, item)}
+                        >
+                          {kind} · {label}
+                        </button>
+                      ) : (
+                        <Link
+                          to={`/?view=${group}&month=${date.slice(0, 7)}${group === 'bills' ? '&bill=all' : ''}`}
+                        >
+                          {kind} · {label}
+                        </Link>
+                      )}
+                    </li>
+                  ))}
+                </ul>
               )}
               <Button
                 variant="subtle"
@@ -462,6 +677,15 @@ function Details({
         >
           Disponible {money(value - used, currency)}
         </p>
+        <strong>
+          {used > value
+            ? 'Presupuesto superado'
+            : used === value
+              ? 'Presupuesto agotado'
+              : used * 100n >= value * 80n
+                ? 'Cerca del límite'
+                : 'Dentro del presupuesto'}
+        </strong>
         <Percent value={used} total={value} />
       </>
     );
@@ -473,12 +697,14 @@ function Details({
           {item.due ? ` · ${item.due}` : ''}
         </p>
         <Percent value={saved} total={total} />
+        <p>Faltan {money(saved >= total ? 0n : total - saved, currency)}</p>
         <p>{text(item.description)}</p>
       </>
     );
   if (group === 'contributions')
     return (
       <p>
+        {item.kind === 'withdrawal' ? 'Retiro' : 'Aportación'} ·{' '}
         {money(value, currency)} · {item.day as string}
         {item.notes ? ` · ${item.notes}` : ''}
       </p>
@@ -496,7 +722,13 @@ function ActionForm({
   state,
   submit,
 }: {
-  state: Exclude<DialogState, { kind: 'edit' } | { kind: 'remove' }>;
+  state: Exclude<
+    DialogState,
+    | { kind: 'edit' }
+    | { kind: 'remove' }
+    | { kind: 'reverse' }
+    | { kind: 'history' }
+  >;
   submit(value: Record<string, string>): Promise<void>;
 }) {
   const [busy, setBusy] = useState(false);
@@ -565,12 +797,17 @@ function ActionForm({
 export function App() {
   const [theme, setTheme] = useAppearance();
   const [params, setParams] = useSearchParams();
-  const current = params.get('view') ?? 'start';
-  const period = `${params.get('month') ?? today().slice(0, 7)}-01`;
-  const query = params.get('q') ?? '';
+  const requested = params.get('view');
+  const current = sections.some(([key]) => key === requested)
+    ? (requested ?? 'start')
+    : 'start';
+  const requestedMonth = params.get('month') ?? '';
+  const period = `${/^\d{4}-(0[1-9]|1[0-2])$/.test(requestedMonth) ? requestedMonth : today().slice(0, 7)}-01`;
+  const query = (params.get('q') ?? '').slice(0, 120);
   const [family, setFamily] = useState<FamilyStatus>();
   const [snapshot, setSnapshot] = useState<Snapshot>();
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
   const [dialog, setDialog] = useState<DialogState>();
   const [list, setList] = useState('');
   const [revision, reload] = useState(0);
@@ -579,7 +816,36 @@ export function App() {
   const [mealFavorites, setMealFavorites] = useState(false);
   const [moneyType, setMoneyType] = useState('');
   const [category, setCategory] = useState('');
-  const [billState, setBillState] = useState('pending');
+  const billState =
+    params.get('bill') &&
+    ['pending', 'overdue', 'paid', 'all'].includes(params.get('bill') ?? '')
+      ? String(params.get('bill'))
+      : 'pending';
+  const [sessionReady, setSessionReady] = useState(false);
+  const [sessionAttempt, retrySession] = useState(0);
+  const rangeParam = params.get('range');
+  const anchorDate = /^\d{4}-\d{2}-\d{2}$/.test(params.get('date') ?? '')
+    ? String(params.get('date'))
+    : today();
+  const mealWindow =
+    ['meals', 'calendar'].includes(current) &&
+    ['day', 'week', 'month'].includes(rangeParam ?? '')
+      ? rangeParam === 'day'
+        ? { from: anchorDate, to: anchorDate }
+        : rangeParam === 'week'
+          ? {
+              from: weekStart(anchorDate),
+              to: offset(weekStart(anchorDate), 6),
+            }
+          : {
+              from: `${period.slice(0, 7)}-01`,
+              to: offset(
+                `${period.slice(0, 7)}-01`,
+                monthLength(period.slice(0, 7)) - 1,
+              ),
+            }
+      : undefined;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: Retrying the session reloads the family context.
   useEffect(() => {
     const request = new AbortController();
     function reloadContext() {
@@ -602,12 +868,16 @@ export function App() {
         if (request.signal.aborted) return;
         api.setFamilyContext(value.contextId);
         setFamily(value);
+        setSessionReady(true);
       },
       (failure) => {
         if (request.signal.aborted) return;
         if (failure instanceof ApiError && failure.status === 401)
           window.location.replace('/auth/');
-        else setError(message(failure));
+        else {
+          setError(message(failure));
+          setSessionReady(true);
+        }
       },
     );
     window.addEventListener('storage', storage);
@@ -619,7 +889,7 @@ export function App() {
       window.removeEventListener('pageshow', cached);
       window.removeEventListener('pagehide', hidden);
     };
-  }, []);
+  }, [sessionAttempt]);
   const allowed = family?.applications?.includes('home');
   // biome-ignore lint/correctness/useExhaustiveDependencies: Mutations reload the current period.
   useEffect(() => {
@@ -627,12 +897,25 @@ export function App() {
     const request = new AbortController();
     const values = new URLSearchParams({
       month: period,
-      ...(query ? { q: query } : {}),
+      view: current,
+      ...(current === 'recipes' && recipeQuery
+        ? { q: recipeQuery.slice(0, 120) }
+        : current === 'money' && query
+          ? { q: query }
+          : {}),
+      ...(current === 'shopping' && list ? { list } : {}),
+      ...(current === 'money' && moneyType ? { kind: moneyType } : {}),
+      ...(current === 'money' && category ? { category } : {}),
+      ...(current === 'bills' ? { billState } : {}),
+      ...(['bills', 'start', 'meals', 'calendar'].includes(current)
+        ? { today: today() }
+        : {}),
+      ...(mealWindow ? { from: mealWindow.from, to: mealWindow.to } : {}),
     });
     void api.home<Snapshot>(`?${values}`, {}, request.signal).then(
       (value) => {
         if (!request.signal.aborted) {
-          setSnapshot(value);
+          setSnapshot(withLists(value));
           setError('');
         }
       },
@@ -650,7 +933,64 @@ export function App() {
       },
     );
     return () => request.abort();
-  }, [allowed, period, query, revision]);
+  }, [
+    allowed,
+    period,
+    query,
+    revision,
+    current,
+    recipeQuery,
+    list,
+    moneyType,
+    category,
+    billState,
+    rangeParam,
+    anchorDate,
+  ]);
+  async function more(group: Group) {
+    const position = snapshot?.nextOffsets[group];
+    if (position === undefined || locked) return;
+    setLocked(true);
+    try {
+      const filter = new URLSearchParams({
+        month: period,
+        view: current,
+        group,
+        offset: String(position),
+        today: today(),
+        ...(mealWindow ? { from: mealWindow.from, to: mealWindow.to } : {}),
+        ...(current === 'recipes' && recipeQuery
+          ? { q: recipeQuery.slice(0, 120) }
+          : current === 'money' && query
+            ? { q: query }
+            : {}),
+        ...(current === 'shopping' && list ? { list } : {}),
+        ...(current === 'money' && moneyType ? { kind: moneyType } : {}),
+        ...(current === 'money' && category ? { category } : {}),
+        ...(current === 'bills' ? { billState, today: today() } : {}),
+      });
+      const page = withLists(await api.home<Snapshot>(`?${filter}`));
+      setSnapshot((previous) =>
+        previous && previous === snapshot
+          ? {
+              ...previous,
+              data: {
+                ...previous.data,
+                [group]: [...previous.data[group], ...page.data[group]],
+              },
+              nextOffsets: {
+                ...previous.nextOffsets,
+                [group]: page.nextOffsets[group],
+              },
+            }
+          : previous,
+      );
+    } catch (failure) {
+      setError(message(failure));
+    } finally {
+      setLocked(false);
+    }
+  }
   useEffect(() => {
     if (!family) return;
     const ping = () => {
@@ -815,7 +1155,10 @@ export function App() {
       )}
       <main className="home-main">
         {error && <Feedback error>{error}</Feedback>}
-        {!allowed ? (
+        {notice && <Feedback>{notice}</Feedback>}
+        {!sessionReady ? (
+          <Feedback>Comprobando la sesión…</Feedback>
+        ) : !allowed ? (
           <Panel>
             <h1>Home</h1>
             <p>
@@ -824,9 +1167,32 @@ export function App() {
                 : 'Consulta tu cuenta para abrir Home.'}
             </p>
             <a href="/auth/">Ir a Authentication</a>
+            {!family && error && (
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  setSessionReady(false);
+                  setError('');
+                  retrySession((value) => value + 1);
+                }}
+              >
+                Reintentar sesión
+              </Button>
+            )}
           </Panel>
         ) : !snapshot || !data ? (
-          <Feedback>Cargando el hogar…</Feedback>
+          error ? (
+            <Button
+              onClick={() => {
+                setError('');
+                reload((value) => value + 1);
+              }}
+            >
+              Volver a cargar Home
+            </Button>
+          ) : (
+            <Feedback>Cargando el hogar…</Feedback>
+          )
         ) : (
           <>
             <div className="home-toolbar">
@@ -849,6 +1215,28 @@ export function App() {
             {current === 'start' && (
               <Dashboard snapshot={snapshot} edit={edit} />
             )}
+            {current === 'start' &&
+              (
+                [
+                  'meals',
+                  'bills',
+                  'shopping_items',
+                  'goals',
+                  'events',
+                ] as Group[]
+              ).map(
+                (group) =>
+                  snapshot.nextOffsets[group] !== undefined && (
+                    <Button
+                      key={group}
+                      variant="secondary"
+                      disabled={locked}
+                      onClick={() => void more(group)}
+                    >
+                      Cargar más {labels[group].toLowerCase()}
+                    </Button>
+                  ),
+              )}
             {['calendar', 'meals'].includes(current) && (
               <Calendar
                 snapshot={snapshot}
@@ -857,6 +1245,20 @@ export function App() {
                 mode={current === 'meals' ? 'meals' : 'calendar'}
               />
             )}
+            {current === 'calendar' &&
+              (['meals', 'events', 'bills', 'goals'] as Group[]).map(
+                (group) =>
+                  snapshot.nextOffsets[group] !== undefined && (
+                    <Button
+                      key={group}
+                      variant="secondary"
+                      disabled={locked}
+                      onClick={() => void more(group)}
+                    >
+                      Cargar más {labels[group].toLowerCase()}
+                    </Button>
+                  ),
+              )}
             {current === 'meals' && (
               <div className="home-actions">
                 <Button
@@ -865,20 +1267,17 @@ export function App() {
                 >
                   Copiar menú por fechas
                 </Button>
-                <label className="home-check">
-                  <input
-                    type="checkbox"
-                    checked={mealFavorites}
-                    onChange={(event) =>
-                      setMealFavorites(event.currentTarget.checked)
-                    }
-                  />{' '}
-                  Solo favoritas
-                </label>
+                <CheckboxField
+                  label="Solo favoritas"
+                  checked={mealFavorites}
+                  onChange={(event) =>
+                    setMealFavorites(event.currentTarget.checked)
+                  }
+                />
               </div>
             )}
             {current === 'recipes' && (
-              <InputField
+              <SearchField
                 name="recipe-search"
                 label="Buscar recetas"
                 value={recipeQuery}
@@ -890,7 +1289,12 @@ export function App() {
                 Estado{' '}
                 <select
                   value={billState}
-                  onChange={(event) => setBillState(event.currentTarget.value)}
+                  onChange={(event) =>
+                    setParams({
+                      ...Object.fromEntries(params),
+                      bill: event.currentTarget.value,
+                    })
+                  }
                 >
                   <option value="pending">Por pagar</option>
                   <option value="overdue">Vencidas</option>
@@ -901,6 +1305,7 @@ export function App() {
             )}
             {current === 'money' && (
               <>
+                <FlowComparison snapshot={snapshot} />
                 <div className="home-actions">
                   <form
                     className="home-actions"
@@ -912,7 +1317,7 @@ export function App() {
                       setParams({ ...Object.fromEntries(params), q });
                     }}
                   >
-                    <InputField
+                    <SearchField
                       label="Buscar movimientos"
                       name="q"
                       defaultValue={query}
@@ -1066,9 +1471,10 @@ export function App() {
                     </div>
                   )}
                   {records.length === 0 && (
-                    <Panel>
-                      <p>Todavía no hay registros para esta vista.</p>
-                    </Panel>
+                    <EmptyState
+                      title="Todavía no hay registros"
+                      description="Los registros que guardes en esta sección aparecerán aquí."
+                    />
                   )}
                   <div className="home-cards">
                     {records.map((item) => (
@@ -1170,6 +1576,31 @@ export function App() {
                               Registrar pago
                             </Button>
                           )}
+                          {group === 'bills' && !!item.paid && (
+                            <Button
+                              variant="secondary"
+                              onClick={() =>
+                                setDialog({ kind: 'reverse', item })
+                              }
+                            >
+                              Corregir pago
+                            </Button>
+                          )}
+                          {[
+                            'bills',
+                            'movements',
+                            'goals',
+                            'contributions',
+                          ].includes(group) && (
+                            <Button
+                              variant="subtle"
+                              onClick={() =>
+                                setDialog({ kind: 'history', group, item })
+                              }
+                            >
+                              Historial
+                            </Button>
+                          )}
                           {group === 'meals' && (
                             <Button
                               variant="subtle"
@@ -1185,14 +1616,27 @@ export function App() {
                             </Button>
                           )}
                           {group === 'goals' && (
-                            <Button
-                              variant="secondary"
-                              onClick={() =>
-                                edit('contributions', { goal_id: item.id })
-                              }
-                            >
-                              Añadir aportación
-                            </Button>
+                            <>
+                              <Button
+                                variant="secondary"
+                                onClick={() =>
+                                  edit('contributions', { goal_id: item.id })
+                                }
+                              >
+                                Añadir aportación
+                              </Button>
+                              <Button
+                                variant="secondary"
+                                onClick={() =>
+                                  edit('contributions', {
+                                    goal_id: item.id,
+                                    kind: 'withdrawal',
+                                  })
+                                }
+                              >
+                                Registrar retiro
+                              </Button>
+                            </>
                           )}
                           {!(
                             (group === 'bills' && item.paid) ||
@@ -1211,7 +1655,11 @@ export function App() {
                                   setDialog({ kind: 'remove', group, item })
                                 }
                               >
-                                {group === 'movements' ? 'Anular' : 'Retirar'}
+                                {group === 'movements'
+                                  ? 'Anular'
+                                  : group === 'contributions'
+                                    ? 'Corregir registro'
+                                    : 'Retirar'}
                               </Button>
                             </>
                           )}
@@ -1219,6 +1667,15 @@ export function App() {
                       </Panel>
                     ))}
                   </div>
+                  {snapshot.nextOffsets[group] !== undefined && (
+                    <Button
+                      variant="secondary"
+                      disabled={locked}
+                      onClick={() => void more(group)}
+                    >
+                      Cargar más {labels[group].toLowerCase()}
+                    </Button>
+                  )}
                 </section>
               );
             })}
@@ -1231,11 +1688,15 @@ export function App() {
                       : 'Nuevo registro'
                     : dialog.kind === 'remove'
                       ? 'Confirmar retirada'
-                      : dialog.kind === 'pay'
-                        ? 'Registrar pago'
-                        : dialog.kind === 'copy'
-                          ? 'Copiar planificación'
-                          : 'Generar compras'
+                      : dialog.kind === 'history'
+                        ? 'Historial'
+                        : dialog.kind === 'reverse'
+                          ? 'Corregir pago'
+                          : dialog.kind === 'pay'
+                            ? 'Registrar pago'
+                            : dialog.kind === 'copy'
+                              ? 'Copiar planificación'
+                              : 'Generar compras'
                 }
                 onClose={() => setDialog(undefined)}
                 wide
@@ -1257,24 +1718,64 @@ export function App() {
                     }
                   />
                 ) : dialog.kind === 'remove' ? (
-                  <div className="home-fields">
+                  <ConfirmDialog
+                    title="Confirmar retirada"
+                    message={`Se retirará «${cardName(dialog.group, dialog.item)}» de esta vista.`}
+                    confirmLabel="Retirar registro"
+                    danger
+                    onClose={() => setDialog(undefined)}
+                    onConfirm={async () => {
+                      await api.home(`/${dialog.group}/${dialog.item.id}`, {
+                        method: 'DELETE',
+                      });
+                      changed();
+                    }}
+                  />
+                ) : dialog.kind === 'history' ? (
+                  <History group={dialog.group} id={dialog.item.id} />
+                ) : dialog.kind === 'reverse' ? (
+                  <form
+                    className="home-fields"
+                    onSubmit={(event) => {
+                      event.preventDefault();
+                      const keepNext = new FormData(event.currentTarget).has(
+                        'keepNext',
+                      );
+                      if (locked) return;
+                      setLocked(true);
+                      setError('');
+                      void api
+                        .home<{ next: string }>(
+                          `/bills/${dialog.item.id}/reverse`,
+                          json('POST', { keepNext }),
+                        )
+                        .then(
+                          (result) => {
+                            changed();
+                            setNotice(
+                              result.next === 'kept'
+                                ? 'Pago corregido y siguiente factura conservada.'
+                                : 'Pago corregido. El gasto se anuló.',
+                            );
+                          },
+                          (failure) => setError(message(failure)),
+                        )
+                        .finally(() => setLocked(false));
+                    }}
+                  >
                     <p>
-                      Se retirará «{cardName(dialog.group, dialog.item)}» de
-                      esta vista.
+                      La factura volverá a estar pendiente y el gasto asociado
+                      se anulará. El historial conservará ambos registros.
                     </p>
+                    <CheckboxField
+                      label="Conservar la factura recurrente siguiente"
+                      name="keepNext"
+                    />
                     {error && <Feedback error>{error}</Feedback>}
-                    <Button
-                      variant="danger"
-                      disabled={locked}
-                      onClick={() =>
-                        void quick(`/${dialog.group}/${dialog.item.id}`, {
-                          method: 'DELETE',
-                        })
-                      }
-                    >
-                      Retirar registro
+                    <Button disabled={locked} variant="danger">
+                      Confirmar corrección
                     </Button>
-                  </div>
+                  </form>
                 ) : (
                   <ActionForm
                     state={dialog}

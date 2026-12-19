@@ -11,7 +11,36 @@ export type Snapshot = {
   byCategory: { category_id: string | null; name: string; amount: string }[];
   goalTotals: { goal_id: string; amount: string }[];
   currency: string;
+  nextOffsets: Partial<Record<Group, number>>;
+  attention?: {
+    pending: number;
+    overdue: number;
+    upcoming: number;
+    shopping: number;
+    available: string | null;
+  };
 };
+export function withLists(
+  snapshot: Omit<Snapshot, 'data'> & { data: Partial<Data> },
+): Snapshot {
+  return {
+    ...snapshot,
+    data: {
+      recipes: [],
+      meals: [],
+      shopping_lists: [],
+      shopping_items: [],
+      categories: [],
+      movements: [],
+      bills: [],
+      budgets: [],
+      goals: [],
+      contributions: [],
+      events: [],
+      ...snapshot.data,
+    },
+  };
+}
 export const message = (cause: unknown) =>
   cause instanceof Error ? cause.message : 'La operación no pudo completarse.';
 export const today = () =>

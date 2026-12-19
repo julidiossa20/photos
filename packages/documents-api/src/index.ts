@@ -125,6 +125,7 @@ const fields = `item.id, item.folder_id AS "folderId", item.name, item.original_
   item.description, item.tags, item.mime, object.size_bytes::integer AS size,
   item.document_date::text AS "documentDate", item.created_at AS "createdAt", item.updated_at AS "updatedAt",
   item.state, job.status AS processing, job.page_count AS "pageCount",
+  job.text_status AS "textStatus", job.total_pages AS "totalPages",
   item.archived_at IS NOT NULL AS archived, item.trashed_at IS NOT NULL AS trashed,
   item.source_path AS "sourcePath",
   EXISTS (SELECT 1 FROM public.document_favorites favorite WHERE favorite.document_id=item.id
@@ -259,6 +260,95 @@ export function documentsRoutes(dependencies: DocumentsDependencies) {
         COALESCE(family_scope.member_role()='administrator' OR family_scope.folder_level(id)='organize',false) AS "canOrganize"
         FROM family_scope.document_folders ORDER BY lower(name),id`),
     );
+  });
+  const subtree = `WITH RECURSIVE tree AS (
+    SELECT id FROM public.album_folders WHERE owner_id=$1 AND id=$2 AND application='documents'
+    UNION ALL SELECT folder.id FROM public.album_folders folder JOIN tree ON folder.parent_id=tree.id
+      WHERE folder.owner_id=$1 AND folder.application='documents'
+  )`;
+  router.get('/folders/retired', async (_req, res) => {
+    requireAdmin();
+    res.json(
+      await db.query(
+        `SELECT folder.id,folder.name, retired.retired_at AS "retiredAt"
+      FROM public.document_folder_retirements retired JOIN public.album_folders folder ON folder.id=retired.folder_id
+      WHERE retired.owner_id=$1 AND retired.root_id=retired.folder_id ORDER BY retired.retired_at DESC,folder.id`,
+        [scope().owner],
+      ),
+    );
+  });
+  router.get('/folders/:id/impact', async (req, res) => {
+    requireAdmin();
+    const id = parse(uuid, req.params.id);
+    await folder(db, id);
+    const [impact] = await db.query(
+      `${subtree} SELECT
+      (SELECT count(*)::int - 1 FROM tree) AS folders,
+      (SELECT count(*)::int FROM public.documents item JOIN tree ON item.folder_id=tree.id WHERE item.owner_id=$1) AS documents`,
+      [scope().owner, id],
+    );
+    res.json(impact);
+  });
+  router.post('/folders/:id/retire', async (req, res) => {
+    requireAdmin();
+    const id = parse(uuid, req.params.id);
+    const expected = parse(
+      z.strictObject({
+        folders: z.number().int().nonnegative(),
+        documents: z.number().int().nonnegative(),
+      }),
+      req.body,
+    );
+    await db.transaction(async (manager) => {
+      await folder(manager, id, true);
+      const { owner, authenticated } = scope();
+      const [impact] = await manager.query(
+        `${subtree} SELECT (SELECT count(*)::int-1 FROM tree) AS folders,
+        (SELECT count(*)::int FROM public.documents item JOIN tree ON tree.id=item.folder_id WHERE item.owner_id=$1) AS documents`,
+        [owner, id],
+      );
+      if (
+        impact.folders !== expected.folders ||
+        impact.documents !== expected.documents
+      )
+        throw error(
+          409,
+          'DOCUMENT_FOLDER_CHANGED',
+          'El contenido cambió. Vuelve a revisar la carpeta antes de retirarla.',
+        );
+      await manager.query(
+        `${subtree} INSERT INTO public.document_folder_retirements(folder_id,owner_id,root_id,actor_id)
+        SELECT id,$1,$2,$3 FROM tree ON CONFLICT(folder_id) DO NOTHING`,
+        [owner, id, authenticated],
+      );
+    });
+    res.sendStatus(204);
+  });
+  router.post('/folders/:id/restore', async (req, res) => {
+    requireAdmin();
+    const id = parse(uuid, req.params.id);
+    await db.transaction(async (manager) => {
+      const { owner } = scope();
+      const [root] = await manager.query(
+        `SELECT parent.root_id AS blocked
+        FROM public.document_folder_retirements retired JOIN public.album_folders folder ON folder.id=retired.folder_id
+        LEFT JOIN public.document_folder_retirements parent ON parent.folder_id=folder.parent_id
+        WHERE retired.owner_id=$1 AND retired.root_id=$2 AND retired.folder_id=$2`,
+        [owner, id],
+      );
+      if (!root) throw missing();
+      if (root.blocked)
+        throw error(
+          409,
+          'DOCUMENT_PARENT_RETIRED',
+          'Restaura primero la carpeta superior.',
+        );
+      await manager.query(
+        'DELETE FROM public.document_folder_retirements WHERE owner_id=$1 AND root_id=$2',
+        [owner, id],
+      );
+    });
+    res.sendStatus(204);
   });
   router.post('/folders', async (req, res) => {
     const input = parse(
@@ -594,7 +684,7 @@ export function documentsRoutes(dependencies: DocumentsDependencies) {
     if (action === 'retry') {
       if (!item.canOrganize || !canReadBytes(item)) throw denied();
       await manager.query(
-        "UPDATE public.document_processing SET status='pending',content='',page_count=NULL WHERE document_id=$1 AND status='failed'",
+        "UPDATE public.document_processing SET status='pending',content='',page_count=NULL,total_pages=NULL,text_status='unknown' WHERE document_id=$1 AND (status='failed' OR (status='ready' AND text_status IN ('partial','unavailable')))",
         [id],
       );
       await record(manager, id, action);
@@ -719,6 +809,22 @@ export function documentsRoutes(dependencies: DocumentsDependencies) {
       .type('application/octet-stream')
       .set('Content-Length', String(original.size));
     await pipeline(original.stream, res);
+  });
+  router.get('/:id/text', async (req, res) => {
+    const id = parse(uuid, req.params.id);
+    const item = await document(db, id);
+    if (
+      !canReadBytes(item) ||
+      !['text/plain', 'text/csv'].includes(item.mime) ||
+      item.processing !== 'ready'
+    )
+      throw missing();
+    const [result] = await db.query(
+      'SELECT content,text_status AS "textStatus" FROM public.document_processing WHERE document_id=$1',
+      [id],
+    );
+    if (!result) throw missing();
+    res.json(result);
   });
   router.get('/:id/pages/:page', async (req, res) => {
     const id = parse(uuid, req.params.id);

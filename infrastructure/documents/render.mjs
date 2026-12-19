@@ -17,6 +17,16 @@ import { promisify } from 'node:util';
 
 const execute = promisify(execFile);
 const spool = '/var/lib/photos/document-jobs';
+function limitSetting(name, fallback, max) {
+  const value = Number(process.env[name]);
+  return Number.isInteger(value) && value >= 1
+    ? Math.min(value, max)
+    : fallback;
+}
+const previewLimit = limitSetting('DOCUMENT_PREVIEW_PAGES', 60, 100);
+const scanLimit = limitSetting('DOCUMENT_OCR_PAGES', 20, 100);
+const processingSeconds = limitSetting('DOCUMENT_PROCESS_SECONDS', 150, 300);
+const textLimit = 128 * 1024;
 const ticketName = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
 const officeExtensions = new Map([
   [
@@ -54,7 +64,7 @@ async function render(job) {
     const extension = officeExtensions.get(mime);
     const source = join(temporary, extension ? `input.${extension}` : 'input');
     await copyFile(join(job, 'source'), source, constants.COPYFILE_EXCL);
-    const limit = Date.now() + 150_000;
+    const limit = Date.now() + processingSeconds * 1000;
     const run = async (command, args, seconds = 25) => {
       const remaining = Math.min(
         seconds,
@@ -81,11 +91,13 @@ async function render(job) {
     if (mime === 'text/plain' || mime === 'text/csv') {
       const handle = await open(source, 'r');
       try {
-        const bytes = Buffer.alloc(128 * 1024);
+        const bytes = Buffer.alloc(textLimit);
         const { bytesRead } = await handle.read(bytes, 0, bytes.length, 0);
         return {
           status: 'ready',
           pageCount: null,
+          textStatus:
+            (await handle.stat()).size > bytesRead ? 'partial' : 'complete',
           content: bytes.subarray(0, bytesRead).toString('utf8'),
         };
       } finally {
@@ -98,11 +110,18 @@ async function render(job) {
         'stdout',
         '-l',
         'spa+eng',
-      ]);
+      ]).catch(() => null);
       return {
         status: 'ready',
         pageCount: 1,
-        content: content.slice(0, 128 * 1024),
+        totalPages: 1,
+        textStatus:
+          content === null
+            ? 'unavailable'
+            : content.length > textLimit
+              ? 'partial'
+              : 'complete',
+        content: content?.slice(0, textLimit) ?? '',
       };
     }
     let pdf = source;
@@ -130,22 +149,58 @@ async function render(job) {
       pdf = join(temporary, 'input.pdf');
     } else if (mime !== 'application/pdf') throw new Error('Unsupported input');
 
-    const info = await run('pdfinfo', [pdf]);
+    const info = await run('pdfinfo', [pdf]).catch((error) => {
+      if (/incorrect password/i.test(error.stderr ?? '')) return '';
+      throw error;
+    });
+    if (!info)
+      return {
+        status: 'ready',
+        pageCount: null,
+        textStatus: 'unavailable',
+        content: '',
+      };
     const total = Number(/^Pages:\s+(\d+)/m.exec(info)?.[1]);
-    if (!Number.isSafeInteger(total) || total < 1 || total > 100)
+    if (!Number.isInteger(total) || total < 1 || total > 2147483647)
       throw new Error('Unsupported page count');
-    const prefix = join(temporary, 'page');
-    await run(
-      'pdftoppm',
-      ['-scale-to', '1600', '-forcenum', '-png', pdf, prefix],
-      70,
-    );
     const paragraphs = [];
     let length = 0;
+    let rendered = 0;
+    let indexed = 0;
+    const image = join(temporary, 'page.png');
     for (let page = 1; page <= total; page++) {
-      const image = `${prefix}-${String(page).padStart(String(total).length, '0')}.png`;
-      await copyFile(image, join(job, `${page}.png`));
-      if (length >= 128 * 1024 || Date.now() > limit - 3000) continue;
+      if (
+        Date.now() > limit - 2000 ||
+        (page > previewLimit && (length >= textLimit || page > 500))
+      )
+        break;
+      let raster = false;
+      if (page <= previewLimit && rendered === page - 1) {
+        try {
+          await run(
+            'pdftoppm',
+            [
+              '-f',
+              String(page),
+              '-l',
+              String(page),
+              '-scale-to',
+              '1600',
+              '-singlefile',
+              '-png',
+              pdf,
+              join(temporary, 'page'),
+            ],
+            12,
+          );
+          await copyFile(image, join(job, `${page}.png`));
+          rendered++;
+          raster = true;
+        } catch {
+          /* Saved pages remain available. */
+        }
+      }
+      if (length >= textLimit) continue;
       let text = await run('pdftotext', [
         '-f',
         String(page),
@@ -153,20 +208,30 @@ async function render(job) {
         String(page),
         pdf,
         '-',
-      ]).catch(() => '');
-      if (page <= 20 && !text.trim())
+      ]).catch(() => null);
+      if ((text === null || !text.trim()) && page <= scanLimit && raster)
         text = await run(
           'tesseract',
           [image, 'stdout', '-l', 'spa+eng'],
           8,
-        ).catch(() => '');
+        ).catch(() => null);
+      else if (text !== null && !text.trim()) text = null;
+      if (text === null) continue;
+      indexed++;
       paragraphs.push(text);
-      length += text.length;
+      length += text.length + 1;
     }
     return {
       status: 'ready',
-      pageCount: total,
-      content: paragraphs.join('\n').slice(0, 128 * 1024),
+      pageCount: rendered || null,
+      totalPages: total,
+      textStatus:
+        indexed === total && length <= textLimit
+          ? 'complete'
+          : indexed
+            ? 'partial'
+            : 'unavailable',
+      content: paragraphs.join('\n').slice(0, textLimit),
     };
   } finally {
     await rm(temporary, { recursive: true, force: true });

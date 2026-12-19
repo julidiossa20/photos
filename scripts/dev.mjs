@@ -21,26 +21,25 @@ if (docker.status !== 0) {
   );
   process.exit(docker.status ?? 1);
 }
+// All Vite dev servers share the same API target so each app works
+// independently on its own port (5173–5176) without manual configuration.
+const apiEnv = { ...process.env, DEV_API_TARGET: 'http://127.0.0.1:8081' };
+
 const web = spawn(
   process.execPath,
   [process.env.npm_execpath, 'run', 'dev', '-w', '@photos/web'],
-  {
-    stdio: 'inherit',
-    env: { ...process.env, DEV_API_TARGET: 'http://127.0.0.1:8081' },
-  },
+  { stdio: 'inherit', env: apiEnv },
 );
 const watch = spawn(
   'docker',
   [...compose, 'watch', '--no-up', '--prune=false'],
-  {
-    stdio: 'inherit',
-  },
+  { stdio: 'inherit' },
 );
 const frontends = ['documents', 'auth', 'home'].map((name) =>
   spawn(
     process.execPath,
     [process.env.npm_execpath, 'run', 'dev', '-w', `@photos/${name}-web`],
-    { stdio: 'inherit' },
+    { stdio: 'inherit', env: apiEnv },
   ),
 );
 const children = [web, ...frontends, watch];

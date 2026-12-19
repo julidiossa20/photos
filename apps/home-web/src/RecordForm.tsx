@@ -1,7 +1,9 @@
-import type { ApplicationId, DocumentPage } from '@photos/shared';
+import type { ApplicationId, DocumentPage, MediaCursor } from '@photos/shared';
 import { Button } from '@photos/ui/Button';
 import { Feedback } from '@photos/ui/Feedback';
 import { InputField } from '@photos/ui/InputField';
+import { SearchField } from '@photos/ui/SearchField';
+import { SelectField } from '@photos/ui/SelectField';
 import { type FormEvent, useEffect, useState } from 'react';
 import { api, type Data, type Item, message, today } from './client';
 
@@ -176,6 +178,10 @@ export const fields: Record<Group, Field[]> = {
   ],
   contributions: [
     relation('goal_id', 'Meta', 'goals'),
+    choice('kind', 'Operación', {
+      deposit: 'Aportación',
+      withdrawal: 'Retiro',
+    }),
     amount(),
     date(),
     notes(),
@@ -208,6 +214,16 @@ function LinkField({ spec, current }: { spec: Field; current: unknown }) {
   const [results, setResults] = useState<{ id: string; name: string }[]>([]);
   const [error, setError] = useState('');
   const [query, setQuery] = useState('');
+  const [page, setPage] = useState(0);
+  const [cursor, setCursor] = useState<string | undefined>();
+  const [extra, setExtra] = useState(false);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: A new search resets accumulated pages.
+  useEffect(() => {
+    setResults([]);
+    setPage(0);
+    setCursor(undefined);
+    setExtra(false);
+  }, [query, spec.reference]);
   useEffect(() => {
     const request = new AbortController();
     const timer = setTimeout(() => {
@@ -215,31 +231,57 @@ function LinkField({ spec, current }: { spec: Field; current: unknown }) {
         spec.reference === 'documents'
           ? api
               .documents<DocumentPage>(
-                `?${new URLSearchParams(query ? { q: query } : {})}`,
+                `?${new URLSearchParams({
+                  ...(query ? { q: query } : {}),
+                  ...(page ? { offset: String(page * 30) } : {}),
+                })}`,
                 {},
                 request.signal,
               )
-              .then(({ items }) => items.map(({ id, name }) => ({ id, name })))
+              .then(({ items, nextOffset }) => {
+                setExtra(nextOffset !== null);
+                return items.map(({ id, name }) => ({ id, name }));
+              })
           : api
               .listMedia(
-                undefined,
+                page ? (cursor as MediaCursor | undefined) : undefined,
                 request.signal,
                 'library',
                 undefined,
                 query ? { q: query } : {},
               )
-              .then(({ items }) =>
-                items
+              .then((result) => {
+                const media = result as {
+                  items: {
+                    id: string;
+                    kind: string;
+                    title: string | null;
+                    originalName: string | null;
+                  }[];
+                  cursor?: string | null;
+                  next?: string | null;
+                };
+                setCursor(
+                  typeof media.cursor === 'string'
+                    ? media.cursor
+                    : typeof media.next === 'string'
+                      ? media.next
+                      : undefined,
+                );
+                setExtra(Boolean(media.cursor ?? media.next));
+                return media.items
                   .filter(({ kind }) => kind === 'photo')
                   .map(({ id, title, originalName }) => ({
                     id,
-                    name: title ?? originalName,
-                  })),
-              );
+                    name: title ?? originalName ?? 'Imagen',
+                  }));
+              });
       void work.then(
         (values) => {
           if (!request.signal.aborted) {
-            setResults(values);
+            setResults((previous) =>
+              page ? [...previous, ...values] : values,
+            );
             setError('');
           }
         },
@@ -252,17 +294,16 @@ function LinkField({ spec, current }: { spec: Field; current: unknown }) {
       clearTimeout(timer);
       request.abort();
     };
-  }, [query, spec.reference]);
+  }, [query, spec.reference, page, cursor]);
   return (
     <div className="home-fields">
-      <InputField
+      <SearchField
         name={`search-${spec.key}`}
         label={
           spec.reference === 'documents'
             ? 'Buscar documentos'
             : 'Buscar imágenes'
         }
-        type="search"
         value={query}
         onChange={(event) => setQuery(event.currentTarget.value)}
         onKeyDown={(event) => {
@@ -284,6 +325,15 @@ function LinkField({ spec, current }: { spec: Field; current: unknown }) {
         </select>
       </label>
       {error && <Feedback error>{error}</Feedback>}
+      {extra && (
+        <Button
+          type="button"
+          variant="subtle"
+          onClick={() => setPage((value) => value + 1)}
+        >
+          Mostrar más resultados
+        </Button>
+      )}
     </div>
   );
 }
@@ -467,23 +517,46 @@ export function RecordForm({
               : [];
           const initial = spec.key === 'recurrence' ? '' : options[0]?.[0];
           return (
-            <label key={spec.key}>
-              {spec.label}
-              <select
-                name={spec.key}
-                required={!spec.optional}
-                defaultValue={String(
-                  value ?? (spec.optional ? '' : (initial ?? '')),
-                )}
-              >
-                {spec.optional && <option value="">Ninguna</option>}
-                {options.map(([id, text]) => (
-                  <option key={id} value={id}>
-                    {text}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <SelectField
+              key={spec.key}
+              label={spec.label}
+              name={spec.key}
+              required={!spec.optional}
+              onChange={
+                spec.key === 'recipe_id' && !item?.id
+                  ? (event) => {
+                      const recipe = data.recipes.find(
+                        (row) => row.id === event.currentTarget.value,
+                      );
+                      if (!recipe) return;
+                      const form = event.currentTarget.form;
+                      const title = form?.elements.namedItem('title');
+                      const servings = form?.elements.namedItem('servings');
+                      if (
+                        title instanceof HTMLInputElement &&
+                        !title.value.trim()
+                      )
+                        title.value = recordName(recipe);
+                      if (
+                        servings instanceof HTMLInputElement &&
+                        (!servings.value ||
+                          servings.value === String(item?.servings ?? 4))
+                      )
+                        servings.value = String(recipe.servings ?? 4);
+                    }
+                  : undefined
+              }
+              defaultValue={String(
+                value ?? (spec.optional ? '' : (initial ?? '')),
+              )}
+            >
+              {spec.optional && <option value="">Ninguna</option>}
+              {options.map(([id, text]) => (
+                <option key={id} value={id}>
+                  {text}
+                </option>
+              ))}
+            </SelectField>
           );
         }
         const type =

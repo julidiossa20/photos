@@ -33,7 +33,7 @@ export function mountDocuments(
           'El almacenamiento de Documentos no está disponible.',
         ),
       );
-  const maxBytes = Math.min(storage.maxBytes, 50 * 1024 ** 2);
+  const maxBytes = Math.min(storage.maxBytes, config.DOCUMENT_MAX_BYTES);
   return [
     secureTransport(config),
     (req: Request, res: Response, next: NextFunction) => {

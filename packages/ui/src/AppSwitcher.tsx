@@ -1,5 +1,5 @@
-import { Icon } from './Icon';
 import styles from './AppSwitcher.module.css';
+import { Icon } from './Icon';
 
 export function AppSwitcher({
   current,

@@ -1,13 +1,13 @@
 import type {
   AccountSession,
-  ApplicationAccount,
-  ApplicationId,
   Album,
   AlbumInput,
   AlbumOrigin,
   AlbumUpdate,
   AndroidTokens,
   ApiFailure,
+  ApplicationAccount,
+  ApplicationId,
   FamilyPermissionChange,
   FamilyPermissionPage,
   FamilyRole,
@@ -144,7 +144,8 @@ export function createApi({
       headers.set('Content-Type', 'application/json');
     if (
       auth.kind === 'web' &&
-      (options.method === 'POST' || options.method === 'PATCH')
+      options.method &&
+      !['GET', 'HEAD', 'OPTIONS'].includes(options.method)
     )
       headers.set('X-CSRF-Protection', '1');
     if (
@@ -344,8 +345,9 @@ export function createApi({
       path: '' | `/${string}` | `?${string}`,
       options: RequestInit = {},
       signal?: AbortSignal,
+      deadline = 120_000,
     ) {
-      return authenticated<T>(`/documents${path}`, options, signal, 120_000);
+      return authenticated<T>(`/documents${path}`, options, signal, deadline);
     },
     documentUrl(id: string, asset: 'original' | `pages/${number}`) {
       const context = familyContext

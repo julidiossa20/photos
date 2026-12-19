@@ -11,9 +11,19 @@ node apps/api/dist/modules/backup/cli.js verify /respaldo/exportacion-001
 
 La exportación contiene originales en `originals/<sha256>`, metadatos en `metadata/<id>.json` y JSON originales de Takeout en `sources/<import-id>/`. El catálogo incluye carpetas y jerarquía, álbumes, etiquetas y asociaciones, historial de edición, agrupaciones, reglas de álbumes inteligentes y Papelera. También conserva las fechas parciales y el historial de importación.
 
-El manifiesto sigue siendo v1. El verificador actual lee las exportaciones v1 anteriores y las ampliadas. Comprueba los SHA-256 y las referencias sin PostgreSQL, usando un índice temporal privado en disco. `manifest.partial` indica una exportación interrumpida. Usa un directorio nuevo para cada exportación.
+El manifiesto de una biblioteca personal es v1. El verificador actual lee las exportaciones v1 anteriores y las ampliadas. Comprueba los SHA-256 y las referencias sin PostgreSQL, usando un índice temporal privado en disco. `manifest.partial` indica una exportación interrumpida. Usa un directorio nuevo para cada exportación.
 
-La exportación contiene datos privados, incluidas las coordenadas e información original de Takeout cuando existen. Cifra el destino de respaldo y restringe su acceso. La exportación es portable por biblioteca. Una recuperación completa de la instalación usa también el dump de PostgreSQL, que conserva usuarios y relaciones de autenticación.
+### Exportación portable del ecosistema
+
+`backup export-family UUID_ADMINISTRADOR_FAMILIAR /respaldo/exportacion-familia` produce el formato portable v2 con alcance familiar (`scope: family`). Además del catálogo completo de Photos, incluye:
+
+- El catálogo de Documents: carpetas y jerarquía, documentos con su nombre original y metadatos, estado de procesamiento y texto indexado, favoritos, solicitudes de eliminación, historial y retiradas de carpetas. Los originales se copian una sola vez por SHA-256, compartidos con las fotos que tengan el mismo contenido.
+- Los datos completos de Home: configuración de moneda, recetas, comidas planificadas, listas y productos de compra, categorías, movimientos, facturas con su recurrencia y linaje, presupuestos, metas, aportaciones y retiros, eventos e historial de acciones.
+- Las concesiones por aplicación (`application_access`) de las cuentas de la biblioteca familiar.
+
+La exportación identifica su contenido de forma explícita en la primera línea del manifiesto, informa de archivos ausentes durante la copia de originales y se verifica con `backup verify`, que comprueba SHA-256 y las referencias entre Photos, Documents y Home sin PostgreSQL. La restauración (`backup restore ... --offline`) reconoce ambas versiones y repuebla además `documents`, `document_processing` y el esquema `home` junto a las concesiones por aplicación; las copias v1 de Photos v1.0.0 siguen restaurándose igual que antes.
+
+La exportación contiene datos privados, incluidas las coordenadas e información original de Takeout cuando existen. Cifra el destino de respaldo y restringe su acceso. Una recuperación completa de la instalación usa también el dump de PostgreSQL, que conserva usuarios y relaciones de autenticación.
 
 ### Restaurar una biblioteca portable
 
@@ -32,9 +42,9 @@ Al finalizar, comprueba los álbumes, el historial y Papelera. El worker genera 
 
 ## Copia coordinada
 
-La copia coordinada conserva Photos y Documents, incluidas las cuentas, permisos, aportaciones, solicitudes, historial, texto indexado y estados. Un original compartido aparece una sola vez en el volumen. El formato portable v1 sigue siendo una exportación de Photos y conserva su lector y restauración.
+La copia coordinada conserva Photos y Documents, incluidas las cuentas, permisos, aportaciones, solicitudes, historial, texto indexado y estados. Un original compartido aparece una sola vez en el volumen. El formato portable v2 exporta ahora el ecosistema familiar completo, mientras que v1 sigue siendo una exportación de Photos y conserva su lector y restauración.
 
-Authentication y Home se recuperan con el mismo dump. Conserva el esquema `home` y las asignaciones `application_access` junto a las tablas históricas. Verifica los pagos vinculados y las asignaciones documentales tras restaurar y antes de reabrir el acceso. El ensayo integral con los datos de Home queda pendiente.
+Authentication y Home se recuperan con el mismo dump y, en la exportación portable v2, también viajan explícitamente el esquema `home` y las asignaciones `application_access` junto a las tablas históricas. Verifica los pagos vinculados y las asignaciones documentales tras restaurar y antes de reabrir el acceso.
 
 1. Detén la entrada de escritura, los importadores, el worker y `document-renderer`. Mantén PostgreSQL disponible para el dump.
 2. Usa `pg_dump --format=custom` con el rol de respaldo. En Windows, escribe el archivo dentro del contenedor antes de copiarlo para preservar su formato binario. [Comandos PostgreSQL](database.md#respaldo-y-restauración).

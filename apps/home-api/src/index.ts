@@ -1,4 +1,6 @@
 import { randomUUID } from 'node:crypto';
+import { Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
 import type { ApplicationId } from '@photos/shared';
 import { Router } from 'express';
 import type { DataSource, EntityManager } from 'typeorm';
@@ -89,11 +91,30 @@ const screens = {
     status: z.enum(['active', 'complete', 'paused']),
     icon: z.enum(['favorite', 'calendar', 'folder', 'tag']).default('favorite'),
   }),
-  contributions: z.strictObject({ goal_id: uuid, amount, day, notes }),
+  contributions: z.strictObject({
+    goal_id: uuid,
+    amount,
+    day,
+    notes,
+    kind: z.enum(['deposit', 'withdrawal']).default('deposit'),
+  }),
   events: z.strictObject({ title, day, notes }),
 } as const;
 type Screen = keyof typeof screens;
 const names = Object.keys(screens) as Screen[];
+const collection = z.enum(names as [Screen, ...Screen[]]);
+const views = {
+  start: ['meals', 'bills', 'shopping_items', 'goals', 'budgets', 'events'],
+  meals: ['meals', 'recipes'],
+  recipes: ['recipes'],
+  shopping: ['shopping_lists', 'shopping_items'],
+  money: ['movements', 'categories'],
+  bills: ['bills', 'categories'],
+  budgets: ['budgets', 'categories'],
+  goals: ['goals', 'contributions'],
+  calendar: ['meals', 'bills', 'goals', 'events'],
+  settings: [],
+} satisfies Record<string, Screen[]>;
 
 type Scope = {
   owner: string;
@@ -107,7 +128,17 @@ type Options = {
   scope(): Scope;
   error(status: number, code: string, message: string): Error;
 };
-const windowStart = () => new Date().toISOString().slice(0, 7) + '-01';
+const windowStart = () => `${new Date().toISOString().slice(0, 7)}-01`;
+const shiftDay = (date: string, days: number) => {
+  const axis = new Date(`${date}T12:00:00Z`);
+  axis.setUTCDate(axis.getUTCDate() + days);
+  return axis.toISOString().slice(0, 10);
+};
+const shiftMonth = (month: string, count: number) => {
+  const axis = new Date(`${month}T12:00:00Z`);
+  axis.setUTCMonth(axis.getUTCMonth() + count);
+  return `${axis.toISOString().slice(0, 7)}-01`;
+};
 
 export function homeRoutes({ db, scope, error }: Options) {
   const router = Router();
@@ -194,6 +225,28 @@ export function homeRoutes({ db, scope, error }: Options) {
     await requireLink(manager, 'recipes', change.recipe_id);
     await requireLink(manager, 'shopping_lists', change.list_id);
     await requireLink(manager, 'goals', change.goal_id);
+    if (group === 'contributions') {
+      const [old] = creating
+        ? []
+        : await manager.query(
+            'SELECT goal_id FROM home.contributions WHERE owner_id=$1 AND id=$2 AND deleted_at IS NULL',
+            [owner, id],
+          );
+      if (old && old.goal_id !== change.goal_id)
+        throw conflict('Conserva la meta de esta operación.');
+      const [balance] = await manager.query(
+        `SELECT COALESCE(sum(CASE WHEN kind='withdrawal' THEN -amount ELSE amount END),0)::text AS total
+        FROM home.contributions WHERE owner_id=$1 AND goal_id=$2 AND deleted_at IS NULL AND id<>$3`,
+        [owner, change.goal_id, id],
+      );
+      if (
+        BigInt(balance.total) +
+          BigInt(String(change.amount)) *
+            (change.kind === 'withdrawal' ? -1n : 1n) <
+        0n
+      )
+        throw conflict('La operación dejaría el ahorro por debajo de cero.');
+    }
     if ((group === 'bills' || group === 'movements') && !creating) {
       const [current] = await manager.query(
         `SELECT ${group === 'bills' ? 'paid AS locked' : 'bill_id AS locked'} FROM home.${group} WHERE owner_id=$1 AND id=$2 AND deleted_at IS NULL`,
@@ -238,6 +291,24 @@ export function homeRoutes({ db, scope, error }: Options) {
       z.strictObject({
         month: month.default(windowStart),
         q: z.string().trim().max(120).optional(),
+        view: z
+          .enum(
+            Object.keys(views) as [
+              keyof typeof views,
+              ...(keyof typeof views)[],
+            ],
+          )
+          .default('start'),
+        group: collection.optional(),
+        offset: z.coerce.number().int().min(0).max(10000000).default(0),
+        list: uuid.optional(),
+        kind: z.enum(['income', 'expense']).optional(),
+        category: uuid.optional(),
+        billState: z.enum(['pending', 'overdue', 'paid', 'all']).optional(),
+        today: day.optional(),
+        from: day.optional(),
+        to: day.optional(),
+        lookup: z.string().trim().max(120).optional(),
       }),
       req.query,
     );
@@ -249,78 +320,159 @@ export function homeRoutes({ db, scope, error }: Options) {
         'SELECT currency FROM home.settings WHERE owner_id=$1',
         [owner],
       );
-      const rows = await Promise.all(
-        names.map(async (group) => {
-          const columns =
-            group === 'movements' || group === 'bills'
-              ? "to_jsonb(item) - 'document_id' || jsonb_build_object('document_id',CASE WHEN $3 AND EXISTS (SELECT 1 FROM family_scope.documents doc WHERE doc.id=item.document_id AND doc.state='published' AND doc.trashed_at IS NULL) THEN item.document_id END)"
-              : group === 'recipes'
-                ? "to_jsonb(item) - 'picture_id' || jsonb_build_object('picture_id',CASE WHEN $3 AND EXISTS (SELECT 1 FROM family_scope.media photo WHERE photo.id=item.picture_id AND photo.trashed_at IS NULL) THEN item.picture_id END)"
-                : 'to_jsonb(item)';
-          const dated: Partial<Record<Screen, string>> = {
-            meals: 'day',
-            movements: 'day',
-            budgets: 'month',
-            events: 'day',
-          };
-          const field = dated[group];
-          const clause = field
-            ? `AND item.${field}>=$2::date AND item.${field}<$2::date+interval '1 month'`
+      const rows: Partial<Record<Screen, unknown[]>> = {};
+      const nextOffsets: Partial<Record<Screen, number>> = {};
+      const groups: Screen[] = selected.group
+        ? [selected.group]
+        : views[selected.view];
+      for (const group of groups) {
+        const parameters: unknown[] = [owner];
+        const bind = (value: unknown) => `$${parameters.push(value)}`;
+        const application = bind(group === 'recipes' ? photos : documents);
+        const columns =
+          group === 'movements' || group === 'bills'
+            ? `to_jsonb(item) - 'document_id' || jsonb_build_object('document_id',CASE WHEN ${application} AND EXISTS (SELECT 1 FROM family_scope.documents doc WHERE doc.id=item.document_id AND doc.state='published' AND doc.trashed_at IS NULL) THEN item.document_id END)`
+            : group === 'recipes'
+              ? `to_jsonb(item) - 'picture_id' || jsonb_build_object('picture_id',CASE WHEN ${application} AND EXISTS (SELECT 1 FROM family_scope.media photo WHERE photo.id=item.picture_id AND photo.trashed_at IS NULL) THEN item.picture_id END)`
+              : 'to_jsonb(item)';
+        const dated: Partial<Record<Screen, string>> = {
+          meals: 'day',
+          movements: 'day',
+          budgets: 'month',
+          events: 'day',
+        };
+        const field = dated[group];
+        const calendar =
+          selected.view === 'calendar' || selected.view === 'meals';
+        const dateField =
+          field ??
+          (calendar && ['bills', 'goals'].includes(group) ? 'due' : undefined);
+        const moment = selected.today ?? shiftDay(windowStart(), 0);
+        let clause = '';
+        if (dateField === 'month') {
+          const from = bind(selected.month);
+          const to = bind(shiftMonth(selected.month, 1));
+          clause = `AND item.month>=${from}::date AND item.month<${to}::date`;
+        } else if (dateField) {
+          // Weeks may cross month boundaries, so explicit ranges win over the
+          // selected month and the dashboard always anchors on today.
+          const bounds =
+            selected.view === 'start' &&
+            (group === 'meals' || group === 'events')
+              ? { from: moment, to: shiftDay(moment, 35) }
+              : selected.from && selected.to
+                ? { from: selected.from, to: shiftDay(selected.to, 1) }
+                : calendar
+                  ? {
+                      from: shiftDay(selected.month, -6),
+                      to: shiftDay(shiftMonth(selected.month, 1), 6),
+                    }
+                  : {
+                      from: selected.month,
+                      to: shiftMonth(selected.month, 1),
+                    };
+          const from = bind(bounds.from);
+          const to = bind(bounds.to);
+          clause = `AND item.${dateField}>=${from}::date AND item.${dateField}<${to}::date`;
+        }
+        const order =
+          (
+            {
+              meals: 'day,slot,title,id',
+              movements: 'day DESC,id',
+              bills: 'due,id',
+              events: 'day,title,id',
+              recipes: 'lower(name),id',
+              shopping_items: 'bought,lower(category),lower(name),id',
+              contributions: 'day DESC,id',
+            } as Partial<Record<Screen, string>>
+          )[group] ?? 'id';
+        const attribution =
+          group === 'movements' || group === 'contributions'
+            ? " || jsonb_build_object('actor_name',(SELECT name FROM public.users WHERE id=item.actor_id),'effective_name',(SELECT name FROM public.users WHERE id=item.effective_id))"
             : '';
-          const order =
-            (
-              {
-                meals: 'day,slot,title',
-                movements: 'day DESC,id',
-                bills: 'due,id',
-                events: 'day,title',
-                contributions: 'day DESC,id',
-              } as Partial<Record<Screen, string>>
-            )[group] ?? 'id';
-          const attribution =
-            group === 'movements' || group === 'contributions'
-              ? " || jsonb_build_object('actor_name',(SELECT name FROM public.users WHERE id=item.actor_id),'effective_name',(SELECT name FROM public.users WHERE id=item.effective_id))"
-              : '';
-          const object =
-            columns.replace(
-              'to_jsonb(item)',
-              "to_jsonb(item) - 'owner_id' - 'deleted_at'",
-            ) +
-            (group === 'movements' ||
-            group === 'bills' ||
-            group === 'budgets' ||
-            group === 'contributions'
-              ? " || jsonb_build_object('amount',item.amount::text)"
-              : group === 'goals'
-                ? " || jsonb_build_object('target',item.target::text)"
-                : '') +
-            attribution;
-          const matching =
-            group === 'movements'
-              ? "AND ($4::text IS NULL OR strpos(lower(concat_ws(' ',description,method,notes)),lower($4))>0)"
-              : '';
-          const parameters = columns.includes('$3')
-            ? [
-                owner,
-                selected.month,
-                group === 'recipes' ? photos : documents,
-                ...(group === 'movements' ? [selected.q ?? null] : []),
-              ]
-            : field
-              ? [owner, selected.month]
-              : [owner];
-          const period =
-            columns.includes('$3') && !field ? 'AND $2::date IS NOT NULL' : '';
-          const result: { item: unknown }[] = await manager.query(
-            `SELECT ${object} AS item FROM home.${group} item
-          WHERE owner_id=$1 AND deleted_at IS NULL ${clause} ${period} ${matching} ORDER BY ${order} LIMIT 500`,
-            parameters,
+        const object =
+          columns.replace(
+            'to_jsonb(item)',
+            "to_jsonb(item) - 'owner_id' - 'deleted_at'",
+          ) +
+          (group === 'movements' ||
+          group === 'bills' ||
+          group === 'budgets' ||
+          group === 'contributions'
+            ? " || jsonb_build_object('amount',item.amount::text)"
+            : group === 'goals'
+              ? " || jsonb_build_object('target',item.target::text)"
+              : '') +
+          attribution;
+        let matching = '';
+        if (group === 'movements') {
+          const filter = bind(selected.q ?? null);
+          matching = `AND (${filter}::text IS NULL OR strpos(lower(concat_ws(' ',description,method,notes)),lower(${filter}))>0)`;
+        }
+        const filters: string[] = [];
+        if (group === 'shopping_items') {
+          if (selected.list)
+            filters.push(`item.list_id=${bind(selected.list)}`);
+          else if (selected.view === 'shopping')
+            filters.push(
+              'item.list_id=(SELECT id FROM home.shopping_lists WHERE owner_id=$1 AND deleted_at IS NULL ORDER BY id LIMIT 1)',
+            );
+          filters.push(
+            'EXISTS (SELECT 1 FROM home.shopping_lists list WHERE list.id=item.list_id AND list.owner_id=$1 AND list.deleted_at IS NULL)',
           );
-          return [group, result.map(({ item }) => item)];
-        }),
-      );
-      const summary = await manager.query(
-        `WITH periods AS (
+        }
+        if (group === 'movements' && selected.kind)
+          filters.push(`item.kind=${bind(selected.kind)}`);
+        if (group === 'movements' && selected.category)
+          filters.push(`item.category_id=${bind(selected.category)}`);
+        if (
+          group === 'bills' &&
+          (selected.view === 'bills' || selected.view === 'start')
+        ) {
+          const state =
+            selected.view === 'start'
+              ? 'pending'
+              : (selected.billState ?? 'pending');
+          if (state === 'paid') filters.push('item.paid IS NOT NULL');
+          else if (state !== 'all') filters.push('item.paid IS NULL');
+          if (state === 'overdue')
+            filters.push(
+              `item.due<${bind(selected.today ?? new Date().toISOString().slice(0, 10))}::date`,
+            );
+          if (selected.view === 'bills')
+            filters.push(
+              `item.due>=${bind(selected.month)}::date AND item.due<${bind(selected.month)}::date+interval '1 month'`,
+            );
+        }
+        if (group === 'recipes' && selected.q)
+          filters.push(
+            `strpos(lower(concat_ws(' ',item.name,item.category,array_to_string(item.tags,' '))),lower(${bind(selected.q)}))>0`,
+          );
+        if (
+          selected.lookup &&
+          ['categories', 'recipes', 'shopping_lists', 'goals'].includes(group)
+        )
+          filters.push(
+            `strpos(lower(item.name),lower(${bind(selected.lookup)}))>0`,
+          );
+        const offset = selected.group ? selected.offset : 0;
+        const bounded = bind(offset);
+        const result: { item: unknown }[] = await manager.query(
+          `SELECT ${object} AS item FROM home.${group} item
+          WHERE owner_id=$1 AND deleted_at IS NULL ${clause} ${matching}
+          ${filters.map((condition) => `AND ${condition}`).join(' ')} ORDER BY ${order} LIMIT 61 OFFSET ${bounded}`,
+          parameters,
+        );
+        rows[group] = result.slice(0, 60).map(({ item }) => item);
+        if (result.length > 60) nextOffsets[group] = offset + 60;
+      }
+      const financial =
+        !selected.group &&
+        ['start', 'money', 'budgets'].includes(selected.view);
+      const summary = financial
+        ? await manager.query(
+            `WITH periods AS (
           SELECT generate_series($2::date-interval '5 months',$2::date,interval '1 month')::date AS month
         ) SELECT to_char(period.month,'YYYY-MM') AS month,
           COALESCE(sum(item.amount) FILTER(WHERE kind='income'),0)::text AS income,
@@ -328,22 +480,50 @@ export function homeRoutes({ db, scope, error }: Options) {
         FROM periods period LEFT JOIN home.movements item ON item.owner_id=$1 AND item.deleted_at IS NULL
           AND item.day>=period.month AND item.day<period.month+interval '1 month'
         GROUP BY period.month ORDER BY period.month`,
-        [owner, selected.month],
-      );
-      const categories = await manager.query(
-        `SELECT item.category_id, COALESCE(category.name,'Sin categoría') AS name, sum(item.amount)::text AS amount
+            [owner, selected.month],
+          )
+        : [];
+      const categories = financial
+        ? await manager.query(
+            `SELECT item.category_id, COALESCE(category.name,'Sin categoría') AS name, sum(item.amount)::text AS amount
         FROM home.movements item LEFT JOIN home.categories category ON item.category_id=category.id AND category.owner_id=item.owner_id
         WHERE item.owner_id=$1 AND item.deleted_at IS NULL AND item.kind='expense'
           AND item.day>=$2::date AND item.day<$2::date+interval '1 month'
         GROUP BY item.category_id,category.name ORDER BY sum(item.amount) DESC`,
-        [owner, selected.month],
-      );
-      const goalTotals = await manager.query(
-        'SELECT goal_id,sum(amount)::text AS amount FROM home.contributions WHERE owner_id=$1 AND deleted_at IS NULL GROUP BY goal_id',
-        [owner],
-      );
+            [owner, selected.month],
+          )
+        : [];
+      const goalTotals =
+        !selected.group && ['start', 'goals'].includes(selected.view)
+          ? await manager.query(
+              "SELECT goal_id,sum(CASE WHEN kind='withdrawal' THEN -amount ELSE amount END)::text AS amount FROM home.contributions WHERE owner_id=$1 AND deleted_at IS NULL GROUP BY goal_id",
+              [owner],
+            )
+          : [];
+      const [attention] =
+        !selected.group && selected.view === 'start'
+          ? await manager.query(
+              `SELECT
+          (SELECT count(*)::int FROM home.bills WHERE owner_id=$1 AND paid IS NULL AND deleted_at IS NULL) AS pending,
+          (SELECT count(*)::int FROM home.bills WHERE owner_id=$1 AND paid IS NULL AND deleted_at IS NULL AND due<$2::date) AS overdue,
+          (SELECT count(*)::int FROM home.bills WHERE owner_id=$1 AND paid IS NULL AND deleted_at IS NULL AND due BETWEEN $2::date AND $2::date+7) AS upcoming,
+          (SELECT count(*)::int FROM home.shopping_items item JOIN home.shopping_lists list ON list.id=item.list_id AND list.deleted_at IS NULL
+            WHERE item.owner_id=$1 AND NOT item.bought AND item.deleted_at IS NULL) AS shopping,
+          (SELECT sum(budget.amount-COALESCE((SELECT sum(item.amount) FROM home.movements item
+            WHERE item.owner_id=$1 AND item.category_id=budget.category_id AND item.deleted_at IS NULL AND item.kind='expense'
+              AND item.day>=$3::date AND item.day<$3::date+interval '1 month'),0))::text
+           FROM home.budgets budget WHERE owner_id=$1 AND month=$3::date AND deleted_at IS NULL) AS available`,
+              [
+                owner,
+                selected.today ?? new Date().toISOString().slice(0, 10),
+                selected.month,
+              ],
+            )
+          : [];
       return {
-        data: Object.fromEntries(rows),
+        data: rows,
+        nextOffsets,
+        attention,
         summary,
         byCategory: categories,
         goalTotals,
@@ -405,43 +585,49 @@ export function homeRoutes({ db, scope, error }: Options) {
       z.strictObject({ month: month.default(windowStart) }),
       req.query,
     );
-    const rows: {
-      day: string;
-      kind: string;
-      amount: string;
-      description: string;
-      method: string;
-      category: string | null;
-    }[] = await db.query(
-      `SELECT item.day::text,kind,amount::text,description,method,category.name AS category
-      FROM home.movements item LEFT JOIN home.categories category ON item.category_id=category.id AND category.owner_id=item.owner_id
-      WHERE item.owner_id=$1 AND item.deleted_at IS NULL AND item.day>=$2::date AND item.day<$2::date+interval '1 month'
-      ORDER BY item.day,item.id LIMIT 10000`,
-      [scope().owner, period],
-    );
     const quote = (value: string) =>
-      `"${value.replace(/^(?=[=+@\t\r-])/, "'").replaceAll('"', '""')}"`;
-    const lines = rows.map(
-      ({ day, kind, amount, description, method, category }) =>
-        [
-          day,
-          kind === 'income' ? 'Ingreso' : 'Gasto',
-          amount.padStart(3, '0').replace(/(..)$/, '.$1'),
-          description,
-          method,
-          category ?? '',
-        ]
-          .map(quote)
-          .join(','),
-    );
-    res
-      .attachment(`movimientos-${period.slice(0, 7)}.csv`)
-      .type('text/csv')
-      .send(
-        ['Fecha,Tipo,Importe,Descripción,Método,Categoría', ...lines].join(
-          '\r\n',
-        ),
-      );
+      `"${value.replace(/^(?=\s*[=+@-]|[\t\r])/, "'").replaceAll('"', '""')}"`;
+    const owner = scope().owner;
+    async function* lines() {
+      let after: string | null = null;
+      let lastId: string | null = null;
+      while (!res.destroyed) {
+        const rows: {
+          id: string;
+          day: string;
+          kind: string;
+          amount: string;
+          description: string;
+          method: string;
+          category: string | null;
+        }[] = await db.query(
+          `SELECT item.id,item.day::text,kind,amount::text,description,method,category.name AS category
+          FROM home.movements item LEFT JOIN home.categories category ON item.category_id=category.id AND category.owner_id=item.owner_id
+          WHERE item.owner_id=$1 AND item.deleted_at IS NULL AND item.day>=$2::date AND item.day<$2::date+interval '1 month'
+            AND ($3::date IS NULL OR (item.day,item.id)>($3::date,$4::uuid)) ORDER BY item.day,item.id LIMIT 500`,
+          [owner, period, after, lastId],
+        );
+        if (after === null)
+          yield 'Fecha,Tipo,Importe,Descripción,Método,Categoría\r\n';
+        for (const row of rows) {
+          yield `${[
+            row.day,
+            row.kind === 'income' ? 'Ingreso' : 'Gasto',
+            row.amount.padStart(3, '0').replace(/(..)$/, '.$1'),
+            row.description,
+            row.method,
+            row.category ?? '',
+          ]
+            .map(quote)
+            .join(',')}\r\n`;
+          after = row.day;
+          lastId = row.id;
+        }
+        if (rows.length < 500) return;
+      }
+    }
+    res.attachment(`movimientos-${period.slice(0, 7)}.csv`).type('text/csv');
+    await pipeline(Readable.from(lines()), res);
   });
 
   router.post('/bills/:id/pay', async (req, res) => {
@@ -454,7 +640,10 @@ export function homeRoutes({ db, scope, error }: Options) {
         [owner, id],
       );
       if (!bill) throw missing();
-      if (bill.paid) return;
+      if (bill.paid)
+        throw conflict(
+          'La factura ya consta pagada. Usa Corregir pago para revertirla.',
+        );
       await manager.query(
         `INSERT INTO home.movements(id,owner_id,kind,day,amount,category_id,description,method,notes,document_id,bill_id,actor_id,effective_id)
           VALUES($1,$2,'expense',$3,$4,$5,$6,$7,'',$8,$9,$10,$11)`,
@@ -478,17 +667,76 @@ export function homeRoutes({ db, scope, error }: Options) {
       );
       if (bill.recurrence)
         await manager.query(
-          `INSERT INTO home.bills(id,owner_id,series_id,name,category_id,provider,amount,period,due,notes,recurrence,repeat_day)
+          `INSERT INTO home.bills(id,owner_id,series_id,name,category_id,provider,amount,period,due,notes,recurrence,repeat_day,generated_from)
         SELECT $3,owner_id,series_id,name,category_id,provider,amount,to_char(next.month,'YYYY-MM'),
-          next.month::date+least(repeat_day,extract(day from next.month+interval '1 month - 1 day')::int)-1,notes,recurrence,repeat_day
+          next.month::date+least(repeat_day,extract(day from next.month+interval '1 month - 1 day')::int)-1,notes,recurrence,repeat_day,id
         FROM home.bills CROSS JOIN LATERAL
           (SELECT date_trunc('month',due)+make_interval(months=>recurrence) AS month) next
-        WHERE owner_id=$1 AND id=$2 ON CONFLICT(owner_id,series_id,due) DO NOTHING`,
+        WHERE owner_id=$1 AND id=$2 ON CONFLICT(owner_id,series_id,due)
+        DO UPDATE SET deleted_at=NULL WHERE bills.generated_from=$2 AND bills.deleted_at IS NOT NULL AND bills.paid IS NULL`,
           [owner, id, randomUUID()],
         );
       await log(manager, 'bills', id, 'paid');
     });
     res.sendStatus(204);
+  });
+
+  router.post('/bills/:id/reverse', async (req, res) => {
+    const id = parse(uuid, req.params.id);
+    const { keepNext } = parse(
+      z.strictObject({ keepNext: z.boolean() }),
+      req.body,
+    );
+    const result = await db.transaction(async (manager) => {
+      const { owner } = scope();
+      const [bill] = await manager.query(
+        'SELECT paid FROM home.bills WHERE owner_id=$1 AND id=$2 AND deleted_at IS NULL FOR UPDATE',
+        [owner, id],
+      );
+      if (!bill) throw missing();
+      if (!bill.paid) return { next: 'unchanged' };
+      const successors: { id: string; used: boolean }[] = await manager.query(
+        `SELECT next.id,(next.paid IS NOT NULL OR EXISTS(
+        SELECT 1 FROM home.activity WHERE owner_id=$1 AND entity='bills' AND resource_id=next.id AND operation NOT IN ('paid_reversed','recurrence_withdrawn')
+      )) AS used FROM home.bills next WHERE next.owner_id=$1 AND next.generated_from=$2 AND next.deleted_at IS NULL FOR UPDATE`,
+        [owner, id],
+      );
+      if (successors.some((next) => next.used) && !keepNext)
+        throw conflict(
+          'La siguiente factura ya fue utilizada. Confirma la reversión conservando ese vencimiento.',
+        );
+      const [movement] = await manager.query(
+        `WITH changed AS (UPDATE home.movements SET deleted_at=now()
+        WHERE owner_id=$1 AND bill_id=$2 AND deleted_at IS NULL RETURNING id) SELECT id FROM changed`,
+        [owner, id],
+      );
+      if (!movement)
+        throw conflict(
+          'Falta el movimiento activo del pago. Revisa el historial antes de corregirlo.',
+        );
+      await log(manager, 'movements', movement.id, 'payment_voided');
+      await manager.query(
+        'UPDATE home.bills SET paid=NULL WHERE owner_id=$1 AND id=$2',
+        [owner, id],
+      );
+      if (!keepNext)
+        for (const next of successors) {
+          await manager.query(
+            'UPDATE home.bills SET deleted_at=now() WHERE owner_id=$1 AND id=$2',
+            [owner, next.id],
+          );
+          await log(manager, 'bills', next.id, 'recurrence_withdrawn');
+        }
+      await log(manager, 'bills', id, 'paid_reversed');
+      return {
+        next: successors.length
+          ? keepNext
+            ? 'kept'
+            : 'withdrawn'
+          : 'unchanged',
+      };
+    });
+    res.json(result);
   });
 
   router.post('/meals/copy', async (req, res) => {
@@ -536,10 +784,16 @@ export function homeRoutes({ db, scope, error }: Options) {
         CROSS JOIN LATERAL jsonb_array_elements(recipe.ingredients) value
         WHERE meal.owner_id=$1 AND meal.deleted_at IS NULL AND recipe.deleted_at IS NULL AND meal.day BETWEEN $3 AND $4
         GROUP BY lower(value->>'name'),value->>'unit', value->>'category'
-      ) INSERT INTO home.shopping_items(id,owner_id,list_id,name,quantity,unit,category,bought)
-        SELECT gen_random_uuid(),$1,$2,name,quantity,unit,category,false FROM ingredients candidate
-        WHERE NOT EXISTS (SELECT 1 FROM home.shopping_items item WHERE item.owner_id=$1 AND item.list_id=$2
-          AND item.deleted_at IS NULL AND (lower(item.name),item.unit,item.category)=(lower(candidate.name),candidate.unit,candidate.category))`,
+      ), planned AS (
+        SELECT *,jsonb_build_array(lower(name),unit,category)::text AS key FROM ingredients
+      ), removed AS (
+        UPDATE home.shopping_items item SET deleted_at=now()
+        WHERE item.owner_id=$1 AND item.list_id=$2 AND item.deleted_at IS NULL AND NOT item.bought
+          AND item.generation_key IS NOT NULL AND NOT EXISTS(SELECT 1 FROM planned WHERE key=item.generation_key)
+      ) INSERT INTO home.shopping_items(id,owner_id,list_id,name,quantity,unit,category,bought,generation_key)
+        SELECT gen_random_uuid(),$1,$2,name,quantity,unit,category,false,key FROM planned
+      ON CONFLICT(owner_id,list_id,generation_key) WHERE generation_key IS NOT NULL AND deleted_at IS NULL
+      DO UPDATE SET quantity=excluded.quantity,name=excluded.name,unit=excluded.unit,category=excluded.category`,
         [owner, list, range.start, range.end],
       );
       await log(manager, 'shopping_lists', list, 'generated');
@@ -567,6 +821,29 @@ export function homeRoutes({ db, scope, error }: Options) {
       await log(manager, 'shopping_lists', copied, 'copied');
     });
     res.status(201).json({ id: copied });
+  });
+
+  router.get('/history/:group/:id', async (req, res) => {
+    const group = screen(req.params.group);
+    const id = parse(uuid, req.params.id);
+    const { offset } = parse(
+      z.strictObject({
+        offset: z.coerce.number().int().min(0).max(10000000).default(0),
+      }),
+      req.query,
+    );
+    const page = await db.query(
+      `SELECT event.id::text,event.operation,event.created_at AS "createdAt",
+      actor.name AS actor,effective.name AS effective
+      FROM home.activity event LEFT JOIN public.users actor ON actor.id=event.actor_id
+      LEFT JOIN public.users effective ON effective.id=event.effective_id
+      WHERE event.owner_id=$1 AND event.entity=$2 AND event.resource_id=$3 ORDER BY event.id DESC LIMIT 101 OFFSET $4`,
+      [scope().owner, group, id, offset],
+    );
+    res.json({
+      items: page.slice(0, 100),
+      nextOffset: page.length > 100 ? offset + 100 : null,
+    });
   });
 
   router.post('/:group', async (req, res) => {
@@ -603,6 +880,18 @@ export function homeRoutes({ db, scope, error }: Options) {
     const group = screen(req.params.group);
     const id = parse(uuid, req.params.id);
     await db.transaction(async (manager) => {
+      if (group === 'contributions') {
+        const [balance] = await manager.query(
+          `SELECT COALESCE(sum(CASE WHEN other.kind='withdrawal' THEN -other.amount ELSE other.amount END),0)::text AS total
+          FROM home.contributions item LEFT JOIN home.contributions other ON other.owner_id=item.owner_id AND other.goal_id=item.goal_id
+            AND other.id<>item.id AND other.deleted_at IS NULL WHERE item.owner_id=$1 AND item.id=$2`,
+          [scope().owner, id],
+        );
+        if (BigInt(balance.total) < 0n)
+          throw conflict(
+            'Corrige primero los retiros que dependen de esta aportación.',
+          );
+      }
       const extra =
         group === 'movements'
           ? 'AND bill_id IS NULL'

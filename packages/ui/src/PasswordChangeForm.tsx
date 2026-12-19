@@ -1,9 +1,9 @@
 import { changePasswordSchema, type PasswordChange } from '@photos/shared';
 import { type FormEvent, useId, useState } from 'react';
+import styles from './Account.module.css';
 import { Button } from './Button';
 import { Feedback } from './Feedback';
 import { InputField } from './InputField';
-import styles from './Account.module.css';
 
 export function PasswordChangeForm({
   managed = false,

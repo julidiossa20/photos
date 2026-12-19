@@ -1,13 +1,25 @@
+import { fileURLToPath } from 'node:url';
 import react from '@vitejs/plugin-react';
-import { defineConfig } from 'vite';
+import { defineConfig, loadEnv } from 'vite';
 
-export default defineConfig({
-  base: '/documents/',
-  plugins: [react()],
-  server: {
-    host: '127.0.0.1',
-    port: 5174,
-    strictPort: true,
-    proxy: { '/api': 'http://127.0.0.1:8081' },
-  },
+const root = fileURLToPath(new URL('../..', import.meta.url));
+
+export default defineConfig(({ mode }) => {
+  const values = loadEnv(mode, root, ['VITE_', 'PORT', 'DEV_API_TARGET']);
+  return {
+    base: '/documents/',
+    plugins: [react()],
+    server: {
+      host: '127.0.0.1',
+      port: 5174,
+      strictPort: true,
+      proxy: {
+        '/api': {
+          target:
+            values.DEV_API_TARGET ||
+            `http://127.0.0.1:${values.PORT || '3000'}`,
+        },
+      },
+    },
+  };
 });

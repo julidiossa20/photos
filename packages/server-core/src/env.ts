@@ -112,6 +112,7 @@ const schema = z
       .default('0')
       .transform((value) => value === '1'),
     MEDIA_MAX_BYTES: positive(Number.MAX_SAFE_INTEGER).default(2 ** 31),
+    DOCUMENT_MAX_BYTES: positive(512 * 1024 ** 2).default(256 * 1024 ** 2),
     MEDIA_QUOTA_BYTES: z.preprocess(
       optionalValue,
       positive(Number.MAX_SAFE_INTEGER).optional(),

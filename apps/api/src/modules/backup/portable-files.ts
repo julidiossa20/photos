@@ -7,10 +7,14 @@ import { z } from 'zod';
 import { inspectDirectory, openRegularFile } from '../storage/volume.js';
 
 export const hash = z.string().regex(/^[0-9a-f]{64}$/);
-export const header = z.strictObject({
-  version: z.literal(1),
-  ownerId: z.uuid(),
-});
+export const header = z.union([
+  z.strictObject({ version: z.literal(1), ownerId: z.uuid() }),
+  z.strictObject({
+    version: z.literal(2),
+    ownerId: z.uuid(),
+    scope: z.literal('family'),
+  }),
+]);
 export const artifact = z.strictObject({
   path: z
     .string()

@@ -25,6 +25,10 @@ const receipt = z.strictObject({
   status: z.enum(['ready', 'failed']),
   pageCount: z.number().int().min(1).max(100).nullable(),
   content: z.string().max(128 * 1024),
+  textStatus: z
+    .enum(['unknown', 'complete', 'partial', 'unavailable'])
+    .optional(),
+  totalPages: z.number().int().positive().max(2147483647).optional(),
 });
 
 async function update(
@@ -33,7 +37,8 @@ async function update(
   result: z.infer<typeof receipt>,
 ) {
   await db.query(
-    `UPDATE public.document_processing SET status=$3,page_count=$4,content=$5,ticket=NULL,queued_at=NULL
+    `UPDATE public.document_processing SET status=$3,page_count=$4,content=$5,ticket=NULL,queued_at=NULL,
+      text_status=$6,total_pages=$7
       WHERE document_id=$1 AND ticket=$2 AND status='queued'`,
     [
       job.id,
@@ -41,6 +46,8 @@ async function update(
       result.status,
       result.pageCount,
       result.content.replaceAll('\0', ''),
+      result.textStatus ?? 'unknown',
+      result.totalPages ?? null,
     ],
   );
 }

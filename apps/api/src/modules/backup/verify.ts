@@ -123,6 +123,90 @@ async function verifyCatalog(library: PortableLibrary, index: DatabaseSync) {
         requireReference(has('media', row.media_id));
         remember(row.kind, row.id);
         break;
+      case 'document_folder':
+        requireReference(
+          !row.parent_id || has('document_folder', row.parent_id),
+        );
+        remember(row.kind, row.id);
+        break;
+      case 'document':
+        requireReference(
+          has('document_folder', row.folder_id) &&
+            file.get(`originals/${row.sha256}`)?.bytes ===
+              Number(row.size_bytes),
+        );
+        remember(row.kind, row.id);
+        break;
+      case 'document_processing':
+      case 'document_favorite':
+      case 'document_removal':
+      case 'document_history':
+        requireReference(has('document', row.document_id));
+        remember(row.kind, row.document_id);
+        break;
+      case 'document_folder_retirement':
+        requireReference(has('document_folder', row.folder_id));
+        remember(row.kind, row.folder_id);
+        break;
+      case 'home_setting':
+        remember(row.kind, 'settings');
+        break;
+      case 'application_access':
+        remember(row.kind, row.user_id, row.application);
+        break;
+      case 'home_category':
+        remember(row.kind, row.id);
+        break;
+      case 'home_recipe':
+        requireReference(!row.picture_id || has('media', row.picture_id));
+        remember(row.kind, row.id);
+        break;
+      case 'home_meal':
+        requireReference(!row.recipe_id || has('home_recipe', row.recipe_id));
+        remember(row.kind, row.id);
+        break;
+      case 'home_shopping_list':
+        remember(row.kind, row.id);
+        break;
+      case 'home_shopping_item':
+        requireReference(has('home_shopping_list', row.list_id));
+        remember(row.kind, row.id);
+        break;
+      case 'home_bill':
+        requireReference(
+          (!row.category_id || has('home_category', row.category_id)) &&
+            (!row.document_id || has('document', row.document_id)),
+        );
+        remember(row.kind, row.id);
+        break;
+      case 'home_movement':
+        requireReference(
+          (!row.category_id || has('home_category', row.category_id)) &&
+            (!row.bill_id || has('home_bill', row.bill_id)) &&
+            (!row.document_id || has('document', row.document_id)),
+        );
+        remember(row.kind, row.id);
+        break;
+      case 'home_budget':
+        requireReference(has('home_category', row.category_id));
+        remember(row.kind, row.id);
+        break;
+      case 'home_goal':
+        remember(row.kind, row.id);
+        break;
+      case 'home_contribution':
+        requireReference(has('home_goal', row.goal_id));
+        remember(row.kind, row.id);
+        break;
+      case 'home_event':
+        remember(row.kind, row.id);
+        break;
+      case 'home_activity':
+        remember(
+          row.kind,
+          JSON.stringify([row.entity, row.resource_id, row.operation]),
+        );
+        break;
       case 'entry': {
         const prefix = `sources/${owner}/${row.job_id}/`;
         requireReference(

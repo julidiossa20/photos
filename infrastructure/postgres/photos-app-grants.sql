@@ -44,4 +44,5 @@ GRANT USAGE ON SCHEMA home TO photos_app;
 GRANT SELECT, INSERT, UPDATE ON home.settings,home.meals,home.recipes,home.shopping_lists,home.shopping_items,
   home.categories,home.movements,home.bills,home.budgets,home.goals,home.contributions,home.events TO photos_app;
 GRANT SELECT, INSERT ON home.activity TO photos_app;
+GRANT SELECT, INSERT, DELETE ON public.document_folder_retirements TO photos_app;
 COMMIT;

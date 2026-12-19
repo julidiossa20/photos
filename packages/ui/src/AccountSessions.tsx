@@ -1,10 +1,10 @@
 import type { AccountSession } from '@photos/shared';
 import { useEffect, useState } from 'react';
+import styles from './Account.module.css';
 import { Button } from './Button';
 import { Feedback } from './Feedback';
 import { Icon } from './Icon';
 import { Panel } from './Panel';
-import styles from './Account.module.css';
 
 export function AccountSessions({
   list,
