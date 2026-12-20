@@ -1,11 +1,22 @@
 import type { ApplicationId, DocumentPage, MediaCursor } from '@photos/shared';
+import { homeCountryFor, homeCurrencies } from '@photos/shared';
 import { Button } from '@photos/ui/Button';
 import { Feedback } from '@photos/ui/Feedback';
 import { InputField } from '@photos/ui/InputField';
 import { SearchField } from '@photos/ui/SearchField';
 import { SelectField } from '@photos/ui/SelectField';
 import { type FormEvent, useEffect, useState } from 'react';
-import { api, type Data, type Item, message, today } from './client';
+import {
+  api,
+  countryNames,
+  type Data,
+  decimal,
+  type Item,
+  message,
+  minorUnits,
+  today,
+} from './client';
+import { AccountField } from './Finance';
 
 type FieldType =
   | 'text'
@@ -14,6 +25,8 @@ type FieldType =
   | 'month'
   | 'number'
   | 'amount'
+  | 'opening'
+  | 'account'
   | 'check'
   | 'choice'
   | 'link'
@@ -71,7 +84,11 @@ export type Group =
   | 'budgets'
   | 'goals'
   | 'contributions'
-  | 'events';
+  | 'events'
+  | 'accounts'
+  | 'transfers'
+  | 'debts'
+  | 'debt_payments';
 export const mealSlots = {
   breakfast: 'Desayuno',
   lunch: 'Almuerzo',
@@ -90,6 +107,10 @@ export const labels: Record<Group, string> = {
   goals: 'Metas',
   contributions: 'Aportaciones',
   events: 'Eventos',
+  accounts: 'Cuentas',
+  transfers: 'Transferencias',
+  debts: 'Deudas',
+  debt_payments: 'Pagos de deuda',
 };
 const date = () => field('day', 'Fecha', 'date');
 const notes = () => field('notes', 'Notas', 'notes', true);
@@ -98,6 +119,14 @@ const category = (optional = true) =>
 const amount = () => field('amount', 'Importe', 'amount');
 const docs = () =>
   reference('document_id', 'Documento relacionado', 'documents');
+const context = [
+  choice(
+    'currency',
+    'Moneda',
+    Object.fromEntries(homeCurrencies.map((code) => [code, code])),
+  ),
+  choice('country', 'País', countryNames),
+];
 export const fields: Record<Group, Field[]> = {
   recipes: [
     field('name', 'Nombre'),
@@ -136,6 +165,8 @@ export const fields: Record<Group, Field[]> = {
     field('description', 'Concepto'),
     date(),
     amount(),
+    ...context,
+    field('account_id', 'Cuenta', 'account', true),
     category(),
     field('method', 'Método de pago', 'text', true),
     notes(),
@@ -146,6 +177,7 @@ export const fields: Record<Group, Field[]> = {
     field('provider', 'Proveedor', 'text', true),
     category(),
     amount(),
+    ...context,
     field('period', 'Periodo', 'text', true),
     field('issued', 'Emisión', 'date', true),
     field('due', 'Vencimiento', 'date'),
@@ -158,11 +190,17 @@ export const fields: Record<Group, Field[]> = {
     notes(),
     docs(),
   ],
-  budgets: [field('month', 'Mes', 'month'), category(false), amount()],
+  budgets: [
+    field('month', 'Mes', 'month'),
+    category(false),
+    amount(),
+    ...context,
+  ],
   goals: [
     field('name', 'Nombre'),
     field('description', 'Descripción', 'notes', true),
     field('target', 'Importe objetivo', 'amount'),
+    ...context,
     field('due', 'Fecha objetivo', 'date', true),
     choice('status', 'Estado', {
       active: 'Activa',
@@ -187,6 +225,28 @@ export const fields: Record<Group, Field[]> = {
     notes(),
   ],
   events: [field('title', 'Nombre'), date(), notes()],
+  accounts: [
+    field('name', 'Nombre'),
+    choice('account_kind', 'Tipo de cuenta', {
+      bank: 'Banco',
+      cash: 'Efectivo',
+      card: 'Tarjeta',
+    }),
+    ...context,
+    field('opening_balance', 'Saldo inicial', 'opening'),
+  ],
+  debts: [
+    field('name', 'Nombre'),
+    field('creditor', 'Acreedor'),
+    ...context,
+    field('principal', 'Capital inicial', 'amount'),
+    field('installment', 'Cuota prevista', 'amount', true),
+    field('due', 'Próximo vencimiento', 'date', true),
+    notes(),
+    docs(),
+  ],
+  transfers: [],
+  debt_payments: [],
 };
 
 type Ingredient = {
@@ -197,18 +257,6 @@ type Ingredient = {
 };
 export function recordName(item: Item) {
   return String(item.name ?? item.title ?? item.description ?? '');
-}
-function integer(value: string) {
-  const match = /^(\d{1,13})(?:[,.](\d{1,2}))?$/.exec(value.trim());
-  if (!match) throw new Error('Introduce un importe con hasta dos decimales.');
-  const result =
-    BigInt(match[1] ?? '0') * 100n + BigInt((match[2] ?? '').padEnd(2, '0'));
-  if (result <= 0n) throw new Error('El importe debe ser mayor que cero.');
-  return result.toString();
-}
-function decimal(value: unknown) {
-  if (typeof value !== 'string') return '';
-  return value.padStart(3, '0').replace(/(..)$/, '.$1');
 }
 function LinkField({ spec, current }: { spec: Field; current: unknown }) {
   const [results, setResults] = useState<{ id: string; name: string }[]>([]);
@@ -342,6 +390,7 @@ export function RecordForm({
   item,
   data,
   period,
+  currency,
   applications,
   commit,
 }: {
@@ -349,6 +398,7 @@ export function RecordForm({
   item?: Partial<Item>;
   data: Data;
   period: string;
+  currency: string;
   applications: ApplicationId[];
   commit(change: Record<string, unknown>): Promise<void>;
 }) {
@@ -357,6 +407,9 @@ export function RecordForm({
   );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [selectedCurrency, setCurrency] = useState(
+    String(item?.currency ?? currency),
+  );
   function updateIngredient(index: number, change: Partial<Ingredient>) {
     setIngredients((values) =>
       values.map((entry, offset) =>
@@ -385,7 +438,10 @@ export function RecordForm({
             }));
         else if (spec.type === 'number' || spec.key === 'recurrence')
           change[spec.key] = value ? Number(value) : null;
-        else if (spec.type === 'amount') change[spec.key] = integer(value);
+        else if (spec.type === 'amount')
+          change[spec.key] = !value && spec.optional ? null : minorUnits(value);
+        else if (spec.type === 'opening')
+          change[spec.key] = minorUnits(value, 'signed');
         else if (spec.type === 'month') change[spec.key] = `${value}-01`;
         else if (spec.type === 'tags')
           change[spec.key] = value
@@ -394,7 +450,11 @@ export function RecordForm({
             .filter(Boolean);
         else if (spec.type === 'quantity')
           change[spec.key] = value.replace(',', '.') || null;
-        else if (spec.type === 'link' || spec.type === 'date')
+        else if (
+          spec.type === 'link' ||
+          spec.type === 'date' ||
+          spec.type === 'account'
+        )
           change[spec.key] = value || null;
         else change[spec.key] = value;
       }
@@ -408,7 +468,28 @@ export function RecordForm({
   return (
     <form className="home-fields" onSubmit={(event) => void submit(event)}>
       {fields[group].map((spec) => {
-        const value = item?.[spec.key];
+        const value =
+          item?.[spec.key] ??
+          (spec.key === 'currency'
+            ? currency
+            : spec.key === 'country'
+              ? homeCountryFor(currency)
+              : undefined);
+        if (spec.type === 'account')
+          return (
+            <AccountField
+              key={selectedCurrency}
+              name={spec.key}
+              label={spec.label}
+              currency={selectedCurrency}
+              initial={
+                item?.currency === selectedCurrency && typeof value === 'string'
+                  ? value
+                  : undefined
+              }
+              optional
+            />
+          );
         if (spec.type === 'reference')
           return spec.reference && applications.includes(spec.reference) ? (
             <LinkField key={spec.key} spec={spec} current={value} />
@@ -523,28 +604,42 @@ export function RecordForm({
               name={spec.key}
               required={!spec.optional}
               onChange={
-                spec.key === 'recipe_id' && !item?.id
+                spec.key === 'currency'
                   ? (event) => {
-                      const recipe = data.recipes.find(
-                        (row) => row.id === event.currentTarget.value,
-                      );
-                      if (!recipe) return;
-                      const form = event.currentTarget.form;
-                      const title = form?.elements.namedItem('title');
-                      const servings = form?.elements.namedItem('servings');
-                      if (
-                        title instanceof HTMLInputElement &&
-                        !title.value.trim()
-                      )
-                        title.value = recordName(recipe);
-                      if (
-                        servings instanceof HTMLInputElement &&
-                        (!servings.value ||
-                          servings.value === String(item?.servings ?? 4))
-                      )
-                        servings.value = String(recipe.servings ?? 4);
+                      setCurrency(event.currentTarget.value);
+                      if (!item?.id) {
+                        const country =
+                          event.currentTarget.form?.elements.namedItem(
+                            'country',
+                          );
+                        if (country instanceof HTMLSelectElement)
+                          country.value = homeCountryFor(
+                            event.currentTarget.value,
+                          );
+                      }
                     }
-                  : undefined
+                  : spec.key === 'recipe_id' && !item?.id
+                    ? (event) => {
+                        const recipe = data.recipes.find(
+                          (row) => row.id === event.currentTarget.value,
+                        );
+                        if (!recipe) return;
+                        const form = event.currentTarget.form;
+                        const title = form?.elements.namedItem('title');
+                        const servings = form?.elements.namedItem('servings');
+                        if (
+                          title instanceof HTMLInputElement &&
+                          !title.value.trim()
+                        )
+                          title.value = recordName(recipe);
+                        if (
+                          servings instanceof HTMLInputElement &&
+                          (!servings.value ||
+                            servings.value === String(item?.servings ?? 4))
+                        )
+                          servings.value = String(recipe.servings ?? 4);
+                      }
+                    : undefined
               }
               defaultValue={String(
                 value ?? (spec.optional ? '' : (initial ?? '')),
@@ -566,8 +661,8 @@ export function RecordForm({
             ? spec.type
             : 'text';
         const initial =
-          spec.type === 'amount'
-            ? decimal(value)
+          spec.type === 'amount' || spec.type === 'opening'
+            ? decimal(value ?? (spec.type === 'opening' ? '0' : undefined))
             : spec.type === 'month'
               ? String(value ?? period).slice(0, 7)
               : spec.type === 'date' && !spec.optional
@@ -586,7 +681,7 @@ export function RecordForm({
             required={!spec.optional}
             min={type === 'number' ? 0 : undefined}
             inputMode={
-              ['amount', 'quantity'].includes(spec.type ?? '')
+              ['amount', 'opening', 'quantity'].includes(spec.type ?? '')
                 ? 'decimal'
                 : undefined
             }

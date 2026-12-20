@@ -117,6 +117,9 @@ const guidedSections: Partial<Record<HelpArticle['id'], readonly string[]>> = {
     'planificar-comidas',
     'preparar-la-lista-de-compras',
     'pagar-y-dar-seguimiento-a-facturas',
+    'organizar-monedas',
+    'gestionar-cuentas-y-transferencias',
+    'registrar-y-corregir-pagos-de-deuda',
   ],
 };
 

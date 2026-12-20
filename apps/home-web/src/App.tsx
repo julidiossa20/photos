@@ -1,5 +1,10 @@
 import { ApiError } from '@photos/api-client';
-import { applicationDetails, type FamilyStatus } from '@photos/shared';
+import {
+  applicationDetails,
+  type FamilyStatus,
+  homeCountries,
+  homeCurrencies,
+} from '@photos/shared';
 import { AppSwitcher } from '@photos/ui/AppSwitcher';
 import { Button } from '@photos/ui/Button';
 import { CheckboxField } from '@photos/ui/CheckboxField';
@@ -19,7 +24,9 @@ import { Link, useSearchParams } from 'react-router-dom';
 import {
   api,
   cents,
+  countryNames,
   type Item,
+  itemCurrency,
   json,
   message,
   money,
@@ -27,6 +34,7 @@ import {
   today,
   withLists,
 } from './client';
+import { AccountField, DebtPayments, TransferForm } from './Finance';
 import {
   type Group,
   labels,
@@ -41,6 +49,8 @@ const sections = [
   ['recipes', 'Recetas', 'archive'],
   ['shopping', 'Compras', 'check'],
   ['money', 'Gastos e ingresos', 'tag'],
+  ['accounts', 'Cuentas', 'folder'],
+  ['debts', 'Deudas', 'clock'],
   ['bills', 'Facturas', 'clock'],
   ['budgets', 'Presupuestos', 'settings'],
   ['goals', 'Metas', 'favorite'],
@@ -52,6 +62,8 @@ const groups: Record<string, Group[]> = {
   recipes: ['recipes'],
   shopping: ['shopping_lists', 'shopping_items'],
   money: ['movements', 'categories'],
+  accounts: ['accounts', 'transfers'],
+  debts: ['debts'],
   bills: ['bills'],
   budgets: ['budgets'],
   goals: ['goals', 'contributions'],
@@ -62,6 +74,8 @@ const helpTopics: Partial<Record<string, string>> = {
   recipes: 'planificar-comidas',
   shopping: 'preparar-la-lista-de-compras',
   money: 'registrar-gastos-e-ingresos',
+  accounts: 'gestionar-cuentas-y-transferencias',
+  debts: 'registrar-y-corregir-pagos-de-deuda',
   budgets: 'organizar-presupuestos',
   bills: 'pagar-y-dar-seguimiento-a-facturas',
   goals: 'organizar-metas-y-eventos',
@@ -178,6 +192,8 @@ function History({ group, id }: { group: Group; id: string }) {
     removed: 'Registro corregido',
     paid: 'Pago registrado',
     paid_reversed: 'Pago revertido',
+    payment_corrected: 'Pago corregido',
+    payment_reversed: 'Pago revertido',
     recurrence_withdrawn: 'Vencimiento retirado',
     payment_voided: 'Gasto del pago anulado',
   };
@@ -265,23 +281,12 @@ function Dashboard({
   snapshot: Snapshot;
   edit(group: Group, item?: Partial<Item>): void;
 }) {
-  const { data, currency, goalTotals, attention } = snapshot;
-  const period = snapshot.summary.at(-1);
-  const spent = cents(period?.expenses);
+  const { data, goalTotals, attention } = snapshot;
+  const month = snapshot.summary.at(-1)?.month;
+  const periods = snapshot.summary.filter((period) => period.month === month);
   const pending = data.bills.filter((item) => !item.paid);
   const moment = today();
   const nextMeals = data.meals.filter((item) => smallDate(item.day) >= moment);
-  const metrics = [
-    ['Gastos del mes', money(spent, currency)],
-    ['Ingresos del mes', money(cents(period?.income), currency)],
-    ['Saldo mensual', money(cents(period?.income) - spent, currency)],
-    [
-      'Presupuesto disponible',
-      attention?.available != null
-        ? money(cents(attention.available), currency)
-        : 'Sin presupuesto',
-    ],
-  ];
   return (
     <div className="home-section">
       <section className="home-today">
@@ -311,16 +316,40 @@ function Dashboard({
           <Link to="/?view=shopping">
             <strong>{attention?.shopping ?? 0}</strong> por comprar
           </Link>
+          <Link to="/?view=debts">
+            <strong>{attention?.open_debts ?? 0}</strong> deudas abiertas
+          </Link>
         </div>
       </section>
-      <dl className="home-metrics">
-        {metrics.map(([label, value]) => (
-          <Panel key={label}>
-            <dt>{label}</dt>
-            <dd className="home-value">{value}</dd>
-          </Panel>
-        ))}
-      </dl>
+      {periods.map(({ currency, income, expenses }) => {
+        const available = snapshot.available.find(
+          (item) => item.currency === currency,
+        );
+        const metrics = [
+          ['Gastos del mes', money(cents(expenses), currency)],
+          ['Ingresos del mes', money(cents(income), currency)],
+          ['Saldo mensual', money(cents(income) - cents(expenses), currency)],
+          [
+            'Presupuesto disponible',
+            available
+              ? money(cents(available.amount), currency)
+              : 'Sin presupuesto',
+          ],
+        ];
+        return (
+          <section key={currency} aria-label={`Resumen en ${currency}`}>
+            <h2>{currency}</h2>
+            <dl className="home-metrics">
+              {metrics.map(([label, value]) => (
+                <Panel key={label}>
+                  <dt>{label}</dt>
+                  <dd className="home-value">{value}</dd>
+                </Panel>
+              ))}
+            </dl>
+          </section>
+        );
+      })}
       <div className="home-panels">
         <Panel className="home-menu-card">
           <h2>Menú de hoy</h2>
@@ -349,7 +378,7 @@ function Dashboard({
               .slice(0, 6)
               .map(
                 (item) =>
-                  `${item.due} · ${item.name} · ${money(cents(item.amount), currency)}`,
+                  `${item.due} · ${item.name} · ${money(cents(item.amount), itemCurrency(item, snapshot.currency))}`,
               )}
             empty="No hay vencimientos pendientes."
           />
@@ -403,25 +432,35 @@ function Dashboard({
   );
 }
 function FlowComparison({ snapshot }: { snapshot: Snapshot }) {
-  const selected = snapshot.summary.at(-1);
-  const received = cents(selected?.income);
-  const spent = cents(selected?.expenses);
-  let max = received;
-  if (spent > max) max = spent;
-  return (
-    <Panel className="home-comparison">
-      <h2>Ingresos y gastos del mes</h2>
-      <label>
-        Ingresos · {money(received, snapshot.currency)}
-        <progress max={100} value={max ? Number((received * 100n) / max) : 0} />
-      </label>
-      <label>
-        Gastos · {money(spent, snapshot.currency)}
-        <progress max={100} value={max ? Number((spent * 100n) / max) : 0} />
-      </label>
-      <strong>Saldo {money(received - spent, snapshot.currency)}</strong>
-    </Panel>
-  );
+  const month = snapshot.summary.at(-1)?.month;
+  return snapshot.summary
+    .filter((row) => row.month === month)
+    .map(({ income, expenses, currency }) => {
+      const received = cents(income);
+      const spent = cents(expenses);
+      let max = received;
+      if (spent > max) max = spent;
+      return (
+        <Panel className="home-comparison" key={currency}>
+          <h2>Ingresos y gastos del mes · {currency}</h2>
+          <label>
+            Ingresos · {money(received, currency)}
+            <progress
+              max={100}
+              value={max ? Number((received * 100n) / max) : 0}
+            />
+          </label>
+          <label>
+            Gastos · {money(spent, currency)}
+            <progress
+              max={100}
+              value={max ? Number((spent * 100n) / max) : 0}
+            />
+          </label>
+          <strong>Saldo {money(received - spent, currency)}</strong>
+        </Panel>
+      );
+    });
 }
 function Calendar({
   snapshot,
@@ -542,6 +581,17 @@ function Calendar({
                 item,
                 group: 'goals' as const,
               })),
+            ...data.debts
+              .filter(
+                (item) =>
+                  smallDate(item.due) === date && cents(item.remaining) > 0n,
+              )
+              .map((item) => ({
+                label: recordName(item),
+                kind: 'Deuda',
+                item,
+                group: 'debts' as const,
+              })),
           ];
           return (
             <article key={date}>
@@ -607,7 +657,13 @@ function Details({
   snapshot: Snapshot;
 }) {
   const value = cents(item.amount);
-  const { currency, data, byCategory, goalTotals } = snapshot;
+  const { data, byCategory, goalTotals } = snapshot;
+  const currency = itemCurrency(
+    group === 'contributions'
+      ? data.goals.find((goal) => goal.id === item.goal_id)
+      : item,
+    snapshot.currency,
+  );
   const recipe = data.recipes.find((row) => row.id === item.recipe_id);
   const category = data.categories.find((row) => row.id === item.category_id);
   const total = cents(item.target);
@@ -615,8 +671,12 @@ function Details({
     goalTotals.find(({ goal_id }) => goal_id === item.id)?.amount,
   );
   const used = cents(
-    byCategory.find(({ category_id }) => category_id === item.category_id)
-      ?.amount,
+    byCategory.find(
+      (row) =>
+        row.category_id === item.category_id &&
+        row.currency === currency &&
+        row.country === item.country,
+    )?.amount,
   );
   if (group === 'recipes')
     return (
@@ -636,6 +696,73 @@ function Details({
         <Ingredients recipe={item} />
       </>
     );
+  if (group === 'accounts')
+    return (
+      <>
+        <p>
+          {
+            (
+              { bank: 'Banco', cash: 'Efectivo', card: 'Tarjeta' } as Record<
+                string,
+                string
+              >
+            )[text(item.account_kind)]
+          }
+        </p>
+        <p>
+          Saldo <strong>{money(cents(item.balance), currency)}</strong>
+        </p>
+        <p>Saldo inicial {money(cents(item.opening_balance), currency)}</p>
+      </>
+    );
+  if (group === 'transfers') {
+    const source = item.source as { name: string; currency: string };
+    const destination = item.destination as { name: string; currency: string };
+    return (
+      <>
+        <p>
+          {source.name} → {destination.name}
+        </p>
+        <p>
+          {money(cents(item.source_amount), source.currency)} →{' '}
+          {money(cents(item.destination_amount), destination.currency)}
+        </p>
+        <p>
+          {smallDate(item.day)} · {item.reversed ? 'Revertida' : 'Registrada'}
+          {source.currency !== destination.currency
+            ? ` · Tasa ${item.rate} (${item.rate_day})`
+            : ''}
+          {cents(item.fee) > 0n
+            ? ` · Comisión ${money(cents(item.fee), source.currency)}`
+            : ''}
+        </p>
+        {item.notes ? <p>{text(item.notes)}</p> : null}
+      </>
+    );
+  }
+  if (group === 'debts')
+    return (
+      <>
+        <p>
+          {text(item.creditor)} ·{' '}
+          {item.status === 'paid'
+            ? 'Pagada'
+            : item.status === 'overdue'
+              ? 'Vencida'
+              : 'Pendiente'}
+        </p>
+        <p>
+          Capital pendiente{' '}
+          <strong>{money(cents(item.remaining), currency)}</strong> de{' '}
+          {money(cents(item.principal), currency)}
+        </p>
+        {item.due ? <p>Próximo vencimiento {smallDate(item.due)}</p> : null}
+        {item.installment ? (
+          <p>Cuota prevista {money(cents(item.installment), currency)}</p>
+        ) : null}
+        {item.notes ? <p>{text(item.notes)}</p> : null}
+      </>
+    );
   if (group === 'meals')
     return (
       <p>
@@ -647,10 +774,21 @@ function Details({
     return (
       <>
         <p>
-          {smallDate(item.day)} · {item.kind === 'income' ? 'Ingreso' : 'Gasto'}{' '}
+          {smallDate(item.day)} ·{' '}
+          {item.kind === 'income'
+            ? 'Ingreso'
+            : item.debt_payment_id
+              ? 'Pago de deuda'
+              : 'Gasto'}{' '}
           · <strong>{money(value, currency)}</strong>
           {category ? ` · ${recordName(category)}` : ''}
         </p>
+        {item.debt_payment_id != null && (
+          <p>
+            Capital {money(cents(item.debt_principal), currency)} · Coste{' '}
+            {money(value - cents(item.debt_principal), currency)}
+          </p>
+        )}
         {item.actor_name != null && (
           <p className="home-muted">
             {text(item.actor_name)}
@@ -771,6 +909,12 @@ function ActionForm({
             required
           />
           <InputField name="method" label="Método de pago" />
+          <AccountField
+            name="account_id"
+            label="Cuenta de pago"
+            currency={itemCurrency(state.item, 'COP')}
+            optional
+          />
         </>
       ) : (
         <>
@@ -815,6 +959,12 @@ export function App() {
   const requestedMonth = params.get('month') ?? '';
   const period = `${/^\d{4}-(0[1-9]|1[0-2])$/.test(requestedMonth) ? requestedMonth : today().slice(0, 7)}-01`;
   const query = (params.get('q') ?? '').slice(0, 120);
+  const rawCountry = params.get('country');
+  const country = homeCountries.find((value) => value === rawCountry);
+  const rawCurrency = params.get('currency');
+  const selectedCurrency = homeCurrencies.find(
+    (value) => value === rawCurrency,
+  );
   const [family, setFamily] = useState<FamilyStatus>();
   const [snapshot, setSnapshot] = useState<Snapshot>();
   const [error, setError] = useState('');
@@ -909,9 +1059,11 @@ export function App() {
     const values = new URLSearchParams({
       month: period,
       view: current,
+      ...(country ? { country } : {}),
+      ...(selectedCurrency ? { currency: selectedCurrency } : {}),
       ...(current === 'recipes' && recipeQuery
         ? { q: recipeQuery.slice(0, 120) }
-        : current === 'money' && query
+        : (current === 'money' || current === 'debts') && query
           ? { q: query }
           : {}),
       ...(current === 'shopping' && list ? { list } : {}),
@@ -950,6 +1102,8 @@ export function App() {
     query,
     revision,
     current,
+    country,
+    selectedCurrency,
     recipeQuery,
     list,
     moneyType,
@@ -968,11 +1122,13 @@ export function App() {
         view: current,
         group,
         offset: String(position),
+        ...(country ? { country } : {}),
+        ...(selectedCurrency ? { currency: selectedCurrency } : {}),
         today: today(),
         ...(mealWindow ? { from: mealWindow.from, to: mealWindow.to } : {}),
         ...(current === 'recipes' && recipeQuery
           ? { q: recipeQuery.slice(0, 120) }
-          : current === 'money' && query
+          : (current === 'money' || current === 'debts') && query
             ? { q: query }
             : {}),
         ...(current === 'shopping' && list ? { list } : {}),
@@ -1105,6 +1261,8 @@ export function App() {
     return rows;
   }
   function cardName(group: Group, item: Item) {
+    if (group === 'transfers')
+      return `Transferencia del ${smallDate(item.day)}`;
     if (group === 'budgets')
       return (
         (data?.categories.find((row) => row.id === item.category_id)
@@ -1164,7 +1322,12 @@ export function App() {
               <Link
                 aria-current={key === current ? 'page' : undefined}
                 key={key}
-                to={`/?view=${key}&month=${period.slice(0, 7)}`}
+                to={`/?${new URLSearchParams({
+                  view: key,
+                  month: period.slice(0, 7),
+                  ...(country ? { country } : {}),
+                  ...(selectedCurrency ? { currency: selectedCurrency } : {}),
+                })}`}
               >
                 <Icon name={icon} />
                 {label}
@@ -1216,6 +1379,51 @@ export function App() {
           <>
             <div className="home-toolbar">
               <h1>{title}</h1>
+              {[
+                'start',
+                'accounts',
+                'debts',
+                'money',
+                'bills',
+                'budgets',
+                'goals',
+                'calendar',
+              ].includes(current) && (
+                <div className="home-actions">
+                  <SelectField
+                    label="País"
+                    value={country ?? ''}
+                    onChange={(event) => {
+                      const next = new URLSearchParams(params);
+                      if (event.currentTarget.value)
+                        next.set('country', event.currentTarget.value);
+                      else next.delete('country');
+                      setParams(next);
+                    }}
+                  >
+                    <option value="">Todas</option>
+                    <option value="ES">España</option>
+                    <option value="CO">Colombia</option>
+                    <option value="OTHER">Otros países</option>
+                  </SelectField>
+                  <SelectField
+                    label="Moneda"
+                    value={selectedCurrency ?? ''}
+                    onChange={(event) => {
+                      const next = new URLSearchParams(params);
+                      if (event.currentTarget.value)
+                        next.set('currency', event.currentTarget.value);
+                      else next.delete('currency');
+                      setParams(next);
+                    }}
+                  >
+                    <option value="">Todas</option>
+                    {homeCurrencies.map((code) => (
+                      <option key={code}>{code}</option>
+                    ))}
+                  </SelectField>
+                </div>
+              )}
               <label>
                 Periodo{' '}
                 <input
@@ -1233,6 +1441,30 @@ export function App() {
             </div>
             {current === 'start' && (
               <Dashboard snapshot={snapshot} edit={edit} />
+            )}
+            {current === 'debts' && (
+              <form
+                className="home-actions"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  const search = String(
+                    new FormData(event.currentTarget).get('search') ?? '',
+                  ).trim();
+                  const next = new URLSearchParams(params);
+                  if (search) next.set('q', search);
+                  else next.delete('q');
+                  setParams(next);
+                }}
+              >
+                <SearchField
+                  key={query}
+                  name="search"
+                  label="Buscar deudas"
+                  defaultValue={query}
+                  maxLength={120}
+                />
+                <Button variant="secondary">Buscar</Button>
+              </form>
             )}
             {current === 'start' &&
               (
@@ -1372,7 +1604,14 @@ export function App() {
                       ))}
                     </select>
                   </label>
-                  <a href={api.homeLedgerUrl(period)}>Exportar mes en CSV</a>
+                  <a
+                    href={api.homeLedgerUrl(period, {
+                      country,
+                      currency: selectedCurrency,
+                    })}
+                  >
+                    Exportar mes en CSV
+                  </a>
                 </div>
                 <div className="home-panels">
                   <Panel>
@@ -1381,19 +1620,21 @@ export function App() {
                       <thead>
                         <tr>
                           <th>Mes</th>
+                          <th>Moneda</th>
                           <th>Ingresos</th>
                           <th>Gastos</th>
                         </tr>
                       </thead>
                       <tbody>
                         {snapshot.summary.map((month) => (
-                          <tr key={month.month}>
+                          <tr key={`${month.month}-${month.currency}`}>
                             <th>{month.month}</th>
+                            <td>{month.currency}</td>
                             <td>
-                              {money(cents(month.income), snapshot.currency)}
+                              {money(cents(month.income), month.currency)}
                             </td>
                             <td>
-                              {money(cents(month.expenses), snapshot.currency)}
+                              {money(cents(month.expenses), month.currency)}
                             </td>
                           </tr>
                         ))}
@@ -1405,7 +1646,7 @@ export function App() {
                     <ShortList
                       items={snapshot.byCategory.map(
                         (row) =>
-                          `${row.name} · ${money(cents(row.amount), snapshot.currency)}`,
+                          `${row.name} · ${countryNames[row.country as keyof typeof countryNames] ?? row.country} · ${money(cents(row.amount), row.currency)}`,
                       )}
                       empty="No hay gastos para este periodo."
                     />
@@ -1415,8 +1656,11 @@ export function App() {
             )}
             {current === 'settings' && family?.admin && (
               <Panel>
-                <h2>Moneda del hogar</h2>
-                <p>Configúrala antes de registrar importes.</p>
+                <h2>Moneda predeterminada</h2>
+                <p>
+                  Se propone al registrar nuevas operaciones. Cada registro
+                  conserva su moneda.
+                </p>
                 <form
                   className="home-actions"
                   onSubmit={(event) => {
@@ -1434,16 +1678,7 @@ export function App() {
                   <label>
                     Moneda{' '}
                     <select name="currency" defaultValue={snapshot.currency}>
-                      {[
-                        'COP',
-                        'EUR',
-                        'USD',
-                        'MXN',
-                        'ARS',
-                        'CLP',
-                        'PEN',
-                        'GBP',
-                      ].map((code) => (
+                      {homeCurrencies.map((code) => (
                         <option key={code}>{code}</option>
                       ))}
                     </select>
@@ -1473,7 +1708,9 @@ export function App() {
                       }
                     >
                       <Icon name="plus" />
-                      Añadir
+                      {group === 'transfers'
+                        ? 'Transferir entre cuentas'
+                        : 'Añadir'}
                     </Button>
                   </div>
                   {group === 'shopping_items' && selectedList && (
@@ -1605,11 +1842,16 @@ export function App() {
                               Corregir pago
                             </Button>
                           )}
+                          {group === 'debts' && (
+                            <DebtPayments debt={item} changed={changed} />
+                          )}
                           {[
                             'bills',
                             'movements',
                             'goals',
                             'contributions',
+                            'transfers',
+                            'debts',
                           ].includes(group) && (
                             <Button
                               variant="subtle"
@@ -1657,9 +1899,21 @@ export function App() {
                               </Button>
                             </>
                           )}
+                          {group === 'transfers' && !item.reversed && (
+                            <Button
+                              variant="subtle"
+                              onClick={() =>
+                                setDialog({ kind: 'remove', group, item })
+                              }
+                            >
+                              Anular transferencia
+                            </Button>
+                          )}
                           {!(
                             (group === 'bills' && item.paid) ||
-                            (group === 'movements' && item.bill_id)
+                            group === 'transfers' ||
+                            (group === 'movements' &&
+                              (item.bill_id || item.debt_payment_id))
                           ) && (
                             <>
                               <Button
@@ -1702,9 +1956,11 @@ export function App() {
               <Dialog
                 title={
                   dialog.kind === 'edit'
-                    ? dialog.item?.id
-                      ? 'Editar registro'
-                      : 'Nuevo registro'
+                    ? dialog.group === 'transfers'
+                      ? 'Transferir entre cuentas'
+                      : dialog.item?.id
+                        ? 'Editar registro'
+                        : 'Nuevo registro'
                     : dialog.kind === 'remove'
                       ? 'Confirmar retirada'
                       : dialog.kind === 'history'
@@ -1720,10 +1976,17 @@ export function App() {
                 onClose={() => setDialog(undefined)}
                 wide
               >
-                {dialog.kind === 'edit' ? (
+                {dialog.kind === 'edit' && dialog.group === 'transfers' ? (
+                  <TransferForm done={changed} />
+                ) : dialog.kind === 'edit' ? (
                   <RecordForm
                     group={dialog.group}
-                    item={dialog.item}
+                    item={
+                      country && !dialog.item?.id
+                        ? { country, ...dialog.item }
+                        : dialog.item
+                    }
+                    currency={selectedCurrency ?? snapshot.currency}
                     data={data}
                     period={period}
                     applications={applications}
@@ -1805,7 +2068,15 @@ export function App() {
                           : dialog.kind === 'copy'
                             ? '/meals/copy'
                             : `/shopping_lists/${dialog.list.id}/from-meals`,
-                        json('POST', values),
+                        json(
+                          'POST',
+                          dialog.kind === 'pay'
+                            ? {
+                                ...values,
+                                account_id: values.account_id || null,
+                              }
+                            : values,
+                        ),
                       )
                     }
                   />

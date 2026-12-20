@@ -27,15 +27,43 @@ Marca cada producto al comprarlo; la lista es cómoda de recorrer desde el móvi
 ## Registrar gastos e ingresos
 
 1. Elige **Gastos e ingresos** y pulsa **Añadir** en Movimientos.
-2. Selecciona el tipo y escribe el concepto, la fecha y el importe. Puedes añadir categoría, método y notas.
+2. Selecciona el tipo, el país y la moneda. Escribe el concepto, la fecha y el importe. Puedes añadir una cuenta, categoría, método y notas.
 3. Usa el filtro de periodo y pulsa **Exportar mes en CSV** para guardar los movimientos del mes.
 
-El administrador configura la moneda antes de guardar importes. Puedes anular un movimiento manual con confirmación. Consulta **Presupuestos** para reunir el gasto y el saldo disponible de cada categoría.
+Puedes anular un movimiento manual con confirmación. Consulta **Presupuestos** para reunir el gasto y el saldo disponible de cada categoría en su moneda y país.
+
+## Organizar monedas
+
+1. En **Gastos e ingresos**, guarda un ingreso de 2.000.000 COP con país **Colombia** y otro de 1.500 EUR con país **España**.
+2. Selecciona **Todas**, **España** o **Colombia** en el filtro de país. Puedes precisar el resultado con el filtro de moneda.
+3. Usa el mismo país y moneda al registrar los gastos, presupuestos y metas que quieres seguir juntos.
+
+**Resultado.** En **Inicio** aparecen los importes de COP y EUR por separado. El cambio de moneda predeterminada en **Configuración** se aplica a los nuevos formularios y conserva los registros anteriores.
+
+## Gestionar cuentas y transferencias
+
+1. Abre **Cuentas** y crea una cuenta de banco, efectivo o tarjeta con país, moneda y saldo inicial.
+2. Selecciona la cuenta al registrar un movimiento o el pago de una factura. Para mover dinero entre tus cuentas, usa **Transferir entre cuentas**.
+3. Escribe el importe enviado y el recibido. Si las monedas son diferentes, indica la tasa aplicada, su fecha y la comisión en la moneda de origen.
+
+**Resultado.** Al enviar 400.000 COP y recibir 90 EUR con una tasa de 0,000225 EUR por COP y una comisión de 2.000 COP, salen 402.000 COP del saldo de origen y entran 90 EUR al saldo de destino. Solo la comisión se incluye en el gasto.
+
+Para una transferencia en la misma moneda, introduce el mismo importe en ambos lados. Si necesitas corregir una transferencia, anula la anterior y registra la correcta. El historial conserva la anulación.
+
+## Registrar y corregir pagos de deuda
+
+1. Abre **Deudas** y guarda el acreedor, el capital, el país y la moneda. Puedes añadir próxima cuota, vencimiento y un documento de respaldo.
+2. Pulsa **Registrar pago** y elige una cuenta en esa moneda. Separa el capital, los intereses y la comisión del pago.
+3. Abre **Historial de pagos** para consultar, corregir o revertir un pago.
+
+**Resultado.** En una deuda de 1.000 EUR, un pago de 100 EUR de capital y 5 EUR de intereses deja 900 EUR de capital pendiente. La cuenta baja 105 EUR y los informes incluyen 5 EUR de gasto.
+
+Si corriges un pago, el historial conserva el registro anterior y muestra el pago nuevo. Al revertirlo se restituyen el saldo de la cuenta y el capital pendiente. Ajusta la próxima cuota y el vencimiento según el acuerdo con el acreedor. El enlace al documento respeta los permisos de Documents.
 
 ## Pagar y dar seguimiento a facturas
 
 1. En **Facturas**, guarda el importe y la fecha de vencimiento. Para el recibo mensual de electricidad, elige una repetición mensual.
-2. Después de pagar por tus propios medios, pulsa **Registrar pago** y confirma la fecha.
+2. Después de pagar por tus propios medios, pulsa **Registrar pago**, confirma la fecha y, si corresponde, elige una cuenta en la moneda de la factura.
 3. Revisa el movimiento en **Gastos e ingresos** y el siguiente vencimiento en **Facturas**.
 
 **Resultado.** Aparece un gasto por el importe pagado y un vencimiento para el mes siguiente. Repetir el registro del mismo pago muestra un aviso y conserva un solo gasto.
@@ -46,7 +74,7 @@ Puedes vincular un documento existente, como el PDF de la factura, y abrirlo des
 
 ## Organizar metas y eventos
 
-En **Metas**, guarda un objetivo y registra sus aportaciones o retiros reales; también puedes corregir una aportación registrada por error sin que el ahorro quede en negativo. Por ejemplo, puedes seguir el ahorro para las vacaciones. Las aportaciones alimentan el progreso de la meta y el saldo mensual se calcula con los movimientos. En **Calendario**, consulta comidas, vencimientos, fechas de metas y eventos del hogar; cada elemento enlaza con su sección. Los listados largos ofrecen **Cargar más** sin perder registros antiguos, incluido el historial de cada elemento.
+En **Metas**, guarda un objetivo y registra sus aportaciones o retiros reales; también puedes corregir una aportación registrada por error sin que el ahorro quede en negativo. Por ejemplo, puedes seguir el ahorro para las vacaciones. Las aportaciones alimentan el progreso de la meta y el saldo mensual se calcula con los movimientos. En **Calendario**, consulta comidas, vencimientos de facturas y deudas, fechas de metas y eventos del hogar. Los listados largos ofrecen **Cargar más**, incluido el historial de cada elemento.
 
 ## Organizar presupuestos
 

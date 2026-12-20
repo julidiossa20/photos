@@ -156,6 +156,8 @@ try {
     'Recetas',
     'Compras',
     'Gastos e ingresos',
+    'Cuentas',
+    'Deudas',
     'Facturas',
     'Presupuestos',
     'Metas',
@@ -198,6 +200,113 @@ try {
   await page.getByRole('link', { name: 'Ayuda', exact: true }).click();
   await page.waitForURL(/\/auth\/help\/home#planificar-comidas$/);
   await page.getByRole('heading', { name: 'Planificar comidas' }).waitFor();
+  await page.goto('/home/?view=accounts');
+  const suffix = randomUUID().slice(-5);
+  const financialCard = (title) =>
+    page
+      .locator('.home-card')
+      .filter({ has: page.getByRole('heading', { name: title, exact: true }) });
+  const newRecord = page.getByRole('dialog');
+  const accounts = [];
+  for (const [country, currency] of [
+    ['CO', 'COP'],
+    ['ES', 'EUR'],
+  ]) {
+    const name = `Banco ${currency} ${suffix}`;
+    await page.getByRole('button', { name: 'Añadir', exact: true }).click();
+    await newRecord.getByLabel('Nombre', { exact: true }).fill(name);
+    await newRecord.locator('select[name=currency]').selectOption(currency);
+    await newRecord.locator('select[name=country]').selectOption(country);
+    await newRecord.getByLabel('Saldo inicial').fill('1000');
+    await newRecord
+      .getByRole('button', { name: 'Guardar', exact: true })
+      .click();
+    await financialCard(name).waitFor();
+    accounts.push(`${name} · ${currency}`);
+  }
+  await page.getByRole('button', { name: 'Transferir entre cuentas' }).click();
+  for (const [name, label, currency, account] of [
+    ['source_id', 'Cuenta de origen', 'COP', accounts[0]],
+    ['destination_id', 'Cuenta de destino', 'EUR', accounts[1]],
+  ]) {
+    await newRecord
+      .getByLabel(`Buscar ${label.toLowerCase()}`)
+      .fill(`Banco ${currency} ${suffix}`);
+    await newRecord
+      .locator(`select[name=${name}]`)
+      .selectOption({ label: account });
+  }
+  await newRecord.getByLabel('Importe enviado').fill('400');
+  await newRecord.getByLabel('Importe recibido').fill('0,10');
+  await newRecord.getByLabel('Comisión en moneda de origen').fill('1');
+  await newRecord.getByLabel('Tasa aplicada').fill('0,00025');
+  await newRecord.getByLabel('Fecha de la tasa').fill('2026-01-30');
+  await newRecord.getByRole('button', { name: 'Guardar', exact: true }).click();
+  await newRecord.waitFor({ state: 'hidden' });
+  const transferQuery = await api('GET', '/home?group=transfers&country=ES');
+  assert(
+    transferQuery.data.transfers.some(
+      (row) =>
+        row.source.name === `Banco COP ${suffix}` &&
+        row.destination_amount === '10' &&
+        row.rate === '0.00025',
+    ),
+  );
+  await homeNavigation
+    .getByRole('link', { name: 'Deudas', exact: true })
+    .click();
+  const debtTitle = `Deuda ${suffix}`;
+  await page.getByRole('button', { name: 'Añadir', exact: true }).click();
+  await newRecord.getByLabel('Nombre', { exact: true }).fill(debtTitle);
+  await newRecord.getByLabel('Acreedor').fill('Acreedor sintético');
+  await newRecord.locator('select[name=currency]').selectOption('EUR');
+  await newRecord.locator('select[name=country]').selectOption('ES');
+  await newRecord.getByLabel('Capital inicial').fill('100');
+  await newRecord.getByRole('button', { name: 'Guardar', exact: true }).click();
+  const debtCard = financialCard(debtTitle);
+  await debtCard
+    .getByRole('button', { name: 'Registrar pago', exact: true })
+    .click();
+  await newRecord
+    .getByLabel('Buscar cuenta de pago')
+    .fill(`Banco EUR ${suffix}`);
+  await newRecord
+    .locator('select[name=account_id]')
+    .selectOption({ label: accounts[1] });
+  await newRecord.locator('[name=principal]').fill('10');
+  await newRecord.locator('[name=interest]').fill('0,50');
+  await newRecord
+    .getByRole('button', { name: 'Guardar pago', exact: true })
+    .click();
+  await newRecord.waitFor({ state: 'hidden' });
+  await debtCard.getByText('Historial de pagos', { exact: true }).click();
+  await debtCard
+    .getByRole('button', { name: 'Corregir pago', exact: true })
+    .click();
+  await newRecord.locator('[name=principal]').fill('12');
+  await newRecord
+    .getByRole('button', { name: 'Guardar pago', exact: true })
+    .click();
+  await newRecord.waitFor({ state: 'hidden' });
+  await debtCard
+    .getByRole('button', { name: 'Revertir pago', exact: true })
+    .click();
+  await newRecord
+    .getByRole('button', { name: 'Confirmar reversión', exact: true })
+    .click();
+  await newRecord.waitFor({ state: 'hidden' });
+  const debtQuery = await api(
+    'GET',
+    `/home?group=debts&country=ES&q=${encodeURIComponent(debtTitle)}`,
+  );
+  assert.equal(debtQuery.data.debts[0].remaining, '10000');
+  await page.getByLabel('Buscar deudas').fill(debtTitle);
+  await page.getByRole('button', { name: 'Buscar', exact: true }).click();
+  await debtCard.waitFor();
+  await page.getByRole('link', { name: 'Ayuda', exact: true }).click();
+  await page
+    .getByRole('heading', { name: 'Registrar y corregir pagos de deuda' })
+    .waitFor();
   await page.goto('/auth/help?section=home');
   await page
     .getByRole('link', { name: 'Planificar las comidas de la semana' })

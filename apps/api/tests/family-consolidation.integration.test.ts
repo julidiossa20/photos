@@ -1287,6 +1287,7 @@ it.skipIf(!url)(
       'ApplicationAccess1760000032000',
       'Home1760000033000',
       'EcosystemCompletion1760000034000',
+      'HomeFinance1760000035000',
     ]);
     const before = makeDataSource(config).setOptions({
       migrations: db.migrations

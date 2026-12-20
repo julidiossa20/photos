@@ -8,6 +8,8 @@ El [ensayo de publicación 2.0.0](release-2.0.0.md) registra el cierre funcional
 
 Chromium recorrió las cuatro aplicaciones desde un origen común usando Docker y Vite. El cierre corrigió la redirección de Nginx en la ruta de datos de Home, el enlace de parámetros en PostgreSQL y la ayuda centralizada. Una recuperación integral aislada comprobó inicio de sesión, disponibilidad, SHA-256 y enlaces entre aplicaciones. El ensayo portable v2 recuperó datos de Home y texto indexado de Documents. Los resultados emplean cuentas, documentos y fotografías sintéticos. [Validaciones pendientes](pending-fixes.md#authentication-y-home)
 
+La ampliación financiera de Home incorpora monedas simultáneas, cuentas, transferencias y deudas. Pasaron 172 pruebas con PostgreSQL, incluida la actualización desde el esquema anterior y la restauración portable. Chromium comprobó el recorrido de las cuatro aplicaciones, la sesión compartida, la creación de cuentas, una transferencia COP/EUR y la corrección y reversión de un pago en Vite, Docker, preproducción local y una instancia aislada con configuración de producción. Una copia coordinada verificó 82 archivos y recuperó en otra base las mismas cuentas, transferencias, deudas, pagos e historial. Los ensayos emplearon datos sintéticos. [Fase 13](phase-13-home.md)
+
 La suite de Compose superó 171 pruebas en 27 archivos con PostgreSQL dedicado e integraciones habilitadas. El formato, el lint, la comprobación de tipos y la compilación finalizaron correctamente. La restauración portable v1 también pasó en otra base y volumen.
 
 ## Cierre web v1.0.0

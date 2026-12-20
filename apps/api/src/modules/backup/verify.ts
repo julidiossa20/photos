@@ -162,6 +162,30 @@ async function verifyCatalog(library: PortableLibrary, index: DatabaseSync) {
       case 'home_category':
         remember(row.kind, row.id);
         break;
+      case 'home_account':
+        remember(row.kind, row.id);
+        break;
+      case 'home_transfer':
+        requireReference(
+          row.source_id !== row.destination_id &&
+            has('home_account', row.source_id) &&
+            has('home_account', row.destination_id),
+        );
+        remember(row.kind, row.id);
+        break;
+      case 'home_debt':
+        requireReference(!row.document_id || has('document', row.document_id));
+        remember(row.kind, row.id);
+        break;
+      case 'home_debt_payment':
+        requireReference(
+          has('home_debt', row.debt_id) && has('home_account', row.account_id),
+        );
+        remember(row.kind, row.id, row.debt_id);
+        if (row.replaces_id)
+          remember('home_payment_correction', row.replaces_id, row.id);
+        if (row.deleted_at) remember('home_payment_reversed', row.id);
+        break;
       case 'home_recipe':
         requireReference(!row.picture_id || has('media', row.picture_id));
         remember(row.kind, row.id);
@@ -188,8 +212,13 @@ async function verifyCatalog(library: PortableLibrary, index: DatabaseSync) {
         requireReference(
           (!row.category_id || has('home_category', row.category_id)) &&
             (!row.bill_id || has('home_bill', row.bill_id)) &&
+            (!row.account_id || has('home_account', row.account_id)) &&
+            (!row.debt_payment_id ||
+              has('home_debt_payment', row.debt_payment_id)) &&
             (!row.document_id || has('document', row.document_id)),
         );
+        if (row.debt_payment_id)
+          remember('home_payment_movement', row.debt_payment_id);
         remember(row.kind, row.id);
         break;
       case 'home_budget':
@@ -234,6 +263,25 @@ async function verifyCatalog(library: PortableLibrary, index: DatabaseSync) {
       AND NOT EXISTS (SELECT 1 FROM records member WHERE member.kind = 'photo_group_member'
         AND member.id = grp.related AND member.related = grp.id) LIMIT 1
   `)
+      .get(),
+  );
+  requireReference(
+    !index
+      .prepare(`
+      SELECT 1 FROM records payment WHERE payment.kind = 'home_debt_payment'
+        AND NOT EXISTS (SELECT 1 FROM records movement
+          WHERE movement.kind = 'home_payment_movement' AND movement.id = payment.id)
+      UNION ALL
+      SELECT 1 FROM records correction
+        JOIN records replacement ON replacement.kind = 'home_debt_payment' AND replacement.id = correction.related
+      WHERE correction.kind = 'home_payment_correction' AND (
+        correction.id = correction.related OR NOT EXISTS (
+          SELECT 1 FROM records original JOIN records reversed
+            ON reversed.kind = 'home_payment_reversed' AND reversed.id = original.id
+          WHERE original.kind = 'home_debt_payment' AND original.id = correction.id
+            AND original.related = replacement.related)
+      ) LIMIT 1
+    `)
       .get(),
   );
 }

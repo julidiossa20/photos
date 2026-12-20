@@ -18,7 +18,7 @@ El manifiesto de una biblioteca personal es v1. El verificador actual lee las ex
 `backup export-family UUID_ADMINISTRADOR_FAMILIAR /respaldo/exportacion-familia` produce el formato portable v2 con alcance familiar (`scope: family`). Además del catálogo completo de Photos, incluye:
 
 - El catálogo de Documents: carpetas y jerarquía, documentos con su nombre original y metadatos, estado de procesamiento y texto indexado, favoritos, solicitudes de eliminación, historial y retiradas de carpetas. Los originales se copian una sola vez por SHA-256, compartidos con las fotos que tengan el mismo contenido.
-- Los datos completos de Home: configuración de moneda, recetas, comidas planificadas, listas y productos de compra, categorías, movimientos, facturas con su recurrencia y linaje, presupuestos, metas, aportaciones y retiros, eventos e historial de acciones.
+- Los datos completos de Home incluyen la moneda predeterminada, el país y la moneda de cada registro financiero, cuentas y saldos iniciales, transferencias y sus tasas, deudas y pagos con su historial de correcciones, así como las recetas, compras, facturas, presupuestos, metas y eventos.
 - Las concesiones por aplicación (`application_access`) de las cuentas de la biblioteca familiar.
 
 La exportación identifica su contenido de forma explícita en la primera línea del manifiesto, informa de archivos ausentes durante la copia de originales y se verifica con `backup verify`, que comprueba SHA-256 y las referencias entre Photos, Documents y Home sin PostgreSQL. La restauración (`backup restore ... --offline`) reconoce ambas versiones y repuebla además `documents`, `document_processing` y el esquema `home` junto a las concesiones por aplicación; las copias v1 de Photos v1.0.0 siguen restaurándose igual que antes.
@@ -45,6 +45,8 @@ Al finalizar, comprueba los álbumes, el historial y Papelera. El worker genera 
 La copia coordinada conserva Photos y Documents, incluidas las cuentas, permisos, aportaciones, solicitudes, historial, texto indexado y estados. Un original compartido aparece una sola vez en el volumen. El formato portable v2 exporta ahora el ecosistema familiar completo, mientras que v1 sigue siendo una exportación de Photos y conserva su lector y restauración.
 
 Authentication y Home se recuperan con el mismo dump y, en la exportación portable v2, también viajan explícitamente el esquema `home` y las asignaciones `application_access` junto a las tablas históricas. Verifica los pagos vinculados y las asignaciones documentales tras restaurar y antes de reabrir el acceso.
+
+En Home, compara saldos de cuentas, capital pendiente, transferencias anuladas y pagos corregidos con el respaldo de origen. Las copias portables anteriores que contienen datos de Home recuperan la moneda que tenían configurada. COP se recupera con país Colombia, EUR con España y las demás monedas con Otro.
 
 1. Detén la entrada de escritura, los importadores, el worker y `document-renderer`. Mantén PostgreSQL disponible para el dump.
 2. Usa `pg_dump --format=custom` con el rol de respaldo. En Windows, escribe el archivo dentro del contenedor antes de copiarlo para preservar su formato binario. [Comandos PostgreSQL](database.md#respaldo-y-restauración).

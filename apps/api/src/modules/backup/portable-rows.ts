@@ -1,4 +1,5 @@
 import {
+  homeCountries,
   mediaMetadataSchema,
   mediaSearchSchema,
   photoGroupKinds,
@@ -10,6 +11,13 @@ import { hash } from './portable-files.js';
 
 const uuid = z.uuid();
 const date = z.iso.datetime();
+const currency = z.string().regex(/^[A-Z]{3}$/);
+const country = z.enum(homeCountries);
+const moneyContext = {
+  currency: currency.optional(),
+  country: country.optional(),
+};
+const nonnegative = z.string().regex(/^(?:0|[1-9]\d{0,14})$/);
 const deletedAt = { deleted_at: date.nullable().optional() };
 const document = z.record(z.string(), z.unknown());
 const revision = z.number().int().nonnegative();
@@ -200,6 +208,61 @@ export const portableRow = z.discriminatedUnion('kind', [
   }),
   z.object({ kind: z.literal('home_setting'), currency: z.string().length(3) }),
   z.object({
+    kind: z.literal('home_account'),
+    ...deletedAt,
+    id: uuid,
+    name: label,
+    account_kind: z.enum(['bank', 'cash', 'card']),
+    currency,
+    country,
+    opening_balance: z.string().regex(/^(?:0|-?[1-9]\d{0,14})$/),
+  }),
+  z.object({
+    kind: z.literal('home_transfer'),
+    ...deletedAt,
+    id: uuid,
+    source_id: uuid,
+    destination_id: uuid,
+    day: z.iso.date(),
+    source_amount: amount,
+    destination_amount: amount,
+    rate: z.string().regex(/^\d{1,12}(?:\.\d{1,12})?$/),
+    rate_day: z.iso.date(),
+    fee: nonnegative,
+    notes: words,
+    actor_id: uuid,
+    effective_id: uuid,
+  }),
+  z.object({
+    kind: z.literal('home_debt'),
+    ...deletedAt,
+    id: uuid,
+    name: label,
+    creditor: label,
+    currency,
+    country,
+    principal: amount,
+    installment: amount.nullable(),
+    due: day,
+    notes: words,
+    document_id: uuid.nullable(),
+  }),
+  z.object({
+    kind: z.literal('home_debt_payment'),
+    ...deletedAt,
+    id: uuid,
+    debt_id: uuid,
+    account_id: uuid,
+    day: z.iso.date(),
+    principal: nonnegative,
+    interest: nonnegative,
+    fee: nonnegative,
+    notes: words,
+    actor_id: uuid,
+    effective_id: uuid,
+    replaces_id: uuid.nullable(),
+  }),
+  z.object({
     kind: z.literal('home_category'),
     id: uuid,
     name: label,
@@ -253,6 +316,7 @@ export const portableRow = z.discriminatedUnion('kind', [
   }),
   z.object({
     kind: z.literal('home_bill'),
+    ...moneyContext,
     ...deletedAt,
     id: uuid,
     series_id: uuid,
@@ -272,6 +336,10 @@ export const portableRow = z.discriminatedUnion('kind', [
   }),
   z.object({
     kind: z.literal('home_movement'),
+    ...moneyContext,
+    account_id: uuid.nullable().optional(),
+    debt_payment_id: uuid.nullable().optional(),
+    debt_principal: nonnegative.optional(),
     ...deletedAt,
     id: uuid,
     movement_kind: z.enum(['income', 'expense']),
@@ -288,6 +356,7 @@ export const portableRow = z.discriminatedUnion('kind', [
   }),
   z.object({
     kind: z.literal('home_budget'),
+    ...moneyContext,
     ...deletedAt,
     id: uuid,
     month: z.iso.date(),
@@ -296,6 +365,7 @@ export const portableRow = z.discriminatedUnion('kind', [
   }),
   z.object({
     kind: z.literal('home_goal'),
+    ...moneyContext,
     ...deletedAt,
     id: uuid,
     name: label,

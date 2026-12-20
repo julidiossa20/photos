@@ -1,5 +1,6 @@
 import { link, mkdtemp, realpath } from 'node:fs/promises';
 import { isAbsolute, join, relative, sep } from 'node:path';
+import { homeCountryFor } from '@photos/shared';
 import type { DataSource, EntityManager } from 'typeorm';
 import { z } from 'zod';
 import { locationPoint } from '../media/geography-sql.js';
@@ -38,6 +39,10 @@ const tables = {
   document_history: 'document_history',
   document_folder_retirement: 'document_folder_retirements',
   home_category: 'home.categories',
+  home_account: 'home.accounts',
+  home_transfer: 'home.transfers',
+  home_debt: 'home.debts',
+  home_debt_payment: 'home.debt_payments',
   home_recipe: 'home.recipes',
   home_meal: 'home.meals',
   home_shopping_list: 'home.shopping_lists',
@@ -102,6 +107,10 @@ async function emptyDestination(manager: EntityManager, owner: string) {
       OR EXISTS (SELECT 1 FROM home.movements WHERE owner_id = $1)
       OR EXISTS (SELECT 1 FROM home.budgets WHERE owner_id = $1)
       OR EXISTS (SELECT 1 FROM home.goals WHERE owner_id = $1)
+      OR EXISTS (SELECT 1 FROM home.accounts WHERE owner_id = $1)
+      OR EXISTS (SELECT 1 FROM home.transfers WHERE owner_id = $1)
+      OR EXISTS (SELECT 1 FROM home.debts WHERE owner_id = $1)
+      OR EXISTS (SELECT 1 FROM home.debt_payments WHERE owner_id = $1)
       OR EXISTS (SELECT 1 FROM home.events WHERE owner_id = $1)
       OR EXISTS (SELECT 1 FROM home.activity WHERE owner_id = $1) AS occupied`,
     [owner],
@@ -168,6 +177,7 @@ export async function restoreLibrary(
       await emptyDestination(manager, owner);
       let originals = 0;
       let bytes = 0n;
+      let legacyCurrency = 'COP';
       for await (const row of readPortableCatalog(
         backup.root,
         backup.dev,
@@ -308,6 +318,7 @@ export async function restoreLibrary(
             break;
           }
           case 'home_setting': {
+            legacyCurrency = row.currency;
             await manager.query(
               'INSERT INTO home.settings(owner_id,currency) VALUES($1,$2) ON CONFLICT DO NOTHING',
               [owner, row.currency],
@@ -339,14 +350,36 @@ export async function restoreLibrary(
             break;
           }
           case 'home_movement': {
-            const { kind: _movement, movement_kind, ...movement } = row;
+            const {
+              kind: _movement,
+              movement_kind,
+              currency = legacyCurrency,
+              country = homeCountryFor(currency),
+              ...movement
+            } = row;
             await insert(
               manager,
               owner,
               'home.movements',
-              { ...movement, kind: movement_kind },
+              { ...movement, kind: movement_kind, currency, country },
               'home_movement',
             );
+            break;
+          }
+          case 'home_bill':
+          case 'home_budget':
+          case 'home_goal': {
+            const {
+              kind,
+              currency = legacyCurrency,
+              country = homeCountryFor(currency),
+              ...data
+            } = row;
+            await insert(manager, owner, tables[kind], {
+              ...data,
+              currency,
+              country,
+            });
             break;
           }
           case 'home_contribution': {

@@ -353,8 +353,11 @@ export function createApi({
     ) {
       return authenticated<T>(`/home${path}`, options, signal);
     },
-    homeLedgerUrl(month: string) {
-      return `${baseUrl}/home/ledger.csv?${new URLSearchParams({ month, ...(familyContext ? { _context: familyContext } : {}) })}`;
+    homeLedgerUrl(
+      month: string,
+      filters: { country?: string; currency?: string } = {},
+    ) {
+      return `${baseUrl}/home/ledger.csv?${new URLSearchParams({ month, ...(filters.country ? { country: filters.country } : {}), ...(filters.currency ? { currency: filters.currency } : {}), ...(familyContext ? { _context: familyContext } : {}) })}`;
     },
     documents<T>(
       path: '' | `/${string}` | `?${string}`,

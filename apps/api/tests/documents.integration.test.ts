@@ -129,6 +129,8 @@ it.skipIf(!url)(
         'budgets',
         'goals',
         'calendar',
+        'accounts',
+        'debts',
         'settings',
       ]) {
         await admin.agent.get(home).query({ view }).expect(200);
@@ -171,6 +173,218 @@ it.skipIf(!url)(
           [bill],
         ),
       ).toEqual([{ due: '2026-02-28' }]);
+      const createHome = async (
+        group: string,
+        data: Record<string, unknown>,
+      ): Promise<string> =>
+        (
+          await admin.agent
+            .post(`${home}/${group}`)
+            .set(headers)
+            .send(data)
+            .expect(201)
+        ).body.id;
+      const day = '2026-01-30';
+      const cop = { currency: 'COP', country: 'CO' };
+      const eur = { currency: 'EUR', country: 'ES' };
+      const colombia = await createHome('accounts', {
+        ...cop,
+        name: 'Banco Colombia',
+        account_kind: 'bank',
+        opening_balance: '100000',
+      });
+      const cash = await createHome('accounts', {
+        ...cop,
+        name: 'Efectivo Colombia',
+        account_kind: 'cash',
+        opening_balance: '0',
+      });
+      const spain = await createHome('accounts', {
+        ...eur,
+        name: 'Banco España',
+        account_kind: 'bank',
+        opening_balance: '10000',
+      });
+      const category = await createHome('categories', { name: 'Vivienda' });
+      const month = '2026-01-01';
+      for (const [context, account] of [
+        [cop, colombia],
+        [eur, spain],
+      ] as const) {
+        await createHome('movements', {
+          ...context,
+          account_id: account,
+          day,
+          kind: 'income',
+          amount: '1000',
+          description: 'Ingreso de prueba',
+        });
+        await createHome('movements', {
+          ...context,
+          account_id: account,
+          day,
+          kind: 'expense',
+          amount: '200',
+          category_id: category,
+          description: 'Gasto de prueba',
+        });
+        await createHome('budgets', {
+          ...context,
+          month,
+          category_id: category,
+          amount: '500',
+        });
+        await createHome('goals', {
+          ...context,
+          name: 'Ahorro',
+          target: '10000',
+          status: 'active',
+        });
+      }
+      await admin.agent
+        .patch(`${home}/settings`)
+        .set(headers)
+        .send({ currency: 'EUR' })
+        .expect(204);
+      const euroBill = await createHome('bills', {
+        name: 'Internet España',
+        amount: '300',
+        due: day,
+      });
+      await admin.agent
+        .post(`${home}/bills/${euroBill}/pay`)
+        .set(headers)
+        .send({ day, account_id: spain })
+        .expect(204);
+      const localTransfer = await createHome('transfers', {
+        id: randomUUID(),
+        source_id: colombia,
+        destination_id: cash,
+        day,
+        source_amount: '100',
+        destination_amount: '100',
+      });
+      const exchange = {
+        id: randomUUID(),
+        source_id: colombia,
+        destination_id: spain,
+        day,
+        source_amount: '40000',
+        destination_amount: '10',
+        rate: '0.00025',
+        rate_day: day,
+        fee: '300',
+      };
+      await admin.agent
+        .post(`${home}/transfers`)
+        .set(headers)
+        .send({ ...exchange, destination_amount: '11' })
+        .expect(409);
+      await createHome('transfers', exchange);
+      await admin.agent
+        .post(`${home}/transfers`)
+        .set(headers)
+        .send(exchange)
+        .expect(409);
+      const debt = await createHome('debts', {
+        ...eur,
+        name: 'Préstamo de prueba',
+        creditor: 'Acreedor de prueba',
+        principal: '2000',
+        installment: '600',
+        due: day,
+      });
+      const payment = {
+        id: randomUUID(),
+        account_id: spain,
+        day,
+        principal: '500',
+        interest: '10',
+        fee: '5',
+      };
+      const payDebt = () =>
+        admin.agent
+          .post(`${home}/debts/${debt}/payments`)
+          .set(headers)
+          .send(payment);
+      expect(
+        (await Promise.all([payDebt(), payDebt()]))
+          .map(({ status }) => status)
+          .sort(),
+      ).toEqual([201, 409]);
+      const replacement = { ...payment, id: randomUUID(), principal: '600' };
+      await admin.agent
+        .post(`${home}/debts/${debt}/payments/${payment.id}/correct`)
+        .set(headers)
+        .send({ ...replacement, principal: '3000' })
+        .expect(409);
+      await admin.agent
+        .post(`${home}/debts/${debt}/payments/${payment.id}/correct`)
+        .set(headers)
+        .send(replacement)
+        .expect(201);
+      const getHome = async (group: string, extra = {}) =>
+        (
+          await admin.agent
+            .get(home)
+            .query({ group, ...extra })
+            .expect(200)
+        ).body.data[group];
+      expect(await getHome('accounts')).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ id: colombia, balance: '60400' }),
+          expect.objectContaining({ id: cash, balance: '100' }),
+          expect.objectContaining({ id: spain, balance: '9895' }),
+        ]),
+      );
+      expect(await getHome('debts')).toMatchObject([
+        { id: debt, remaining: '1400' },
+      ]);
+      const report = (
+        await admin.agent.get(home).query({ view: 'money', month }).expect(200)
+      ).body;
+      expect(
+        report.summary.filter(
+          (row: { month: string }) => row.month === '2026-01',
+        ),
+      ).toEqual([
+        { month: '2026-01', currency: 'COP', income: '1000', expenses: '3700' },
+        { month: '2026-01', currency: 'EUR', income: '1000', expenses: '515' },
+      ]);
+      expect(
+        await getHome('bills', {
+          country: 'ES',
+          month,
+          view: 'bills',
+          billState: 'paid',
+        }),
+      ).toMatchObject([{ id: euroBill, currency: 'EUR', country: 'ES' }]);
+      expect(
+        (
+          await admin.agent
+            .get(`${home}/ledger.csv`)
+            .query({ month })
+            .expect(200)
+        ).text,
+      ).toContain('0.00025');
+      await admin.agent
+        .post(`${home}/debts/${debt}/payments/${replacement.id}/reverse`)
+        .set(headers)
+        .send({})
+        .expect(204);
+      expect(await getHome('debts')).toMatchObject([
+        { id: debt, remaining: '2000' },
+      ]);
+      expect(await getHome('debt_payments', { debt })).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ id: payment.id, reversed: true }),
+          expect.objectContaining({
+            id: replacement.id,
+            reversed: true,
+            replaces_id: payment.id,
+          }),
+        ]),
+      );
       await admin.agent
         .patch(`${prefix}/auth/applications/accounts/${member.id}`)
         .set(headers)
@@ -374,6 +588,11 @@ it.skipIf(!url)(
         await admin.agent.get(`${prefix}/family`).expect(200)
       ).body;
       await admin.agent
+        .patch(`${prefix}/auth/applications/accounts/${member.id}`)
+        .set({ ...headers, 'X-Photos-Context': contextId })
+        .send({ application: 'home', enabled: true })
+        .expect(204);
+      await admin.agent
         .patch(`${prefix}/family/mode`)
         .set({ ...headers, 'X-Photos-Context': contextId })
         .send({ admin: false, userId: member.id })
@@ -386,6 +605,37 @@ it.skipIf(!url)(
       const represented = (
         await admin.agent.get(`${prefix}/family`).expect(200)
       ).body.contextId;
+      const representedPayment = {
+        ...payment,
+        id: randomUUID(),
+        principal: '100',
+      };
+      await admin.agent
+        .post(`${home}/debts/${debt}/payments`)
+        .set({ ...headers, 'X-Photos-Context': contextId })
+        .send(representedPayment)
+        .expect(409);
+      await admin.agent
+        .post(`${home}/debts/${debt}/payments`)
+        .set({ ...headers, 'X-Photos-Context': represented })
+        .send(representedPayment)
+        .expect(201);
+      expect(
+        (
+          await member.agent
+            .get(home)
+            .query({ group: 'debt_payments', debt })
+            .expect(200)
+        ).body.data.debt_payments,
+      ).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            id: representedPayment.id,
+            actor_id: admin.id,
+            effective_id: member.id,
+          }),
+        ]),
+      );
       await admin.agent
         .patch(`${documents}/${document}`)
         .set({ ...headers, 'X-Photos-Context': represented })
@@ -513,6 +763,24 @@ it.skipIf(!url)(
           await mkdir(restored.root);
           await initializeVolume(restored);
           await restoreLibrary(destination.db, restored, library, portable);
+          for (const table of [
+            'accounts',
+            'transfers',
+            'debts',
+            'debt_payments',
+            'movements',
+          ]) {
+            const read = `SELECT to_jsonb(item)-'owner_id' AS row FROM home.${table} item ORDER BY id`;
+            expect(await destination.db.query(read)).toEqual(
+              await db.query(read),
+            );
+          }
+          expect(
+            await destination.db.query(
+              'SELECT id FROM home.transfers WHERE id=$1 OR id=$2 ORDER BY id',
+              [localTransfer, exchange.id],
+            ),
+          ).toHaveLength(2);
           expect(
             await destination.db.query(
               'SELECT kind, deleted_at IS NULL AS active FROM home.movements WHERE bill_id=$1 ORDER BY active',

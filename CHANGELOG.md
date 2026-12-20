@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Home registra finanzas simultáneas en COP y EUR, con filtros por país y totales separados por moneda. Añade cuentas manuales, transferencias con tasa y comisión, y deudas con pagos corregibles e historial. La migración conserva los importes y la copia portable incorpora los datos nuevos.
+
 - La ayuda global incorpora ejemplos guiados de cuentas, documentos y Home, con enlaces desde el visor y las secciones del hogar.
 
 - El centro de ayuda web se abre desde el portal de Authentication y reúne Photos, Documents, Home y Mi cuenta.

@@ -95,6 +95,10 @@ const rows = [
 // complete Home schema and the per-application access grants on top of the
 // Photos catalog. Originals are shared through media_objects by SHA-256, so
 // each physical file is written once.
+// Keep PostgreSQL's microseconds on the portable timeline.
+const timestamp = (column: 'deleted_at' | 'created_at') =>
+  `to_char(${column} AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS ${column}`;
+const deletedAt = timestamp('deleted_at');
 const householdRows = [
   [
     'document_folder',
@@ -153,6 +157,26 @@ const householdRows = [
   ],
   ['home_setting', 'SELECT currency FROM home.settings WHERE owner_id = $1'],
   [
+    'home_account',
+    `SELECT id,name,account_kind,currency,country,opening_balance::text,${deletedAt} FROM home.accounts WHERE owner_id=$1 ORDER BY id`,
+  ],
+  [
+    'home_transfer',
+    `SELECT id,source_id,destination_id,to_char(day,'YYYY-MM-DD') AS day,source_amount::text,destination_amount::text,
+      trim_scale(rate)::text AS rate,to_char(rate_day,'YYYY-MM-DD') AS rate_day,fee::text,notes,actor_id,effective_id,${deletedAt}
+      FROM home.transfers WHERE owner_id=$1 ORDER BY id`,
+  ],
+  [
+    'home_debt',
+    `SELECT id,name,creditor,country,currency,principal::text,installment::text,to_char(due,'YYYY-MM-DD') AS due,notes,document_id,${deletedAt}
+      FROM home.debts WHERE owner_id=$1 ORDER BY id`,
+  ],
+  [
+    'home_debt_payment',
+    `SELECT id,debt_id,account_id,to_char(day,'YYYY-MM-DD') AS day,principal::text,interest::text,fee::text,notes,
+      actor_id,effective_id,replaces_id,${deletedAt} FROM home.debt_payments WHERE owner_id=$1 ORDER BY id`,
+  ],
+  [
     'home_category',
     'SELECT id, name, deleted_at FROM home.categories WHERE owner_id = $1 ORDER BY id',
   ],
@@ -178,23 +202,23 @@ const householdRows = [
     'home_bill',
     `SELECT id, series_id, name, category_id, provider, amount::text AS amount, period,
       to_char(issued, 'YYYY-MM-DD') AS issued, to_char(due, 'YYYY-MM-DD') AS due, to_char(paid, 'YYYY-MM-DD') AS paid,
-      notes, document_id, recurrence, repeat_day, generated_from, deleted_at FROM home.bills
+      notes, document_id, recurrence, repeat_day, generated_from,${deletedAt},country,currency FROM home.bills
       WHERE owner_id = $1 ORDER BY due, id`,
   ],
   [
     'home_movement',
     `SELECT id, kind AS movement_kind, to_char(day, 'YYYY-MM-DD') AS day, amount::text AS amount, category_id, description, method, notes,
-      document_id, bill_id, actor_id, effective_id, deleted_at FROM home.movements
+      document_id, bill_id, actor_id, effective_id,${deletedAt},country,currency,account_id,debt_payment_id,debt_principal::text FROM home.movements
       WHERE owner_id = $1 ORDER BY day, id`,
   ],
   [
     'home_budget',
-    `SELECT id, to_char(month, 'YYYY-MM-DD') AS month, category_id, amount::text AS amount, deleted_at
+    `SELECT id, to_char(month, 'YYYY-MM-DD') AS month, category_id, amount::text AS amount,${deletedAt},country,currency
       FROM home.budgets WHERE owner_id = $1 ORDER BY month, id`,
   ],
   [
     'home_goal',
-    `SELECT id, name, description, target::text AS target, to_char(due, 'YYYY-MM-DD') AS due, icon, status, deleted_at
+    `SELECT id, name, description, target::text AS target, to_char(due, 'YYYY-MM-DD') AS due, icon, status,${deletedAt},country,currency
       FROM home.goals WHERE owner_id = $1 ORDER BY id`,
   ],
   [
@@ -209,7 +233,7 @@ const householdRows = [
   ],
   [
     'home_activity',
-    'SELECT entity, resource_id, operation, actor_id, effective_id, created_at FROM home.activity WHERE owner_id = $1 ORDER BY id',
+    `SELECT entity, resource_id, operation, actor_id, effective_id, ${timestamp('created_at')} FROM home.activity WHERE owner_id = $1 ORDER BY id`,
   ],
 ] as const;
 
