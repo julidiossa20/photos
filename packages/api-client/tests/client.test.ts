@@ -4,6 +4,18 @@ import { createApi } from '../src/index.js';
 const success = { id: 'public-id', name: 'Ada' };
 afterEach(() => vi.unstubAllGlobals());
 describe('Cliente Fetch', () => {
+  it('explica un 413 del proxy aunque la respuesta no sea JSON', async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>(
+      async () => new Response('<html>413</html>', { status: 413 }),
+    );
+    const api = createApi({ baseUrl: '/api/v1', auth: { kind: 'web' }, fetch });
+    await expect(
+      api.home('/recipes', { method: 'POST', body: '{}' }),
+    ).rejects.toMatchObject({
+      status: 413,
+      message: expect.stringContaining('demasiado grande'),
+    });
+  });
   it('envía un File sin convertirlo a JSON y conserva la protección web', async () => {
     const fetch = vi.fn<typeof globalThis.fetch>(async (url, options) => {
       const headers = new Headers(options?.headers);

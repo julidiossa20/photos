@@ -82,10 +82,23 @@ export class ApiError extends Error {
     public code: string,
     message: string,
     public requestId?: string,
+    public issues?: NonNullable<ApiFailure['error']['issues']>,
   ) {
     super(message);
   }
 }
+const httpMessages: Partial<Record<number, string>> = {
+  400: 'Revisa los datos introducidos y vuelve a intentarlo.',
+  401: 'Tu sesión ha caducado. Vuelve a iniciar sesión.',
+  403: 'Tu cuenta no tiene permiso para esta acción.',
+  404: 'El elemento ya no está disponible.',
+  413: 'La solicitud es demasiado grande. Prueba con un archivo más pequeño.',
+  422: 'Revisa los datos introducidos y vuelve a intentarlo.',
+  429: 'Se han enviado demasiadas solicitudes. Espera un momento.',
+  502: 'El servidor no está disponible en este momento.',
+  503: 'El servidor no está disponible en este momento.',
+  504: 'El servidor tardó demasiado en responder. Vuelve a intentarlo.',
+};
 export interface SecureTokenStore {
   get(): Promise<string | null>;
   set(token: string): Promise<void>;
@@ -187,8 +200,11 @@ export function createApi({
       throw new ApiError(
         response.status,
         body?.error?.code ?? 'HTTP_ERROR',
-        body?.error?.message ?? 'No se pudo completar la solicitud.',
+        body?.error?.message ??
+          httpMessages[response.status] ??
+          'No se pudo completar la solicitud.',
         body?.error?.requestId,
+        body?.error?.issues,
       );
     }
     return response.status === 204

@@ -1,7 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
-import { type ApplicationId, recipeImageSchema } from '@photos/shared';
+import {
+  type ApplicationId,
+  type FormIssue,
+  formIssues,
+  recipeImageSchema,
+  shoppingUnits,
+} from '@photos/shared';
 import { Router } from 'express';
 import type { DataSource, EntityManager } from 'typeorm';
 import { z } from 'zod';
@@ -168,7 +174,12 @@ type Scope = {
 type Options = {
   db: DataSource;
   scope(): Scope;
-  error(status: number, code: string, message: string): Error;
+  error(
+    status: number,
+    code: string,
+    message: string,
+    issues?: FormIssue[],
+  ): Error;
 };
 const windowStart = () => `${new Date().toISOString().slice(0, 7)}-01`;
 const shiftDay = (date: string, days: number) => {
@@ -192,7 +203,13 @@ export function homeRoutes({ db, scope, error }: Options) {
     error(409, 'HOME_STATE_CHANGED', message);
   const parse = <T>(schema: z.ZodType<T>, input: unknown): T => {
     const checked = schema.safeParse(input);
-    if (!checked.success) throw invalid();
+    if (!checked.success)
+      throw error(
+        400,
+        'INVALID_HOME_INPUT',
+        'Revisa los datos del formulario.',
+        formIssues(checked.error.issues),
+      );
     return checked.data;
   };
   function screen(value: unknown): Screen {
@@ -1081,14 +1098,16 @@ export function homeRoutes({ db, scope, error }: Options) {
       );
       if (period.length < 0 || period.length > 31) throw invalid();
       await manager.query(
-        `WITH ingredients AS (
-        SELECT min(value->>'name') AS name,value->>'unit' AS unit,value->>'category' AS category,
+        `WITH units AS (SELECT * FROM jsonb_to_recordset($5::jsonb) AS unit(source text, unit text, factor numeric)),
+      ingredients AS (
+        SELECT min(value->>'name') AS name,COALESCE(normalized.unit,value->>'unit') AS unit,value->>'category' AS category,
           CASE WHEN bool_and(value->>'quantity' IS NOT NULL)
-            THEN sum((value->>'quantity')::numeric*meal.servings/recipe.servings)::numeric(14,3) END AS quantity
+            THEN sum((value->>'quantity')::numeric*COALESCE(normalized.factor,1)*meal.servings/recipe.servings)::numeric(16,3) END AS quantity
         FROM home.meals meal JOIN home.recipes recipe ON recipe.owner_id=meal.owner_id AND recipe.id=meal.recipe_id
         CROSS JOIN LATERAL jsonb_array_elements(recipe.ingredients) value
+        LEFT JOIN units normalized ON normalized.source=lower(trim(value->>'unit'))
         WHERE meal.owner_id=$1 AND meal.deleted_at IS NULL AND recipe.deleted_at IS NULL AND meal.day BETWEEN $3 AND $4
-        GROUP BY lower(value->>'name'),value->>'unit', value->>'category'
+        GROUP BY lower(value->>'name'),COALESCE(normalized.unit,value->>'unit'), value->>'category'
       ), planned AS (
         SELECT *,jsonb_build_array(lower(name),unit,category)::text AS key FROM ingredients
       ), removed AS (
@@ -1096,10 +1115,18 @@ export function homeRoutes({ db, scope, error }: Options) {
         WHERE item.owner_id=$1 AND item.list_id=$2 AND item.deleted_at IS NULL AND NOT item.bought
           AND item.generation_key IS NOT NULL AND NOT EXISTS(SELECT 1 FROM planned WHERE key=item.generation_key)
       ) INSERT INTO home.shopping_items(id,owner_id,list_id,name,quantity,unit,category,bought,generation_key)
-        SELECT gen_random_uuid(),$1,$2,name,quantity,unit,category,false,key FROM planned
+        SELECT gen_random_uuid(),$1,$2,planned.name,planned.quantity,planned.unit,planned.category,false,planned.key
+        FROM planned WHERE NOT EXISTS (
+          SELECT 1 FROM home.shopping_items purchased
+          LEFT JOIN units normalized ON normalized.source=lower(trim(purchased.unit))
+          WHERE purchased.owner_id=$1 AND purchased.list_id=$2 AND purchased.deleted_at IS NULL
+            AND purchased.bought AND purchased.generation_key IS NOT NULL AND purchased.generation_key<>planned.key
+            AND lower(purchased.name)=lower(planned.name)
+            AND COALESCE(normalized.unit,purchased.unit)=planned.unit AND purchased.category=planned.category
+        )
       ON CONFLICT(owner_id,list_id,generation_key) WHERE generation_key IS NOT NULL AND deleted_at IS NULL
       DO UPDATE SET quantity=excluded.quantity,name=excluded.name,unit=excluded.unit,category=excluded.category`,
-        [owner, list, range.start, range.end],
+        [owner, list, range.start, range.end, JSON.stringify(shoppingUnits)],
       );
       await log(manager, 'shopping_lists', list, 'generated');
     });

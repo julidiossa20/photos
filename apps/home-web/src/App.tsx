@@ -522,6 +522,12 @@ function Calendar({
     });
   }
   const { data } = snapshot;
+  const dateLabel = (date: string) =>
+    new Intl.DateTimeFormat('es', {
+      weekday: 'short',
+      day: 'numeric',
+      timeZone: 'UTC',
+    }).format(new Date(`${date}T12:00:00Z`));
   return (
     <>
       <div className="home-actions">
@@ -562,6 +568,28 @@ function Calendar({
           />
         </label>
       </div>
+      {range === 'week' && (
+        <div className="home-week-picker">
+          <SelectField
+            label="Día de la semana"
+            value={anchor}
+            onChange={(event) => {
+              const date = event.currentTarget.value;
+              setParams({
+                ...Object.fromEntries(params),
+                date,
+                month: date.slice(0, 7),
+              });
+            }}
+          >
+            {days.map((date) => (
+              <option key={date} value={date}>
+                {dateLabel(date)}
+              </option>
+            ))}
+          </SelectField>
+        </div>
+      )}
       <div className={`home-calendar home-calendar-${range}`}>
         {days.map((date) => {
           const meals = data.meals.filter(
@@ -605,7 +633,10 @@ function Calendar({
               })),
           ];
           return (
-            <article key={date}>
+            <article
+              key={date}
+              data-home-selected-day={date === anchor || undefined}
+            >
               <h3>
                 {new Intl.DateTimeFormat('es', {
                   weekday: 'short',
@@ -1294,6 +1325,17 @@ export function App() {
     return recordName(item);
   }
   const title = sections.find(([key]) => key === current)?.[1] ?? 'Inicio';
+  const navSections = sections.filter(
+    ([key]) => key !== 'settings' || family?.admin,
+  );
+  const mobilePrimary = ['start', 'meals', 'shopping', 'money'];
+  const sectionUrl = (view: string) =>
+    `/?${new URLSearchParams({
+      view,
+      month: period.slice(0, 7),
+      ...(country ? { country } : {}),
+      ...(selectedCurrency ? { currency: selectedCurrency } : {}),
+    })}`;
   return (
     <>
       <header className="home-header">
@@ -1333,25 +1375,65 @@ export function App() {
         </div>
       </header>
       {allowed && (
-        <nav className="home-nav" aria-label="Home">
-          {sections
-            .filter(([key]) => key !== 'settings' || family?.admin)
-            .map(([key, label, icon]) => (
+        <>
+          <nav className="home-nav" aria-label="Home">
+            {navSections.map(([key, label, icon]) => (
               <Link
                 aria-current={key === current ? 'page' : undefined}
                 key={key}
-                to={`/?${new URLSearchParams({
-                  view: key,
-                  month: period.slice(0, 7),
-                  ...(country ? { country } : {}),
-                  ...(selectedCurrency ? { currency: selectedCurrency } : {}),
-                })}`}
+                to={sectionUrl(key)}
               >
                 <Icon name={icon} />
                 {label}
               </Link>
             ))}
-        </nav>
+          </nav>
+          <nav className="home-mobile-nav" aria-label="Home móvil">
+            {navSections
+              .filter(([key]) => mobilePrimary.includes(key))
+              .map(([key, label, icon]) => (
+                <Link
+                  key={key}
+                  to={sectionUrl(key)}
+                  aria-current={key === current ? 'page' : undefined}
+                >
+                  <Icon name={icon} />
+                  {key === 'money' ? 'Finanzas' : label}
+                </Link>
+              ))}
+            <details
+              onKeyDown={(event) => {
+                if (event.key === 'Escape') {
+                  event.currentTarget.open = false;
+                  event.currentTarget.querySelector('summary')?.focus();
+                }
+              }}
+            >
+              <summary>
+                <Icon name="more" />
+                Más
+              </summary>
+              <div className="home-mobile-options">
+                {navSections
+                  .filter(([key]) => !mobilePrimary.includes(key))
+                  .map(([key, label, icon]) => (
+                    <Link
+                      key={key}
+                      to={sectionUrl(key)}
+                      aria-current={key === current ? 'page' : undefined}
+                      onClick={(event) => {
+                        const menu = event.currentTarget.closest('details');
+                        if (menu) menu.open = false;
+                      }}
+                    >
+                      <Icon name={icon} />
+                      {label}
+                    </Link>
+                  ))}
+              </div>
+            </details>
+          </nav>
+        </>
       )}
       <main className="home-main">
         {error && <Feedback error>{error}</Feedback>}
@@ -2022,6 +2104,9 @@ export function App() {
                               : 'Generar compras'
                   }
                   onClose={() => setDialog(undefined)}
+                  confirmUnsaved={
+                    dialog.kind === 'edit' || dialog.kind === 'pay'
+                  }
                   wide
                 >
                   {dialog.kind === 'edit' && dialog.group === 'transfers' ? (

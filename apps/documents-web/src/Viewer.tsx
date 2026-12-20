@@ -1,3 +1,4 @@
+import { ApiError } from '@photos/api-client';
 import type {
   DocumentFolder,
   DocumentHistory,
@@ -6,6 +7,7 @@ import type {
 import { Button } from '@photos/ui/Button';
 import { Dialog } from '@photos/ui/Dialog';
 import { Feedback } from '@photos/ui/Feedback';
+import { showFieldErrors } from '@photos/ui/formFeedback';
 import { Icon } from '@photos/ui/Icon';
 import { InputField } from '@photos/ui/InputField';
 import { Panel } from '@photos/ui/Panel';
@@ -43,6 +45,7 @@ function DocumentView({ id, admin }: { id: string; admin: boolean }) {
   const [page, setPage] = useState(1);
   const [zoom, setZoom] = useState(100);
   const [error, setError] = useState('');
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [edit, setEdit] = useState(false);
   const [folders, setFolders] = useState<DocumentFolder[]>([]);
@@ -124,7 +127,7 @@ function DocumentView({ id, admin }: { id: string; admin: boolean }) {
       : 0;
   const changePage = (step: number) =>
     setPage((value) => Math.max(1, Math.min(pages, value + step)));
-  async function change(input: unknown) {
+  async function change(input: unknown, form?: HTMLFormElement) {
     if (busy) return;
     setBusy(true);
     setError('');
@@ -134,25 +137,31 @@ function DocumentView({ id, admin }: { id: string; admin: boolean }) {
       setConfirm(undefined);
       reload((value) => value + 1);
     } catch (failure) {
-      setError(message(failure));
+      if (form && failure instanceof ApiError && failure.issues?.length)
+        setFieldErrors(showFieldErrors(form, failure.issues));
+      else setError(message(failure));
     } finally {
       setBusy(false);
     }
   }
   function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    setFieldErrors({});
     const form = new FormData(event.currentTarget);
     const folderId = form.get('folderId');
-    void change({
-      name: form.get('name'),
-      description: form.get('description'),
-      documentDate: form.get('documentDate') || null,
-      tags: String(form.get('tags') ?? '')
-        .split(',')
-        .map((tag) => tag.trim())
-        .filter(Boolean),
-      ...(folderId && folderId !== item?.folderId ? { folderId } : {}),
-    });
+    void change(
+      {
+        name: form.get('name'),
+        description: form.get('description'),
+        documentDate: form.get('documentDate') || null,
+        tags: String(form.get('tags') ?? '')
+          .split(',')
+          .map((tag) => tag.trim())
+          .filter(Boolean),
+        ...(folderId && folderId !== item?.folderId ? { folderId } : {}),
+      },
+      event.currentTarget,
+    );
   }
   if (!item)
     return (
@@ -519,11 +528,16 @@ function DocumentView({ id, admin }: { id: string; admin: boolean }) {
         </Panel>
       </div>
       {edit && (
-        <Dialog title="Editar documento" onClose={() => setEdit(false)}>
+        <Dialog
+          title="Editar documento"
+          onClose={() => setEdit(false)}
+          confirmUnsaved
+        >
           <form className="documents-form" onSubmit={save}>
             <InputField
               name="name"
               label="Nombre"
+              error={fieldErrors.name}
               required
               maxLength={255}
               defaultValue={item.name}
@@ -531,12 +545,14 @@ function DocumentView({ id, admin }: { id: string; admin: boolean }) {
             <InputField
               name="description"
               label="Descripción"
+              error={fieldErrors.description}
               maxLength={2048}
               defaultValue={item.description}
             />
             <InputField
               name="tags"
               label="Etiquetas separadas por comas"
+              error={fieldErrors.tags}
               help="Usa palabras que ayuden a encontrar el documento, como vivienda, electricidad o garantía."
               defaultValue={item.tags.join(', ')}
             />
@@ -544,6 +560,7 @@ function DocumentView({ id, admin }: { id: string; admin: boolean }) {
               name="documentDate"
               type="date"
               label="Fecha documental"
+              error={fieldErrors.documentDate}
               help="Usa la fecha que figura en el documento, por ejemplo, la de emisión de una factura. Puedes dejarla vacía si no la conoces."
               defaultValue={item.documentDate ?? ''}
             />

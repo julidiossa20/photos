@@ -1,10 +1,14 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
+import { delimiter } from 'node:path';
 import { chromium } from 'playwright';
 
 const origin = process.env.PHOTOS_BROWSER_ORIGIN;
 const email = process.env.PHOTOS_BROWSER_ADMIN_EMAIL;
 const password = process.env.PHOTOS_BROWSER_ADMIN_PASSWORD;
+const realRecipeImages = (process.env.PHOTOS_BROWSER_RECIPE_IMAGES ?? '')
+  .split(delimiter)
+  .filter(Boolean);
 const address = new URL(origin ?? 'about:blank');
 assert(
   ['localhost', '127.0.0.1'].includes(address.hostname),
@@ -99,12 +103,12 @@ try {
   await page.getByRole('button', { name: 'Añadir a Favoritos' }).click();
   await page.getByRole('button', { name: 'Quitar de Favoritos' }).waitFor();
   for (const [width, height] of [
-    [1920, 1080],
     [1440, 900],
-    [1366, 768],
     [768, 1024],
+    [430, 932],
     [390, 844],
-    [360, 800],
+    [375, 812],
+    [320, 720],
   ]) {
     await page.setViewportSize({ width, height });
     for (const color of ['light', 'dark']) {
@@ -127,13 +131,57 @@ try {
         color,
       );
       await page.goto('/library');
-      await page.getByLabel('Cambiar aplicación').waitFor();
+      const switcher = page.getByLabel('Cambiar aplicación', { exact: true });
+      await switcher.click();
+      const visibleSwitch = page.getByRole('navigation', {
+        name: 'Aplicaciones',
+        exact: true,
+      });
+      const bounds = await visibleSwitch.boundingBox();
+      assert(
+        bounds && bounds.x >= 0 && bounds.x + bounds.width <= width + 1,
+        `Selector Photos ${width} ${color}`,
+      );
+      await switcher.press('Escape');
       assert(
         await page.evaluate(
           () => document.documentElement.scrollWidth <= innerWidth,
         ),
         `Desbordamiento Photos ${width} ${color}`,
       );
+      await page.goto('/auth/');
+      await page.getByText('Mi cuenta', { exact: true }).click();
+      await page.getByRole('link', { name: 'Perfil', exact: true }).waitFor();
+      assert(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth,
+        ),
+        `Authentication ${width} ${color}`,
+      );
+      await page.goto('/home/?view=meals&range=week');
+      await page.getByRole('heading', { name: 'Menús', level: 1 }).waitFor();
+      assert(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= innerWidth,
+        ),
+        `Home ${width} ${color}`,
+      );
+      assert.equal(
+        await page.locator('.home-calendar article:visible').count(),
+        width <= 700 ? 1 : 7,
+      );
+      if (width === 320) {
+        await page.goto('/home/?view=money');
+        await page
+          .getByRole('heading', { name: 'Gastos e ingresos', level: 1 })
+          .waitFor();
+        assert(
+          await page.evaluate(
+            () => document.documentElement.scrollWidth <= innerWidth,
+          ),
+          `Gastos e ingresos ${color}`,
+        );
+      }
     }
   }
   await page.goto('/auth/help?section=documents');
@@ -150,6 +198,11 @@ try {
   await page.getByRole('link', { name: 'Aplicaciones', exact: true }).click();
   await page.getByRole('link', { name: /^Home/ }).click();
   const homeNavigation = page.getByRole('navigation', { name: 'Home' });
+  const mobile = page.getByRole('navigation', { name: 'Home móvil' });
+  await mobile.getByText('Más', { exact: true }).click();
+  await mobile.getByRole('link', { name: 'Recetas', exact: true }).click();
+  await page.getByRole('heading', { name: 'Recetas', level: 1 }).waitFor();
+  await page.setViewportSize({ width: 1440, height: 900 });
   for (const section of [
     'Inicio',
     'Menús',
@@ -216,9 +269,28 @@ try {
     await recipeDialog.waitFor();
   }
   await recipeDialog.locator('[name=ingredient-name-0]').fill('Arroz');
-  await recipeDialog.locator('[name=ingredient-quantity-0]').fill('320');
-  await recipeDialog.locator('[name=ingredient-unit-0]').fill('g');
+  const amount = recipeDialog.locator('[name=ingredient-quantity-0]');
+  await amount.fill('1/0');
+  await recipeDialog.locator('[name=ingredient-unit-0]').selectOption('g');
   await recipeDialog.locator('[name=ingredient-category-0]').fill('Despensa');
+  await recipeDialog
+    .getByRole('button', { name: 'Guardar', exact: true })
+    .click();
+  await recipeDialog
+    .getByText('Introduce un número, una fracción', { exact: false })
+    .waitFor();
+  assert(
+    await amount.evaluate((element) => element === document.activeElement),
+  );
+  assert.equal(
+    await recipeDialog.getByLabel('Nombre', { exact: true }).inputValue(),
+    recipe,
+  );
+  await amount.fill('320 1/2');
+  await recipeDialog
+    .getByText('Vista previa por raciones', { exact: true })
+    .click();
+  await recipeDialog.getByText('Arroz · 160,25 g', { exact: true }).waitFor();
   await recipeDialog.getByText('Foto de la receta', { exact: true }).click();
   const image = await page.evaluate(() => {
     const canvas = document.createElement('canvas');
@@ -230,11 +302,13 @@ try {
   });
   await recipeDialog
     .getByLabel('Subir una foto a Home', { exact: true })
-    .setInputFiles({
-      name: 'arroz.png',
-      mimeType: 'image/png',
-      buffer: Buffer.from(image, 'base64'),
-    });
+    .setInputFiles(
+      realRecipeImages[0] ?? {
+        name: 'arroz.png',
+        mimeType: 'image/png',
+        buffer: Buffer.from(image, 'base64'),
+      },
+    );
   await recipeDialog
     .getByRole('button', { name: 'Guardar', exact: true })
     .click();
@@ -254,6 +328,12 @@ try {
   await recipeDialog
     .getByLabel('Nombre', { exact: true })
     .fill(`${recipe} editada`);
+  if (realRecipeImages[1]) {
+    await recipeDialog.getByText('Foto de la receta', { exact: true }).click();
+    await recipeDialog
+      .getByLabel('Subir una foto a Home', { exact: true })
+      .setInputFiles(realRecipeImages[1]);
+  }
   await recipeDialog
     .getByRole('button', { name: 'Guardar', exact: true })
     .click();

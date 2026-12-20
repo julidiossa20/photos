@@ -186,6 +186,55 @@ it.skipIf(!url)(
             .expect(201)
         ).body.id;
       const day = '2026-01-30';
+      const recipeValidation = await admin.agent
+        .post(`${home}/recipes`)
+        .set(headers)
+        .send({ name: '', servings: 0 })
+        .expect(400);
+      expect(recipeValidation.body.error.issues).toEqual(
+        expect.arrayContaining([
+          { path: ['name'], message: 'Completa este campo.' },
+          { path: ['servings'], message: 'El mínimo permitido es 1.' },
+        ]),
+      );
+      const recipeForShopping = await createHome('recipes', {
+        name: 'Receta con dos medidas',
+        servings: 2,
+        ingredients: [
+          { name: 'Arroz', quantity: '0.5', unit: 'kg', category: 'Despensa' },
+          {
+            name: 'arroz',
+            quantity: '750',
+            unit: 'gramos',
+            category: 'Despensa',
+          },
+          { name: 'Arroz', quantity: '100', unit: 'ml', category: 'Despensa' },
+        ],
+      });
+      await createHome('meals', {
+        day,
+        title: 'Raciones para la compra',
+        slot: 'lunch',
+        recipe_id: recipeForShopping,
+        servings: 4,
+      });
+      const generated = await createHome('shopping_lists', {
+        name: 'Medidas compatibles',
+      });
+      await admin.agent
+        .post(`${home}/shopping_lists/${generated}/from-meals`)
+        .set(headers)
+        .send({ start: day, end: day })
+        .expect(204);
+      expect(
+        await db.query(
+          'SELECT quantity::text,unit FROM home.shopping_items WHERE list_id=$1 ORDER BY unit',
+          [generated],
+        ),
+      ).toEqual([
+        { quantity: '2500.000', unit: 'g' },
+        { quantity: '200.000', unit: 'ml' },
+      ]);
       const recipe = { name: 'Arroz de prueba', servings: 2 };
       await admin.agent
         .post(`${home}/recipes`)

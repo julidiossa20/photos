@@ -17,7 +17,7 @@
 }
 .home-nav {
   display: flex;
-  overflow-x: auto;
+  flex-wrap: wrap;
   gap: var(--space-2);
   background: var(--surface);
   padding: var(--space-2) clamp(1rem, 4vw, 2.5rem);
@@ -117,6 +117,19 @@
 .home-form-section > .home-fields {
   padding-block: 0.5rem;
 }
+.home-form-save {
+  display: grid;
+}
+@media (max-width: 700px) {
+  .home-form-save {
+    position: sticky;
+    inset-block-end: calc(-1 * var(--space-4));
+    z-index: 1;
+    padding-block: var(--space-2)
+      max(var(--space-2), env(safe-area-inset-bottom));
+    background: var(--surface);
+  }
+}
 .home-recipe-image {
   display: block;
   width: min(100%, 22rem);
@@ -163,6 +176,19 @@
 .home-table :is(th, td) {
   padding: var(--space-2);
   border-bottom: 1px solid var(--border);
+}
+@media (max-width: 430px) {
+  .home-table {
+    table-layout: fixed;
+    font-size: 0.875rem;
+  }
+  .home-table :is(th, td) {
+    padding-inline: 0.25rem;
+    overflow-wrap: anywhere;
+  }
+  .home-table th:nth-child(2) {
+    width: 20%;
+  }
 }
 .home-money-warning {
   color: var(--danger);
@@ -309,5 +335,71 @@
   }
   .home-menu-card {
     grid-column: auto;
+  }
+}
+.home-mobile-nav,
+.home-week-picker {
+  display: none;
+}
+
+@media (max-width: 700px) {
+  .home-nav {
+    display: none;
+  }
+  .home-main {
+    padding-block-end: calc(5.5rem + env(safe-area-inset-bottom));
+  }
+  .home-mobile-nav {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 20;
+    padding: 0.25rem env(safe-area-inset-right) env(safe-area-inset-bottom)
+      env(safe-area-inset-left);
+    background: var(--surface);
+    border-block-start: 1px solid var(--border);
+  }
+  .home-mobile-nav > a,
+  .home-mobile-nav summary {
+    display: grid;
+    justify-items: center;
+    align-content: center;
+    gap: 0.2rem;
+    min-height: 48px;
+    text-decoration: none;
+    color: var(--text-primary);
+    font-size: 0.8rem;
+    cursor: pointer;
+  }
+  .home-mobile-nav [aria-current] {
+    color: var(--primary);
+  }
+  .home-mobile-nav summary::-webkit-details-marker {
+    display: none;
+  }
+  .home-mobile-options {
+    position: absolute;
+    inset: auto 0.75rem calc(100% + 0.5rem) auto;
+    inline-size: min(17rem, calc(100vw - 1.5rem));
+    max-block-size: 62dvh;
+    overflow: auto;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--surface);
+    box-shadow: var(--shadow);
+  }
+  .home-mobile-options a {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+    min-height: 44px;
+    padding-inline: 0.85rem;
+  }
+  .home-week-picker {
+    display: block;
+  }
+  .home-calendar-week > :not([data-home-selected-day]) {
+    display: none;
   }
 }

@@ -1,8 +1,15 @@
+import { ApiError } from '@photos/api-client';
 import type { ApplicationId, DocumentPage, MediaCursor } from '@photos/shared';
-import { homeCountryFor, homeCurrencies } from '@photos/shared';
+import {
+  homeCountryFor,
+  homeCurrencies,
+  ingredientQuantity,
+  ingredientUnits,
+} from '@photos/shared';
 import { Button } from '@photos/ui/Button';
 import { Feedback } from '@photos/ui/Feedback';
 import { FieldHelp } from '@photos/ui/FieldHelp';
+import { FieldError, revealField } from '@photos/ui/formFeedback';
 import { InputField } from '@photos/ui/InputField';
 import { SearchField } from '@photos/ui/SearchField';
 import { SelectField } from '@photos/ui/SelectField';
@@ -287,15 +294,13 @@ function LinkField({ spec, current }: { spec: Field; current: unknown }) {
   const [results, setResults] = useState<{ id: string; name: string }[]>([]);
   const [error, setError] = useState('');
   const [query, setQuery] = useState('');
-  const [page, setPage] = useState(0);
-  const [cursor, setCursor] = useState<string | undefined>();
-  const [extra, setExtra] = useState(false);
+  const [position, setPosition] = useState<number | MediaCursor | null>(null);
+  const [next, setNext] = useState<number | MediaCursor | null>(null);
   // biome-ignore lint/correctness/useExhaustiveDependencies: A new search resets accumulated pages.
   useEffect(() => {
     setResults([]);
-    setPage(0);
-    setCursor(undefined);
-    setExtra(false);
+    setPosition(null);
+    setNext(null);
   }, [query, spec.reference]);
   useEffect(() => {
     const request = new AbortController();
@@ -306,54 +311,37 @@ function LinkField({ spec, current }: { spec: Field; current: unknown }) {
               .documents<DocumentPage>(
                 `?${new URLSearchParams({
                   ...(query ? { q: query } : {}),
-                  ...(page ? { offset: String(page * 30) } : {}),
+                  ...(typeof position === 'number'
+                    ? { offset: String(position) }
+                    : {}),
                 })}`,
                 {},
                 request.signal,
               )
               .then(({ items, nextOffset }) => {
-                setExtra(nextOffset !== null);
+                if (!request.signal.aborted) setNext(nextOffset);
                 return items.map(({ id, name }) => ({ id, name }));
               })
           : api
               .listMedia(
-                page ? (cursor as MediaCursor | undefined) : undefined,
+                position && typeof position !== 'number' ? position : undefined,
                 request.signal,
                 'library',
                 undefined,
-                query ? { q: query } : {},
+                { kind: 'photo', ...(query ? { q: query } : {}) },
               )
-              .then((result) => {
-                const media = result as {
-                  items: {
-                    id: string;
-                    kind: string;
-                    title: string | null;
-                    originalName: string | null;
-                  }[];
-                  cursor?: string | null;
-                  next?: string | null;
-                };
-                setCursor(
-                  typeof media.cursor === 'string'
-                    ? media.cursor
-                    : typeof media.next === 'string'
-                      ? media.next
-                      : undefined,
-                );
-                setExtra(Boolean(media.cursor ?? media.next));
-                return media.items
-                  .filter(({ kind }) => kind === 'photo')
-                  .map(({ id, title, originalName }) => ({
-                    id,
-                    name: title ?? originalName ?? 'Imagen',
-                  }));
+              .then(({ items, nextCursor }) => {
+                if (!request.signal.aborted) setNext(nextCursor);
+                return items.map(({ id, title, originalName }) => ({
+                  id,
+                  name: title ?? originalName ?? 'Imagen',
+                }));
               });
       void work.then(
         (values) => {
           if (!request.signal.aborted) {
             setResults((previous) =>
-              page ? [...previous, ...values] : values,
+              position !== null ? [...previous, ...values] : values,
             );
             setError('');
           }
@@ -367,7 +355,7 @@ function LinkField({ spec, current }: { spec: Field; current: unknown }) {
       clearTimeout(timer);
       request.abort();
     };
-  }, [query, spec.reference, page, cursor]);
+  }, [query, spec.reference, position]);
   return (
     <div className="home-fields">
       <FieldHelp
@@ -406,11 +394,11 @@ function LinkField({ spec, current }: { spec: Field; current: unknown }) {
         </select>
       </label>
       {error && <Feedback error>{error}</Feedback>}
-      {extra && (
+      {next !== null && next !== position && (
         <Button
           type="button"
           variant="subtle"
-          onClick={() => setPage((value) => value + 1)}
+          onClick={() => setPosition(next)}
         >
           Mostrar más resultados
         </Button>
@@ -441,6 +429,12 @@ export function RecordForm({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [photosOpened, setPhotosOpened] = useState(false);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const [recipeServings, setRecipeServings] = useState(
+    String(item?.servings ?? 4),
+  );
+  const [previewServings, setPreviewServings] = useState('2');
+  const [dirty, setDirty] = useState(false);
   const [selectedCurrency, setCurrency] = useState(
     String(item?.currency ?? currency),
   );
@@ -453,9 +447,13 @@ export function RecordForm({
   }
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const form = new FormData(event.currentTarget);
+    if (busy) return;
+    const element = event.currentTarget;
+    const form = new FormData(element);
     setError('');
+    setFieldErrors({});
     setBusy(true);
+    const ingredientRows: number[] = [];
     try {
       const change: Record<string, unknown> = {};
       for (const spec of fields[group]) {
@@ -464,19 +462,41 @@ export function RecordForm({
           if (value) change[spec.key] = value === 'clear' ? null : value;
         } else if (spec.type === 'check') change[spec.key] = form.has(spec.key);
         else if (spec.type === 'ingredients')
-          change.ingredients = ingredients
-            .filter(({ name }) => name.trim())
-            .map((entry) => ({
-              ...entry,
-              quantity: entry.quantity?.replace(',', '.') || null,
-            }));
+          change.ingredients = ingredients.flatMap((entry, index) => {
+            if (!entry.name.trim()) {
+              if (entry.quantity || entry.unit || entry.category)
+                throw new FieldError(
+                  `ingredient-name-${index}`,
+                  'Escribe el nombre del ingrediente.',
+                );
+              return [];
+            }
+            try {
+              const quantity = ingredientQuantity(entry.quantity ?? '');
+              ingredientRows.push(index);
+              return [{ ...entry, quantity }];
+            } catch (failure) {
+              throw new FieldError(
+                `ingredient-quantity-${index}`,
+                message(failure),
+              );
+            }
+          });
         else if (spec.type === 'number' || spec.key === 'recurrence')
           change[spec.key] = value ? Number(value) : null;
-        else if (spec.type === 'amount')
-          change[spec.key] = !value && spec.optional ? null : minorUnits(value);
-        else if (spec.type === 'opening')
-          change[spec.key] = minorUnits(value, 'signed');
-        else if (spec.type === 'month') change[spec.key] = `${value}-01`;
+        else if (spec.type === 'amount' || spec.type === 'opening') {
+          try {
+            change[spec.key] =
+              !value && spec.optional
+                ? null
+                : minorUnits(
+                    value,
+                    spec.type === 'opening' ? 'signed' : 'positive',
+                  );
+          } catch (failure) {
+            throw new FieldError(spec.key, message(failure));
+          }
+        } else if (spec.type === 'month') change[spec.key] = `${value}-01`;
         else if (spec.type === 'tags')
           change[spec.key] = value
             .split(',')
@@ -494,9 +514,13 @@ export function RecordForm({
       }
       if (group === 'recipes') {
         const file = form.get('recipe-image');
-        if (file instanceof File && file.size)
-          change.image = await prepareRecipeImage(file);
-        else if (
+        if (file instanceof File && file.size) {
+          try {
+            change.image = await prepareRecipeImage(file);
+          } catch (failure) {
+            throw new FieldError('recipe-image', message(failure));
+          }
+        } else if (
           form.has('remove-recipe-image') ||
           typeof change.picture_id === 'string'
         )
@@ -504,7 +528,25 @@ export function RecordForm({
       }
       await commit(change);
     } catch (failure) {
-      setError(message(failure));
+      const issues =
+        failure instanceof FieldError
+          ? [[failure.field, failure.message]]
+          : failure instanceof ApiError
+            ? (failure.issues ?? []).map(({ path, message: detail }) => {
+                const [key, index, field] = path;
+                return [
+                  key === 'ingredients' && typeof index === 'number' && field
+                    ? `ingredient-${field}-${ingredientRows[index] ?? index}`
+                    : key === 'image'
+                      ? 'recipe-image'
+                      : String(key),
+                  detail,
+                ];
+              })
+            : [];
+      setFieldErrors(Object.fromEntries(issues));
+      if (!issues.some(([name]) => revealField(element, name ?? '')))
+        setError(message(failure));
     } finally {
       setBusy(false);
     }
@@ -545,6 +587,8 @@ export function RecordForm({
               <InputField
                 name={`ingredient-name-${index}`}
                 label="Ingrediente"
+                error={fieldErrors[`ingredient-name-${index}`]}
+                list="recipe-ingredient-suggestions"
                 help="Escribe el nombre de lo que vas a usar, por ejemplo, Arroz o Huevo."
                 value={entry.name}
                 onChange={(event) =>
@@ -556,6 +600,7 @@ export function RecordForm({
               <InputField
                 name={`ingredient-quantity-${index}`}
                 label="Cantidad"
+                error={fieldErrors[`ingredient-quantity-${index}`]}
                 help="Escribe solo el número que usas para todas las raciones, por ejemplo, 320 de arroz. Puedes escribir 0,5 o dejarlo vacío si es al gusto."
                 inputMode="decimal"
                 value={entry.quantity ?? ''}
@@ -565,9 +610,10 @@ export function RecordForm({
                   })
                 }
               />
-              <InputField
+              <SelectField
                 name={`ingredient-unit-${index}`}
                 label="Unidad"
+                error={fieldErrors[`ingredient-unit-${index}`]}
                 help="Indica cómo mides la cantidad. Usa g para gramos, cucharada para aceite o unidad para huevos."
                 value={entry.unit}
                 onChange={(event) =>
@@ -575,10 +621,21 @@ export function RecordForm({
                     unit: event.currentTarget.value,
                   })
                 }
-              />
+              >
+                <option value="">Sin unidad</option>
+                {entry.unit &&
+                  !ingredientUnits.some((unit) => unit === entry.unit) && (
+                    <option>{entry.unit}</option>
+                  )}
+                {ingredientUnits.map((unit) => (
+                  <option key={unit}>{unit}</option>
+                ))}
+              </SelectField>
               <InputField
                 name={`ingredient-category-${index}`}
                 label="Sección"
+                error={fieldErrors[`ingredient-category-${index}`]}
+                list="recipe-category-suggestions"
                 help="Indica dónde buscarlo al hacer la compra. Por ejemplo, Despensa para el arroz y Huevos y lácteos para los huevos. Es opcional."
                 value={entry.category}
                 onChange={(event) =>
@@ -600,6 +657,37 @@ export function RecordForm({
               </Button>
             </div>
           ))}
+          <datalist id="recipe-ingredient-suggestions">
+            {[
+              ...new Set([
+                'Arroz',
+                'Huevos',
+                'Aceite',
+                'Sal',
+                'Cebolla',
+                ...data.recipes.flatMap((recipe) =>
+                  Array.isArray(recipe.ingredients)
+                    ? (recipe.ingredients as Ingredient[]).map(
+                        ({ name }) => name,
+                      )
+                    : [],
+                ),
+              ]),
+            ].map((name) => (
+              <option key={name} value={name} />
+            ))}
+          </datalist>
+          <datalist id="recipe-category-suggestions">
+            {[
+              'Despensa',
+              'Frutas y verduras',
+              'Huevos y lácteos',
+              'Carnes y pescados',
+              'Congelados',
+            ].map((name) => (
+              <option key={name} value={name} />
+            ))}
+          </datalist>
           <Button
             type="button"
             variant="secondary"
@@ -648,6 +736,7 @@ export function RecordForm({
           key={spec.key}
           label={spec.label}
           help={fieldHelp[spec.key]}
+          error={fieldErrors[spec.key]}
           name={spec.key}
           required={!spec.optional}
           onChange={
@@ -717,27 +806,73 @@ export function RecordForm({
         name={spec.key}
         label={spec.label}
         help={fieldHelp[spec.key]}
+        error={fieldErrors[spec.key]}
         type={type}
         required={!spec.optional}
-        min={type === 'number' ? 0 : undefined}
+        min={spec.key === 'servings' ? 1 : type === 'number' ? 0 : undefined}
+        max={
+          spec.key === 'servings'
+            ? 1000
+            : spec.key === 'minutes'
+              ? 1440
+              : undefined
+        }
         inputMode={
           ['amount', 'opening', 'quantity'].includes(spec.type ?? '')
             ? 'decimal'
             : undefined
         }
-        defaultValue={initial}
+        value={
+          group === 'recipes' && spec.key === 'servings'
+            ? recipeServings
+            : undefined
+        }
+        onChange={
+          group === 'recipes' && spec.key === 'servings'
+            ? (event) => setRecipeServings(event.currentTarget.value)
+            : undefined
+        }
+        defaultValue={
+          group === 'recipes' && spec.key === 'servings' ? undefined : initial
+        }
       />
     );
   }
   const recipeBasics = ['name', 'servings'];
   const recipeInstructions = ['ingredients', 'steps'];
   return (
-    <form className="home-fields" onSubmit={(event) => void submit(event)}>
+    <form
+      className="home-fields"
+      data-unsaved={dirty || undefined}
+      onChange={(event) => {
+        if (
+          !(
+            event.target instanceof HTMLInputElement &&
+            event.target.name === 'preview-servings'
+          )
+        )
+          setDirty(true);
+      }}
+      onInvalid={(event) => {
+        if (event.target instanceof HTMLElement)
+          for (
+            let section = event.target.closest('details');
+            section;
+            section = section.parentElement?.closest('details') ?? null
+          )
+            section.open = true;
+      }}
+      onSubmit={(event) => void submit(event)}
+    >
       {group === 'recipes' ? (
         <>
           {fields.recipes
             .filter(({ key }) => recipeBasics.includes(key))
             .map(renderField)}
+          <p>
+            Nombre y raciones son obligatorios. Puedes completar lo demás
+            después.
+          </p>
           <details className="home-form-section">
             <summary>Ingredientes y preparación</summary>
             <div className="home-fields">
@@ -756,7 +891,56 @@ export function RecordForm({
                 </p>
               </details>
               {fields.recipes
-                .filter(({ key }) => recipeInstructions.includes(key))
+                .filter(({ key }) => key === 'ingredients')
+                .map(renderField)}
+              {ingredients.some(({ name }) => name.trim()) && (
+                <details>
+                  <summary>Vista previa por raciones</summary>
+                  <InputField
+                    name="preview-servings"
+                    data-preview-input
+                    label="Raciones de la vista previa"
+                    type="number"
+                    value={previewServings}
+                    onChange={(event) =>
+                      setPreviewServings(event.currentTarget.value)
+                    }
+                  />
+                  <ul>
+                    {ingredients
+                      .filter(({ name }) => name.trim())
+                      .map((entry, index) => {
+                        let scaled = 'Al gusto';
+                        try {
+                          const amount = ingredientQuantity(
+                            entry.quantity ?? '',
+                          );
+                          if (
+                            amount &&
+                            Number(recipeServings) > 0 &&
+                            Number(previewServings) > 0
+                          )
+                            scaled = `${new Intl.NumberFormat('es', { maximumFractionDigits: 3 }).format((Number(amount) * Number(previewServings)) / Number(recipeServings))} ${entry.unit}`;
+                        } catch {
+                          scaled = 'Revisa la cantidad';
+                        }
+                        return (
+                          <li key={index}>
+                            {entry.name} · {scaled}
+                          </li>
+                        );
+                      })}
+                  </ul>
+                </details>
+              )}
+            </div>
+          </details>
+          <details className="home-form-section">
+            <summary>Pasos de preparación</summary>
+            <div className="home-fields">
+              <p>Escribe un paso por línea, en el orden en que lo harás.</p>
+              {fields.recipes
+                .filter(({ key }) => key === 'steps')
                 .map(renderField)}
             </div>
           </details>
@@ -778,6 +962,7 @@ export function RecordForm({
               )}
               <InputField
                 name="recipe-image"
+                error={fieldErrors['recipe-image']}
                 label="Subir una foto a Home"
                 type="file"
                 accept="image/jpeg,image/png,image/webp"
@@ -818,7 +1003,9 @@ export function RecordForm({
         fields[group].map(renderField)
       )}
       {error && <Feedback error>{error}</Feedback>}
-      <Button disabled={busy}>Guardar</Button>
+      <div className="home-form-save">
+        <Button disabled={busy}>Guardar</Button>
+      </div>
     </form>
   );
 }

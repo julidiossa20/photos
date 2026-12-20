@@ -38,3 +38,16 @@
 .switcher a[aria-current='page'] {
   background: var(--surface-hover);
 }
+
+@media (max-width: 48rem) {
+  .switcher nav {
+    position: fixed;
+    inset-inline: max(0.75rem, env(safe-area-inset-left))
+      max(0.75rem, env(safe-area-inset-right));
+    margin-inline-start: auto;
+    inline-size: min(16rem, calc(100vw - 1.5rem));
+    min-inline-size: 0;
+    max-block-size: 55dvh;
+    overflow: auto;
+  }
+}

@@ -1,9 +1,11 @@
+import { ApiError } from '@photos/api-client';
 import type { DocumentFolder, DocumentPage } from '@photos/shared';
 import { Button } from '@photos/ui/Button';
 import { Dialog } from '@photos/ui/Dialog';
 import { EmptyState } from '@photos/ui/EmptyState';
 import { Feedback } from '@photos/ui/Feedback';
 import { FieldHelp } from '@photos/ui/FieldHelp';
+import { showFieldErrors } from '@photos/ui/formFeedback';
 import { Icon, type IconName } from '@photos/ui/Icon';
 import { InputField } from '@photos/ui/InputField';
 import { Pagination } from '@photos/ui/Pagination';
@@ -39,6 +41,7 @@ export function Library({
   const [page, setPage] = useState<DocumentPage>();
   const [revision, reload] = useState(0);
   const [error, setError] = useState('');
+  const [folderErrors, setFolderErrors] = useState<Record<string, string>>({});
   const [notice, setNotice] = useState('');
   const [upload, setUpload] = useState(false);
   const [folderDialog, setFolderDialog] = useState<'new' | 'edit'>();
@@ -101,7 +104,11 @@ export function Library({
     if (key !== 'offset') next.delete('offset');
     setParams(next);
   }
-  async function mutate(work: () => Promise<unknown>, feedback: string) {
+  async function mutate(
+    work: () => Promise<unknown>,
+    feedback: string,
+    form?: HTMLFormElement,
+  ) {
     if (busy) return;
     setBusy(true);
     setError('');
@@ -113,13 +120,16 @@ export function Library({
       setFolderDialog(undefined);
       setBatch(undefined);
     } catch (failure) {
-      setError(message(failure));
+      if (form && failure instanceof ApiError && failure.issues?.length)
+        setFolderErrors(showFieldErrors(form, failure.issues));
+      else setError(message(failure));
     } finally {
       setBusy(false);
     }
   }
   function saveFolder(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    setFolderErrors({});
     const form = new FormData(event.currentTarget);
     const input = {
       name: form.get('name'),
@@ -135,6 +145,7 @@ export function Library({
           json(folderDialog === 'edit' ? 'PATCH' : 'POST', input),
         ),
       'Carpeta guardada.',
+      event.currentTarget,
     );
   }
   function applyBatch(event: FormEvent<HTMLFormElement>) {
@@ -545,11 +556,13 @@ export function Library({
         <Dialog
           title={folderDialog === 'new' ? 'Nueva carpeta' : 'Editar carpeta'}
           onClose={() => setFolderDialog(undefined)}
+          confirmUnsaved
         >
           <form className="documents-form" onSubmit={saveFolder}>
             <InputField
               name="name"
               label="Nombre"
+              error={folderErrors.name}
               required
               maxLength={120}
               defaultValue={folderDialog === 'edit' ? active?.name : undefined}
@@ -557,6 +570,7 @@ export function Library({
             <InputField
               name="description"
               label="Descripción"
+              error={folderErrors.description}
               maxLength={2048}
               defaultValue={
                 folderDialog === 'edit'

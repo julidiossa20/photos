@@ -12,6 +12,8 @@ La ampliación financiera de Home incorpora monedas simultáneas, cuentas, trans
 
 El filtro mensual de Home permite editar el año sin que los cambios parciales interrumpan la escritura. Chromium comprobó que la URL cambia al salir del campo y que un selector vacío recupera el periodo vigente. Las pruebas web y rápidas, los tipos, el formato y la compilación finalizaron correctamente.
 
+La revisión de usabilidad reprodujo el rechazo de recetas en Nginx y verificó los límites por ruta. Chromium recorrió las cuatro aplicaciones en Vite aislado, Docker y una instancia aislada con configuración de producción, en seis anchos y ambos temas. Probó dos fotografías públicas de distinta resolución, los errores de ingredientes y la selección de una foto de la tercera página. Una pasada adicional por 32 rutas detectó el desbordamiento de la tabla financiera a 320 px y se verificó la corrección en ambos temas. PostgreSQL comprobó la generación de compras con medidas compatibles y mantuvo separadas las incompatibles.
+
 Chromium comprobó el ejemplo guiado de ingredientes y la apertura y el cierre con teclado de las cuatro ayudas de campo. También guardó una receta con una foto propia de Home. La integración con PostgreSQL verificó los permisos, la conservación de la foto al editar y su recuperación desde una copia portable.
 
 La suite de Compose superó 171 pruebas en 27 archivos con PostgreSQL dedicado e integraciones habilitadas. El formato, el lint, la comprobación de tipos y la compilación finalizaron correctamente. La restauración portable v1 también pasó en otra base y volumen.

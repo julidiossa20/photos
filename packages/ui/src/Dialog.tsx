@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useId, useRef } from 'react';
+import { type ReactNode, useCallback, useEffect, useId, useRef } from 'react';
 import styles from './Dialog.module.css';
 import { IconButton } from './IconButton';
 
@@ -8,14 +8,17 @@ export function Dialog({
   onClose,
   sheet = false,
   wide = false,
+  confirmUnsaved = false,
 }: {
   title: string;
   children: ReactNode;
   onClose(): void;
   sheet?: boolean;
   wide?: boolean;
+  confirmUnsaved?: boolean;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const dirty = useRef(false);
   const titleId = useId();
   useEffect(() => {
     const element = ref.current;
@@ -30,6 +33,28 @@ export function Dialog({
         trigger.focus({ preventScroll: true });
     };
   }, []);
+  const hasChanges = useCallback(
+    () =>
+      dirty.current || Boolean(ref.current?.querySelector('[data-unsaved]')),
+    [],
+  );
+  useEffect(() => {
+    if (!confirmUnsaved) return;
+    const warn = (event: BeforeUnloadEvent) => {
+      if (hasChanges()) event.preventDefault();
+    };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [confirmUnsaved, hasChanges]);
+  function close() {
+    if (
+      confirmUnsaved &&
+      hasChanges() &&
+      !window.confirm('Hay cambios sin guardar. ¿Quieres cerrar el formulario?')
+    )
+      return;
+    onClose();
+  }
   return (
     <dialog
       ref={ref}
@@ -39,12 +64,23 @@ export function Dialog({
         .join(' ')}
       onCancel={(event) => {
         event.preventDefault();
-        onClose();
+        close();
       }}
+      onChangeCapture={
+        confirmUnsaved
+          ? (event) => {
+              if (
+                event.target instanceof HTMLElement &&
+                !event.target.matches('[data-preview-input]')
+              )
+                dirty.current = true;
+            }
+          : undefined
+      }
     >
       <header className={styles.heading}>
         <h2 id={titleId}>{title}</h2>
-        <IconButton icon="close" label="Cerrar diálogo" onClick={onClose} />
+        <IconButton icon="close" label="Cerrar diálogo" onClick={close} />
       </header>
       {children}
     </dialog>

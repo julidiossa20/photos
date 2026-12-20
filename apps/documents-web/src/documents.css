@@ -531,6 +531,9 @@
   .documents-reader {
     grid-template-columns: minmax(0, 1fr);
   }
+  .documents-layout {
+    grid-template-rows: auto minmax(0, 1fr);
+  }
   .documents-sidebar {
     flex-direction: row;
     overflow-x: auto;

@@ -7,12 +7,14 @@ Home reúne el menú, las compras y las cuentas del hogar. Abre la aplicación d
 ## Guardar una receta y su foto
 
 1. En **Recetas**, pulsa **Añadir** y escribe el nombre y para cuántas personas es la receta.
-2. Abre **Ingredientes y preparación** y consulta **Ejemplo de arroz con huevo**. Añade una fila por ingrediente y pulsa **ⓘ** junto al título de cada campo si tienes dudas. Para cuatro personas, puedes escribir **Arroz** como ingrediente, **320** como cantidad, **g** como unidad y **Despensa** como sección de la lista de compras.
+2. Abre **Ingredientes y preparación** y consulta **Ejemplo de arroz con huevo**. Añade una fila por ingrediente y pulsa **ⓘ** junto al título de cada campo si tienes dudas. Para cuatro personas, puedes escribir **Arroz** como ingrediente, **320** como cantidad, **g** como unidad y **Despensa** como sección de la lista de compras. En **Pasos de preparación**, escribe un paso por línea.
 3. En **Foto de la receta**, elige **Subir una foto a Home** y guarda. Por ejemplo, selecciona una foto de tu plato de arroz con huevo.
 
 **Resultado.** La tarjeta de la receta muestra la foto del plato. Home guarda una copia reducida con la receta.
 
 Si ya tenías una foto en Photos, también puedes abrir **Vincular una foto existente de Photos**, buscarla y seleccionarla en la lista. El vínculo conserva los permisos de Photos.
+
+Puedes escribir cantidades como **0,5**, **1/2** o **1 1/2**. Deja la cantidad vacía si es al gusto. Abre **Vista previa por raciones** para ver las cantidades antes de planificar. La lista de compras reúne gramos con kilogramos y mililitros con litros. Las medidas de peso, volumen y unidades se conservan en entradas distintas.
 
 ## Planificar comidas
 

@@ -1,7 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import type { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
-import type { DocumentFolder, DocumentItem } from '@photos/shared';
+import {
+  type DocumentFolder,
+  type DocumentItem,
+  type FormIssue,
+  formIssues,
+} from '@photos/shared';
 import { Router } from 'express';
 import type { DataSource, EntityManager } from 'typeorm';
 import { z } from 'zod';
@@ -18,7 +23,12 @@ type Staged = { sha256: string; size: number; mime: string };
 export type DocumentsDependencies = {
   db: DataSource;
   scope(): Scope;
-  error(status: number, code: string, message: string): Error;
+  error(
+    status: number,
+    code: string,
+    message: string,
+    issues?: FormIssue[],
+  ): Error;
   maxBytes: number;
   quotaBytes?: number;
   stage<T>(
@@ -159,7 +169,12 @@ export function documentsRoutes(dependencies: DocumentsDependencies) {
   const parse = <T>(schema: z.ZodType<T>, value: unknown): T => {
     const result = schema.safeParse(value);
     if (!result.success)
-      throw error(400, 'INVALID_INPUT', 'Revisa los datos de la solicitud.');
+      throw error(
+        400,
+        'INVALID_INPUT',
+        'Revisa los datos de la solicitud.',
+        formIssues(result.error.issues),
+      );
     return result.data;
   };
   const administrator = () => scope().role === 'administrator';

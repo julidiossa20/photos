@@ -14,6 +14,7 @@
     "./ConfirmDialog": "./src/ConfirmDialog.tsx",
     "./Feedback": "./src/Feedback.tsx",
     "./FieldHelp": "./src/FieldHelp.tsx",
+    "./formFeedback": "./src/formFeedback.ts",
     "./EmptyState": "./src/EmptyState.tsx",
     "./Pagination": "./src/Pagination.tsx",
     "./ProgressBar": "./src/ProgressBar.tsx",

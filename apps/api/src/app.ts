@@ -9,8 +9,8 @@ import { createLogger } from './config/logger.js';
 import { mountApiDocs } from './docs/routes.js';
 import { errorHandler, notFound } from './middlewares/error-handler.js';
 import { configureHttp } from './middlewares/http.js';
-import { csrf, secureTransport } from './middlewares/security.js';
 import { requestLog } from './middlewares/request-log.js';
+import { csrf, secureTransport } from './middlewares/security.js';
 import { albumRoutes } from './modules/albums/routes.js';
 import { authRoutes } from './modules/auth/routes.js';
 import { authService } from './modules/auth/service.js';
@@ -19,8 +19,8 @@ import {
   currentUser,
 } from './modules/auth/session-middleware.js';
 import { mountDocuments } from './modules/documents/integration.js';
-import { familyRoutes } from './modules/family/routes.js';
 import { effectiveContext } from './modules/family/identity.js';
+import { familyRoutes } from './modules/family/routes.js';
 import {
   currentFamily,
   familyContext,
@@ -86,7 +86,8 @@ export function createApp(config: Config, db: DataSource) {
           throw new HttpError(403, 'FAMILY_ACCESS_DENIED', 'Acceso denegado.');
         return scope;
       },
-      error: (status, code, message) => new HttpError(status, code, message),
+      error: (status, code, message, issues) =>
+        new HttpError(status, code, message, issues),
     }),
   );
   app.use(

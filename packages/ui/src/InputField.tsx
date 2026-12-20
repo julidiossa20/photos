@@ -7,18 +7,25 @@ type InputFieldProps = ComponentProps<'input'> & {
   name: string;
   hint?: string;
   help?: string;
+  error?: string;
 };
 
 export function InputField({
   label,
   hint,
   help,
+  error,
   'aria-describedby': describedBy,
   ...inputProps
 }: InputFieldProps) {
   const hintId = useId();
   const controlId = inputProps.id ?? `${hintId}-input`;
-  const description = [describedBy, hint ? hintId : undefined]
+  const errorId = `${hintId}-error`;
+  const description = [
+    describedBy,
+    hint ? hintId : undefined,
+    error ? errorId : undefined,
+  ]
     .filter(Boolean)
     .join(' ');
 
@@ -28,6 +35,7 @@ export function InputField({
       id={controlId}
       className={[styles.input, inputProps.className].filter(Boolean).join(' ')}
       aria-describedby={description || undefined}
+      aria-invalid={error ? true : inputProps['aria-invalid']}
     />
   );
   return (
@@ -46,6 +54,11 @@ export function InputField({
       {hint && (
         <small className={styles.hint} id={hintId}>
           {hint}
+        </small>
+      )}
+      {error && (
+        <small className={styles.error} id={errorId}>
+          {error}
         </small>
       )}
     </>

@@ -43,6 +43,7 @@ export function errorHandler(logger: Logger): ErrorRequestHandler {
         code: known?.code ?? 'INTERNAL_ERROR',
         message: known?.message ?? 'Ocurrió un error interno.',
         requestId,
+        ...(known?.issues?.length ? { issues: known.issues } : {}),
       },
     });
   };

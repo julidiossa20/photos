@@ -159,8 +159,17 @@ export interface AndroidTokens {
   refreshToken: string;
 }
 export interface ApiFailure {
-  error: { code: string; message: string; requestId: string };
+  error: {
+    code: string;
+    message: string;
+    requestId: string;
+    issues?: FormIssue[];
+  };
 }
+
+import type { FormIssue } from './form-issues.js';
+
+export { type FormIssue, formIssues } from './form-issues.js';
 export type AccountSession = {
   id: string;
   channel: 'web' | 'android';
@@ -259,6 +268,11 @@ export type TakeoutDestinations = {
 };
 export * from './documents.js';
 export * from './ecosystem.js';
+export {
+  ingredientQuantity,
+  ingredientUnits,
+  shoppingUnits,
+} from './home-ingredients.js';
 export { recipeImageMaxBytes, recipeImageSchema } from './home-recipe-image.js';
 export * from './media-organization.js';
 export * from './media-review.js';

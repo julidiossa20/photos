@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Home acepta fotos de recetas a través de Nginx, pagina las imágenes vinculables y mejora el formulario con fracciones, unidades y vista previa. La lista de compras reúne unidades compatibles.
+- Home tiene navegación inferior en móvil. Authentication agrupa las opciones de cuenta y el selector de aplicaciones se mantiene dentro de la pantalla.
+
 - Home simplifica el formulario de recetas y guarda fotos propias de los platos. Photos, Documents y Home muestran ayuda breve en campos que requieren contexto.
 
 - Inicio de Home muestra el saldo acumulado al cierre del periodo por moneda, junto al resultado del mes. El saldo anterior se mantiene al cambiar de mes o año.

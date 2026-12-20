@@ -9,6 +9,7 @@ Desarrollo autorizado después de Photos v1.0.0. El hogar compartido, su interfa
 - Panel del hogar con comidas, compras, facturas, gastos, ingresos, saldo, presupuestos y metas a partir de PostgreSQL.
 - Recetas con ingredientes, raciones, preparación, notas, categorías, etiquetas y favoritos. Planificación de comidas con vistas diaria, semanal y mensual, cambio de fecha, copias por rango y selección de receta.
 - Formulario de recetas con secciones plegables, ayuda contextual y foto propia opcional. La migración `1760000036000` guarda una copia JPEG reducida junto a la receta y conserva los vínculos anteriores con Photos.
+- Recetas admite fracciones, unidades normalizadas, sugerencias de ingredientes y vista previa por raciones. Las unidades históricas siguen disponibles al editar y la generación de compras aplica equivalencias de peso y volumen por separado.
 - Compras manuales y generadas desde ingredientes planificados, con listas reutilizables, cantidades compatibles y distinción entre pendientes y comprados.
 - Movimientos económicos, categorías, búsqueda, filtros, edición, anulación, resúmenes por mes, distribución y CSV.
 - Facturas, vencimientos, pago idempotente y vencimiento siguiente mensual, trimestral o anual. Presupuestos mensuales y metas con aportaciones separadas del saldo.

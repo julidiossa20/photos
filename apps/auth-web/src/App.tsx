@@ -5,6 +5,7 @@ import {
   applicationDetails,
   applicationIds,
   type FamilyStatus,
+  formIssues,
   loginSchema,
   registerSchema,
   type UserProfile,
@@ -14,6 +15,7 @@ import { Avatar } from '@photos/ui/Avatar';
 import { Button } from '@photos/ui/Button';
 import { Dialog } from '@photos/ui/Dialog';
 import { Feedback } from '@photos/ui/Feedback';
+import { showFieldErrors } from '@photos/ui/formFeedback';
 import { Icon } from '@photos/ui/Icon';
 import { InputField } from '@photos/ui/InputField';
 import { Panel } from '@photos/ui/Panel';
@@ -53,15 +55,26 @@ function AccessForm({
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [show, setShow] = useState(false);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const values = Object.fromEntries(new FormData(event.currentTarget));
+    if (busy) return;
+    const form = event.currentTarget;
+    const values = Object.fromEntries(new FormData(form));
     setError('');
     setNotice('');
+    setFieldErrors({});
     setBusy(true);
     try {
       if (register) {
-        const credentials = registerSchema.parse(values);
+        const parsed = registerSchema.safeParse(values);
+        if (!parsed.success) {
+          setFieldErrors(
+            showFieldErrors(form, formIssues(parsed.error.issues)),
+          );
+          return;
+        }
+        const credentials = parsed.data;
         await api.register(credentials);
         try {
           await api.login({
@@ -81,7 +94,14 @@ function AccessForm({
           throw failure;
         }
       } else {
-        await api.login(loginSchema.parse(values));
+        const parsed = loginSchema.safeParse(values);
+        if (!parsed.success) {
+          setFieldErrors(
+            showFieldErrors(form, formIssues(parsed.error.issues)),
+          );
+          return;
+        }
+        await api.login(parsed.data);
       }
       complete();
     } catch (failure) {
@@ -102,6 +122,7 @@ function AccessForm({
           <InputField
             name="name"
             label="Nombre"
+            error={fieldErrors.name}
             required
             minLength={2}
             maxLength={80}
@@ -111,6 +132,7 @@ function AccessForm({
         <InputField
           name="email"
           label="Correo electrónico"
+          error={fieldErrors.email}
           type="email"
           autoComplete="username"
           required
@@ -118,6 +140,7 @@ function AccessForm({
         <InputField
           name="password"
           label="Contraseña"
+          error={fieldErrors.password}
           type={show ? 'text' : 'password'}
           required
           maxLength={128}
@@ -429,6 +452,7 @@ function Accounts() {
         <Dialog
           title={`Restablecer contraseña de ${reset.name}`}
           onClose={() => setReset(undefined)}
+          confirmUnsaved
         >
           <PasswordChangeForm
             managed
@@ -526,26 +550,41 @@ export function App() {
         {user && (
           <nav aria-label="Cuenta">
             <Link to="/">Aplicaciones</Link>
-            {!family?.represented && <Link to="/?view=profile">Perfil</Link>}
             {family?.admin && <Link to="/?view=accounts">Cuentas</Link>}
             <Link to="/help?section=account">Ayuda</Link>
-            <label>
-              Apariencia{' '}
-              <select
-                value={theme}
-                onChange={(event) => setTheme(event.currentTarget.value)}
-              >
-                <option value="system">Sistema</option>
-                <option value="light">Claro</option>
-                <option value="dark">Oscuro</option>
-              </select>
-            </label>
-            <Button
-              variant="secondary"
-              onClick={() => void sessionChange(() => api.logout())}
-            >
-              Cerrar sesión
-            </Button>
+            <details className="auth-account-menu">
+              <summary>Mi cuenta</summary>
+              <div>
+                {!family?.represented && (
+                  <Link
+                    to="/?view=profile"
+                    onClick={(event) => {
+                      const menu = event.currentTarget.closest('details');
+                      if (menu) menu.open = false;
+                    }}
+                  >
+                    Perfil
+                  </Link>
+                )}
+                <label>
+                  Apariencia{' '}
+                  <select
+                    value={theme}
+                    onChange={(event) => setTheme(event.currentTarget.value)}
+                  >
+                    <option value="system">Sistema</option>
+                    <option value="light">Claro</option>
+                    <option value="dark">Oscuro</option>
+                  </select>
+                </label>
+                <Button
+                  variant="secondary"
+                  onClick={() => void sessionChange(() => api.logout())}
+                >
+                  Cerrar sesión
+                </Button>
+              </div>
+            </details>
           </nav>
         )}
       </header>

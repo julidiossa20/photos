@@ -1,15 +1,15 @@
 import { join } from 'node:path';
-import { documentsRoutes, detectDocument } from '@photos/documents-api';
-import type { Request, Response, NextFunction } from 'express';
+import { detectDocument, documentsRoutes } from '@photos/documents-api';
+import type { NextFunction, Request, Response } from 'express';
 import type { DataSource } from 'typeorm';
 import { HttpError } from '../../common/errors.js';
 import type { Config } from '../../config/env.js';
 import { csrf, secureTransport } from '../../middlewares/security.js';
-import { authenticate } from '../auth/session-middleware.js';
 import type { AuthService } from '../auth/service.js';
+import { authenticate } from '../auth/session-middleware.js';
 import { currentFamily, familyContext } from '../family/scope.js';
-import { detectMediaFormat } from '../storage/formats.js';
 import { StorageError } from '../storage/errors.js';
+import { detectMediaFormat } from '../storage/formats.js';
 import { openOriginal, withValidatedOriginal } from '../storage/originals.js';
 import {
   checkVolume,
@@ -55,7 +55,8 @@ export function mountDocuments(
           );
         return scope;
       },
-      error: (status, code, message) => new HttpError(status, code, message),
+      error: (status, code, message, issues) =>
+        new HttpError(status, code, message, issues),
       maxBytes,
       quotaBytes: storage.quotaBytes,
       async stage(scope, name, input, length, signal, use) {

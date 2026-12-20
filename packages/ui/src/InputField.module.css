@@ -12,3 +12,7 @@
 .hint {
   color: var(--muted);
 }
+.error {
+  color: var(--danger);
+  font-size: 0.875rem;
+}

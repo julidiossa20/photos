@@ -96,3 +96,37 @@
   padding-block: var(--space-2);
   border-block-end: 1px solid var(--border);
 }
+.auth-account-menu {
+  position: relative;
+}
+
+.auth-account-menu summary {
+  min-block-size: 44px;
+  line-height: 44px;
+  cursor: pointer;
+}
+
+.auth-account-menu > div {
+  display: grid;
+  gap: var(--space-3);
+  position: absolute;
+  inset-inline-end: 0;
+  z-index: 20;
+  inline-size: min(15rem, calc(100vw - 2rem));
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+@media (max-width: 48rem) {
+  .auth-account-menu > div {
+    position: fixed;
+    inset-inline: max(0.75rem, env(safe-area-inset-left))
+      max(0.75rem, env(safe-area-inset-right));
+    margin-inline-start: auto;
+    max-block-size: 55dvh;
+    overflow: auto;
+  }
+}
