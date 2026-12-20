@@ -1,0 +1,60 @@
+.help {
+  color: var(--text-secondary);
+  font-size: 0.875rem;
+}
+
+.help button {
+  display: grid;
+  place-items: center;
+  width: 1.65rem;
+  height: 1.65rem;
+  border: 1px solid var(--border-strong);
+  border-radius: 50%;
+  padding: 0;
+  background: transparent;
+  color: inherit;
+  font:
+    700 0.85rem system-ui,
+    sans-serif;
+  cursor: pointer;
+}
+
+.help p {
+  margin: 0.35rem 0 0;
+  padding-inline-start: 0.6rem;
+  border-inline-start: 2px solid var(--border-strong);
+}
+
+.heading {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  position: relative;
+}
+
+.inline p {
+  position: absolute;
+  inset-block-start: 100%;
+  inset-inline-start: 0;
+  z-index: 4;
+  inline-size: min(100%, 16rem);
+  max-inline-size: 80vw;
+  padding: 0.5rem 0.65rem;
+  margin: 0.2rem 0 0;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text-primary);
+  box-shadow: var(--shadow);
+  pointer-events: none;
+}
+
+.inline button {
+  width: 1.5rem;
+  height: 1.5rem;
+}
+
+.help button:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 3px;
+}

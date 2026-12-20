@@ -14,6 +14,7 @@ import {
 import { restoreLibrary } from '../src/modules/backup/restore.js';
 import { processDocuments } from '../src/modules/documents/processing.js';
 import { initializeVolume } from '../src/modules/storage/volume.js';
+import { jpeg } from './fixtures/jpeg.js';
 import { testDatabaseTemplate } from './migrate-test-db.js';
 
 const url = process.env.TEST_DATABASE_URL;
@@ -185,6 +186,32 @@ it.skipIf(!url)(
             .expect(201)
         ).body.id;
       const day = '2026-01-30';
+      const recipe = { name: 'Arroz de prueba', servings: 2 };
+      await admin.agent
+        .post(`${home}/recipes`)
+        .set(headers)
+        .send({ ...recipe, image: 'aW1hZ2Vu' })
+        .expect(400);
+      const recipeId = await createHome('recipes', {
+        ...recipe,
+        image: jpeg.toString('base64'),
+      });
+      const recipeImage = `${home}/recipes/${recipeId}/image`;
+      await request(app).get(recipeImage).expect(401);
+      await member.agent.get(recipeImage).expect(403);
+      const servedPhoto = await admin.agent
+        .get(recipeImage)
+        .expect('Content-Type', /image\/jpeg/)
+        .expect(200);
+      expect(servedPhoto.body).toEqual(jpeg);
+      await admin.agent
+        .patch(`${home}/recipes/${recipeId}`)
+        .set(headers)
+        .send({ ...recipe, name: 'Arroz editado' })
+        .expect(204);
+      expect((await admin.agent.get(recipeImage).expect(200)).body).toEqual(
+        jpeg,
+      );
       const cop = { currency: 'COP', country: 'CO' };
       const eur = { currency: 'EUR', country: 'ES' };
       const colombia = await createHome('accounts', {
@@ -351,6 +378,17 @@ it.skipIf(!url)(
         { month: '2026-01', currency: 'COP', income: '1000', expenses: '3700' },
         { month: '2026-01', currency: 'EUR', income: '1000', expenses: '515' },
       ]);
+      const dashboard = async (period: string, filters = {}) =>
+        (
+          await admin.agent
+            .get(home)
+            .query({ view: 'start', month: period, ...filters })
+            .expect(200)
+        ).body;
+      expect((await dashboard(month)).balances).toEqual([
+        { currency: 'COP', amount: '57300' },
+        { currency: 'EUR', amount: '9895' },
+      ]);
       expect(
         await getHome('bills', {
           country: 'ES',
@@ -375,6 +413,37 @@ it.skipIf(!url)(
       expect(await getHome('debts')).toMatchObject([
         { id: debt, remaining: '2000' },
       ]);
+      const future = await createHome('movements', {
+        ...eur,
+        day: '2027-02-01',
+        kind: 'income',
+        amount: '550',
+        description: 'Nómina posterior al periodo',
+      });
+      for (const period of ['2026-12-01', '2027-01-01']) {
+        const result = await dashboard(period);
+        expect(result.balances).toEqual([
+          { currency: 'COP', amount: '57300' },
+          { currency: 'EUR', amount: '10510' },
+        ]);
+        expect(result.summary.at(-1)).toMatchObject({
+          income: '0',
+          expenses: '0',
+        });
+      }
+      expect(
+        (await dashboard('2027-01-01', { country: 'ES' })).balances,
+      ).toEqual([{ currency: 'EUR', amount: '10510' }]);
+      expect(
+        (await dashboard('2027-02-01', { currency: 'EUR' })).balances,
+      ).toEqual([{ currency: 'EUR', amount: '11060' }]);
+      await admin.agent
+        .delete(`${home}/movements/${future}`)
+        .set(headers)
+        .expect(204);
+      expect(
+        (await dashboard('2027-02-01', { currency: 'EUR' })).balances,
+      ).toEqual([{ currency: 'EUR', amount: '10510' }]);
       expect(await getHome('debt_payments', { debt })).toEqual(
         expect.arrayContaining([
           expect.objectContaining({ id: payment.id, reversed: true }),
@@ -763,6 +832,12 @@ it.skipIf(!url)(
           await mkdir(restored.root);
           await initializeVolume(restored);
           await restoreLibrary(destination.db, restored, library, portable);
+          expect(
+            await destination.db.query(
+              'SELECT image FROM home.recipe_images WHERE recipe_id=$1',
+              [recipeId],
+            ),
+          ).toEqual([{ image: jpeg.toString('base64') }]);
           for (const table of [
             'accounts',
             'transfers',

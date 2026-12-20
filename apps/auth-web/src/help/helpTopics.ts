@@ -115,6 +115,7 @@ const guidedSections: Partial<Record<HelpArticle['id'], readonly string[]>> = {
   documents: ['subir-e-importar-documentos', 'leer-y-descargar'],
   home: [
     'planificar-comidas',
+    'guardar-una-receta-y-su-foto',
     'preparar-la-lista-de-compras',
     'pagar-y-dar-seguimiento-a-facturas',
     'organizar-monedas',

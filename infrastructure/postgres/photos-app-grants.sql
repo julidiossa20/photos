@@ -46,5 +46,6 @@ GRANT SELECT, INSERT, UPDATE ON home.settings,home.meals,home.recipes,home.shopp
 GRANT SELECT, INSERT ON home.activity TO photos_app;
 GRANT SELECT, INSERT, UPDATE ON home.accounts,home.transfers,home.debts,home.debt_payments TO photos_app;
 GRANT SELECT ON home.cashflow TO photos_app;
+GRANT SELECT, INSERT, UPDATE ON home.recipe_images TO photos_app;
 GRANT SELECT, INSERT, DELETE ON public.document_folder_retirements TO photos_app;
 COMMIT;

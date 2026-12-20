@@ -4,6 +4,16 @@
 
 Home reúne el menú, las compras y las cuentas del hogar. Abre la aplicación desde Authentication o desde el selector de aplicaciones. El panel se alimenta de los registros guardados por la familia.
 
+## Guardar una receta y su foto
+
+1. En **Recetas**, pulsa **Añadir** y escribe el nombre y para cuántas personas es la receta.
+2. Abre **Ingredientes y preparación** y consulta **Ejemplo de arroz con huevo**. Añade una fila por ingrediente y pulsa **ⓘ** junto al título de cada campo si tienes dudas. Para cuatro personas, puedes escribir **Arroz** como ingrediente, **320** como cantidad, **g** como unidad y **Despensa** como sección de la lista de compras.
+3. En **Foto de la receta**, elige **Subir una foto a Home** y guarda. Por ejemplo, selecciona una foto de tu plato de arroz con huevo.
+
+**Resultado.** La tarjeta de la receta muestra la foto del plato. Home guarda una copia reducida con la receta.
+
+Si ya tenías una foto en Photos, también puedes abrir **Vincular una foto existente de Photos**, buscarla y seleccionarla en la lista. El vínculo conserva los permisos de Photos.
+
 ## Planificar comidas
 
 1. Abre **Recetas** y guarda una receta con sus raciones, ingredientes y pasos.
@@ -28,7 +38,7 @@ Marca cada producto al comprarlo; la lista es cómoda de recorrer desde el móvi
 
 1. Elige **Gastos e ingresos** y pulsa **Añadir** en Movimientos.
 2. Selecciona el tipo, el país y la moneda. Escribe el concepto, la fecha y el importe. Puedes añadir una cuenta, categoría, método y notas.
-3. Usa el filtro de periodo y pulsa **Exportar mes en CSV** para guardar los movimientos del mes.
+3. En el filtro de periodo, haz clic en el año para cambiarlo. Sal del campo para aplicar el periodo y pulsa **Exportar mes en CSV** para guardar los movimientos del mes.
 
 Puedes anular un movimiento manual con confirmación. Consulta **Presupuestos** para reunir el gasto y el saldo disponible de cada categoría en su moneda y país.
 
@@ -38,7 +48,9 @@ Puedes anular un movimiento manual con confirmación. Consulta **Presupuestos** 
 2. Selecciona **Todas**, **España** o **Colombia** en el filtro de país. Puedes precisar el resultado con el filtro de moneda.
 3. Usa el mismo país y moneda al registrar los gastos, presupuestos y metas que quieres seguir juntos.
 
-**Resultado.** En **Inicio** aparecen los importes de COP y EUR por separado. El cambio de moneda predeterminada en **Configuración** se aplica a los nuevos formularios y conserva los registros anteriores.
+**Resultado.** En **Inicio** aparecen los importes de COP y EUR por separado. Si cobras 1.500 EUR en diciembre y gastas 300 EUR, el saldo acumulado de enero empieza con 1.200 EUR. Los ingresos, gastos y el resultado del mes muestran la actividad de enero. El saldo acumulado incluye los saldos iniciales y los movimientos hasta el final del periodo elegido, incluso los movimientos sin cuenta vinculada.
+
+El cambio de moneda predeterminada en **Configuración** se aplica a los nuevos formularios y conserva los registros anteriores.
 
 ## Gestionar cuentas y transferencias
 

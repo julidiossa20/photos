@@ -37,10 +37,11 @@ export function healthRoutes(db: DataSource, storage?: StorageSettings) {
       if (family.length === 0) throw new Error('Falta la biblioteca familiar.');
       await db.query(
         `SELECT access.enabled, settings.currency, activity.operation, account.opening_balance,
-          transfer.rate, debt.principal, payment.replaces_id, cashflow.amount
+          transfer.rate, debt.principal, payment.replaces_id, cashflow.amount, recipe_image.recipe_id
           FROM public.application_access access CROSS JOIN home.settings settings CROSS JOIN home.activity activity
           CROSS JOIN home.accounts account CROSS JOIN home.transfers transfer CROSS JOIN home.debts debt
-          CROSS JOIN home.debt_payments payment CROSS JOIN home.cashflow cashflow LIMIT 0`,
+          CROSS JOIN home.debt_payments payment CROSS JOIN home.cashflow cashflow
+          CROSS JOIN home.recipe_images recipe_image LIMIT 0`,
       );
       if (storage)
         await db.query(`

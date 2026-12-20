@@ -537,12 +537,14 @@ function DocumentView({ id, admin }: { id: string; admin: boolean }) {
             <InputField
               name="tags"
               label="Etiquetas separadas por comas"
+              help="Usa palabras que ayuden a encontrar el documento, como vivienda, electricidad o garantía."
               defaultValue={item.tags.join(', ')}
             />
             <InputField
               name="documentDate"
               type="date"
               label="Fecha documental"
+              help="Usa la fecha que figura en el documento, por ejemplo, la de emisión de una factura. Puedes dejarla vacía si no la conoces."
               defaultValue={item.documentDate ?? ''}
             />
             <label>

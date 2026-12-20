@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Home simplifica el formulario de recetas y guarda fotos propias de los platos. Photos, Documents y Home muestran ayuda breve en campos que requieren contexto.
+
+- Inicio de Home muestra el saldo acumulado al cierre del periodo por moneda, junto al resultado del mes. El saldo anterior se mantiene al cambiar de mes o año.
+
+- Home permite terminar de editar el año del periodo mensual antes de actualizar los datos.
+
 - Home registra finanzas simultáneas en COP y EUR, con filtros por país y totales separados por moneda. Añade cuentas manuales, transferencias con tasa y comisión, y deudas con pagos corregibles e historial. La migración conserva los importes y la copia portable incorpora los datos nuevos.
 
 - La ayuda global incorpora ejemplos guiados de cuentas, documentos y Home, con enlaces desde el visor y las secciones del hogar.

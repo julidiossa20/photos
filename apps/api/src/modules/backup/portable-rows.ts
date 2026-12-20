@@ -4,6 +4,7 @@ import {
   mediaSearchSchema,
   photoGroupKinds,
   placeLabelSchema,
+  recipeImageSchema,
   reviewStates,
 } from '@photos/shared';
 import { z } from 'zod';
@@ -282,6 +283,7 @@ export const portableRow = z.discriminatedUnion('kind', [
     notes: words,
     ingredients: z.array(document),
     picture_id: uuid.nullable(),
+    image: recipeImageSchema.nullable().optional(),
     favorite: z.boolean(),
   }),
   z.object({

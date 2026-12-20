@@ -180,11 +180,76 @@ try {
   const recipeDialog = page.getByRole('dialog');
   await recipeDialog.getByLabel('Nombre', { exact: true }).fill(recipe);
   await recipeDialog.getByLabel('Raciones', { exact: true }).fill('4');
+  await recipeDialog.getByLabel('Ayuda sobre Raciones').click();
+  await recipeDialog
+    .getByText('Indica para cuántas personas', { exact: false })
+    .waitFor();
+  await recipeDialog
+    .getByText('Ingredientes y preparación', { exact: true })
+    .click();
+  const example = recipeDialog.getByText('Ejemplo de arroz con huevo', {
+    exact: true,
+  });
+  await example.click();
+  await recipeDialog
+    .getByText('Arroz · 320 g · Despensa', { exact: true })
+    .waitFor();
+  await example.click();
+  await recipeDialog
+    .getByRole('button', { name: 'Añadir ingrediente' })
+    .click();
+  for (const [label, explanation] of [
+    ['Ingrediente', 'Escribe el nombre'],
+    ['Cantidad', 'Escribe solo el número'],
+    ['Unidad', 'Indica cómo mides'],
+    ['Sección', 'Indica dónde buscarlo'],
+  ]) {
+    const help = recipeDialog.getByLabel(`Ayuda sobre ${label}`, {
+      exact: true,
+    });
+    const text = recipeDialog.getByText(explanation, { exact: false });
+    await help.focus();
+    await page.keyboard.press('Enter');
+    await text.waitFor();
+    await page.keyboard.press('Escape');
+    await text.waitFor({ state: 'hidden' });
+    await recipeDialog.waitFor();
+  }
+  await recipeDialog.locator('[name=ingredient-name-0]').fill('Arroz');
+  await recipeDialog.locator('[name=ingredient-quantity-0]').fill('320');
+  await recipeDialog.locator('[name=ingredient-unit-0]').fill('g');
+  await recipeDialog.locator('[name=ingredient-category-0]').fill('Despensa');
+  await recipeDialog.getByText('Foto de la receta', { exact: true }).click();
+  const image = await page.evaluate(() => {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 24;
+    const context = canvas.getContext('2d');
+    context.fillStyle = '#d19a42';
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL('image/png').split(',')[1];
+  });
+  await recipeDialog
+    .getByLabel('Subir una foto a Home', { exact: true })
+    .setInputFiles({
+      name: 'arroz.png',
+      mimeType: 'image/png',
+      buffer: Buffer.from(image, 'base64'),
+    });
   await recipeDialog
     .getByRole('button', { name: 'Guardar', exact: true })
     .click();
+  await recipeDialog.waitFor({ state: 'hidden' }).catch(async (failure) => {
+    throw new Error(await recipeDialog.textContent(), { cause: failure });
+  });
   await page.getByRole('heading', { name: recipe }).waitFor();
   const recipeCard = page.locator('.home-card').filter({ hasText: recipe });
+  const uploadedPhoto = recipeCard.locator('img');
+  await uploadedPhoto.waitFor();
+  const imageURL = await uploadedPhoto.getAttribute('src');
+  assert(imageURL?.startsWith('/api/v1/home/recipes/'));
+  const imageResponse = await context.request.get(imageURL);
+  assert.equal(imageResponse.status(), 200);
+  assert.match(imageResponse.headers()['content-type'], /^image\/jpeg/);
   await recipeCard.getByRole('button', { name: 'Editar', exact: true }).click();
   await recipeDialog
     .getByLabel('Nombre', { exact: true })
@@ -198,14 +263,50 @@ try {
     .getByRole('heading', { name: `${recipe} editada`, exact: true })
     .waitFor();
   await page.getByRole('link', { name: 'Ayuda', exact: true }).click();
-  await page.waitForURL(/\/auth\/help\/home#planificar-comidas$/);
-  await page.getByRole('heading', { name: 'Planificar comidas' }).waitFor();
-  await page.goto('/home/?view=accounts');
+  await page.waitForURL(/\/auth\/help\/home#guardar-una-receta-y-su-foto$/);
+  await page
+    .getByRole('heading', { name: 'Guardar una receta y su foto' })
+    .waitFor();
   const suffix = randomUUID().slice(-5);
   const financialCard = (title) =>
     page
       .locator('.home-card')
       .filter({ has: page.getByRole('heading', { name: title, exact: true }) });
+  const movement = `Movimiento para anular ${suffix}`;
+  const { id: movementId } = await api('POST', '/home/movements', {
+    day: '2026-12-01',
+    kind: 'income',
+    amount: '1000',
+    description: movement,
+  });
+  await page.goto(
+    `/home/?view=money&month=2026-12&q=${encodeURIComponent(movement)}`,
+  );
+  const movementCard = financialCard(movement);
+  const voidButton = movementCard.getByRole('button', {
+    name: 'Anular',
+    exact: true,
+  });
+  await voidButton.click();
+  const confirmation = page.getByRole('dialog', { name: 'Anular movimiento' });
+  assert.equal(await page.locator('dialog[open]').count(), 1);
+  await confirmation
+    .getByRole('button', { name: 'Cancelar', exact: true })
+    .click();
+  await confirmation.waitFor({ state: 'hidden' });
+  await movementCard.waitFor();
+  await voidButton.click();
+  await confirmation
+    .getByRole('button', { name: 'Confirmar anulación', exact: true })
+    .click();
+  await confirmation.waitFor({ state: 'hidden' });
+  await movementCard.waitFor({ state: 'hidden' });
+  const ledger = await api(
+    'GET',
+    `/home?group=movements&month=2026-12-01&q=${encodeURIComponent(movement)}`,
+  );
+  assert(!ledger.data.movements.some((item) => item.id === movementId));
+  await page.goto('/home/?view=accounts');
   const newRecord = page.getByRole('dialog');
   const accounts = [];
   for (const [country, currency] of [
@@ -217,7 +318,7 @@ try {
     await newRecord.getByLabel('Nombre', { exact: true }).fill(name);
     await newRecord.locator('select[name=currency]').selectOption(currency);
     await newRecord.locator('select[name=country]').selectOption(country);
-    await newRecord.getByLabel('Saldo inicial').fill('1000');
+    await newRecord.getByLabel('Saldo inicial', { exact: true }).fill('1000');
     await newRecord
       .getByRole('button', { name: 'Guardar', exact: true })
       .click();

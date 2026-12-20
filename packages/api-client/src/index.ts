@@ -353,6 +353,9 @@ export function createApi({
     ) {
       return authenticated<T>(`/home${path}`, options, signal);
     },
+    homeRecipeImageUrl(id: string) {
+      return contextualUrl(`/home/recipes/${encodeURIComponent(id)}/image`);
+    },
     homeLedgerUrl(
       month: string,
       filters: { country?: string; currency?: string } = {},

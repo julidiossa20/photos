@@ -3,6 +3,7 @@ import { Button } from '@photos/ui/Button';
 import { Dialog } from '@photos/ui/Dialog';
 import { EmptyState } from '@photos/ui/EmptyState';
 import { Feedback } from '@photos/ui/Feedback';
+import { FieldHelp } from '@photos/ui/FieldHelp';
 import { Icon, type IconName } from '@photos/ui/Icon';
 import { InputField } from '@photos/ui/InputField';
 import { Pagination } from '@photos/ui/Pagination';
@@ -585,6 +586,10 @@ export function Library({
                   ))}
               </select>
             </label>
+            <FieldHelp
+              label="ubicación"
+              text="Elige la carpeta que contendrá esta carpeta. Biblioteca la coloca en el nivel principal. La ubicación influye en el acceso heredado."
+            />
             {error && <Feedback error>{error}</Feedback>}
             <Button disabled={busy}>Guardar</Button>
           </form>

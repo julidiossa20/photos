@@ -347,6 +347,11 @@ export async function restoreLibrary(
               },
               'home_recipe',
             );
+            if (row.image)
+              await manager.query(
+                'INSERT INTO home.recipe_images(owner_id,recipe_id,image) VALUES($1,$2,$3)',
+                [owner, row.id, row.image],
+              );
             break;
           }
           case 'home_movement': {

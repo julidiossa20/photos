@@ -21,6 +21,7 @@ export type Snapshot = {
     country: string;
   }[];
   available: { currency: string; amount: string }[];
+  balances: { currency: string; amount: string }[];
   goalTotals: { goal_id: string; amount: string }[];
   currency: string;
   nextOffsets: Partial<Record<Group, number>>;

@@ -10,6 +10,10 @@ Chromium recorrió las cuatro aplicaciones desde un origen común usando Docker 
 
 La ampliación financiera de Home incorpora monedas simultáneas, cuentas, transferencias y deudas. Pasaron 172 pruebas con PostgreSQL, incluida la actualización desde el esquema anterior y la restauración portable. Chromium comprobó el recorrido de las cuatro aplicaciones, la sesión compartida, la creación de cuentas, una transferencia COP/EUR y la corrección y reversión de un pago en Vite, Docker, preproducción local y una instancia aislada con configuración de producción. Una copia coordinada verificó 82 archivos y recuperó en otra base las mismas cuentas, transferencias, deudas, pagos e historial. Los ensayos emplearon datos sintéticos. [Fase 13](phase-13-home.md)
 
+El filtro mensual de Home permite editar el año sin que los cambios parciales interrumpan la escritura. Chromium comprobó que la URL cambia al salir del campo y que un selector vacío recupera el periodo vigente. Las pruebas web y rápidas, los tipos, el formato y la compilación finalizaron correctamente.
+
+Chromium comprobó el ejemplo guiado de ingredientes y la apertura y el cierre con teclado de las cuatro ayudas de campo. También guardó una receta con una foto propia de Home. La integración con PostgreSQL verificó los permisos, la conservación de la foto al editar y su recuperación desde una copia portable.
+
 La suite de Compose superó 171 pruebas en 27 archivos con PostgreSQL dedicado e integraciones habilitadas. El formato, el lint, la comprobación de tipos y la compilación finalizaron correctamente. La restauración portable v1 también pasó en otra base y volumen.
 
 ## Cierre web v1.0.0

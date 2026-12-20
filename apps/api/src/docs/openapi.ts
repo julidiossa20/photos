@@ -278,9 +278,29 @@ export const openApi = {
         security: collectionSecurity,
         tags: ['Home'],
         summary: 'Datos domésticos del hogar para el periodo',
+        description:
+          'La vista Inicio incluye el saldo acumulado al cierre del periodo en balances, con un importe en unidades menores por moneda. Se aplican los filtros de país y moneda.',
         responses: {
           '200': response('Registros e informes de Home'),
           '403': error,
+        },
+      },
+    },
+    '/home/recipes/{id}/image': {
+      parameters: [documentId],
+      get: {
+        security: collectionSecurity,
+        tags: ['Home'],
+        summary: 'Devuelve la foto de una receta de Home',
+        responses: {
+          '200': {
+            description: 'Foto JPEG de la receta',
+            content: {
+              'image/jpeg': { schema: { type: 'string', format: 'binary' } },
+            },
+          },
+          '403': error,
+          '404': error,
         },
       },
     },

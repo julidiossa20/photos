@@ -8,11 +8,13 @@ Desarrollo autorizado después de Photos v1.0.0. El hogar compartido, su interfa
 
 - Panel del hogar con comidas, compras, facturas, gastos, ingresos, saldo, presupuestos y metas a partir de PostgreSQL.
 - Recetas con ingredientes, raciones, preparación, notas, categorías, etiquetas y favoritos. Planificación de comidas con vistas diaria, semanal y mensual, cambio de fecha, copias por rango y selección de receta.
+- Formulario de recetas con secciones plegables, ayuda contextual y foto propia opcional. La migración `1760000036000` guarda una copia JPEG reducida junto a la receta y conserva los vínculos anteriores con Photos.
 - Compras manuales y generadas desde ingredientes planificados, con listas reutilizables, cantidades compatibles y distinción entre pendientes y comprados.
 - Movimientos económicos, categorías, búsqueda, filtros, edición, anulación, resúmenes por mes, distribución y CSV.
 - Facturas, vencimientos, pago idempotente y vencimiento siguiente mensual, trimestral o anual. Presupuestos mensuales y metas con aportaciones separadas del saldo.
 - Calendario doméstico con menús, facturas, eventos y objetivos. Vínculos a documentos e imágenes que conservan las reglas de acceso de su aplicación de origen.
 - Finanzas en COP y EUR a la vez, con contexto de país y moneda por registro. Cuentas manuales, transferencias con comisiones y tasa fechada, deudas con cuotas y pagos con historial de correcciones.
+- El filtro de periodo deja completar la edición del año antes de actualizar la URL y recargar los datos.
 
 ## Contratos e infraestructura
 
@@ -35,3 +37,5 @@ Las lecturas financieras aceptan `country` y `currency`. `POST /api/v1/home/tran
 La moneda de configuración se usa como preferencia inicial. La recurrencia prepara el siguiente vencimiento al registrar el pago de una factura; un pago repetido responde con un aviso controlado y **Corregir pago** revierte el gasto y el sucesor recurrente con confirmación. La vista semanal muestra los siete días completos aunque cruce de un mes al siguiente: la navegación usa semanas de lunes a domingo con rangos explícitos `from`/`to` hacia la API, y el panel del hogar ancla menús y eventos en el día actual con independencia del periodo consultado. Los listados largos, incluido el historial de cada elemento, ofrecen **Cargar más**. El CSV reúne los movimientos y los dos lados de cada transferencia, con sus monedas originales. Las cuotas y los vencimientos de las deudas se mantienen manualmente según el acuerdo con el acreedor.
 
 El entorno aislado reprodujo dos fallos en la carga inicial. Nginx respondía con una redirección a la ruta de la API con barra final y PostgreSQL devolvía `42P18` en consultas con parámetros reservados sin uso. Las diez secciones se comprobaron con Chromium, tanto en Vite como en Docker. Los ensayos sintéticos comprobaron pagos simultáneos, reversión y pago posterior, recurrencia a fin de mes, compras regeneradas, retiros concurrentes, calendario entre meses y referencias documentales autorizadas. [Validaciones pendientes](pending-fixes.md#authentication-y-home)
+
+Chromium confirmó que se puede escribir el año completo sin cambiar la URL durante la edición; al salir del campo, Home aplica el periodo. Si se vacía el selector, recupera el periodo vigente.

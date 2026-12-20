@@ -110,9 +110,23 @@
   font-weight: 680;
   overflow-wrap: anywhere;
 }
+.home-form-section > summary {
+  padding-block: 0.6rem;
+  cursor: pointer;
+}
+.home-form-section > .home-fields {
+  padding-block: 0.5rem;
+}
+.home-recipe-image {
+  display: block;
+  width: min(100%, 22rem);
+  max-height: 15rem;
+  object-fit: cover;
+  border-radius: var(--radius);
+}
 .home-metrics {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
   gap: var(--space-3);
 }
 .home-metrics dt {

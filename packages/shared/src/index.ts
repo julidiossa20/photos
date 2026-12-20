@@ -259,5 +259,6 @@ export type TakeoutDestinations = {
 };
 export * from './documents.js';
 export * from './ecosystem.js';
+export { recipeImageMaxBytes, recipeImageSchema } from './home-recipe-image.js';
 export * from './media-organization.js';
 export * from './media-review.js';

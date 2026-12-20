@@ -183,7 +183,9 @@ const householdRows = [
   [
     'home_recipe',
     `SELECT id, name, description, servings, minutes, category, tags, steps, notes, ingredients,
-      picture_id, favorite, deleted_at FROM home.recipes WHERE owner_id = $1 ORDER BY id`,
+      picture_id, favorite, deleted_at, (SELECT image FROM home.recipe_images
+        WHERE owner_id=recipe.owner_id AND recipe_id=recipe.id) AS image
+      FROM home.recipes recipe WHERE owner_id = $1 ORDER BY id`,
   ],
   [
     'home_meal',

@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
-import type { ApplicationId } from '@photos/shared';
+import { type ApplicationId, recipeImageSchema } from '@photos/shared';
 import { Router } from 'express';
 import type { DataSource, EntityManager } from 'typeorm';
 import { z } from 'zod';
@@ -13,6 +13,7 @@ import {
   currencyCode,
   financeRecords,
   financeRoutes,
+  householdBalances,
   moneyContext,
   remainingSql,
 } from './finance.js';
@@ -47,6 +48,7 @@ const screens = {
     notes,
     ingredients: z.array(ingredient).max(100).default([]),
     picture_id: link,
+    image: recipeImageSchema.nullable().optional(),
     favorite: z.boolean().default(false),
   }),
   meals: z.strictObject({
@@ -348,7 +350,14 @@ export function homeRoutes({ db, scope, error }: Options) {
         change.currency,
         error,
       );
+    const recipeImage = group === 'recipes' ? change.image : undefined;
     if (group === 'recipes') {
+      delete change.image;
+      if (typeof recipeImage === 'string') {
+        const bytes = Buffer.from(recipeImage, 'base64');
+        if (bytes.at(-2) !== 0xff || bytes.at(-1) !== 0xd9) throw invalid();
+        change.picture_id = null;
+      }
       await reference(manager, 'photos', change.picture_id);
       change.ingredients = JSON.stringify(change.ingredients);
     }
@@ -413,6 +422,12 @@ export function homeRoutes({ db, scope, error }: Options) {
       if (creating) throw conflict('Ya existe un registro equivalente.');
       throw missing();
     }
+    if (recipeImage !== undefined)
+      await manager.query(
+        `INSERT INTO home.recipe_images(owner_id,recipe_id,image) VALUES($1,$2,$3)
+          ON CONFLICT(owner_id,recipe_id) DO UPDATE SET image=excluded.image`,
+        [owner, id, recipeImage],
+      );
     await log(manager, group, id, creating ? 'created' : 'updated');
   }
 
@@ -470,7 +485,9 @@ export function homeRoutes({ db, scope, error }: Options) {
           group === 'movements' || group === 'bills' || group === 'debts'
             ? `to_jsonb(item) - 'document_id' || jsonb_build_object('document_id',CASE WHEN ${bind(documents)}::boolean AND EXISTS (SELECT 1 FROM family_scope.documents doc WHERE doc.id=item.document_id AND doc.state='published' AND doc.trashed_at IS NULL) THEN item.document_id END)`
             : group === 'recipes'
-              ? `to_jsonb(item) - 'picture_id' || jsonb_build_object('picture_id',CASE WHEN ${bind(photos)}::boolean AND EXISTS (SELECT 1 FROM family_scope.media photo WHERE photo.id=item.picture_id AND photo.trashed_at IS NULL) THEN item.picture_id END)`
+              ? `to_jsonb(item) - 'picture_id' || jsonb_build_object(
+                'picture_id',CASE WHEN ${bind(photos)}::boolean AND EXISTS (SELECT 1 FROM family_scope.media photo WHERE photo.id=item.picture_id AND photo.trashed_at IS NULL) THEN item.picture_id END,
+                'has_image', EXISTS (SELECT 1 FROM home.recipe_images image WHERE image.owner_id=item.owner_id AND image.recipe_id=item.id AND image.image IS NOT NULL))`
               : 'to_jsonb(item)';
         const dated: Partial<Record<Screen, string>> = {
           meals: 'day',
@@ -750,6 +767,15 @@ export function homeRoutes({ db, scope, error }: Options) {
             financeParams,
           )
         : [];
+      const balances =
+        !selected.group && selected.view === 'start'
+          ? await householdBalances(manager, [
+              owner,
+              selected.month,
+              selected.country ?? null,
+              selected.currency ?? null,
+            ])
+          : [];
       return {
         data: rows,
         nextOffsets,
@@ -758,10 +784,23 @@ export function homeRoutes({ db, scope, error }: Options) {
         byCategory: categories,
         goalTotals,
         available,
+        balances,
         currency: settings?.currency ?? 'COP',
       };
     });
     res.json(data);
+  });
+
+  router.get('/recipes/:id/image', async (req, res) => {
+    const id = parse(uuid, req.params.id);
+    const [image] = await db.query(
+      `SELECT image.image FROM home.recipe_images image JOIN home.recipes recipe
+        ON recipe.owner_id=image.owner_id AND recipe.id=image.recipe_id
+        WHERE image.owner_id=$1 AND image.recipe_id=$2 AND recipe.deleted_at IS NULL AND image.image IS NOT NULL`,
+      [scope().owner, id],
+    );
+    if (!image) throw missing();
+    res.type('image/jpeg').send(Buffer.from(image.image, 'base64'));
   });
 
   router.patch('/settings', async (req, res) => {

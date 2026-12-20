@@ -71,7 +71,7 @@ const groups: Record<string, Group[]> = {
 };
 const helpTopics: Partial<Record<string, string>> = {
   meals: 'planificar-comidas',
-  recipes: 'planificar-comidas',
+  recipes: 'guardar-una-receta-y-su-foto',
   shopping: 'preparar-la-lista-de-compras',
   money: 'registrar-gastos-e-ingresos',
   accounts: 'gestionar-cuentas-y-transferencias',
@@ -281,9 +281,15 @@ function Dashboard({
   snapshot: Snapshot;
   edit(group: Group, item?: Partial<Item>): void;
 }) {
-  const { data, goalTotals, attention } = snapshot;
+  const { data, goalTotals, attention, balances = [] } = snapshot;
   const month = snapshot.summary.at(-1)?.month;
   const periods = snapshot.summary.filter((period) => period.month === month);
+  const currencies = [
+    ...new Set([
+      ...balances.map(({ currency }) => currency),
+      ...periods.map(({ currency }) => currency),
+    ]),
+  ].sort();
   const pending = data.bills.filter((item) => !item.paid);
   const moment = today();
   const nextMeals = data.meals.filter((item) => smallDate(item.day) >= moment);
@@ -321,14 +327,19 @@ function Dashboard({
           </Link>
         </div>
       </section>
-      {periods.map(({ currency, income, expenses }) => {
+      {currencies.map((currency) => {
+        const period = periods.find((row) => row.currency === currency);
+        const income = cents(period?.income);
+        const expenses = cents(period?.expenses);
+        const balance = balances.find((row) => row.currency === currency);
         const available = snapshot.available.find(
           (item) => item.currency === currency,
         );
         const metrics = [
-          ['Gastos del mes', money(cents(expenses), currency)],
-          ['Ingresos del mes', money(cents(income), currency)],
-          ['Saldo mensual', money(cents(income) - cents(expenses), currency)],
+          ['Saldo acumulado', money(cents(balance?.amount), currency)],
+          ['Ingresos del mes', money(income, currency)],
+          ['Gastos del mes', money(expenses, currency)],
+          ['Resultado del mes', money(income - expenses, currency)],
           [
             'Presupuesto disponible',
             available
@@ -681,13 +692,20 @@ function Details({
   if (group === 'recipes')
     return (
       <>
-        {typeof item.picture_id === 'string' && (
+        {item.has_image === true ? (
+          <img
+            className="home-recipe-image"
+            src={api.homeRecipeImageUrl(item.id)}
+            alt=""
+            loading="lazy"
+          />
+        ) : typeof item.picture_id === 'string' ? (
           <img
             src={api.mediaUrl(item.picture_id, 'thumbnail')}
             alt=""
             loading="lazy"
           />
-        )}
+        ) : null}
         <p>{item.description as string}</p>
         <p>
           {String(item.servings)} raciones
@@ -1427,13 +1445,19 @@ export function App() {
               <label>
                 Periodo{' '}
                 <input
+                  key={period.slice(0, 7)}
                   type="month"
-                  value={period.slice(0, 7)}
-                  onChange={(event) => {
-                    if (event.currentTarget.value)
+                  defaultValue={period.slice(0, 7)}
+                  onBlur={(event) => {
+                    const selectedMonth = event.currentTarget.value;
+                    if (!selectedMonth) {
+                      event.currentTarget.value = period.slice(0, 7);
+                      return;
+                    }
+                    if (selectedMonth !== period.slice(0, 7))
                       setParams({
                         ...Object.fromEntries(params),
-                        month: event.currentTarget.value,
+                        month: selectedMonth,
                       });
                   }}
                 />
@@ -1952,17 +1976,41 @@ export function App() {
                 </section>
               );
             })}
-            {dialog && (
-              <Dialog
+            {dialog?.kind === 'remove' ? (
+              <ConfirmDialog
                 title={
-                  dialog.kind === 'edit'
-                    ? dialog.group === 'transfers'
-                      ? 'Transferir entre cuentas'
-                      : dialog.item?.id
-                        ? 'Editar registro'
-                        : 'Nuevo registro'
-                    : dialog.kind === 'remove'
-                      ? 'Confirmar retirada'
+                  dialog.group === 'movements'
+                    ? 'Anular movimiento'
+                    : dialog.group === 'transfers'
+                      ? 'Anular transferencia'
+                      : 'Confirmar retirada'
+                }
+                message={`Se retirará «${cardName(dialog.group, dialog.item)}» de esta vista.`}
+                confirmLabel={
+                  dialog.group === 'movements' || dialog.group === 'transfers'
+                    ? 'Confirmar anulación'
+                    : 'Retirar registro'
+                }
+                danger
+                onClose={() => setDialog(undefined)}
+                onConfirm={() =>
+                  action(`/${dialog.group}/${dialog.item.id}`, {
+                    method: 'DELETE',
+                  })
+                }
+              />
+            ) : (
+              dialog && (
+                <Dialog
+                  title={
+                    dialog.kind === 'edit'
+                      ? dialog.group === 'transfers'
+                        ? 'Transferir entre cuentas'
+                        : dialog.item?.id
+                          ? 'Editar registro'
+                          : dialog.group === 'recipes'
+                            ? 'Nueva receta'
+                            : 'Nuevo registro'
                       : dialog.kind === 'history'
                         ? 'Historial'
                         : dialog.kind === 'reverse'
@@ -1972,116 +2020,103 @@ export function App() {
                             : dialog.kind === 'copy'
                               ? 'Copiar planificación'
                               : 'Generar compras'
-                }
-                onClose={() => setDialog(undefined)}
-                wide
-              >
-                {dialog.kind === 'edit' && dialog.group === 'transfers' ? (
-                  <TransferForm done={changed} />
-                ) : dialog.kind === 'edit' ? (
-                  <RecordForm
-                    group={dialog.group}
-                    item={
-                      country && !dialog.item?.id
-                        ? { country, ...dialog.item }
-                        : dialog.item
-                    }
-                    currency={selectedCurrency ?? snapshot.currency}
-                    data={data}
-                    period={period}
-                    applications={applications}
-                    commit={(change) =>
-                      action(
-                        dialog.item?.id
-                          ? `/${dialog.group}/${dialog.item.id}`
-                          : `/${dialog.group}`,
-                        json(dialog.item?.id ? 'PATCH' : 'POST', change),
-                      )
-                    }
-                  />
-                ) : dialog.kind === 'remove' ? (
-                  <ConfirmDialog
-                    title="Confirmar retirada"
-                    message={`Se retirará «${cardName(dialog.group, dialog.item)}» de esta vista.`}
-                    confirmLabel="Retirar registro"
-                    danger
-                    onClose={() => setDialog(undefined)}
-                    onConfirm={async () => {
-                      await api.home(`/${dialog.group}/${dialog.item.id}`, {
-                        method: 'DELETE',
-                      });
-                      changed();
-                    }}
-                  />
-                ) : dialog.kind === 'history' ? (
-                  <History group={dialog.group} id={dialog.item.id} />
-                ) : dialog.kind === 'reverse' ? (
-                  <form
-                    className="home-fields"
-                    onSubmit={(event) => {
-                      event.preventDefault();
-                      const keepNext = new FormData(event.currentTarget).has(
-                        'keepNext',
-                      );
-                      if (locked) return;
-                      setLocked(true);
-                      setError('');
-                      void api
-                        .home<{ next: string }>(
-                          `/bills/${dialog.item.id}/reverse`,
-                          json('POST', { keepNext }),
+                  }
+                  onClose={() => setDialog(undefined)}
+                  wide
+                >
+                  {dialog.kind === 'edit' && dialog.group === 'transfers' ? (
+                    <TransferForm done={changed} />
+                  ) : dialog.kind === 'edit' ? (
+                    <RecordForm
+                      group={dialog.group}
+                      item={
+                        country && !dialog.item?.id
+                          ? { country, ...dialog.item }
+                          : dialog.item
+                      }
+                      currency={selectedCurrency ?? snapshot.currency}
+                      data={data}
+                      period={period}
+                      applications={applications}
+                      commit={(change) =>
+                        action(
+                          dialog.item?.id
+                            ? `/${dialog.group}/${dialog.item.id}`
+                            : `/${dialog.group}`,
+                          json(dialog.item?.id ? 'PATCH' : 'POST', change),
                         )
-                        .then(
-                          (result) => {
-                            changed();
-                            setNotice(
-                              result.next === 'kept'
-                                ? 'Pago corregido y siguiente factura conservada.'
-                                : 'Pago corregido. El gasto se anuló.',
-                            );
-                          },
-                          (failure) => setError(message(failure)),
-                        )
-                        .finally(() => setLocked(false));
-                    }}
-                  >
-                    <p>
-                      La factura volverá a estar pendiente y el gasto asociado
-                      se anulará. El historial conservará ambos registros.
-                    </p>
-                    <CheckboxField
-                      label="Conservar la factura recurrente siguiente"
-                      name="keepNext"
+                      }
                     />
-                    {error && <Feedback error>{error}</Feedback>}
-                    <Button disabled={locked} variant="danger">
-                      Confirmar corrección
-                    </Button>
-                  </form>
-                ) : (
-                  <ActionForm
-                    state={dialog}
-                    submit={(values) =>
-                      action(
-                        dialog.kind === 'pay'
-                          ? `/bills/${dialog.item.id}/pay`
-                          : dialog.kind === 'copy'
-                            ? '/meals/copy'
-                            : `/shopping_lists/${dialog.list.id}/from-meals`,
-                        json(
-                          'POST',
+                  ) : dialog.kind === 'history' ? (
+                    <History group={dialog.group} id={dialog.item.id} />
+                  ) : dialog.kind === 'reverse' ? (
+                    <form
+                      className="home-fields"
+                      onSubmit={(event) => {
+                        event.preventDefault();
+                        const keepNext = new FormData(event.currentTarget).has(
+                          'keepNext',
+                        );
+                        if (locked) return;
+                        setLocked(true);
+                        setError('');
+                        void api
+                          .home<{ next: string }>(
+                            `/bills/${dialog.item.id}/reverse`,
+                            json('POST', { keepNext }),
+                          )
+                          .then(
+                            (result) => {
+                              changed();
+                              setNotice(
+                                result.next === 'kept'
+                                  ? 'Pago corregido y siguiente factura conservada.'
+                                  : 'Pago corregido. El gasto se anuló.',
+                              );
+                            },
+                            (failure) => setError(message(failure)),
+                          )
+                          .finally(() => setLocked(false));
+                      }}
+                    >
+                      <p>
+                        La factura volverá a estar pendiente y el gasto asociado
+                        se anulará. El historial conservará ambos registros.
+                      </p>
+                      <CheckboxField
+                        label="Conservar la factura recurrente siguiente"
+                        name="keepNext"
+                      />
+                      {error && <Feedback error>{error}</Feedback>}
+                      <Button disabled={locked} variant="danger">
+                        Confirmar corrección
+                      </Button>
+                    </form>
+                  ) : (
+                    <ActionForm
+                      state={dialog}
+                      submit={(values) =>
+                        action(
                           dialog.kind === 'pay'
-                            ? {
-                                ...values,
-                                account_id: values.account_id || null,
-                              }
-                            : values,
-                        ),
-                      )
-                    }
-                  />
-                )}
-              </Dialog>
+                            ? `/bills/${dialog.item.id}/pay`
+                            : dialog.kind === 'copy'
+                              ? '/meals/copy'
+                              : `/shopping_lists/${dialog.list.id}/from-meals`,
+                          json(
+                            'POST',
+                            dialog.kind === 'pay'
+                              ? {
+                                  ...values,
+                                  account_id: values.account_id || null,
+                                }
+                              : values,
+                          ),
+                        )
+                      }
+                    />
+                  )}
+                </Dialog>
+              )
             )}
           </>
         )}

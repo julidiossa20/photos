@@ -45,6 +45,41 @@ export const balanceSql = `item.opening_balance
   - COALESCE((SELECT sum(source_amount+fee) FROM home.transfers
       WHERE owner_id=item.owner_id AND source_id=item.id AND deleted_at IS NULL),0)`;
 
+export async function householdBalances(
+  manager: EntityManager,
+  filters: [
+    owner: string,
+    month: string,
+    country: string | null,
+    currency: string | null,
+  ],
+) {
+  return manager.query<{ currency: string; amount: string }[]>(
+    `WITH entries AS (
+      SELECT currency,country,opening_balance AS amount
+      FROM home.accounts WHERE owner_id=$1 AND deleted_at IS NULL
+      UNION ALL
+      SELECT currency,country,CASE kind WHEN 'income' THEN amount ELSE -amount END
+      FROM home.movements WHERE owner_id=$1 AND deleted_at IS NULL
+        AND day<$2::date+interval '1 month'
+      UNION ALL
+      SELECT account.currency,account.country,leg.amount
+      FROM home.transfers transfer
+      CROSS JOIN LATERAL (VALUES
+        (transfer.source_id,-transfer.source_amount-transfer.fee),
+        (transfer.destination_id,transfer.destination_amount)
+      ) leg(account_id,amount)
+      JOIN home.accounts account ON account.owner_id=transfer.owner_id AND account.id=leg.account_id
+      WHERE transfer.owner_id=$1 AND transfer.deleted_at IS NULL
+        AND transfer.day<$2::date+interval '1 month'
+    )
+    SELECT currency,sum(amount)::text AS amount FROM entries
+    WHERE ($3::text IS NULL OR country=$3) AND ($4::text IS NULL OR currency=$4)
+    GROUP BY currency ORDER BY currency`,
+    filters,
+  );
+}
+
 export const remainingSql = `item.principal - COALESCE((SELECT sum(payment.principal)
   FROM home.debt_payments payment WHERE payment.owner_id=item.owner_id
     AND payment.debt_id=item.id AND payment.deleted_at IS NULL),0)`;

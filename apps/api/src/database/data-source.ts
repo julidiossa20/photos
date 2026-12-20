@@ -39,6 +39,7 @@ import { ApplicationAccess1760000032000 } from './migrations/1760000032000-appli
 import { Home1760000033000 } from './migrations/1760000033000-home.js';
 import { EcosystemCompletion1760000034000 } from './migrations/1760000034000-ecosystem-completion.js';
 import { HomeFinance1760000035000 } from './migrations/1760000035000-home-finance.js';
+import { HomeRecipeImages1760000036000 } from './migrations/1760000036000-home-recipe-images.js';
 
 export function makeDataSource(
   config: Pick<Config, 'DATABASE_URL' | 'DB_POOL_MAX'>,
@@ -89,6 +90,7 @@ export function makeDataSource(
       Home1760000033000,
       EcosystemCompletion1760000034000,
       HomeFinance1760000035000,
+      HomeRecipeImages1760000036000,
     ],
   });
 }

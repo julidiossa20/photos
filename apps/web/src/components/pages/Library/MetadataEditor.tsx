@@ -6,6 +6,7 @@ import {
   metadataPatchSchema,
   partialCaptureSchema,
 } from '@photos/shared';
+import { FieldHelp } from '@photos/ui/FieldHelp';
 import { type FormEvent, type ReactNode, useEffect, useState } from 'react';
 import { api } from '../../../services/api';
 import { Button } from '../../core/Button';
@@ -238,6 +239,10 @@ export function MetadataEditor({
             </label>
           </EditField>
           <EditField name="captureDate">
+            <FieldHelp
+              label="precisión de la fecha"
+              text="Si solo recuerdas el año o el mes, elige esa precisión para guardar lo que sabes. Fecha original recupera la fecha del archivo."
+            />
             <label>
               Precisión conocida
               <select
