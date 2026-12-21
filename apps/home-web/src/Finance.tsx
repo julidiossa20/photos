@@ -14,9 +14,9 @@ import {
   json,
   message,
   minorUnits,
-  money,
   today,
 } from './client';
+import { Amount } from './FinancialPrivacy';
 
 type Account = { id: string; name: string; country: string; currency: string };
 export function AccountField({
@@ -271,9 +271,11 @@ export function DebtPayments({
               {payment.reversed ? 'Revertido' : 'Registrado'}
             </strong>
             <span>
-              Capital {money(cents(payment.principal), currency)} · Interés{' '}
-              {money(cents(payment.interest), currency)} · Comisión{' '}
-              {money(cents(payment.fee), currency)}
+              Capital{' '}
+              <Amount value={cents(payment.principal)} currency={currency} /> ·
+              Interés{' '}
+              <Amount value={cents(payment.interest)} currency={currency} /> ·
+              Comisión <Amount value={cents(payment.fee)} currency={currency} />
             </span>
             <span>
               {String(payment.actor_name ?? '')}
@@ -359,7 +361,8 @@ export function DebtPayments({
             ) : (
               <>
                 <p>
-                  Capital pendiente {money(cents(debt.remaining), currency)}.
+                  Capital pendiente{' '}
+                  <Amount value={cents(debt.remaining)} currency={currency} />.
                   Registra el capital, los intereses y la comisión por separado.
                 </p>
                 <AccountField

@@ -21,6 +21,7 @@ import { authenticate, currentUser } from '../auth/session-middleware.js';
 import { sendDerivative } from '../media/delivery.js';
 import type { StorageSettings } from '../storage/volume.js';
 import {
+  applicationAccessMode,
   contextChanged,
   effectiveContext,
   recordRepresentation,
@@ -61,11 +62,7 @@ async function ownPreviewContext(
   const actor = member.target ?? currentUser(locals).id;
   if (
     !(
-      await allowedApplications(
-        manager,
-        actor,
-        !member.target && member.role === 'administrator',
-      )
+      await allowedApplications(manager, actor, applicationAccessMode(member))
     ).includes('photos')
   )
     throw denied();
@@ -182,7 +179,7 @@ export function familyRoutes(
       applications: await allowedApplications(
         db,
         member.target ?? currentUser(res.locals).id,
-        !member.target && member.role === 'administrator',
+        applicationAccessMode(member),
       ),
     });
   });
@@ -197,11 +194,7 @@ export function familyRoutes(
       const actor = member.target ?? currentUser(res.locals).id;
       if (
         !(
-          await allowedApplications(
-            db,
-            actor,
-            !member.target && member.role === 'administrator',
-          )
+          await allowedApplications(db, actor, applicationAccessMode(member))
         ).includes('photos')
       )
         throw denied();

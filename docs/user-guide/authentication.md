@@ -17,10 +17,12 @@ Si todavía no tienes cuenta, usa **Solicitar acceso**. La persona administrador
 ## Asignar aplicaciones
 
 1. En **Aplicaciones**, activa **Modo Administrador**.
-2. Abre **Centro de control → Cuentas y aplicaciones** y busca a la persona. Las solicitudes nuevas aparecen también en **Solicitudes de registro**.
+2. Abre **Usuarios y permisos** y busca a la persona en **Cuentas y aplicaciones**. Las solicitudes nuevas aparecen también en **Solicitudes de registro**.
 3. Marca la aplicación que debe usar. Para retirarla, desmarca su casilla.
 
 **Resultado.** Si habilitas Home para Ana, aparecerá entre sus aplicaciones. Al retirarle el acceso, su cuenta pierde la entrada al hogar.
+
+Si administras el espacio familiar, puedes editar las asignaciones de tu propia cuenta en esa misma ficha. Al pulsar **Mi perfil**, el portal muestra solo las aplicaciones habilitadas para tu uso personal. Si no has habilitado ninguna, verás el aviso de que la cuenta no tiene aplicaciones asignadas. **Modo Administrador** abre todas las aplicaciones y las herramientas de gestión. Las cuentas familiares no administradoras conservan Photos como acceso inicial hasta que se retire esa asignación.
 
 Para que Ana pueda leer facturas, crea una carpeta en Documents. Abre la ficha de Ana y elige **Administrar carpetas de Documents**. Selecciona **Consultar** junto a la carpeta y guarda. **Organizar** permite gestionar también el contenido y las subcarpetas según las reglas de herencia. Home concede acceso al hogar compartido.
 

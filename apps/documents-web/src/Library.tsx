@@ -27,6 +27,18 @@ const navigation = [
   ['review', 'Aportaciones pendientes', 'check'],
   ['removals', 'Solicitudes de eliminación', 'trash'],
 ] satisfies [string, string, IconName][];
+const emptyDescriptions: Record<string, string> = {
+  library: 'Sube un documento o abre otra carpeta para seguir explorando.',
+  recent: 'Aquí aparecerán los documentos subidos recientemente.',
+  favorites: 'Marca un documento con el corazón para encontrarlo aquí.',
+  archive:
+    'Los documentos archivados aparecerán aquí. Puedes desarchivarlos cuando los necesites.',
+  trash:
+    'Los documentos retirados aparecerán aquí mientras se puedan restaurar.',
+  contributions: 'Puedes consultar aquí el estado de tus aportaciones.',
+  review: 'Las nuevas aportaciones aparecerán aquí para su revisión.',
+  removals: 'Por ahora no hay solicitudes de eliminación que revisar.',
+};
 export function Library({
   admin,
   context = '',
@@ -447,7 +459,7 @@ export function Library({
               description={
                 query
                   ? 'Prueba otra palabra o elimina algún filtro.'
-                  : 'Los documentos que correspondan a esta vista aparecerán aquí.'
+                  : (emptyDescriptions[view] ?? emptyDescriptions.library)
               }
             />
           )}

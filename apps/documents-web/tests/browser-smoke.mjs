@@ -82,7 +82,55 @@ try {
   await page
     .getByRole('heading', { name: 'Aplicaciones', exact: true })
     .waitFor();
+  const { id: adminId } = await api('GET', '/users/me');
   await api('PATCH', '/family/mode', { admin: true });
+  const existing = (await api('GET', '/auth/applications/accounts')).find(
+    ({ id }) => id === adminId,
+  );
+  assert(existing);
+  for (const application of existing.applications) {
+    await api('PATCH', `/auth/applications/accounts/${adminId}`, {
+      application,
+      enabled: false,
+    });
+  }
+  await api('PATCH', '/family/mode', { admin: false });
+  await page.goto('/auth/');
+  const tiles = page.locator('.auth-application');
+  const noApplications = page.getByText(
+    'Tu cuenta todavía no tiene aplicaciones asignadas.',
+  );
+  await noApplications.waitFor();
+  assert.equal(await tiles.count(), 0);
+  const administratorMode = page.getByRole('button', {
+    name: 'Modo Administrador',
+    exact: true,
+  });
+  await administratorMode.click();
+  const ownProfile = page.getByRole('button', {
+    name: 'Mi perfil',
+    exact: true,
+  });
+  await ownProfile.waitFor();
+  const accessPage = `/auth/?view=accounts&person=${adminId}`;
+  await page.goto(accessPage);
+  const homeAccess = page.locator('.auth-app-permission').filter({
+    has: page.getByText('Home', { exact: true }),
+  });
+  await homeAccess.getByText('Sin acceso', { exact: true }).waitFor();
+  const checkbox = homeAccess.getByRole('checkbox');
+  await checkbox.click();
+  await homeAccess.getByText('Permitido', { exact: true }).waitFor();
+  await page.goto('/auth/');
+  await ownProfile.click();
+  await administratorMode.waitFor();
+  await tiles.filter({ hasText: 'Home' }).waitFor();
+  assert.equal(await tiles.count(), 1);
+  await administratorMode.click();
+  await ownProfile.waitFor();
+  await page.goto(accessPage);
+  await checkbox.click();
+  await homeAccess.getByText('Sin acceso', { exact: true }).waitFor();
   const ready = await api('GET', '/ready');
   assert.equal(ready.status, 'ready');
   await page.goto('/auth/');
@@ -261,8 +309,8 @@ try {
     [1440, 900],
     [768, 1024],
     [1024, 768],
+    [1920, 1080],
     [390, 844],
-    [375, 812],
     [320, 720],
   ]) {
     await leaveRoomForRequests();
@@ -380,7 +428,10 @@ try {
       .getByRole('link', { name: section, exact: true })
       .click();
     await page
-      .getByRole('heading', { name: section, exact: true })
+      .getByRole('heading', {
+        name: section === 'Inicio' ? /^Hola,/ : section,
+        exact: true,
+      })
       .first()
       .waitFor();
   }
@@ -427,11 +478,18 @@ try {
     await text.waitFor({ state: 'hidden' });
     await recipeDialog.waitFor();
   }
-  await recipeDialog.locator('[name=ingredient-name-0]').fill('Arroz');
-  const amount = recipeDialog.locator('[name=ingredient-quantity-0]');
+  await recipeDialog.getByLabel('Ingrediente', { exact: true }).fill('Arroz');
+  const amount = recipeDialog.getByLabel('Cantidad', { exact: true });
   await amount.fill('1/0');
-  await recipeDialog.locator('[name=ingredient-unit-0]').selectOption('g');
-  await recipeDialog.locator('[name=ingredient-category-0]').fill('Despensa');
+  await recipeDialog.getByLabel('Unidad', { exact: true }).selectOption('g');
+  await recipeDialog.getByLabel('Sección', { exact: true }).fill('Despensa');
+  await recipeDialog
+    .getByRole('button', { name: 'Añadir ingrediente' })
+    .click();
+  await recipeDialog
+    .getByLabel('Ingrediente', { exact: true })
+    .last()
+    .fill('Sal');
   await recipeDialog
     .getByRole('button', { name: 'Guardar', exact: true })
     .click();
@@ -439,12 +497,21 @@ try {
     .getByText('Introduce un número, una fracción', { exact: false })
     .waitFor();
   assert(
-    await amount.evaluate((element) => element === document.activeElement),
+    await amount
+      .first()
+      .evaluate((element) => element === document.activeElement),
   );
   assert.equal(
     await recipeDialog.getByLabel('Nombre', { exact: true }).inputValue(),
     recipe,
   );
+  await recipeDialog
+    .getByRole('button', { name: 'Retirar ingrediente', exact: true })
+    .last()
+    .click();
+  await recipeDialog
+    .getByText('Introduce un número, una fracción', { exact: false })
+    .waitFor();
   await amount.fill('320 1/2');
   await recipeDialog
     .getByText('Vista previa por raciones', { exact: true })

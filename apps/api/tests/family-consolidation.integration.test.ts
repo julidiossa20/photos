@@ -965,6 +965,11 @@ it.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
         .expect(404);
       await first.agent.get(ownPreview).expect(404);
       await admin.agent
+        .patch(`${prefix}/auth/applications/accounts/${admin.id}`)
+        .set(csrf)
+        .send({ application: 'photos', enabled: true })
+        .expect(204);
+      await admin.agent
         .patch(`${prefix}/family/mode`)
         .set(csrf)
         .send({ admin: false })

@@ -186,6 +186,12 @@
 .documents-breadcrumbs a {
   color: var(--muted);
   text-decoration: none;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+.documents-breadcrumbs a:where(:hover) {
+  color: var(--primary);
+  text-decoration: underline;
 }
 .documents-breadcrumbs a + a::before {
   content: '/';

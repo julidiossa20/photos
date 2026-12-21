@@ -250,6 +250,8 @@ export const openApi = {
         security: collectionSecurity,
         tags: ['Authentication'],
         summary: 'Aplicaciones autorizadas de la identidad efectiva',
+        description:
+          'El Modo Administrador habilita todas las aplicaciones. En Mi perfil se usan las concesiones personales y en representación las de la cuenta representada.',
         responses: {
           '200': response('Aplicaciones disponibles'),
           '403': error,
@@ -260,7 +262,8 @@ export const openApi = {
       get: {
         security: collectionSecurity,
         tags: ['Authentication'],
-        summary: 'Asignaciones por cuenta familiar',
+        summary:
+          'Asignaciones personales por cuenta familiar, incluidos administradores',
         responses: { '200': response('Cuentas y aplicaciones'), '403': error },
       },
     },
@@ -279,7 +282,7 @@ export const openApi = {
         tags: ['Home'],
         summary: 'Datos domésticos del hogar para el periodo',
         description:
-          'La vista Inicio incluye el saldo acumulado al cierre del periodo en balances, con un importe en unidades menores por moneda. Se aplican los filtros de país y moneda.',
+          'Inicio conserva los saldos por moneda en balances y ofrece balancesByCountry, summaryByCountry y availableByCountry por país y moneda. Los filtros se aplican al resumen financiero. El menú, las compras, los pagos pendientes y la agenda siguen mostrando la actividad del hogar.',
         responses: {
           '200': response('Registros e informes de Home'),
           '403': error,

@@ -1,6 +1,8 @@
 import { applicationIds, type ApplicationId } from '@photos/shared';
 import type { DataSource, EntityManager } from 'typeorm';
 
+export type ApplicationAccessMode = 'administrator' | 'profile' | 'member';
+
 export async function lockFamily(
   manager: Pick<EntityManager, 'query'>,
   owner: string,
@@ -14,9 +16,9 @@ export async function lockFamily(
 export async function allowedApplications(
   db: Pick<DataSource, 'query'>,
   user: string,
-  administrator: boolean,
+  mode: ApplicationAccessMode,
 ): Promise<ApplicationId[]> {
-  if (administrator) return [...applicationIds];
+  if (mode === 'administrator') return [...applicationIds];
   const rows: { application: ApplicationId; enabled: boolean }[] =
     await db.query(
       'SELECT application,enabled FROM public.application_access WHERE user_id=$1',
@@ -26,6 +28,8 @@ export async function allowedApplications(
     rows.map(({ application, enabled }) => [application, enabled]),
   );
   return applicationIds.filter(
-    (application) => access.get(application) ?? application === 'photos',
+    (application) =>
+      access.get(application) ??
+      (mode === 'member' && application === 'photos'),
   );
 }

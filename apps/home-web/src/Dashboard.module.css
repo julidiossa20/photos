@@ -1,0 +1,122 @@
+.dashboard {
+  display: grid;
+  gap: var(--space-6);
+  max-inline-size: 80rem;
+  margin-inline: auto;
+}
+.intro h1,
+.intro p {
+  margin: 0 0 var(--space-2);
+}
+.actions,
+.between {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+.between {
+  justify-content: space-between;
+}
+.grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+  align-items: start;
+}
+@media (max-width: 46rem) {
+  .grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.card,
+.balance {
+  padding: var(--space-4);
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+.card {
+  display: grid;
+  gap: var(--space-3);
+  grid-template-rows: auto 1fr auto;
+}
+.card h3,
+.balance h3 {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+}
+.card h3 svg {
+  color: var(--primary);
+}
+.card :is(p, h4),
+.balance p {
+  margin: var(--space-1) 0;
+}
+.card a,
+.balance a {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  min-height: var(--control-height);
+  text-underline-offset: 0.18em;
+}
+.rows {
+  display: grid;
+  gap: var(--space-2);
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+.rows li {
+  padding-block: var(--space-1);
+}
+.rows :is(strong, small) {
+  display: block;
+}
+.rows small {
+  color: var(--text-secondary);
+}
+.meal {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+.thumbnail {
+  flex: 0 0 auto;
+  inline-size: 3.75rem;
+  block-size: 3.75rem;
+  object-fit: cover;
+  border-radius: var(--radius-small);
+}
+.finances {
+  border-block-start: 1px solid var(--border);
+  padding-block-start: var(--space-3);
+  display: grid;
+  gap: var(--space-3);
+}
+.finances h2 {
+  margin: 0;
+}
+.total {
+  display: block;
+  margin-top: var(--space-1);
+  color: var(--primary);
+  font-size: clamp(1.2rem, 3vw, 1.65rem);
+}
+.metrics {
+  display: flex;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+  border-block-start: 1px solid var(--border);
+  padding-block-start: var(--space-2);
+  margin-block: var(--space-3);
+}
+.metrics dt {
+  color: var(--text-secondary);
+}
+.metrics dd {
+  margin: 0;
+  font-weight: 650;
+}

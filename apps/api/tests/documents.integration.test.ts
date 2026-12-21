@@ -107,18 +107,69 @@ it.skipIf(!url)(
         [admin.id],
       );
       await admin.login();
-      await admin.agent
-        .patch(`${prefix}/family/mode`)
-        .set(headers)
-        .send({ admin: true })
-        .expect(204);
+      const applications = `${prefix}/auth/applications`;
+      const home = `${prefix}/home`;
+      const appRoutes = [`${prefix}/media`, documents, home];
+      async function expectApplications(expected: string[], managing: boolean) {
+        expect(
+          (await admin.agent.get(`${prefix}/family`).expect(200)).body,
+        ).toMatchObject({
+          admin: managing,
+          applications: expected,
+        });
+        expect((await admin.agent.get(applications).expect(200)).body).toEqual({
+          applications: expected,
+          canManage: managing,
+        });
+      }
+      const chooseMode = (enabled: boolean) =>
+        admin.agent
+          .patch(`${prefix}/family/mode`)
+          .set(headers)
+          .send({ admin: enabled })
+          .expect(204);
+      const assignHome = (enabled: boolean) =>
+        admin.agent
+          .patch(`${applications}/accounts/${admin.id}`)
+          .set(headers)
+          .send({ application: 'home', enabled });
+
+      await expectApplications([], false);
+      for (const route of appRoutes) {
+        const denied = await admin.agent.get(route).expect(403);
+        expect(denied.body.error.code).toBe('APPLICATION_ACCESS_DENIED');
+      }
+      await assignHome(true).expect(403);
+      await chooseMode(true);
+      await expectApplications(['photos', 'documents', 'home'], true);
+      const ownGrants = async () => {
+        const accounts = (
+          await admin.agent.get(`${applications}/accounts`).expect(200)
+        ).body;
+        return accounts.find(({ id }: { id: string }) => id === admin.id)
+          ?.applications;
+      };
+      expect(await ownGrants()).toEqual([]);
+      await assignHome(true).expect(204);
+      expect(await ownGrants()).toEqual(['home']);
+      await chooseMode(false);
+      await expectApplications(['home'], false);
+      await admin.agent.get(home).expect(200);
+      await admin.agent.get(`${prefix}/media`).expect(403);
+      await admin.agent.get(documents).expect(403);
+      await chooseMode(true);
+      await assignHome(false).expect(204);
+      await chooseMode(false);
+      await expectApplications([], false);
+      await admin.agent.get(home).expect(403);
+      await chooseMode(true);
+      await expectApplications(['photos', 'documents', 'home'], true);
       await admin.agent
         .post(`${prefix}/family/accounts/${member.id}`)
         .set(headers)
         .send({ action: 'approve' })
         .expect(204);
       await member.login();
-      const home = `${prefix}/home`;
       await member.agent.get(home).expect(403);
       for (const view of [
         'start',
@@ -275,6 +326,24 @@ it.skipIf(!url)(
       expect(recipeDashboard.body.data.recipes).toEqual([
         expect.objectContaining({ id: recipeId, has_image: true }),
       ]);
+      const selectedDashboard = await admin.agent
+        .get(home)
+        .query({
+          view: 'start',
+          today: '2026-01-19',
+          country: 'CO',
+          currency: 'EUR',
+        })
+        .expect(200);
+      expect(selectedDashboard.body.data.meals).toEqual(
+        recipeDashboard.body.data.meals,
+      );
+      expect(selectedDashboard.body.data.recipes).toEqual(
+        recipeDashboard.body.data.recipes,
+      );
+      expect(selectedDashboard.body.data.bills).toEqual(
+        recipeDashboard.body.data.bills,
+      );
       const cop = { currency: 'COP', country: 'CO' };
       const eur = { currency: 'EUR', country: 'ES' };
       const colombia = await createHome('accounts', {
@@ -452,6 +521,40 @@ it.skipIf(!url)(
         { currency: 'COP', amount: '57300' },
         { currency: 'EUR', amount: '9895' },
       ]);
+      const splitMovement = await createHome('movements', {
+        currency: 'EUR',
+        country: 'CO',
+        day: '2026-01-30',
+        kind: 'income',
+        amount: '58',
+        description: 'Ingreso en euros y Colombia',
+      });
+      const split = await dashboard(month, { currency: 'EUR' });
+      expect(split.balances).toEqual([{ currency: 'EUR', amount: '9953' }]);
+      expect(split.balancesByCountry).toEqual([
+        { country: 'CO', currency: 'EUR', amount: '58' },
+        { country: 'ES', currency: 'EUR', amount: '9895' },
+      ]);
+      expect(split.summaryByCountry).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            country: 'CO',
+            currency: 'EUR',
+            income: '58',
+            expenses: '0',
+          }),
+          expect.objectContaining({
+            country: 'ES',
+            currency: 'EUR',
+            income: '1000',
+            expenses: '515',
+          }),
+        ]),
+      );
+      await admin.agent
+        .delete(`${home}/movements/${splitMovement}`)
+        .set(headers)
+        .expect(204);
       expect(
         await getHome('bills', {
           country: 'ES',

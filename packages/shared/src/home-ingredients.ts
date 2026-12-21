@@ -82,3 +82,15 @@ export function ingredientQuantity(input: string): string | null {
     'Introduce un número, una fracción como 1/2 o deja la cantidad vacía si es al gusto.',
   );
 }
+
+export function scaleIngredient(quantity: string, from: number, to: number) {
+  const [whole = '0', fraction = ''] = quantity.split('.');
+  const amount = BigInt(whole) * 1000n + BigInt(fraction.padEnd(3, '0'));
+  const scaled =
+    (amount * BigInt(to) + BigInt(Math.floor(from / 2))) / BigInt(from);
+  const decimals = (scaled % 1000n)
+    .toString()
+    .padStart(3, '0')
+    .replace(/0+$/, '');
+  return `${scaled / 1000n}${decimals ? `,${decimals}` : ''}`;
+}

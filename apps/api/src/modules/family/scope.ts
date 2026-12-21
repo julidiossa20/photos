@@ -5,7 +5,11 @@ import type { RequestHandler } from 'express';
 import type { DataSource, EntityManager, QueryRunner } from 'typeorm';
 import { HttpError } from '../../common/errors.js';
 import { currentUser } from '../auth/session-middleware.js';
-import { effectiveContext, recordRepresentation } from './identity.js';
+import {
+  applicationAccessMode,
+  effectiveContext,
+  recordRepresentation,
+} from './identity.js';
 
 type FamilyScope = {
   owner: string;
@@ -61,7 +65,7 @@ export function familyContext(
     const applications = await allowedApplications(
       db,
       actor,
-      !member.target && member.role === 'administrator',
+      applicationAccessMode(member),
     );
     if (!applications.includes(application))
       throw new HttpError(
@@ -146,7 +150,7 @@ async function setScope(query: QueryRunner['query'], scope: FamilyScope) {
   const access = await allowedApplications(
     { query },
     scope.actor,
-    !member.target && member.role === 'administrator',
+    applicationAccessMode(member),
   );
   if (!access.includes(scope.application)) throw forbidden();
   scope.applications = access;

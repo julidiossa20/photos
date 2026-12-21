@@ -1,4 +1,4 @@
-import { allowedApplications } from '@photos/auth';
+import { allowedApplications, type ApplicationAccessMode } from '@photos/auth';
 import { applicationSchema, type ApplicationAccount } from '@photos/shared';
 import { Router } from 'express';
 import type { DataSource, EntityManager } from 'typeorm';
@@ -8,8 +8,7 @@ type Context = {
   owner: string;
   actor: string;
   authenticated: string;
-  ownAdmin: boolean;
-  managing: boolean;
+  accessMode: ApplicationAccessMode;
   contextId: string;
 };
 export function ecosystemRoutes(options: {
@@ -28,7 +27,7 @@ export function ecosystemRoutes(options: {
     next();
   });
   function requireAdministrator(context: Context) {
-    if (!context.managing)
+    if (context.accessMode !== 'administrator')
       throw error(
         403,
         'FORBIDDEN',
@@ -40,21 +39,24 @@ export function ecosystemRoutes(options: {
     const applications = await allowedApplications(
       db,
       context.actor,
-      context.ownAdmin,
+      context.accessMode,
     );
-    res.json({ applications, canManage: context.managing });
+    res.json({
+      applications,
+      canManage: context.accessMode === 'administrator',
+    });
   });
   router.get('/accounts', async (_req, res) => {
     const context = await options.context(db, res.locals);
     requireAdministrator(context);
     const users: ApplicationAccount[] = await db.query(
       `SELECT account.id,account.name,account.email,
-        COALESCE(array_agg(app.name ORDER BY app.name) FILTER(WHERE COALESCE(access.enabled,app.name='photos')),'{}') AS applications
+        COALESCE(array_agg(app.name ORDER BY app.name) FILTER(WHERE COALESCE(access.enabled,app.name='photos' AND member.role<>'administrator')),'{}') AS applications
       FROM public.users account
       JOIN public.family_members member ON member.user_id=account.id
       CROSS JOIN (VALUES ('photos'),('documents'),('home')) app(name)
       LEFT JOIN public.application_access access ON access.user_id=account.id AND access.application=app.name
-      WHERE member.library_id=$1 AND member.accepted AND member.role<>'administrator'
+      WHERE member.library_id=$1 AND member.accepted
       GROUP BY account.id,account.name,account.email
       ORDER BY lower(account.name),account.id LIMIT 500`,
       [context.owner],
@@ -80,8 +82,8 @@ export function ecosystemRoutes(options: {
           'FAMILY_CONTEXT_CHANGED',
           'El contexto de la sesión cambió.',
         );
-      const [member] = await manager.query(
-        "SELECT user_id FROM public.family_members WHERE library_id=$1 AND user_id=$2 AND accepted AND role<>'administrator'",
+      const [member]: { role: string }[] = await manager.query(
+        'SELECT role FROM public.family_members WHERE library_id=$1 AND user_id=$2 AND accepted',
         [context.owner, id.data],
       );
       if (!member)
@@ -91,8 +93,10 @@ export function ecosystemRoutes(options: {
           'No encontramos esa cuenta familiar.',
         );
       const { application, enabled } = edit.data;
+      const profileMode =
+        member.role === 'administrator' ? 'profile' : 'member';
       if (
-        (await allowedApplications(manager, id.data, false)).includes(
+        (await allowedApplications(manager, id.data, profileMode)).includes(
           application,
         ) === enabled
       )

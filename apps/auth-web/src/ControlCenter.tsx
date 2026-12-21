@@ -367,6 +367,12 @@ export function ControlCenter({
           </Panel>
           <Panel>
             <h2>Acceso a aplicaciones</h2>
+            {selected.role === 'administrator' && (
+              <p>
+                Estas asignaciones se aplican en Mi perfil. Con el Modo
+                Administrador activo están disponibles todas las aplicaciones.
+              </p>
+            )}
             <div className="auth-app-permissions">
               {applicationIds.map((id) => {
                 const app = applicationDetails[id];
@@ -377,11 +383,7 @@ export function ControlCenter({
                       <input
                         type="checkbox"
                         checked={enabled}
-                        disabled={
-                          busy ||
-                          !grants ||
-                          selected.installationRole === 'ADMIN'
-                        }
+                        disabled={busy || !grants}
                         onChange={(event) => {
                           const next = event.currentTarget.checked;
                           save(() =>

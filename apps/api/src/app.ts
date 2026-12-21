@@ -19,7 +19,10 @@ import {
   currentUser,
 } from './modules/auth/session-middleware.js';
 import { mountDocuments } from './modules/documents/integration.js';
-import { effectiveContext } from './modules/family/identity.js';
+import {
+  applicationAccessMode,
+  effectiveContext,
+} from './modules/family/identity.js';
 import { familyRoutes } from './modules/family/routes.js';
 import {
   currentFamily,
@@ -60,13 +63,11 @@ export function createApp(config: Config, db: DataSource) {
       async context(connection, locals) {
         const context = await effectiveContext(connection, locals);
         const authenticated = currentUser(locals).id;
-        const ownAdmin = !context.target && context.role === 'administrator';
         return {
           owner: context.owner,
           authenticated,
           actor: context.target ?? authenticated,
-          ownAdmin,
-          managing: ownAdmin && context.admin,
+          accessMode: applicationAccessMode(context),
           contextId: context.contextId,
         };
       },

@@ -27,9 +27,6 @@ export function FieldHelp({
             setOpen(false);
           }
         }}
-        onBlur={() => {
-          if (inline) setOpen(false);
-        }}
       >
         i
       </button>

@@ -14,7 +14,7 @@ import { Button } from '@photos/ui/Button';
 import { Dialog } from '@photos/ui/Dialog';
 import { Feedback } from '@photos/ui/Feedback';
 import { showFieldErrors } from '@photos/ui/formFeedback';
-import { Icon } from '@photos/ui/Icon';
+import { Icon, type IconName } from '@photos/ui/Icon';
 import { InputField } from '@photos/ui/InputField';
 import { Panel } from '@photos/ui/Panel';
 import { PasswordChangeForm } from '@photos/ui/PasswordChangeForm';
@@ -180,6 +180,29 @@ function AccessForm({
         )}
       </Panel>
     </div>
+  );
+}
+
+function PortalResource({
+  icon,
+  title,
+  description,
+  to,
+}: {
+  icon: IconName;
+  title: string;
+  description: string;
+  to: string;
+}) {
+  return (
+    <Link className="auth-help-card" to={to}>
+      <Icon name={icon} />
+      <span>
+        <strong>{title}</strong>
+        <small>{description}</small>
+      </span>
+      <Icon name="next" />
+    </Link>
   );
 }
 
@@ -570,14 +593,44 @@ export function App() {
                   Tu cuenta todavía no tiene aplicaciones asignadas.
                 </Feedback>
               )}
-              <Link className="auth-help-card" to="/help?section=account">
-                <Icon name="help" />
-                <span>
-                  <strong>Centro de ayuda</strong>
-                  <small>Consulta las guías de tus aplicaciones.</small>
-                </span>
-                <Icon name="next" />
-              </Link>
+              <section
+                className="auth-resources"
+                aria-labelledby="auth-resources"
+              >
+                <h2 id="auth-resources">Cuenta y recursos</h2>
+                <div>
+                  {family?.admin && (
+                    <>
+                      <PortalResource
+                        icon="settings"
+                        title="Centro de control"
+                        description="Usuarios, roles y permisos"
+                        to="/?view=control"
+                      />
+                      <PortalResource
+                        icon="archive"
+                        title="Almacenamiento"
+                        description="Inventario y conservación"
+                        to="/?view=storage"
+                      />
+                    </>
+                  )}
+                  {!family?.represented && (
+                    <PortalResource
+                      icon="person"
+                      title="Mi cuenta"
+                      description="Perfil, seguridad y sesiones"
+                      to="/?view=profile"
+                    />
+                  )}
+                  <PortalResource
+                    icon="help"
+                    title="Centro de ayuda"
+                    description="Guías para las cuatro aplicaciones"
+                    to="/help?section=account"
+                  />
+                </div>
+              </section>
             </>
           )}
         </main>

@@ -16,6 +16,7 @@ Desarrollo autorizado después de Photos v1.0.0. El hogar compartido, su interfa
 - Calendario doméstico con menús, facturas, eventos y objetivos. Vínculos a documentos e imágenes que conservan las reglas de acceso de su aplicación de origen.
 - Finanzas en COP y EUR a la vez, con contexto de país y moneda por registro. Cuentas manuales, transferencias con comisiones y tasa fechada, deudas con cuotas y pagos con historial de correcciones.
 - El filtro de periodo deja completar la edición del año antes de actualizar la URL y recargar los datos.
+- El inicio separa la agenda de hoy del resumen financiero por país y moneda. La privacidad de importes se conserva en el navegador de forma independiente para la cuenta propia y para cada cuenta representada. Los valores siguen disponibles al editar y el CSV requiere confirmación cuando la privacidad está activa.
 
 ## Contratos e infraestructura
 

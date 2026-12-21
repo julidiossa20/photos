@@ -54,7 +54,9 @@ export async function householdBalances(
     currency: string | null,
   ],
 ) {
-  return manager.query<{ currency: string; amount: string }[]>(
+  return manager.query<
+    { country: string | null; currency: string; amount: string }[]
+  >(
     `WITH entries AS (
       SELECT currency,country,opening_balance AS amount
       FROM home.accounts WHERE owner_id=$1 AND deleted_at IS NULL
@@ -73,9 +75,9 @@ export async function householdBalances(
       WHERE transfer.owner_id=$1 AND transfer.deleted_at IS NULL
         AND transfer.day<$2::date+interval '1 month'
     )
-    SELECT currency,sum(amount)::text AS amount FROM entries
+    SELECT country,currency,sum(amount)::text AS amount FROM entries
     WHERE ($3::text IS NULL OR country=$3) AND ($4::text IS NULL OR currency=$4)
-    GROUP BY currency ORDER BY currency`,
+    GROUP BY GROUPING SETS ((currency), (country,currency)) ORDER BY country,currency`,
     filters,
   );
 }

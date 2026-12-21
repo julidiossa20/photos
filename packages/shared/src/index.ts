@@ -272,6 +272,7 @@ export * from './ecosystem.js';
 export {
   ingredientQuantity,
   ingredientUnits,
+  scaleIngredient,
   shoppingUnits,
 } from './home-ingredients.js';
 export { recipeImageMaxBytes, recipeImageSchema } from './home-recipe-image.js';

@@ -147,7 +147,7 @@
 .auth-application > img {
   display: block;
   inline-size: 100%;
-  aspect-ratio: 16 / 9;
+  aspect-ratio: 5 / 2;
   object-fit: cover;
 }
 .auth-application[data-application='photos'] > img {
@@ -205,7 +205,18 @@
   text-decoration: none;
 }
 .auth-help-card {
-  margin-block-start: var(--space-5);
+  border-radius: 0;
+  min-block-size: 4rem;
+}
+.auth-resources {
+  margin-block-start: var(--space-6);
+}
+.auth-resources > div {
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+.auth-resources :where(.auth-help-card + .auth-help-card) {
+  border-block-start: 1px solid var(--border);
 }
 .auth-help-card span {
   flex: 1;

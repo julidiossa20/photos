@@ -569,7 +569,8 @@ export function homeRoutes({ db, scope, error }: Options) {
         const order =
           (
             {
-              meals: 'day,slot,title,id',
+              meals:
+                "day,CASE slot WHEN 'breakfast' THEN 0 WHEN 'lunch' THEN 1 WHEN 'dinner' THEN 2 ELSE 3 END,title,id",
               movements: 'day DESC,id',
               bills: 'due,id',
               events: 'day,title,id',
@@ -626,9 +627,11 @@ export function homeRoutes({ db, scope, error }: Options) {
         }
         const filters: string[] = [];
         if (contextGroups.includes(group)) {
-          if (selected.country)
+          const dashboardBills =
+            selected.view === 'start' && !selected.group && group === 'bills';
+          if (selected.country && !dashboardBills)
             filters.push(`item.country=${bind(selected.country)}`);
-          if (selected.currency)
+          if (selected.currency && !dashboardBills)
             filters.push(`item.currency=${bind(selected.currency)}`);
         }
         if (group === 'transfers' && (selected.country || selected.currency)) {
@@ -660,6 +663,8 @@ export function homeRoutes({ db, scope, error }: Options) {
             `strpos(lower(concat_ws(' ',item.name,item.creditor,item.notes)), lower(${bind(selected.q)}))>0`,
           );
         if (group === 'shopping_items') {
+          if (selected.view === 'start' && !selected.group)
+            filters.push('NOT item.bought');
           if (selected.list)
             filters.push(`item.list_id=${bind(selected.list)}`);
           else if (selected.view === 'shopping')
@@ -727,26 +732,34 @@ export function homeRoutes({ db, scope, error }: Options) {
         selected.country ?? null,
         selected.currency ?? null,
       ];
+      const dashboard = !selected.group && selected.view === 'start';
       const financial =
         !selected.group &&
         ['start', 'money', 'budgets'].includes(selected.view);
-      const summary = financial
+      const summary: {
+        country: string | null;
+        currency: string;
+        month: string;
+        income: string;
+        expenses: string;
+      }[] = financial
         ? await manager.query(
             `WITH periods AS (
           SELECT generate_series($2::date-interval '5 months',$2::date,interval '1 month')::date AS month
         ), currencies AS (
-          SELECT currency FROM home.cashflow WHERE owner_id=$1
+          SELECT country,currency FROM home.cashflow WHERE owner_id=$1
             AND ($3::text IS NULL OR country=$3) AND ($4::text IS NULL OR currency=$4)
           UNION
-          SELECT currency FROM home.budgets WHERE owner_id=$1 AND deleted_at IS NULL
+          SELECT country,currency FROM home.budgets WHERE owner_id=$1 AND deleted_at IS NULL
             AND ($3::text IS NULL OR country=$3) AND ($4::text IS NULL OR currency=$4)
-        ) SELECT to_char(period.month,'YYYY-MM') AS month, currencies.currency,
+        ) SELECT to_char(period.month,'YYYY-MM') AS month, currencies.country,currencies.currency,
           COALESCE(sum(item.amount) FILTER(WHERE kind='income'),0)::text AS income,
           COALESCE(sum(item.amount) FILTER(WHERE kind='expense'),0)::text AS expenses
         FROM periods period CROSS JOIN currencies LEFT JOIN home.cashflow item ON item.owner_id=$1
-          AND item.currency=currencies.currency AND ($3::text IS NULL OR item.country=$3)
+          AND item.currency=currencies.currency AND item.country=currencies.country
           AND item.day>=period.month AND item.day<period.month+interval '1 month'
-        GROUP BY period.month,currencies.currency ORDER BY period.month,currencies.currency`,
+        GROUP BY GROUPING SETS ((period.month,currencies.currency), (period.month,currencies.country,currencies.currency))
+        ORDER BY period.month,currencies.country,currencies.currency`,
             financeParams,
           )
         : [];
@@ -776,9 +789,9 @@ export function homeRoutes({ db, scope, error }: Options) {
         !selected.group && selected.view === 'start'
           ? await manager.query(
               `SELECT
-          (SELECT count(*)::int FROM home.bills WHERE owner_id=$1 AND paid IS NULL AND deleted_at IS NULL AND ($3::text IS NULL OR country=$3) AND ($4::text IS NULL OR currency=$4)) AS pending,
-          (SELECT count(*)::int FROM home.bills WHERE owner_id=$1 AND paid IS NULL AND deleted_at IS NULL AND ($3::text IS NULL OR country=$3) AND ($4::text IS NULL OR currency=$4) AND due<$2::date) AS overdue,
-          (SELECT count(*)::int FROM home.bills WHERE owner_id=$1 AND paid IS NULL AND deleted_at IS NULL AND ($3::text IS NULL OR country=$3) AND ($4::text IS NULL OR currency=$4) AND due BETWEEN $2::date AND $2::date+7) AS upcoming,
+          (SELECT count(*)::int FROM home.bills WHERE owner_id=$1 AND paid IS NULL AND deleted_at IS NULL) AS pending,
+          (SELECT count(*)::int FROM home.bills WHERE owner_id=$1 AND paid IS NULL AND deleted_at IS NULL AND due<$2::date) AS overdue,
+          (SELECT count(*)::int FROM home.bills WHERE owner_id=$1 AND paid IS NULL AND deleted_at IS NULL AND due BETWEEN $2::date AND $2::date+7) AS upcoming,
           (SELECT count(*)::int FROM home.debts item WHERE owner_id=$1 AND deleted_at IS NULL
             AND ($3::text IS NULL OR country=$3) AND ($4::text IS NULL OR currency=$4)
             AND (${remainingSql})>0) AS open_debts,
@@ -792,34 +805,57 @@ export function homeRoutes({ db, scope, error }: Options) {
               ],
             )
           : [];
-      const available = financial
+      const available: {
+        country: string | null;
+        currency: string;
+        amount: string;
+      }[] = financial
         ? await manager.query(
-            `SELECT budget.currency,sum(budget.amount-COALESCE((SELECT sum(item.amount) FROM home.cashflow item
+            `SELECT budget.country,budget.currency,sum(budget.amount-COALESCE((SELECT sum(item.amount) FROM home.cashflow item
           WHERE item.owner_id=$1 AND item.category_id=budget.category_id AND item.currency=budget.currency
             AND item.country=budget.country AND item.kind='expense' AND item.day>=$2::date AND item.day<$2::date+interval '1 month'),0))::text AS amount
           FROM home.budgets budget WHERE owner_id=$1 AND month=$2::date AND deleted_at IS NULL
-            AND ($3::text IS NULL OR country=$3) AND ($4::text IS NULL OR currency=$4) GROUP BY budget.currency`,
+            AND ($3::text IS NULL OR country=$3) AND ($4::text IS NULL OR currency=$4)
+          GROUP BY GROUPING SETS ((budget.currency), (budget.country,budget.currency))`,
             financeParams,
           )
         : [];
-      const balances =
-        !selected.group && selected.view === 'start'
-          ? await householdBalances(manager, [
-              owner,
-              selected.month,
-              selected.country ?? null,
-              selected.currency ?? null,
-            ])
-          : [];
+      const balances = dashboard
+        ? await householdBalances(manager, [
+            owner,
+            selected.month,
+            selected.country ?? null,
+            selected.currency ?? null,
+          ])
+        : [];
       return {
         data: rows,
         nextOffsets,
         attention,
-        summary,
+        summary: summary.flatMap(({ country, ...row }) =>
+          country === null ? [row] : [],
+        ),
         byCategory: categories,
         goalTotals,
-        available,
-        balances,
+        available: available.flatMap(({ country, ...row }) =>
+          country === null ? [row] : [],
+        ),
+        balances: balances.flatMap(({ country, ...row }) =>
+          country === null ? [row] : [],
+        ),
+        ...(dashboard
+          ? {
+              summaryByCountry: summary.filter(
+                (row) =>
+                  row.country !== null &&
+                  row.month === selected.month.slice(0, 7),
+              ),
+              availableByCountry: available.filter(
+                (row) => row.country !== null,
+              ),
+              balancesByCountry: balances.filter((row) => row.country !== null),
+            }
+          : {}),
         currency: settings?.currency ?? 'COP',
       };
     });

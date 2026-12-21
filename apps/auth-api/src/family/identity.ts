@@ -1,3 +1,4 @@
+import type { ApplicationAccessMode } from '@photos/auth';
 import type { FamilyRole } from '@photos/shared';
 import type { DataSource } from 'typeorm';
 import { HttpError } from '@photos/server-core/errors';
@@ -10,6 +11,7 @@ type SessionContext = {
   epoch: string;
   contextId: string;
   target: string | null;
+  targetRole: FamilyRole | null;
   represented: {
     id: string;
     name: string;
@@ -17,6 +19,14 @@ type SessionContext = {
     createdAt: string;
   } | null;
 };
+
+export function applicationAccessMode(
+  context: SessionContext,
+): ApplicationAccessMode {
+  const role = context.target ? context.targetRole : context.role;
+  if (role !== 'administrator') return 'member';
+  return !context.target && context.admin ? 'administrator' : 'profile';
+}
 
 export async function sessionContext(
   db: Pick<DataSource, 'query'>,
@@ -26,7 +36,7 @@ export async function sessionContext(
     `SELECT membership.library_id AS owner, membership.role, session.family_admin_mode AS admin,
         concat(account.authorization_epoch, ':', target.authorization_epoch) AS epoch,
         COALESCE(session.family_context_id::text, md5('photos.family:' || session.id::text)) AS "contextId",
-        session.family_effective_user AS target,
+        session.family_effective_user AS target, represented.role AS "targetRole",
         CASE WHEN represented.accepted AND target.state = 'active' AND NOT target.password_temporary
           AND membership.role = 'administrator' THEN jsonb_build_object(
             'id', target.id, 'name', target.name, 'email', target.email, 'createdAt', target.created_at

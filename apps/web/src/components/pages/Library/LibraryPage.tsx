@@ -72,8 +72,14 @@ const empty: Record<MediaView, [string, string?]> = {
     'Tus favoritos aparecerán aquí',
     'Marca con un corazón las fotos y los vídeos que quieras encontrar fácilmente.',
   ],
-  archive: ['El archivo está vacío'],
-  trash: ['La papelera está vacía'],
+  archive: [
+    'El archivo está vacío',
+    'Los recuerdos archivados aparecerán aquí. Puedes devolverlos a Fotografías cuando quieras.',
+  ],
+  trash: [
+    'La papelera está vacía',
+    'Cuando envíes un recuerdo a la papelera, podrás recuperarlo desde esta vista.',
+  ],
 };
 const filterKeys = Object.keys(mediaSearchFields) as (keyof MediaSearch)[];
 const categories = [

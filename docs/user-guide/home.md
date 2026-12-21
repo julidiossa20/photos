@@ -4,6 +4,15 @@
 
 Home reúne el menú, las compras y las cuentas del hogar. Abre la aplicación desde **Mi espacio familiar** o desde el selector de aplicaciones. Consulta **Mi hogar**, **Finanzas** y **Organización** en escritorio. En móvil, **Más** reúne las opciones que no aparecen en la barra inferior.
 
+## Consultar el inicio y ocultar importes
+
+- En **Hoy en casa** puedes consultar el menú, las compras pendientes, las facturas por pagar y la agenda. Los filtros de **Mis finanzas** mantienen a la vista esas tareas.
+- En **Mis finanzas**, cambia **País**, **Moneda** y **Periodo** para consultar los saldos y el resultado del mes. El saldo acumulado incluye los movimientos anteriores al cierre del periodo. Si tienes euros en Colombia y en España, verás ambos grupos por separado.
+- Pulsa **Ocultar importes** en la cabecera o junto a **Mis finanzas**. Home muestra seis puntos y conserva las monedas, fechas, estados y cantidades de compra. Pulsa **Mostrar importes** para recuperar las cifras. La preferencia se guarda en este navegador para tu cuenta. Cada representación tiene una preferencia independiente de la tuya y de la sesión personal de la otra persona.
+- Puedes escribir y revisar importes al crear o editar un registro. Si usas **Exportar mes en CSV** con los importes ocultos, Home avisa antes de descargar el archivo con los valores reales.
+
+La privacidad protege lo que se ve en pantalla. El acceso a los datos sigue sujeto a los permisos de la sesión. Evita escribir importes privados en nombres o notas que quieras mantener visibles.
+
 ## Guardar una receta y su foto
 
 1. En **Recetas**, pulsa **Añadir** y escribe el nombre y para cuántas personas es la receta.

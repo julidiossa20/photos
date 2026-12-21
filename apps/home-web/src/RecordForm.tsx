@@ -5,6 +5,7 @@ import {
   homeCurrencies,
   ingredientQuantity,
   ingredientUnits,
+  scaleIngredient,
 } from '@photos/shared';
 import { Button } from '@photos/ui/Button';
 import { Feedback } from '@photos/ui/Feedback';
@@ -414,6 +415,7 @@ export function RecordForm({
   currency,
   applications,
   commit,
+  onCancel,
 }: {
   group: Group;
   item?: Partial<Item>;
@@ -422,9 +424,17 @@ export function RecordForm({
   currency: string;
   applications: ApplicationId[];
   commit(change: Record<string, unknown>): Promise<void>;
+  onCancel(): void;
 }) {
-  const [ingredients, setIngredients] = useState<Ingredient[]>(() =>
-    Array.isArray(item?.ingredients) ? (item.ingredients as Ingredient[]) : [],
+  const [ingredients, setIngredients] = useState<
+    (Ingredient & { rowId: string })[]
+  >(() =>
+    Array.isArray(item?.ingredients)
+      ? (item.ingredients as Ingredient[]).map((entry) => ({
+          ...entry,
+          rowId: crypto.randomUUID(),
+        }))
+      : [],
   );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -438,10 +448,10 @@ export function RecordForm({
   const [selectedCurrency, setCurrency] = useState(
     String(item?.currency ?? currency),
   );
-  function updateIngredient(index: number, change: Partial<Ingredient>) {
+  function updateIngredient(rowId: string, change: Partial<Ingredient>) {
     setIngredients((values) =>
-      values.map((entry, offset) =>
-        index === offset ? { ...entry, ...change } : entry,
+      values.map((entry) =>
+        entry.rowId === rowId ? { ...entry, ...change } : entry,
       ),
     );
   }
@@ -453,7 +463,7 @@ export function RecordForm({
     setError('');
     setFieldErrors({});
     setBusy(true);
-    const ingredientRows: number[] = [];
+    const ingredientRows: string[] = [];
     try {
       const change: Record<string, unknown> = {};
       for (const spec of fields[group]) {
@@ -462,22 +472,22 @@ export function RecordForm({
           if (value) change[spec.key] = value === 'clear' ? null : value;
         } else if (spec.type === 'check') change[spec.key] = form.has(spec.key);
         else if (spec.type === 'ingredients')
-          change.ingredients = ingredients.flatMap((entry, index) => {
+          change.ingredients = ingredients.flatMap(({ rowId, ...entry }) => {
             if (!entry.name.trim()) {
               if (entry.quantity || entry.unit || entry.category)
                 throw new FieldError(
-                  `ingredient-name-${index}`,
+                  `ingredient-name-${rowId}`,
                   'Escribe el nombre del ingrediente.',
                 );
               return [];
             }
             try {
               const quantity = ingredientQuantity(entry.quantity ?? '');
-              ingredientRows.push(index);
+              ingredientRows.push(rowId);
               return [{ ...entry, quantity }];
             } catch (failure) {
               throw new FieldError(
-                `ingredient-quantity-${index}`,
+                `ingredient-quantity-${rowId}`,
                 message(failure),
               );
             }
@@ -581,43 +591,45 @@ export function RecordForm({
     if (spec.type === 'ingredients')
       return (
         <fieldset key={spec.key} className="home-ingredients">
-          <legend>Ingredientes</legend>
-          {ingredients.map((entry, index) => (
-            <div className="home-ingredient" key={index}>
+          <legend>
+            Ingredientes{ingredients.length ? ` · ${ingredients.length}` : ''}
+          </legend>
+          {ingredients.map((entry) => (
+            <div className="home-ingredient" key={entry.rowId}>
               <InputField
-                name={`ingredient-name-${index}`}
+                name={`ingredient-name-${entry.rowId}`}
                 label="Ingrediente"
-                error={fieldErrors[`ingredient-name-${index}`]}
+                error={fieldErrors[`ingredient-name-${entry.rowId}`]}
                 list="recipe-ingredient-suggestions"
                 help="Escribe el nombre de lo que vas a usar, por ejemplo, Arroz o Huevo."
                 value={entry.name}
                 onChange={(event) =>
-                  updateIngredient(index, {
+                  updateIngredient(entry.rowId, {
                     name: event.currentTarget.value,
                   })
                 }
               />
               <InputField
-                name={`ingredient-quantity-${index}`}
+                name={`ingredient-quantity-${entry.rowId}`}
                 label="Cantidad"
-                error={fieldErrors[`ingredient-quantity-${index}`]}
+                error={fieldErrors[`ingredient-quantity-${entry.rowId}`]}
                 help="Escribe solo el número que usas para todas las raciones, por ejemplo, 320 de arroz. Puedes escribir 0,5 o dejarlo vacío si es al gusto."
                 inputMode="decimal"
                 value={entry.quantity ?? ''}
                 onChange={(event) =>
-                  updateIngredient(index, {
+                  updateIngredient(entry.rowId, {
                     quantity: event.currentTarget.value || null,
                   })
                 }
               />
               <SelectField
-                name={`ingredient-unit-${index}`}
+                name={`ingredient-unit-${entry.rowId}`}
                 label="Unidad"
-                error={fieldErrors[`ingredient-unit-${index}`]}
+                error={fieldErrors[`ingredient-unit-${entry.rowId}`]}
                 help="Indica cómo mides la cantidad. Usa g para gramos, cucharada para aceite o unidad para huevos."
                 value={entry.unit}
                 onChange={(event) =>
-                  updateIngredient(index, {
+                  updateIngredient(entry.rowId, {
                     unit: event.currentTarget.value,
                   })
                 }
@@ -632,14 +644,14 @@ export function RecordForm({
                 ))}
               </SelectField>
               <InputField
-                name={`ingredient-category-${index}`}
+                name={`ingredient-category-${entry.rowId}`}
                 label="Sección"
-                error={fieldErrors[`ingredient-category-${index}`]}
+                error={fieldErrors[`ingredient-category-${entry.rowId}`]}
                 list="recipe-category-suggestions"
                 help="Indica dónde buscarlo al hacer la compra. Por ejemplo, Despensa para el arroz y Huevos y lácteos para los huevos. Es opcional."
                 value={entry.category}
                 onChange={(event) =>
-                  updateIngredient(index, {
+                  updateIngredient(entry.rowId, {
                     category: event.currentTarget.value,
                   })
                 }
@@ -647,11 +659,12 @@ export function RecordForm({
               <Button
                 type="button"
                 variant="subtle"
-                onClick={() =>
+                onClick={() => {
+                  setDirty(true);
                   setIngredients((items) =>
-                    items.filter((_, position) => position !== index),
-                  )
-                }
+                    items.filter(({ rowId }) => rowId !== entry.rowId),
+                  );
+                }}
               >
                 Retirar ingrediente
               </Button>
@@ -691,12 +704,19 @@ export function RecordForm({
           <Button
             type="button"
             variant="secondary"
-            onClick={() =>
+            onClick={() => {
+              setDirty(true);
               setIngredients((items) => [
                 ...items,
-                { name: '', quantity: null, unit: '', category: '' },
-              ])
-            }
+                {
+                  rowId: crypto.randomUUID(),
+                  name: '',
+                  quantity: null,
+                  unit: '',
+                  category: '',
+                },
+              ]);
+            }}
           >
             Añadir ingrediente
           </Button>
@@ -896,11 +916,17 @@ export function RecordForm({
               {ingredients.some(({ name }) => name.trim()) && (
                 <details>
                   <summary>Vista previa por raciones</summary>
+                  <p>
+                    Las cantidades originales son para{' '}
+                    {recipeServings || 'las raciones indicadas'}. Cambia las
+                    raciones para ver el ajuste de cada ingrediente.
+                  </p>
                   <InputField
                     name="preview-servings"
                     data-preview-input
                     label="Raciones de la vista previa"
-                    type="number"
+                    inputMode="numeric"
+                    maxLength={4}
                     value={previewServings}
                     onChange={(event) =>
                       setPreviewServings(event.currentTarget.value)
@@ -909,7 +935,7 @@ export function RecordForm({
                   <ul>
                     {ingredients
                       .filter(({ name }) => name.trim())
-                      .map((entry, index) => {
+                      .map((entry) => {
                         let scaled = 'Al gusto';
                         try {
                           const amount = ingredientQuantity(
@@ -917,15 +943,17 @@ export function RecordForm({
                           );
                           if (
                             amount &&
-                            Number(recipeServings) > 0 &&
-                            Number(previewServings) > 0
+                            /^(?:[1-9]\d{0,2}|1000)$/.test(recipeServings) &&
+                            /^(?:[1-9]\d{0,2}|1000)$/.test(previewServings)
                           )
-                            scaled = `${new Intl.NumberFormat('es', { maximumFractionDigits: 3 }).format((Number(amount) * Number(previewServings)) / Number(recipeServings))} ${entry.unit}`;
+                            scaled =
+                              `${scaleIngredient(amount, Number(recipeServings), Number(previewServings))} ${entry.unit}`.trim();
+                          else if (amount) scaled = 'Indica raciones válidas';
                         } catch {
                           scaled = 'Revisa la cantidad';
                         }
                         return (
-                          <li key={index}>
+                          <li key={entry.rowId}>
                             {entry.name} · {scaled}
                           </li>
                         );
@@ -1004,7 +1032,23 @@ export function RecordForm({
       )}
       {error && <Feedback error>{error}</Feedback>}
       <div className="home-form-save">
-        <Button disabled={busy}>Guardar</Button>
+        <Button
+          type="button"
+          variant="subtle"
+          disabled={busy}
+          onClick={() => {
+            if (
+              !dirty ||
+              window.confirm(
+                'Hay cambios sin guardar. ¿Quieres cerrar el formulario?',
+              )
+            )
+              onCancel();
+          }}
+        >
+          Cancelar
+        </Button>
+        <Button disabled={busy}>{busy ? 'Guardando…' : 'Guardar'}</Button>
       </div>
     </form>
   );
