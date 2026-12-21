@@ -1,11 +1,11 @@
 :root {
   color-scheme: light;
-  --background: #f7f9f8;
-  --surface: #fff;
-  --surface-secondary: #f0f4f2;
-  --surface-hover: #eaf0ed;
-  --text-primary: #182522;
-  --text-secondary: #63736c;
+  --background: #f5f7f3;
+  --surface: #fefffc;
+  --surface-secondary: #eaf1e9;
+  --surface-hover: #e2ede4;
+  --text-primary: #16261d;
+  --text-secondary: #4a6053;
   --text-disabled: #89968f;
   --border: #e0e7e3;
   --border-strong: #c7d3cc;
@@ -25,7 +25,7 @@
   --viewer-controls: #f5f7f6;
   --viewer-overlay: rgb(0 0 0 / 55%);
   --frame-ink: #fff;
-  --radius: 12px;
+  --radius: 16px;
   --radius-small: 8px;
   --control-height: 44px;
   --control-border: #7a8c82;
@@ -39,6 +39,8 @@
   --space-10: 40px;
   --space-12: 48px;
   --shadow: 0 8px 26px rgb(0 0 0 / 8%);
+  --shadow-card: 0 8px 24px rgb(21 54 34 / 6%);
+  --ease-ui: 160ms ease;
   --ink: var(--text-primary);
   --muted: var(--text-secondary);
   --accent: var(--primary);
@@ -57,12 +59,12 @@
 }
 :root[data-theme='dark'] {
   color-scheme: dark;
-  --background: #101714;
-  --surface: #19231f;
-  --surface-secondary: #202d27;
-  --surface-hover: #293a31;
+  --background: #111b15;
+  --surface: #18281f;
+  --surface-secondary: #203529;
+  --surface-hover: #294438;
   --text-primary: #e8f0ec;
-  --text-secondary: #a3b4ac;
+  --text-secondary: #b5c8bb;
   --text-disabled: #788a80;
   --border: #303e37;
   --border-strong: #45574c;
@@ -80,6 +82,7 @@
   --danger-subtle: #41252b;
   --overlay: rgb(0 0 0 / 68%);
   --shadow: 0 8px 26px rgb(0 0 0 / 25%);
+  --shadow-card: 0 8px 24px rgb(0 0 0 / 13%);
 }
 *,
 *::before,
@@ -102,8 +105,8 @@ h3 {
   line-height: 1.25;
 }
 h1 {
-  font-size: 24px;
-  letter-spacing: -0.025em;
+  font-size: clamp(1.45rem, 3vw, 2.15rem);
+  letter-spacing: -0.035em;
 }
 h2 {
   font-size: 18px;
@@ -114,6 +117,17 @@ p {
 a {
   color: var(--primary);
   text-underline-offset: 0.2em;
+}
+:where(button, a, input, select, textarea) {
+  transition:
+    background-color var(--ease-ui),
+    border-color var(--ease-ui),
+    color var(--ease-ui);
+}
+@media (prefers-reduced-motion: reduce) {
+  :where(button, a, input, select, textarea) {
+    transition: none;
+  }
 }
 :focus-visible {
   outline: 2px solid var(--focus);
@@ -215,6 +229,6 @@ main:focus {
 }
 @media (max-width: 767px) {
   h1 {
-    font-size: 22px;
+    font-size: clamp(1.4rem, 5vw, 1.8rem);
   }
 }

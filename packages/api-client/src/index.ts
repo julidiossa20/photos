@@ -433,6 +433,7 @@ export function createApi({
           createdAt: string;
           actor: string | null;
           target: string | null;
+          targetId?: string | null;
         }[];
       }>('/family/accounts', {}, signal),
     setFamilyRegistration: (enabled: boolean) =>

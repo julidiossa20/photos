@@ -3,6 +3,7 @@
   border: 1px solid var(--border);
   border-radius: var(--radius);
   min-inline-size: 0;
+  box-shadow: var(--shadow-card);
   padding: var(--panel-padding, clamp(1rem, 3vw, 1.5rem));
 }
 .panel > :first-child {

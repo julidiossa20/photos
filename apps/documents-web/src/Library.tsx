@@ -10,6 +10,7 @@ import { Icon, type IconName } from '@photos/ui/Icon';
 import { InputField } from '@photos/ui/InputField';
 import { Pagination } from '@photos/ui/Pagination';
 import { Panel } from '@photos/ui/Panel';
+import { NavigationGroup } from '@photos/ui/WorkspaceNav';
 import { type FormEvent, useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { api, json, message } from './api';
@@ -164,29 +165,64 @@ export function Library({
       navigation.find(([key]) => key === view)?.[1] ??
       'Documentos');
   const list = page?.items ?? [];
+  const expandedFolders = new Set(ancestors.map(({ id }) => id));
+  function folderLinks(parent: string | null, depth = 0) {
+    return folders
+      .filter((folder) => (folder.parentId ?? null) === parent)
+      .map((folder) => (
+        <li key={folder.id}>
+          <Link
+            to={`/?folder=${folder.id}`}
+            aria-current={
+              folder.id === current && view === 'library' ? 'page' : undefined
+            }
+          >
+            <Icon name="folder" /> <span>{folder.name}</span>
+          </Link>
+          {depth < 11 && expandedFolders.has(folder.id) && (
+            <ul>{folderLinks(folder.id, depth + 1)}</ul>
+          )}
+        </li>
+      ));
+  }
   return (
     <div className="documents-layout">
       <nav className="documents-sidebar" aria-label="Biblioteca documental">
-        {navigation
-          .filter(([key]) =>
-            admin
-              ? key !== 'contributions'
-              : !['trash', 'review', 'removals'].includes(key),
-          )
-          .map(([key, title, icon]) => (
-            <Link
-              to={key === 'library' ? '/' : `/?view=${key}`}
-              aria-current={key === view ? 'page' : undefined}
-              key={key}
-            >
-              <Icon name={icon} />
-              {title}
-            </Link>
-          ))}
-        <a href="/auth/help?section=documents">
-          <Icon name="help" />
-          Ayuda de Documents
-        </a>
+        <NavigationGroup label="Documentos">
+          {navigation
+            .filter(([key]) =>
+              admin
+                ? key !== 'contributions'
+                : !['trash', 'review', 'removals'].includes(key),
+            )
+            .map(([key, title, icon]) => (
+              <Link
+                to={key === 'library' ? '/' : `/?view=${key}`}
+                aria-current={
+                  key === view && (key !== 'library' || !current)
+                    ? 'page'
+                    : undefined
+                }
+                key={key}
+              >
+                <Icon name={icon} />
+                {title}
+              </Link>
+            ))}
+        </NavigationGroup>
+        {folders.length > 0 && (
+          <div className="documents-folder-nav">
+            <NavigationGroup label="Carpetas">
+              <ul>{folderLinks(null)}</ul>
+            </NavigationGroup>
+          </div>
+        )}
+        <NavigationGroup label="Recursos">
+          <a href="/auth/help?section=documents">
+            <Icon name="help" />
+            Ayuda de Documents
+          </a>
+        </NavigationGroup>
       </nav>
       <main className="documents-main" id="documents-main">
         <nav className="documents-breadcrumbs" aria-label="Ruta de la carpeta">
@@ -471,7 +507,7 @@ export function Library({
                           name={
                             item.mime.startsWith('image/')
                               ? 'photos'
-                              : 'archive'
+                              : 'document'
                           }
                         />
                         <small>{format(item)}</small>
@@ -485,6 +521,13 @@ export function Library({
                     </small>
                     {item.snippet && (
                       <span className="documents-snippet">{item.snippet}</span>
+                    )}
+                    {(item.processing === 'pending' ||
+                      item.processing === 'queued') && (
+                      <small>Preparando la vista previa y la búsqueda</small>
+                    )}
+                    {item.processing === 'failed' && (
+                      <small>Vista previa no disponible</small>
                     )}
                   </span>
                 </Link>

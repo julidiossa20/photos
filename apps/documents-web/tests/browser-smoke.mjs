@@ -2,10 +2,13 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { delimiter } from 'node:path';
 import { chromium } from 'playwright';
+import { jpeg } from '../../api/tests/fixtures/jpeg.ts';
 
 const origin = process.env.PHOTOS_BROWSER_ORIGIN;
 const email = process.env.PHOTOS_BROWSER_ADMIN_EMAIL;
 const password = process.env.PHOTOS_BROWSER_ADMIN_PASSWORD;
+const vite =
+  process.env.PHOTOS_BROWSER_VITE === '1' || origin === 'http://localhost:5173';
 const realRecipeImages = (process.env.PHOTOS_BROWSER_RECIPE_IMAGES ?? '')
   .split(delimiter)
   .filter(Boolean);
@@ -55,16 +58,89 @@ const api = async (method, path, data) => {
   );
   return response.status() === 204 ? undefined : await response.json();
 };
+async function leaveRoomForRequests() {
+  const response = await context.request.head('/api/v1/ready');
+  const rate = /"300-in-1min"; r=(\d+); t=(\d+)/.exec(
+    response.headers().ratelimit ?? '',
+  );
+  if (rate && Number(rate[1]) < 90) {
+    await new Promise((resolve) =>
+      setTimeout(resolve, Number(rate[2]) * 1000 + 300),
+    );
+  }
+}
 try {
   const account = { email, password };
   await api('POST', '/auth/web/register', {
     ...account,
     name: 'Cuenta sintética',
   });
-  await api('POST', '/auth/web/login', account);
+  await page.goto('/auth/');
+  await page.getByLabel('Correo electrónico').fill(email);
+  await page.getByLabel('Contraseña', { exact: true }).fill(password);
+  await page.getByRole('button', { name: 'Entrar', exact: true }).click();
+  await page
+    .getByRole('heading', { name: 'Aplicaciones', exact: true })
+    .waitFor();
   await api('PATCH', '/family/mode', { admin: true });
   const ready = await api('GET', '/ready');
   assert.equal(ready.status, 'ready');
+  await page.goto('/auth/');
+  await page
+    .getByRole('heading', { name: 'Aplicaciones', exact: true })
+    .waitFor();
+  for (const app of ['Photos', 'Documents', 'Home']) {
+    const tile = page.locator('.auth-application').filter({ hasText: app });
+    await tile.waitFor();
+    assert(
+      await tile.locator('img').evaluate(async (image) => {
+        await image.decode();
+        return image.naturalWidth > 0;
+      }),
+    );
+  }
+  const photoName = `Recuerdo sintético ${randomUUID().slice(-8)}`;
+  const photoIdentifier = Buffer.from(photoName);
+  const photoBytes = Buffer.concat([
+    jpeg.subarray(0, 2),
+    Buffer.from([0xff, 0xfe, 0, photoIdentifier.length + 2]),
+    photoIdentifier,
+    jpeg.subarray(2),
+  ]);
+  await page.goto('/library/manage#upload');
+  await page.getByLabel('Seleccionar archivos', { exact: true }).setInputFiles({
+    name: `${photoName}.jpg`,
+    mimeType: 'image/jpeg',
+    buffer: photoBytes,
+  });
+  await page
+    .getByRole('button', { name: 'Analizar archivos', exact: true })
+    .click();
+  const uploaded = page.waitForResponse(
+    (response) =>
+      response.request().method() === 'POST' &&
+      /^\/api\/v1\/takeout\/folder\/[^/]+\/confirm$/.test(
+        new URL(response.url()).pathname,
+      ),
+  );
+  await page
+    .getByRole('button', { name: 'Iniciar importación', exact: true })
+    .click();
+  const photoResponse = await uploaded;
+  assert(photoResponse.ok(), await photoResponse.text());
+  let photoId;
+  for (let attempt = 0; attempt < 30 && !photoId; attempt++) {
+    const list = await api('GET', `/media?q=${encodeURIComponent(photoName)}`);
+    photoId = list.items[0]?.id;
+    if (!photoId) await new Promise((resolve) => setTimeout(resolve, 750));
+  }
+  assert(photoId, 'La fotografía importada debe aparecer en la biblioteca.');
+  await page.goto(`/library/${photoId}`);
+  const original = await context.request.get(
+    `/api/v1/media/${photoId}/original`,
+  );
+  assert.equal(original.status(), 200);
+  assert.deepEqual(await original.body(), photoBytes);
   await page.goto('/library');
   await page.getByLabel('Cambiar aplicación').click();
   await page.getByRole('link', { name: 'Documents', exact: true }).click();
@@ -75,7 +151,10 @@ try {
   await page.getByRole('button', { name: 'Carpeta', exact: true }).click();
   await page.getByRole('dialog').getByLabel('Nombre').fill(title);
   await page.getByRole('button', { name: 'Guardar', exact: true }).click();
-  await page.getByRole('link', { name: title }).click();
+  await page
+    .locator('#documents-main')
+    .getByRole('link', { name: title })
+    .click();
   await page.waitForURL(/folder=/);
   await page.getByRole('button', { name: 'Subir', exact: true }).click();
   await page.getByLabel('Elegir archivos').setInputFiles([
@@ -102,14 +181,91 @@ try {
   assert.equal(file.suggestedFilename(), 'Factura de electricidad.txt');
   await page.getByRole('button', { name: 'Añadir a Favoritos' }).click();
   await page.getByRole('button', { name: 'Quitar de Favoritos' }).waitFor();
+  const memberEmail = `familiar-${randomUUID().slice(-8)}@example.test`;
+  const memberName = `Familiar de prueba ${memberEmail.slice(9, 17)}`;
+  await api('POST', '/auth/web/register', {
+    email: memberEmail,
+    name: memberName,
+    password: `Prueba-aislada-${randomUUID()}`,
+  });
+  await page.goto('/auth/?view=accounts&filter=pending');
+  await page.getByRole('link', { name: new RegExp(memberName) }).click();
+  await page.getByRole('button', { name: 'Aprobar', exact: true }).click();
+  const accessToDocuments = page.getByRole('checkbox', { name: /Documents/ });
+  await accessToDocuments.click();
+  await page
+    .getByRole('checkbox', { name: /Documents/, checked: true })
+    .waitFor();
+  const permissionButton = page.getByRole('button', {
+    name: 'Administrar carpetas de Documents',
+  });
+  await permissionButton.click();
+  const permissionDialog = page.getByRole('dialog');
+  await permissionDialog
+    .getByRole('group', { name: new RegExp(title) })
+    .getByRole('radio', { name: 'Consultar' })
+    .check();
+  await permissionDialog.getByRole('button', { name: /Guardar/ }).click();
+  await permissionDialog
+    .getByText('Permisos guardados.', { exact: true })
+    .waitFor();
+  await permissionDialog
+    .getByRole('button', { name: 'Cerrar diálogo', exact: true })
+    .click();
+  await page.getByRole('button', { name: 'Representar', exact: true }).click();
+  await page
+    .getByRole('complementary', { name: 'Representación activa' })
+    .waitFor();
+  assert.equal(
+    await page.locator('.auth-application').filter({ hasText: 'Home' }).count(),
+    0,
+  );
+  const { contextId } = await api('GET', '/family');
+  const representedHeaders = { ...headers, 'X-Photos-Context': contextId };
+  for (const path of ['/home', '/media/storage']) {
+    assert.equal(
+      (
+        await context.request.get(`/api/v1${path}`, {
+          headers: representedHeaders,
+        })
+      ).status(),
+      403,
+    );
+  }
+  await page
+    .locator('.auth-application')
+    .filter({ hasText: 'Documents' })
+    .click();
+  await page
+    .getByRole('complementary', { name: 'Representación activa' })
+    .waitFor();
+  await page
+    .locator('#documents-main')
+    .getByRole('link', { name: title })
+    .waitFor();
+  await page.getByRole('button', { name: 'Volver a mi cuenta' }).click();
+  await page
+    .getByRole('complementary', { name: 'Representación activa' })
+    .waitFor({ state: 'hidden' });
+  await api('PATCH', '/family/mode', { admin: true });
+  await page.goto('/library/storage');
+  await page
+    .getByRole('heading', { name: 'Almacenamiento', exact: true })
+    .waitFor();
+  await page
+    .getByText('Originales compartidos por Photos y Documents', { exact: true })
+    .waitFor();
+  await page.goto('/library/control?tarea=aportaciones');
+  await page.getByRole('heading', { name: 'Revisión familiar' }).waitFor();
   for (const [width, height] of [
     [1440, 900],
     [768, 1024],
-    [430, 932],
+    [1024, 768],
     [390, 844],
     [375, 812],
     [320, 720],
   ]) {
+    await leaveRoomForRequests();
     await page.setViewportSize({ width, height });
     for (const color of ['light', 'dark']) {
       await page.evaluate(
@@ -150,7 +306,7 @@ try {
         `Desbordamiento Photos ${width} ${color}`,
       );
       await page.goto('/auth/');
-      await page.getByText('Mi cuenta', { exact: true }).click();
+      await page.getByLabel('Opciones de cuenta').click();
       await page.getByRole('link', { name: 'Perfil', exact: true }).waitFor();
       assert(
         await page.evaluate(
@@ -196,7 +352,10 @@ try {
     .getByRole('heading', { name: 'Subir e importar documentos' })
     .waitFor();
   await page.getByRole('link', { name: 'Aplicaciones', exact: true }).click();
-  await page.getByRole('link', { name: /^Home/ }).click();
+  await page
+    .getByRole('heading', { name: 'Aplicaciones', exact: true })
+    .waitFor();
+  await page.locator('.auth-application[href="/home/"]').click();
   const homeNavigation = page.getByRole('navigation', { name: 'Home' });
   const mobile = page.getByRole('navigation', { name: 'Home móvil' });
   await mobile.getByText('Más', { exact: true }).click();
@@ -347,6 +506,7 @@ try {
   await page
     .getByRole('heading', { name: 'Guardar una receta y su foto' })
     .waitFor();
+  await leaveRoomForRequests();
   const suffix = randomUUID().slice(-5);
   const financialCard = (title) =>
     page
@@ -496,6 +656,7 @@ try {
     await page.getByRole('heading', { name: 'Aprende con un ejemplo' }).count(),
     0,
   );
+  await leaveRoomForRequests();
   for (const article of ['authentication', 'documents', 'home']) {
     await page.goto(`/auth/help/${article}`);
     const progress = page.getByRole('progressbar').first();
@@ -531,13 +692,13 @@ try {
       ),
     );
   }
-  if (origin === 'http://localhost:5173') {
+  if (vite) {
     const cookies = await context.cookies();
     assert(
       cookies.some(
         ({ name, domain, httpOnly, sameSite }) =>
           name === 'photos_access' &&
-          domain === 'localhost' &&
+          domain === address.hostname &&
           httpOnly &&
           sameSite === 'Strict',
       ),
@@ -551,7 +712,7 @@ try {
       '/auth/help/documents?from=bookmark',
     );
     const sockets = ['', '/auth', '/documents', '/home'].map(
-      (base) => `ws://localhost:5173${base}/__vite_hmr`,
+      (base) => `ws://${address.host}${base}/__vite_hmr`,
     );
     assert.deepEqual([...webSockets].sort(), sockets.sort());
   }

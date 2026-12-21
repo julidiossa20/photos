@@ -16,6 +16,8 @@ Para guardar facturas de varios años, elige la carpeta que contiene todos los a
 
 ## Organizar documentos
 
+En escritorio, el menú lateral muestra las carpetas principales y abre la rama que estás consultando. Sobre la lista aparece la ruta completa. En móvil, abre las carpetas desde sus tarjetas y usa la ruta para volver al nivel anterior.
+
 Pulsa **Carpeta** desde Documentos para crear una carpeta principal, o desde una carpeta existente para crear una subcarpeta. Usa la ruta superior para volver al nivel anterior. Abre un documento y elige **Editar datos y destino** para cambiar su nombre, descripción, fecha, etiquetas o ubicación. Usa la selección múltiple para mover o archivar varios documentos.
 
 Pulsa **Añadir a Favoritos** para volver a encontrar un documento desde **Favoritos**. Usa **Archivo** para guardar documentos fuera de la vista principal. El administrador puede mover documentos a **Papelera** y restaurarlos. Los miembros pueden solicitar la retirada de un documento que ven.

@@ -299,7 +299,7 @@ export function familyRoutes(
         );
         const history = await manager.query(
           `SELECT history.id, history.action, history.created_at AS "createdAt",
-           actor.name AS actor, target.name AS target
+           actor.name AS actor, target.name AS target, history.target_id AS "targetId"
           FROM family_admin_history history
           LEFT JOIN users actor ON actor.id = history.actor_id LEFT JOIN users target ON target.id = history.target_id
           WHERE library_id = $1 ORDER BY history.id DESC LIMIT 50`,

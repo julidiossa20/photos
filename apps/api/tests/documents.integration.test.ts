@@ -261,6 +261,20 @@ it.skipIf(!url)(
       expect((await admin.agent.get(recipeImage).expect(200)).body).toEqual(
         jpeg,
       );
+      await createHome('meals', {
+        day: '2026-01-19',
+        slot: 'dinner',
+        recipe_id: recipeId,
+        title: 'Arroz para cenar',
+        servings: 2,
+      });
+      const recipeDashboard = await admin.agent
+        .get(home)
+        .query({ view: 'start', today: '2026-01-19' })
+        .expect(200);
+      expect(recipeDashboard.body.data.recipes).toEqual([
+        expect.objectContaining({ id: recipeId, has_image: true }),
+      ]);
       const cop = { currency: 'COP', country: 'CO' };
       const eur = { currency: 'EUR', country: 'ES' };
       const colombia = await createHome('accounts', {
@@ -644,11 +658,42 @@ it.skipIf(!url)(
         await upload(admin.agent, 'copia.txt', bytes).expect(201)
       ).body.id;
       expect(duplicate).not.toBe(document);
+      const inventory = (
+        await admin.agent.get(`${prefix}/media/storage`).expect(200)
+      ).body;
+      expect(inventory.documents).toEqual({
+        count: 2,
+        bytes: bytes.length + Buffer.byteLength('Otro contenido'),
+      });
+      expect(inventory.inventory.registered).toEqual(inventory.documents);
+      expect(inventory.inventory.recipeImages).toEqual({
+        count: 1,
+        bytes: jpeg.toString('base64').length,
+      });
+      await member.agent.get(`${prefix}/media/storage`).expect(403);
       expect(
         await db.query(
           'SELECT count(*)::int AS count FROM public.media_objects',
         ),
       ).toEqual([{ count: 2 }]);
+      await admin.agent
+        .post(`${prefix}/media/upload`)
+        .set(headers)
+        .set('X-Photos-Filename', 'compartida.jpg')
+        .set('X-Photos-Upload-Id', randomUUID())
+        .type('application/octet-stream')
+        .send(jpeg)
+        .expect(201);
+      await upload(admin.agent, 'compartida.jpg', jpeg).expect(201);
+      const sharedInventory = (
+        await admin.agent.get(`${prefix}/media/storage`).expect(200)
+      ).body.inventory;
+      expect(sharedInventory.shared).toEqual({ count: 1, bytes: jpeg.length });
+      expect(sharedInventory.photos).toEqual({ count: 0, bytes: 0 });
+      expect(sharedInventory.registered).toEqual({
+        count: 3,
+        bytes: inventory.documents.bytes + jpeg.length,
+      });
       const download = (agent: typeof admin.agent, id: string) =>
         agent.get(`${documents}/${id}/original`);
       const response = await download(member.agent, document)

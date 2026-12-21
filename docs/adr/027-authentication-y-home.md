@@ -14,6 +14,10 @@ PostgreSQL conserva usuarios, sesiones, biblioteca familiar y catálogos histór
 
 Home utiliza un esquema propio, una fila de hogar por biblioteca familiar y unidades monetarias menores enteras. Registrar un pago actualiza la factura y registra un único movimiento asociado en la misma transacción. Las referencias a Documents y Photos se validan en su catálogo original. La lectura omite el identificador de una referencia que la cuenta efectiva no puede abrir.
 
+El portal web reúne aplicaciones, cuenta, ayuda y administración global. Reutiliza el servicio de permisos familiares y el inventario de medios con los mismos controles del servidor. Vite y Nginx redirigen las rutas web históricas de perfil y administración. Photos mantiene los componentes históricos para Android y ofrece la revisión fotográfica en `/library/moderation`. Documents y Home conservan sus propios flujos.
+
+El inventario agrupa los originales físicos por registro de `media_objects`, con un grupo para los compartidos entre Photos y Documents. La medición de vistas previas usa el volumen de originales. El contenido almacenado para las fotos de recetas se informa por separado. Las tareas de mantenimiento y recuperación conservan los procedimientos de consola.
+
 ## Consecuencias
 
 La copia coordinada de PostgreSQL y el volumen conserva las cuentas, las asignaciones, los catálogos y los datos del hogar. Home referencia originales existentes y la actualización conserva las rutas públicas utilizadas por Photos. Las migraciones nuevas y la integración quedan para validación posterior. [Fase 13](../evolution/phase-13-home.md) · [Respaldo](../backup.md)

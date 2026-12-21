@@ -31,7 +31,7 @@ export function AppSwitcher({
             {label}
           </a>
         ))}
-        <a href="/auth/">Authentication</a>
+        <a href="/auth/">Mi espacio familiar</a>
       </nav>
     </details>
   );

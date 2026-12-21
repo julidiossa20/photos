@@ -1,0 +1,45 @@
+.rail {
+  display: grid;
+  align-content: start;
+  gap: var(--space-4);
+  min-inline-size: 0;
+  padding: var(--space-4);
+  background: var(--surface);
+}
+.group + .group {
+  padding-block-start: var(--space-4);
+  border-block-start: 1px solid var(--border);
+}
+.label {
+  margin: 0 var(--space-2) var(--space-2);
+  font-size: 0.75rem;
+  font-weight: 650;
+  letter-spacing: 0.045em;
+  text-transform: uppercase;
+}
+.items {
+  display: grid;
+  gap: var(--space-1);
+}
+.items a {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-block-size: 44px;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-small);
+  color: var(--text-secondary);
+  text-decoration: none;
+}
+.items a svg {
+  flex: 0 0 auto;
+}
+.items a:hover {
+  background: var(--surface-hover);
+  color: var(--text-primary);
+}
+.items a[aria-current='page'] {
+  background: var(--primary-subtle);
+  color: var(--on-primary-subtle);
+  font-weight: 650;
+}

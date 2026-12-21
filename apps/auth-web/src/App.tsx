@@ -1,7 +1,5 @@
-import { ApiError, createApi } from '@photos/api-client';
+import { ApiError } from '@photos/api-client';
 import {
-  API_PREFIX,
-  type ApplicationAccount,
   applicationDetails,
   applicationIds,
   type FamilyStatus,
@@ -20,7 +18,9 @@ import { Icon } from '@photos/ui/Icon';
 import { InputField } from '@photos/ui/InputField';
 import { Panel } from '@photos/ui/Panel';
 import { PasswordChangeForm } from '@photos/ui/PasswordChangeForm';
+import { RepresentationBanner } from '@photos/ui/RepresentationBanner';
 import { useAppearance } from '@photos/ui/useAppearance';
+import { NavigationGroup, WorkspaceRail } from '@photos/ui/WorkspaceNav';
 import {
   type FormEvent,
   lazy,
@@ -36,12 +36,11 @@ import {
   useLocation,
   useSearchParams,
 } from 'react-router-dom';
+import { ControlCenter } from './ControlCenter';
+import { api, errorMessage } from './client';
 
 const HelpPage = lazy(() => import('./help/HelpPage'));
 
-const api = createApi({ baseUrl: API_PREFIX, auth: { kind: 'web' } });
-const errorMessage = (cause: unknown) =>
-  cause instanceof Error ? cause.message : 'La operación no pudo completarse.';
 const contextEvent = 'photos-family-context-change';
 
 function AccessForm({
@@ -115,360 +114,72 @@ function AccessForm({
     }
   }
   return (
-    <Panel className="auth-entry">
-      <h1>{register ? 'Solicitar una cuenta' : 'Iniciar sesión'}</h1>
-      <form className="auth-fields" onSubmit={(event) => void submit(event)}>
-        {register && (
-          <InputField
-            name="name"
-            label="Nombre"
-            error={fieldErrors.name}
-            required
-            minLength={2}
-            maxLength={80}
-            autoComplete="name"
-          />
-        )}
-        <InputField
-          name="email"
-          label="Correo electrónico"
-          error={fieldErrors.email}
-          type="email"
-          autoComplete="username"
-          required
-        />
-        <InputField
-          name="password"
-          label="Contraseña"
-          error={fieldErrors.password}
-          type={show ? 'text' : 'password'}
-          required
-          maxLength={128}
-          minLength={register ? 4 : 1}
-          autoComplete={register ? 'new-password' : 'current-password'}
-        />
-        <label className="auth-check">
-          <input
-            type="checkbox"
-            checked={show}
-            onChange={(event) => setShow(event.currentTarget.checked)}
-          />{' '}
-          Mostrar contraseña
-        </label>
-        {error && <Feedback error>{error}</Feedback>}
-        {notice && <Feedback>{notice}</Feedback>}
-        <Button disabled={busy}>
-          {register ? 'Enviar solicitud' : 'Entrar'}
-        </Button>
-      </form>
-      <Link to={register ? '/' : '/?view=register'}>
-        {register ? 'Volver a iniciar sesión' : 'Solicitar acceso'}
-      </Link>
-      {!register && (
-        <details>
-          <summary>¿Olvidaste tu contraseña?</summary>
-          <p>
-            Pide a la persona administradora que prepare una contraseña temporal
-            para tu cuenta.
-          </p>
-        </details>
-      )}
-    </Panel>
-  );
-}
-
-type FamilyAccounts = Awaited<ReturnType<typeof api.familyAccounts>>;
-type Managed = FamilyAccounts['accounts'][number];
-function Accounts() {
-  const [data, setData] = useState<FamilyAccounts>();
-  const [entries, setEntries] = useState<ApplicationAccount[]>([]);
-  const [reset, setReset] = useState<Managed>();
-  const [confirm, setConfirm] = useState<{
-    account: Managed;
-    action: 'close_sessions' | 'suspend' | 'reject';
-    title: string;
-  }>();
-  const [query, setQuery] = useState('');
-  const [error, setError] = useState('');
-  const [busy, setBusy] = useState(false);
-  const refresh = useCallback(async () => {
-    const [accounts, applications] = await Promise.all([
-      api.familyAccounts(),
-      api.applicationAccounts(),
-    ]);
-    setData(accounts);
-    setEntries(applications);
-  }, []);
-  useEffect(() => {
-    void refresh().catch((failure) => setError(errorMessage(failure)));
-  }, [refresh]);
-  async function change(work: () => Promise<unknown>) {
-    setBusy(true);
-    setError('');
-    try {
-      await work();
-      await refresh();
-      return true;
-    } catch (failure) {
-      setError(errorMessage(failure));
-      return false;
-    } finally {
-      setBusy(false);
-    }
-  }
-  const statusLabels = {
-    active: 'Activa',
-    pending: 'Pendiente',
-    suspended: 'Suspendida',
-    rejected: 'Rechazada',
-  };
-  return (
-    <section className="auth-fields">
-      <h1>Cuentas y aplicaciones</h1>
-      <p>
-        Asignar una aplicación abre su entrada. Las carpetas de Photos y
-        Documents conservan sus propios permisos.
-      </p>
-      {error && <Feedback error>{error}</Feedback>}
-      <Panel>
-        <h2>Solicitudes de registro</h2>
-        <label className="auth-check">
-          <input
-            type="checkbox"
-            checked={data?.registrationEnabled ?? false}
-            disabled={busy || !data?.registrationAllowed}
-            onChange={(event) => {
-              const enabled = event.currentTarget.checked;
-              void change(() => api.setFamilyRegistration(enabled));
-            }}
-          />{' '}
-          Aceptar solicitudes nuevas
-        </label>
-      </Panel>
-      <InputField
-        name="account-search"
-        label="Buscar cuentas"
-        type="search"
-        value={query}
-        onChange={(event) => setQuery(event.currentTarget.value)}
+    <div className="auth-welcome">
+      <img
+        className="auth-welcome-image"
+        src="/auth/covers/photos.jpg"
+        alt=""
       />
-      {data?.accounts
-        .filter(({ name, email }) =>
-          `${name} ${email}`.toLowerCase().includes(query.trim().toLowerCase()),
-        )
-        .map((account) => {
-          const entry = entries.find(({ id }) => id === account.id);
-          return (
-            <Panel key={account.id}>
-              <div className="auth-row">
-                <Avatar name={account.name} />
-                <div>
-                  <h2>{account.name}</h2>
-                  <p>
-                    {account.email} · {statusLabels[account.state]}
-                  </p>
-                </div>
-              </div>
-              {entry && (
-                <fieldset className="auth-access">
-                  <legend>Acceso a aplicaciones</legend>
-                  {applicationIds.map((application) => (
-                    <label className="auth-check" key={application}>
-                      <input
-                        type="checkbox"
-                        disabled={busy}
-                        checked={entry.applications.includes(application)}
-                        onChange={(event) => {
-                          const enabled = event.currentTarget.checked;
-                          void change(() =>
-                            api.setApplicationAccess(
-                              account.id,
-                              application,
-                              enabled,
-                            ),
-                          );
-                        }}
-                      />
-                      {applicationDetails[application].label}
-                    </label>
-                  ))}
-                  <a href="/library/control">Revisar permisos de carpetas</a>
-                </fieldset>
-              )}
-              {!account.protected && (
-                <div className="auth-row">
-                  {account.state === 'pending' && (
-                    <>
-                      <Button
-                        disabled={busy}
-                        onClick={() =>
-                          void change(() =>
-                            api.updateFamilyAccount(account.id, {
-                              action: 'approve',
-                              role: 'reader',
-                            }),
-                          )
-                        }
-                      >
-                        Aprobar
-                      </Button>
-                      <Button
-                        variant="secondary"
-                        disabled={busy}
-                        onClick={() =>
-                          setConfirm({
-                            account,
-                            action: 'reject',
-                            title: 'Rechazar solicitud',
-                          })
-                        }
-                      >
-                        Rechazar
-                      </Button>
-                    </>
-                  )}
-                  {account.state === 'active' && (
-                    <>
-                      <Button
-                        variant="secondary"
-                        disabled={busy}
-                        onClick={() => setReset(account)}
-                      >
-                        Restablecer contraseña
-                      </Button>
-                      <Button
-                        variant="secondary"
-                        disabled={busy}
-                        onClick={() =>
-                          setConfirm({
-                            account,
-                            action: 'close_sessions',
-                            title: 'Cerrar sesiones',
-                          })
-                        }
-                      >
-                        Cerrar sesiones
-                      </Button>
-                      <Button
-                        variant="danger"
-                        disabled={busy}
-                        onClick={() =>
-                          setConfirm({
-                            account,
-                            action: 'suspend',
-                            title: 'Suspender cuenta',
-                          })
-                        }
-                      >
-                        Suspender
-                      </Button>
-                    </>
-                  )}
-                  {['suspended', 'rejected'].includes(account.state) && (
-                    <Button
-                      variant="secondary"
-                      disabled={busy}
-                      onClick={() =>
-                        void change(() =>
-                          api.updateFamilyAccount(account.id, {
-                            action: 'reactivate',
-                          }),
-                        )
-                      }
-                    >
-                      Reactivar
-                    </Button>
-                  )}
-                </div>
-              )}
-            </Panel>
-          );
-        })}
-      {data && (
-        <Panel>
-          <details>
-            <summary>Actividad administrativa</summary>
-            {data.history.length === 0 ? (
-              <p>Todavía no hay actividad.</p>
-            ) : (
-              <ul className="auth-history">
-                {data.history.map((entry) => {
-                  const application = applicationIds.find((id) =>
-                    entry.action.endsWith(`_${id}`),
-                  );
-                  const assignment =
-                    application &&
-                    (entry.action.startsWith('application_granted_') ||
-                      entry.action.startsWith('application_revoked_'));
-                  const description = assignment
-                    ? `Acceso a ${applicationDetails[application].label} ${entry.action.startsWith('application_granted_') ? 'concedido' : 'retirado'}`
-                    : entry.action === 'representation_started'
-                      ? 'Representación iniciada'
-                      : entry.action === 'representation_ended'
-                        ? 'Representación finalizada'
-                        : 'Acción administrativa';
-                  return (
-                    <li key={entry.id}>
-                      <strong>{description}</strong> · {entry.actor ?? 'Cuenta'}
-                      {entry.target ? ` · ${entry.target}` : ''} ·{' '}
-                      <time dateTime={entry.createdAt}>
-                        {new Date(entry.createdAt).toLocaleString('es')}
-                      </time>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-          </details>
-        </Panel>
-      )}
-      {confirm && (
-        <Dialog
-          title={confirm.title}
-          onClose={() => {
-            if (!busy) setConfirm(undefined);
-          }}
-        >
-          <p>La acción se aplicará a {confirm.account.name}.</p>
-          {error && <Feedback error>{error}</Feedback>}
-          <Button
-            variant="danger"
-            disabled={busy}
-            onClick={() => {
-              void change(() =>
-                api.updateFamilyAccount(confirm.account.id, {
-                  action: confirm.action,
-                }),
-              ).then((saved) => {
-                if (saved) setConfirm(undefined);
-              });
-            }}
-          >
-            Confirmar
-          </Button>
-        </Dialog>
-      )}
-      {reset && (
-        <Dialog
-          title={`Restablecer contraseña de ${reset.name}`}
-          onClose={() => setReset(undefined)}
-          confirmUnsaved
-        >
-          <PasswordChangeForm
-            managed
-            onChange={async ({ currentPassword, newPassword }) => {
-              await api.updateFamilyAccount(reset.id, {
-                action: 'reset_password',
-                currentPassword,
-                password: newPassword,
-              });
-              await refresh();
-            }}
-            onSuccess={() => setReset(undefined)}
+      <Panel className="auth-entry">
+        <h1>{register ? 'Solicitar una cuenta' : 'Iniciar sesión'}</h1>
+        <form className="auth-fields" onSubmit={(event) => void submit(event)}>
+          {register && (
+            <InputField
+              name="name"
+              label="Nombre"
+              error={fieldErrors.name}
+              required
+              minLength={2}
+              maxLength={80}
+              autoComplete="name"
+            />
+          )}
+          <InputField
+            name="email"
+            label="Correo electrónico"
+            error={fieldErrors.email}
+            type="email"
+            autoComplete="username"
+            required
           />
-        </Dialog>
-      )}
-    </section>
+          <InputField
+            name="password"
+            label="Contraseña"
+            error={fieldErrors.password}
+            type={show ? 'text' : 'password'}
+            required
+            maxLength={128}
+            minLength={register ? 4 : 1}
+            autoComplete={register ? 'new-password' : 'current-password'}
+          />
+          <label className="auth-check">
+            <input
+              type="checkbox"
+              checked={show}
+              onChange={(event) => setShow(event.currentTarget.checked)}
+            />{' '}
+            Mostrar contraseña
+          </label>
+          {error && <Feedback error>{error}</Feedback>}
+          {notice && <Feedback>{notice}</Feedback>}
+          <Button disabled={busy}>
+            {register ? 'Enviar solicitud' : 'Entrar'}
+          </Button>
+        </form>
+        <Link to={register ? '/' : '/?view=register'}>
+          {register ? 'Volver a iniciar sesión' : 'Solicitar acceso'}
+        </Link>
+        {!register && (
+          <details>
+            <summary>¿Olvidaste tu contraseña?</summary>
+            <p>
+              Pide a la persona administradora que prepare una contraseña
+              temporal para tu cuenta.
+            </p>
+          </details>
+        )}
+      </Panel>
+    </div>
   );
 }
 
@@ -526,14 +237,17 @@ export function App() {
       window.removeEventListener('pageshow', cached);
     };
   }, [load]);
-  async function sessionChange(work: () => Promise<unknown>) {
+  async function sessionChange(
+    work: () => Promise<unknown>,
+    destination = '/auth/',
+  ) {
     try {
       await work();
       localStorage.setItem(
         contextEvent,
         String(performance.timeOrigin + performance.now()),
       );
-      window.location.replace('/auth/');
+      window.location.replace(destination);
     } catch (failure) {
       setError(errorMessage(failure));
     }
@@ -541,19 +255,49 @@ export function App() {
   const view = params.get('view');
   const { pathname } = useLocation();
   const showingHelp = pathname === '/help' || pathname.startsWith('/help/');
+  const signedIn = !!user && !user.passwordTemporary;
+  const control =
+    view &&
+    ['control', 'accounts', 'storage', 'activity', 'backups'].includes(view)
+      ? view
+      : undefined;
+  const returnApp = applicationIds.find(
+    (id) => id === params.get('return') && family?.applications?.includes(id),
+  );
+  const active = (value: string) =>
+    value === (showingHelp ? 'help' : (view ?? 'applications'))
+      ? ('page' as const)
+      : undefined;
   return (
     <>
       <header className="auth-top">
         <Link to="/">
-          <Icon name="albums" /> Authentication
+          <span className="portal-mark">
+            <Icon name="home" />
+          </span>{' '}
+          Mi espacio familiar
         </Link>
         {user && (
           <nav aria-label="Cuenta">
-            <Link to="/">Aplicaciones</Link>
-            {family?.admin && <Link to="/?view=accounts">Cuentas</Link>}
-            <Link to="/help?section=account">Ayuda</Link>
+            <Link to="/" className="auth-mobile-link">
+              Aplicaciones
+            </Link>
+            {family?.admin && (
+              <Link to="/?view=control" className="auth-mobile-link">
+                Centro de control
+              </Link>
+            )}
+            <Link
+              to="/help?section=account"
+              aria-label="Ayuda"
+              className="portal-icon-link"
+            >
+              <Icon name="help" />
+            </Link>
             <details className="auth-account-menu">
-              <summary>Mi cuenta</summary>
+              <summary aria-label="Opciones de cuenta">
+                <Avatar name={family?.represented?.name ?? user.name} />
+              </summary>
               <div>
                 {!family?.represented && (
                   <Link
@@ -588,143 +332,256 @@ export function App() {
           </nav>
         )}
       </header>
-      <main className="auth-main">
-        {error && <Feedback error>{error}</Feedback>}
-        {loading ? (
-          <Feedback>Cargando sesión…</Feedback>
-        ) : !user ? (
-          <AccessForm
-            key={view}
-            register={view === 'register'}
-            complete={() =>
-              window.location.replace(
-                showingHelp ? window.location.href : '/auth/',
-              )
-            }
-          />
-        ) : user.passwordTemporary ||
-          (view === 'profile' && !family?.represented) ? (
-          <Panel>
-            <h1>
-              {user.passwordTemporary
-                ? 'Cambia la contraseña temporal'
-                : 'Tu perfil'}
-            </h1>
-            <p>
-              {user.name} · {user.email}
-            </p>
-            <PasswordChangeForm
-              onChange={api.changePassword}
-              minimum={user.role === 'ADMIN' ? 12 : 4}
-              onSuccess={() => {
-                if (user.passwordTemporary) window.location.replace('/auth/');
-              }}
-            />
-            {!user.passwordTemporary && (
-              <AccountSessions
-                list={api.listSessions}
-                revokeSession={api.revokeSession}
-              />
+      {family?.represented && (
+        <RepresentationBanner
+          name={family.represented.name}
+          leave={() => void sessionChange(() => api.setFamilyMode(false))}
+        />
+      )}
+      <div className={signedIn ? 'auth-shell' : 'auth-shell auth-shell-entry'}>
+        {signedIn && (
+          <WorkspaceRail label="Mi espacio familiar">
+            <NavigationGroup label="Mi espacio">
+              <Link to="/" aria-current={active('applications')}>
+                <Icon name="albums" /> Aplicaciones
+              </Link>
+              {!family?.represented && (
+                <Link to="/?view=profile" aria-current={active('profile')}>
+                  <Icon name="person" /> Mi cuenta
+                </Link>
+              )}
+              <Link to="/help?section=account" aria-current={active('help')}>
+                <Icon name="help" /> Centro de ayuda
+              </Link>
+            </NavigationGroup>
+            {family?.admin && (
+              <NavigationGroup label="Administración">
+                <Link to="/?view=control" aria-current={active('control')}>
+                  <Icon name="settings" /> Centro de control
+                </Link>
+                <Link to="/?view=accounts" aria-current={active('accounts')}>
+                  <Icon name="person" /> Usuarios y permisos
+                </Link>
+                <Link to="/?view=storage" aria-current={active('storage')}>
+                  <Icon name="folder" /> Almacenamiento
+                </Link>
+                <Link to="/?view=backups" aria-current={active('backups')}>
+                  <Icon name="archive" /> Respaldos
+                </Link>
+                <Link to="/?view=activity" aria-current={active('activity')}>
+                  <Icon name="clock" /> Actividad
+                </Link>
+              </NavigationGroup>
             )}
-          </Panel>
-        ) : showingHelp ? (
-          <Routes>
-            <Route
-              path="help/:article?"
-              element={
-                <Suspense fallback={<p role="status">Cargando la ayuda…</p>}>
-                  <HelpPage
-                    portal
-                    allowDestination={(path) => {
-                      if (path.startsWith('/auth/'))
-                        return !family?.represented;
-                      if (path.startsWith('/documents/'))
-                        return !!family?.applications?.includes('documents');
-                      if (path.startsWith('/home/'))
-                        return !!family?.applications?.includes('home');
-                      return (
-                        !!family?.applications?.includes('photos') &&
-                        (!!family.admin ||
-                          ![
-                            '/library/organize',
-                            '/library/tags',
-                            '/library/storage',
-                          ].includes(path))
-                      );
-                    }}
-                  />
-                </Suspense>
+          </WorkspaceRail>
+        )}
+        <main className="auth-main">
+          {error && <Feedback error>{error}</Feedback>}
+          {loading ? (
+            <Feedback>Cargando sesión…</Feedback>
+          ) : !user ? (
+            <AccessForm
+              key={view}
+              register={view === 'register'}
+              complete={() =>
+                window.location.replace(
+                  showingHelp ? window.location.href : '/auth/',
+                )
               }
             />
-          </Routes>
-        ) : view === 'accounts' && family?.admin ? (
-          <Accounts />
-        ) : (
-          <>
-            <div className="auth-row auth-title">
-              <div>
-                <h1>Aplicaciones</h1>
+          ) : user.passwordTemporary ||
+            (view === 'profile' && !family?.represented) ? (
+            <Panel>
+              <h1>
+                {user.passwordTemporary
+                  ? 'Cambia la contraseña temporal'
+                  : 'Mi cuenta'}
+              </h1>
+              <p>
+                {user.name} · {user.email}
+              </p>
+              {returnApp && (
+                <a href={applicationDetails[returnApp].href}>
+                  Volver a {applicationDetails[returnApp].label}
+                </a>
+              )}
+              <PasswordChangeForm
+                onChange={api.changePassword}
+                minimum={user.role === 'ADMIN' ? 12 : 4}
+                onSuccess={() => {
+                  if (user.passwordTemporary) window.location.replace('/auth/');
+                }}
+              />
+              {!user.passwordTemporary && (
+                <section id="sessions">
+                  <AccountSessions
+                    list={api.listSessions}
+                    revokeSession={api.revokeSession}
+                  />
+                </section>
+              )}
+            </Panel>
+          ) : showingHelp ? (
+            <Routes>
+              <Route
+                path="help/:article?"
+                element={
+                  <Suspense fallback={<p role="status">Cargando la ayuda…</p>}>
+                    <HelpPage
+                      portal
+                      allowDestination={(path) => {
+                        if (path.startsWith('/auth/'))
+                          return !family?.represented;
+                        if (path.startsWith('/documents/'))
+                          return !!family?.applications?.includes('documents');
+                        if (path.startsWith('/home/'))
+                          return !!family?.applications?.includes('home');
+                        return (
+                          !!family?.applications?.includes('photos') &&
+                          (!!family.admin ||
+                            ![
+                              '/library/organize',
+                              '/library/tags',
+                              '/library/storage',
+                            ].includes(path))
+                        );
+                      }}
+                    />
+                  </Suspense>
+                }
+              />
+            </Routes>
+          ) : control ? (
+            family?.admin ? (
+              <ControlCenter
+                key={control}
+                view={control}
+                currentUser={user.id}
+                represent={(id) =>
+                  sessionChange(() => api.setFamilyMode(false, id))
+                }
+              />
+            ) : (
+              <Panel>
+                <h1>Centro de control</h1>
                 <p>
-                  {family?.represented
-                    ? `Como ${family.represented.name}`
-                    : user.name}
+                  {family?.canSwitch && !family.represented
+                    ? 'Activa el modo administrador para gestionar el espacio familiar.'
+                    : 'Esta vista está reservada a la administración.'}
                 </p>
-              </div>
-              {family?.canSwitch && (
-                <div className="auth-row">
+                {family?.canSwitch && !family.represented && (
                   <Button
-                    variant="secondary"
                     onClick={() =>
-                      void sessionChange(() => api.setFamilyMode(!family.admin))
+                      void sessionChange(
+                        () => api.setFamilyMode(true),
+                        '/auth/?view=control',
+                      )
                     }
                   >
-                    {family.admin ? 'Mi perfil' : 'Modo Administrador'}
+                    Activar modo administrador
                   </Button>
-                  <Button
-                    variant="secondary"
-                    onClick={() => {
-                      setChooser(true);
-                      void api
-                        .familyModeAccounts('')
-                        .then(setPeople, (failure) =>
-                          setError(errorMessage(failure)),
-                        );
-                    }}
-                  >
-                    Representar
-                  </Button>
+                )}
+              </Panel>
+            )
+          ) : (
+            <>
+              <div className="auth-row auth-title">
+                <div>
+                  <p>
+                    {new Intl.DateTimeFormat('es', {
+                      dateStyle: 'full',
+                    }).format(new Date())}
+                  </p>
+                  <h1>
+                    Hola,{' '}
+                    {
+                      (family?.represented?.name ?? user.name)
+                        .trim()
+                        .split(/\s+/)[0]
+                    }
+                  </h1>
                 </div>
-              )}
-            </div>
-            <div className="auth-apps">
-              {family?.applications?.map((application) => {
-                const { label, href, description } =
-                  applicationDetails[application];
-                return (
-                  <a key={application} href={href} className="auth-application">
-                    <Icon
-                      name={
-                        application === 'photos'
-                          ? 'photos'
-                          : application === 'home'
-                            ? 'calendar'
-                            : 'folder'
+                {family?.canSwitch && !family.represented && (
+                  <div className="auth-row">
+                    <Button
+                      variant="secondary"
+                      onClick={() =>
+                        void sessionChange(() =>
+                          api.setFamilyMode(!family.admin),
+                        )
                       }
-                    />
-                    <strong>{label}</strong>
-                    <span>{description}</span>
-                  </a>
-                );
-              })}
-            </div>
-            {family?.applications?.length === 0 && (
-              <Feedback>
-                Tu cuenta todavía no tiene aplicaciones asignadas.
-              </Feedback>
-            )}
-          </>
-        )}
-      </main>
+                    >
+                      {family.admin ? 'Mi perfil' : 'Modo Administrador'}
+                    </Button>
+                    <Button
+                      variant="secondary"
+                      onClick={() => {
+                        setChooser(true);
+                        void api
+                          .familyModeAccounts('')
+                          .then(setPeople, (failure) =>
+                            setError(errorMessage(failure)),
+                          );
+                      }}
+                    >
+                      Representar
+                    </Button>
+                  </div>
+                )}
+              </div>
+              <h2>Aplicaciones</h2>
+              <div className="auth-apps">
+                {family?.applications?.map((application) => {
+                  const { label, href, description } =
+                    applicationDetails[application];
+                  return (
+                    <a
+                      key={application}
+                      href={href}
+                      className="auth-application"
+                      data-application={application}
+                    >
+                      <img
+                        alt=""
+                        src={`${import.meta.env.BASE_URL}covers/${application}.jpg`}
+                      />
+                      <div className="auth-application-caption">
+                        <Icon
+                          name={
+                            application === 'photos'
+                              ? 'photos'
+                              : application === 'home'
+                                ? 'home'
+                                : 'folder'
+                          }
+                        />
+                        <strong>{label}</strong>
+                        <span>{description}</span>
+                        <span className="auth-application-open">
+                          Abrir <Icon name="next" />
+                        </span>
+                      </div>
+                    </a>
+                  );
+                })}
+              </div>
+              {family?.applications?.length === 0 && (
+                <Feedback>
+                  Tu cuenta todavía no tiene aplicaciones asignadas.
+                </Feedback>
+              )}
+              <Link className="auth-help-card" to="/help?section=account">
+                <Icon name="help" />
+                <span>
+                  <strong>Centro de ayuda</strong>
+                  <small>Consulta las guías de tus aplicaciones.</small>
+                </span>
+                <Icon name="next" />
+              </Link>
+            </>
+          )}
+        </main>
+      </div>
       {chooser && (
         <Dialog
           title="Acceder como otra persona"

@@ -96,6 +96,16 @@ export function AppRoutes() {
               }
             />
             <Route
+              path="library/moderation"
+              element={
+                <Suspense
+                  fallback={<Feedback>Cargando revisión familiar…</Feedback>}
+                >
+                  <FamilyAccounts moderationOnly />
+                </Suspense>
+              }
+            />
+            <Route
               path="library/family"
               element={
                 <Suspense

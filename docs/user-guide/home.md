@@ -2,7 +2,7 @@
 
 [Volver a la guía](README.md)
 
-Home reúne el menú, las compras y las cuentas del hogar. Abre la aplicación desde Authentication o desde el selector de aplicaciones. El panel se alimenta de los registros guardados por la familia.
+Home reúne el menú, las compras y las cuentas del hogar. Abre la aplicación desde **Mi espacio familiar** o desde el selector de aplicaciones. Consulta **Mi hogar**, **Finanzas** y **Organización** en escritorio. En móvil, **Más** reúne las opciones que no aparecen en la barra inferior.
 
 ## Guardar una receta y su foto
 
@@ -22,7 +22,7 @@ Puedes escribir cantidades como **0,5**, **1/2** o **1 1/2**. Deja la cantidad v
 2. En **Menús**, pulsa **Planificar** en la fecha deseada. Elige el momento, la receta y las raciones.
 3. Para repetir un menú, pulsa **Copiar menú por fechas** e indica el destino.
 
-**Resultado.** Una receta de arroz para cuatro personas aparece como almuerzo en la fecha elegida. Puedes copiarla a la semana siguiente.
+**Resultado.** Una receta de arroz para cuatro personas aparece como almuerzo en la fecha elegida. Si la planificas para hoy, también aparece en **Inicio**, con su foto cuando esté disponible. Puedes copiarla a la semana siguiente.
 
 Por ejemplo, puedes copiar un plan de lunes a domingo para la semana siguiente. Usa **Reutilizar** para copiar una sola comida. Cambia la vista a día, semana o mes para consultar la planificación. La vista semanal muestra siempre los siete días completos, incluso cuando la semana cruza de un mes al siguiente, y puedes desplazarte con **Anterior** y **Siguiente** o eligiendo cualquier fecha con el selector.
 

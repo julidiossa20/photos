@@ -15,29 +15,48 @@
 .home-header strong {
   font-size: 1.2rem;
 }
-.home-nav {
+.home-brand {
   display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-2);
-  background: var(--surface);
-  padding: var(--space-2) clamp(1rem, 4vw, 2.5rem);
-  border-bottom: 1px solid var(--border);
-}
-.home-nav a {
-  min-height: 44px;
-  display: inline-flex;
   align-items: center;
-  white-space: nowrap;
   gap: var(--space-2);
-  padding-inline: var(--space-3);
-  color: var(--text-primary);
   text-decoration: none;
-  border-radius: var(--radius-small);
+}
+.home-workspace {
+  display: grid;
+  grid-template-rows: auto 1fr;
+  min-block-size: 100dvh;
+}
+.home-workspace:has(.home-rail) {
+  grid-template-columns: clamp(11rem, 18vw, 15rem) minmax(0, 1fr);
+}
+.home-workspace > header {
+  grid-column: 1 / -1;
+}
+.home-rail {
+  border-inline-end: 1px solid var(--border);
+  background: var(--surface);
 }
 .home-main {
   width: min(100%, 83rem);
+  min-inline-size: 0;
   margin-inline: auto;
   padding: clamp(1rem, 3vw, 2.5rem);
+}
+.home-meal-cards {
+  display: grid;
+  gap: var(--space-3);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+}
+.home-meal-card {
+  overflow: hidden;
+  background: var(--surface-hover);
+  border-radius: var(--radius-small);
+}
+.home-meal-card > div {
+  padding: var(--space-3);
+}
+.home-meal-card p {
+  margin-block: 0 var(--space-1);
 }
 .home-panels {
   display: grid;
@@ -136,6 +155,14 @@
   max-height: 15rem;
   object-fit: cover;
   border-radius: var(--radius);
+}
+.home-meal-card .home-recipe-image {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  margin: 0;
+  border-radius: 0;
 }
 .home-metrics {
   display: grid;
@@ -240,6 +267,18 @@
 .home-today p {
   margin: var(--space-1) 0 0;
 }
+.home-balances {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+  gap: var(--space-3);
+}
+.home-balance {
+  background: var(--primary-subtle);
+}
+.home-balance :is(h2, p) {
+  margin: 0;
+  font-size: 0.9rem;
+}
 .home-attention {
   grid-column: 1 / -1;
   display: grid;
@@ -310,11 +349,6 @@
   display: grid;
   gap: var(--space-1);
 }
-.home-nav a:hover,
-.home-nav a[aria-current] {
-  background: var(--primary-subtle);
-  color: var(--on-primary-subtle);
-}
 .home-fields > label:not(.home-check) {
   display: grid;
   gap: var(--space-1);
@@ -342,8 +376,11 @@
   display: none;
 }
 
-@media (max-width: 700px) {
-  .home-nav {
+@media (max-width: 767px) {
+  .home-workspace:has(.home-rail) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .home-rail {
     display: none;
   }
   .home-main {

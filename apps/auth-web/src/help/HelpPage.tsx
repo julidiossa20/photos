@@ -23,7 +23,11 @@ const categories: {
   entries: HelpArticleId[];
 }[] = [
   { title: 'Primeros pasos', icon: 'settings', entries: ['account'] },
-  { title: 'Authentication', icon: 'settings', entries: ['authentication'] },
+  {
+    title: 'Mi espacio familiar',
+    icon: 'settings',
+    entries: ['authentication'],
+  },
   { title: 'Biblioteca', icon: 'photos', entries: ['library'] },
   { title: 'Documents', icon: 'folder', entries: ['documents'] },
   { title: 'Home', icon: 'calendar', entries: ['home'] },

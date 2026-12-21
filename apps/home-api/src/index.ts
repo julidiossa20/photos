@@ -135,7 +135,15 @@ type Screen = keyof typeof screens;
 const names = Object.keys(screens) as Screen[];
 const collection = z.enum(names as [Screen, ...Screen[]]);
 const views = {
-  start: ['meals', 'bills', 'shopping_items', 'goals', 'budgets', 'events'],
+  start: [
+    'meals',
+    'recipes',
+    'bills',
+    'shopping_items',
+    'goals',
+    'budgets',
+    'events',
+  ],
   meals: ['meals', 'recipes'],
   recipes: ['recipes'],
   shopping: ['shopping_lists', 'shopping_items'],
@@ -522,7 +530,17 @@ export function homeRoutes({ db, scope, error }: Options) {
             : undefined);
         const moment = selected.today ?? shiftDay(windowStart(), 0);
         let clause = '';
-        if (dateField === 'month') {
+        if (
+          group === 'recipes' &&
+          selected.view === 'start' &&
+          !selected.group
+        ) {
+          clause = `AND EXISTS (
+            SELECT 1 FROM home.meals meal
+            WHERE meal.owner_id=item.owner_id AND meal.recipe_id=item.id
+              AND meal.deleted_at IS NULL AND meal.day=${bind(moment)}::date
+          )`;
+        } else if (dateField === 'month') {
           const from = bind(selected.month);
           const to = bind(shiftMonth(selected.month, 1));
           clause = `AND item.month>=${from}::date AND item.month<${to}::date`;

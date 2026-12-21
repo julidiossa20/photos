@@ -943,7 +943,18 @@ describe('Rutas iniciales', () => {
       name: 'Centro de control',
     })[0];
     if (!control) throw new Error('Falta el Centro de control');
-    fireEvent.click(control);
+    expect(control.getAttribute('href')).toBe('/auth/?view=control');
+    cleanup();
+    show('/library/control', {
+      state: 'authenticated',
+      user: {
+        id: 'admin',
+        name: 'Ada Administradora',
+        email: 'admin@example.test',
+        role: 'ADMIN',
+        createdAt: '2025-01-01T00:00:00Z',
+      },
+    });
     await screen.findByRole('heading', { name: 'Centro de control' });
     fireEvent.change(await screen.findByLabelText('Usuario', { exact: true }), {
       target: { value: 'family' },

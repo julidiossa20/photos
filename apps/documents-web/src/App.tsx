@@ -8,6 +8,7 @@ import { AppSwitcher } from '@photos/ui/AppSwitcher';
 import { Button } from '@photos/ui/Button';
 import { Feedback } from '@photos/ui/Feedback';
 import { Icon } from '@photos/ui/Icon';
+import { RepresentationBanner } from '@photos/ui/RepresentationBanner';
 import { type FormEvent, useEffect, useState } from 'react';
 import { Link, Route, Routes, useNavigate } from 'react-router-dom';
 import { api, contextEvent, message } from './api';
@@ -147,11 +148,11 @@ function Header({ user, family }: { user: UserProfile; family: FamilyStatus }) {
             </summary>
             <div className="documents-flyout">
               <strong>{active}</strong>
-              <a href="/auth/?view=profile">Perfil</a>
+              <a href="/auth/?view=profile&return=documents">Perfil</a>
               {family.admin && (
                 <>
                   <a href="/auth/?view=accounts">Cuentas y aplicaciones</a>
-                  <a href="/library/control">Permisos de carpetas</a>
+                  <a href="/auth/?view=accounts">Permisos de carpetas</a>
                 </>
               )}
               <label>
@@ -171,10 +172,10 @@ function Header({ user, family }: { user: UserProfile; family: FamilyStatus }) {
             </div>
           </details>
         </div>
-        {family.represented && (
-          <p className="documents-identity">Como {active}</p>
-        )}
       </header>
+      {family.represented && (
+        <RepresentationBanner name={active} leave={() => void change(false)} />
+      )}
       {error && <Feedback error>{error}</Feedback>}
       {choose && (
         <form

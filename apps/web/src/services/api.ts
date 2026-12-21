@@ -79,6 +79,7 @@ export function libraryRouteAllowed(path: string, search: string) {
       '/library/tags',
       '/library/storage',
       '/library/control',
+      '/library/moderation',
     ].includes(path)
   )
     return false;

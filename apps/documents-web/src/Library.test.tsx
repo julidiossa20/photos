@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, expect, it, vi } from 'vitest';
 import { api } from './api';
@@ -38,7 +38,14 @@ it('presenta la carpeta heredada y reserva la revisión para el modo administrad
     </MemoryRouter>,
   );
   await screen.findByRole('heading', { name: 'Familia' });
-  expect(screen.getByRole('link', { name: 'Certificados' })).not.toBeNull();
+  for (const region of [
+    screen.getByRole('main'),
+    screen.getByRole('navigation', { name: 'Biblioteca documental' }),
+  ]) {
+    expect(
+      within(region).getByRole('link', { name: 'Certificados' }),
+    ).not.toBeNull();
+  }
   expect(screen.getByRole('link', { name: 'Mis aportaciones' })).not.toBeNull();
   expect(
     screen.queryByRole('link', { name: 'Aportaciones pendientes' }),

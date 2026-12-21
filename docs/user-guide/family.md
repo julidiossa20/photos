@@ -31,23 +31,21 @@ El selector **Modo de acceso** aparece en las cuentas administradoras. **Mi perf
 ### Comprobar qué puede hacer un familiar
 
 1. Abre **Modo de acceso** y elige **Acceder como otra persona…**.
-2. Busca por nombre o correo y elige una cuenta activa. Comprueba el nombre completo y el correo que aparecen debajo de la selección y pulsa **Acceder**. El selector indica **Cuenta familiar** y la cabecera muestra **Como [nombre]**. Si la persona carece de acceso a la vista abierta, Photos te lleva a **Fotografías**.
+2. Busca por nombre o correo y elige una cuenta activa. Comprueba el nombre completo y el correo que aparecen debajo de la selección y pulsa **Acceder**. El selector indica **Cuenta familiar** y la barra de representación muestra qué espacio estás usando. Si la persona carece de acceso a la vista abierta, Photos te lleva a **Fotografías**.
 3. Abre **Álbumes**, **Buscar** o el visor para comprobar qué recuerdos y acciones tiene disponibles. Si marcas un favorito, organizas un álbum, aportas un archivo o solicitas una eliminación, el cambio se aplica a la cuenta seleccionada y queda registrado a tu nombre.
 4. Usa el mismo selector para elegir otro familiar, volver a **Mi perfil** o regresar a **Administrador**.
 
-En **Perfil** verás los datos del familiar. Los controles de contraseña y sesiones se reservan para la cuenta autenticada. El cambio de modo afecta a tu sesión de Photos y conserva las sesiones del familiar en sus dispositivos.
+La cabecera muestra el nombre de la persona representada. Los controles de contraseña y sesiones se reservan para la cuenta autenticada. El cambio de modo afecta a tu sesión en el portal y conserva las sesiones del familiar en sus dispositivos.
 
-Al volver a **Administrador**, abre **Centro de control → Historial** para consultar las acciones realizadas en representación. Cada entrada indica qué se hizo, quién realizó el cambio y para qué cuenta.
+Al volver a **Administrador**, abre **Centro de control → Actividad** en el portal para consultar las acciones realizadas en representación. Cada entrada indica qué se hizo, quién realizó el cambio y para qué cuenta.
 
 ![Búsqueda y confirmación de una cuenta familiar desde el selector de acceso](../evidence/web-audit/selector-escritorio-claro.png)
 
-Desde **Centro de control**, abre **Usuarios**, busca por nombre o correo y elige una cuenta. En **General** puedes ver el estado y el último acceso o cambiar el rol de una cuenta elegible. En **Permisos** puedes editar las carpetas principales y ver una muestra y el total de fotos y vídeos disponibles en **Mi perfil** para esa persona. **Seguridad** reúne contraseñas temporales, cierre de sesiones y suspensión.
-
-![Permisos de una cuenta seleccionada en el Centro de control](../evidence/phase-11/pulido-permisos.png)
+Desde **Centro de control → Cuentas y aplicaciones**, busca por nombre o correo y elige una cuenta. En la ficha puedes consultar el estado, el rol, el acceso a cada aplicación y sus carpetas asignadas. Pulsa **Administrar carpetas de Photos** para cambiar los permisos. **Seguridad y sesiones** reúne contraseñas temporales, cierre de sesiones y suspensión.
 
 También puedes gestionar los mismos permisos desde **Álbumes** al crear o editar una carpeta principal. En **Personas autorizadas**, asigna **Sin acceso**, **Consultar** u **Organizar** y guarda. Conceder acceso a una carpeta puede ampliar la audiencia de su contenido.
 
-En **Aportaciones pendientes**, filtra por persona, fecha o procesamiento. Pulsa una miniatura para verla en el panel o usa **Seleccionar esta página** para revisar el lote visible. Revisa las vistas previas disponibles, elige los destinos y pulsa **Aprobar selección** o **Rechazar selección**. Puedes aprobar sin destino para organizar los archivos después.
+En Photos, abre **Revisión familiar → Aportaciones** y filtra por persona, fecha o procesamiento. Pulsa una miniatura para verla en el panel o usa **Seleccionar esta página** para revisar el lote visible. Revisa las vistas previas disponibles, elige los destinos y pulsa **Aprobar selección** o **Rechazar selección**. Puedes aprobar sin destino para organizar los archivos después.
 
 En modo **Administrador**, **Etiquetas** muestra el número de fotos y vídeos activos por etiqueta. Antes de borrar una etiqueta, revisa el total de archivos asociados. **Organizar → Similitudes y grupos** permite revisar y deshacer grupos conservando las fotografías.
 

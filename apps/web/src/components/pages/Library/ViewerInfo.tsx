@@ -1,7 +1,7 @@
 import type { MediaItem } from '@photos/shared';
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { api, errorMessage } from '../../../services/api';
+import { android, api, errorMessage } from '../../../services/api';
 import { Button } from '../../core/Button';
 import { Dialog } from '../../core/Dialog';
 import { Feedback } from '../../core/Feedback';
@@ -433,7 +433,12 @@ export function ViewerInfo({
                       }) => (
                         <li key={id}>
                           <Link
-                            to={`/library/control?tarea=usuarios&member=${id}`}
+                            to={
+                              android
+                                ? `/library/control?tarea=usuarios&member=${id}`
+                                : `/auth/?view=accounts&person=${id}`
+                            }
+                            reloadDocument={!android}
                           >
                             {name}
                           </Link>

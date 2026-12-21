@@ -123,6 +123,28 @@ const devLinks = {
     server.middlewares.use((request, response, next) => {
       if (!['GET', 'HEAD'].includes(request.method)) return next();
       const url = new URL(request.url, 'http://localhost');
+      if (url.pathname === '/profile' || url.pathname === '/library/storage') {
+        const destination =
+          url.pathname === '/profile'
+            ? '/auth/?view=profile&return=photos'
+            : '/auth/?view=storage';
+        response.writeHead(308, { Location: destination }).end();
+        return;
+      }
+      if (url.pathname === '/library/control') {
+        const task = url.searchParams.get('tarea');
+        const member = url.searchParams.get('member');
+        const params = new URLSearchParams({
+          view: task === 'historial' ? 'activity' : 'accounts',
+        });
+        if (member) params.set('member', member);
+        const destination =
+          task === 'aportaciones' || task === 'eliminaciones'
+            ? `/library/moderation?tarea=${task}`
+            : `/auth/?${params}`;
+        response.writeHead(302, { Location: destination }).end();
+        return;
+      }
       const target = frontends.some(({ base }) => base === url.pathname)
         ? `${url.pathname}/`
         : /^\/help(?:\/|$)/.test(url.pathname)

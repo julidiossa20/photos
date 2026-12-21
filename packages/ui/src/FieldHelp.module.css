@@ -50,8 +50,32 @@
 }
 
 .inline button {
-  width: 1.5rem;
-  height: 1.5rem;
+  inline-size: 1.75rem;
+  block-size: 1.75rem;
+}
+
+.help button:hover,
+.help button[aria-expanded='true'] {
+  color: var(--on-primary-subtle);
+  background: var(--primary-subtle);
+}
+
+@media (pointer: coarse) {
+  .help button {
+    min-inline-size: 44px;
+    min-block-size: 44px;
+    position: relative;
+    border-color: transparent;
+    background: transparent;
+  }
+  .help button::before {
+    position: absolute;
+    inset: 10px;
+    content: '';
+    border: 1px solid var(--border-strong);
+    border-radius: 50%;
+    pointer-events: none;
+  }
 }
 
 .help button:focus-visible {

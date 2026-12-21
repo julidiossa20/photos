@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- El portal **Mi espacio familiar** reúne aplicaciones, cuenta y ayuda. El Centro de control centraliza accesos, permisos de carpetas, representación, actividad, inventario y guías de respaldo.
+- Photos agrupa los filtros avanzados, Documents incorpora navegación lateral por carpetas y Home organiza Hogar, Finanzas y Organización con el menú de hoy ilustrado cuando hay fotos. Comparten la paleta, los componentes de navegación y el aviso de representación.
+
 - Home acepta fotos de recetas a través de Nginx, pagina las imágenes vinculables y mejora el formulario con fracciones, unidades y vista previa. La lista de compras reúne unidades compatibles.
 - Home tiene navegación inferior en móvil. Authentication agrupa las opciones de cuenta y el selector de aplicaciones se mantiene dentro de la pantalla.
 

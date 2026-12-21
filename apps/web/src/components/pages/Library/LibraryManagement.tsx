@@ -139,7 +139,11 @@ export function LibraryManagement() {
                 {data.originals} originales ·{' '}
                 {size.format(data.bytes / 1024 ** 2)} MiB
               </p>
-              <ButtonLink to="/library/storage" variant="secondary">
+              <ButtonLink
+                to={android ? '/library/storage' : '/auth/?view=storage'}
+                reloadDocument={!android}
+                variant="secondary"
+              >
                 Abrir Almacenamiento
               </ButtonLink>
             </Panel>

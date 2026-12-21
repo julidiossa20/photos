@@ -18,6 +18,7 @@ export {
   familyRoleSchema,
   familyRoles,
 } from './family.js';
+export { historyLabel } from './family-history.js';
 export type {
   FileIntegrity,
   MediaCursor,

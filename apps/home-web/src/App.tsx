@@ -16,9 +16,11 @@ import { Icon, type IconName } from '@photos/ui/Icon';
 import { InputField } from '@photos/ui/InputField';
 import { Panel } from '@photos/ui/Panel';
 import { ProgressBar } from '@photos/ui/ProgressBar';
+import { RepresentationBanner } from '@photos/ui/RepresentationBanner';
 import { SearchField } from '@photos/ui/SearchField';
 import { SelectField } from '@photos/ui/SelectField';
 import { useAppearance } from '@photos/ui/useAppearance';
+import { NavigationGroup, WorkspaceRail } from '@photos/ui/WorkspaceNav';
 import { type FormEvent, useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
@@ -44,7 +46,7 @@ import {
 } from './RecordForm';
 
 const sections = [
-  ['start', 'Inicio', 'albums'],
+  ['start', 'Inicio', 'home'],
   ['meals', 'Menús', 'calendar'],
   ['recipes', 'Recetas', 'archive'],
   ['shopping', 'Compras', 'check'],
@@ -57,6 +59,11 @@ const sections = [
   ['calendar', 'Calendario', 'calendar'],
   ['settings', 'Configuración', 'settings'],
 ] as const satisfies readonly (readonly [string, string, IconName])[];
+const navigationGroups: readonly [string, readonly string[]][] = [
+  ['Mi hogar', ['start', 'meals', 'recipes', 'shopping']],
+  ['Finanzas', ['money', 'accounts', 'bills', 'debts', 'budgets', 'goals']],
+  ['Organización', ['calendar', 'settings']],
+];
 const groups: Record<string, Group[]> = {
   meals: ['meals'],
   recipes: ['recipes'],
@@ -274,6 +281,18 @@ function Ingredients({ recipe }: { recipe: Item }) {
     </details>
   );
 }
+function RecipeImage({ recipe }: { recipe: Item }) {
+  const source =
+    recipe.has_image === true
+      ? api.homeRecipeImageUrl(recipe.id)
+      : typeof recipe.picture_id === 'string'
+        ? api.mediaUrl(recipe.picture_id, 'thumbnail')
+        : undefined;
+  return source ? (
+    <img className="home-recipe-image" src={source} alt="" loading="lazy" />
+  ) : null;
+}
+
 function Dashboard({
   snapshot,
   edit,
@@ -293,6 +312,9 @@ function Dashboard({
   const pending = data.bills.filter((item) => !item.paid);
   const moment = today();
   const nextMeals = data.meals.filter((item) => smallDate(item.day) >= moment);
+  const todaysMeals = nextMeals.filter(
+    (item) => smallDate(item.day) === moment,
+  );
   return (
     <div className="home-section">
       <section className="home-today">
@@ -312,64 +334,49 @@ function Dashboard({
             Planificar comida
           </Button>
         </div>
-        <div className="home-attention">
-          <Link to="/?view=bills">
-            <strong>{attention?.overdue ?? 0}</strong> vencidas
-          </Link>
-          <Link to="/?view=bills">
-            <strong>{attention?.upcoming ?? 0}</strong> por vencer esta semana
-          </Link>
-          <Link to="/?view=shopping">
-            <strong>{attention?.shopping ?? 0}</strong> por comprar
-          </Link>
-          <Link to="/?view=debts">
-            <strong>{attention?.open_debts ?? 0}</strong> deudas abiertas
-          </Link>
-        </div>
       </section>
-      {currencies.map((currency) => {
-        const period = periods.find((row) => row.currency === currency);
-        const income = cents(period?.income);
-        const expenses = cents(period?.expenses);
-        const balance = balances.find((row) => row.currency === currency);
-        const available = snapshot.available.find(
-          (item) => item.currency === currency,
-        );
-        const metrics = [
-          ['Saldo acumulado', money(cents(balance?.amount), currency)],
-          ['Ingresos del mes', money(income, currency)],
-          ['Gastos del mes', money(expenses, currency)],
-          ['Resultado del mes', money(income - expenses, currency)],
-          [
-            'Presupuesto disponible',
-            available
-              ? money(cents(available.amount), currency)
-              : 'Sin presupuesto',
-          ],
-        ];
-        return (
-          <section key={currency} aria-label={`Resumen en ${currency}`}>
+      <section aria-label="Saldos por moneda" className="home-balances">
+        {currencies.map((currency) => (
+          <Panel key={currency} className="home-balance">
             <h2>{currency}</h2>
-            <dl className="home-metrics">
-              {metrics.map(([label, value]) => (
-                <Panel key={label}>
-                  <dt>{label}</dt>
-                  <dd className="home-value">{value}</dd>
-                </Panel>
-              ))}
-            </dl>
-          </section>
-        );
-      })}
+            <strong className="home-value">
+              {money(
+                cents(
+                  balances.find((row) => row.currency === currency)?.amount,
+                ),
+                currency,
+              )}
+            </strong>
+            <p>Saldo acumulado</p>
+          </Panel>
+        ))}
+      </section>
       <div className="home-panels">
         <Panel className="home-menu-card">
           <h2>Menú de hoy</h2>
-          <ShortList
-            items={nextMeals
-              .filter((item) => smallDate(item.day) === moment)
-              .map((item) => `${slot(item.slot)} · ${item.title}`)}
-            empty="Todavía no hay comidas para hoy."
-          />
+          {todaysMeals.length ? (
+            <div className="home-meal-cards">
+              {todaysMeals.map((meal) => {
+                const recipe = data.recipes.find(
+                  ({ id }) => id === meal.recipe_id,
+                );
+                return (
+                  <article key={meal.id} className="home-meal-card">
+                    {recipe && <RecipeImage recipe={recipe} />}
+                    <div>
+                      <p>{slot(meal.slot)}</p>
+                      <strong>{text(meal.title)}</strong>
+                      {meal.servings ? (
+                        <p>{String(meal.servings)} raciones</p>
+                      ) : null}
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          ) : (
+            <p>Todavía no hay comidas para hoy.</p>
+          )}
           <h3>Próximas comidas</h3>
           <ShortList
             items={nextMeals
@@ -434,6 +441,55 @@ function Dashboard({
           <Link to="/?view=calendar">Abrir calendario</Link>
         </Panel>
       </div>
+      <section className="home-section">
+        <h2>Actividad financiera del periodo</h2>
+        {currencies.map((currency) => {
+          const period = periods.find((row) => row.currency === currency);
+          const income = cents(period?.income);
+          const expenses = cents(period?.expenses);
+          const available = snapshot.available.find(
+            (item) => item.currency === currency,
+          );
+          const metrics = [
+            ['Ingresos del mes', money(income, currency)],
+            ['Gastos del mes', money(expenses, currency)],
+            ['Resultado del mes', money(income - expenses, currency)],
+            [
+              'Presupuesto disponible',
+              available
+                ? money(cents(available.amount), currency)
+                : 'Sin presupuesto',
+            ],
+          ];
+          return (
+            <Panel key={currency}>
+              <h3>{currency}</h3>
+              <dl className="home-metrics">
+                {metrics.map(([label, value]) => (
+                  <div key={label}>
+                    <dt>{label}</dt>
+                    <dd>{value}</dd>
+                  </div>
+                ))}
+              </dl>
+            </Panel>
+          );
+        })}
+        <div className="home-attention">
+          <Link to="/?view=bills">
+            <strong>{attention?.overdue ?? 0}</strong> vencidas
+          </Link>
+          <Link to="/?view=bills">
+            <strong>{attention?.upcoming ?? 0}</strong> por vencer esta semana
+          </Link>
+          <Link to="/?view=shopping">
+            <strong>{attention?.shopping ?? 0}</strong> por comprar
+          </Link>
+          <Link to="/?view=debts">
+            <strong>{attention?.open_debts ?? 0}</strong> deudas abiertas
+          </Link>
+        </div>
+      </section>
       <div className="home-actions">
         <Button variant="secondary" onClick={() => edit('bills')}>
           Añadir factura
@@ -723,20 +779,7 @@ function Details({
   if (group === 'recipes')
     return (
       <>
-        {item.has_image === true ? (
-          <img
-            className="home-recipe-image"
-            src={api.homeRecipeImageUrl(item.id)}
-            alt=""
-            loading="lazy"
-          />
-        ) : typeof item.picture_id === 'string' ? (
-          <img
-            src={api.mediaUrl(item.picture_id, 'thumbnail')}
-            alt=""
-            loading="lazy"
-          />
-        ) : null}
+        <RecipeImage recipe={item} />
         <p>{item.description as string}</p>
         <p>
           {String(item.servings)} raciones
@@ -1337,13 +1380,12 @@ export function App() {
       ...(selectedCurrency ? { currency: selectedCurrency } : {}),
     })}`;
   return (
-    <>
+    <div className="home-workspace">
       <header className="home-header">
-        <Link to="/">
-          <strong>Home</strong>
+        <Link className="home-brand" to="/">
+          <Icon name="home" /> <strong>Home</strong>
         </Link>
         <div className="home-actions">
-          {family?.represented && <span>Como {family.represented.name}</span>}
           <AppSwitcher
             current="home"
             destinations={applications.map((id) => ({
@@ -1351,7 +1393,7 @@ export function App() {
               ...applicationDetails[id],
             }))}
           />
-          <a href="/auth/">Cuenta</a>
+          <a href="/auth/?view=profile&return=home">Mi cuenta</a>
           <a
             href={
               helpTopics[current]
@@ -1376,18 +1418,26 @@ export function App() {
       </header>
       {allowed && (
         <>
-          <nav className="home-nav" aria-label="Home">
-            {navSections.map(([key, label, icon]) => (
-              <Link
-                aria-current={key === current ? 'page' : undefined}
-                key={key}
-                to={sectionUrl(key)}
-              >
-                <Icon name={icon} />
-                {label}
-              </Link>
-            ))}
-          </nav>
+          <div className="home-rail">
+            <WorkspaceRail label="Home">
+              {navigationGroups.map(([title, keys]) => (
+                <NavigationGroup label={title} key={title}>
+                  {navSections
+                    .filter(([key]) => keys.includes(key))
+                    .map(([key, label, icon]) => (
+                      <Link
+                        aria-current={key === current ? 'page' : undefined}
+                        key={key}
+                        to={sectionUrl(key)}
+                      >
+                        <Icon name={icon} />
+                        {label}
+                      </Link>
+                    ))}
+                </NavigationGroup>
+              ))}
+            </WorkspaceRail>
+          </div>
           <nav className="home-mobile-nav" aria-label="Home móvil">
             {navSections
               .filter(([key]) => mobilePrimary.includes(key))
@@ -1436,6 +1486,9 @@ export function App() {
         </>
       )}
       <main className="home-main">
+        {family?.represented && (
+          <RepresentationBanner name={family.represented.name} />
+        )}
         {error && <Feedback error>{error}</Feedback>}
         {notice && <Feedback>{notice}</Feedback>}
         {!sessionReady ? (
@@ -1448,7 +1501,7 @@ export function App() {
                 ? 'Tu cuenta no tiene acceso a Home.'
                 : 'Consulta tu cuenta para abrir Home.'}
             </p>
-            <a href="/auth/">Ir a Authentication</a>
+            <a href="/auth/">Ir a Mi espacio familiar</a>
             {!family && error && (
               <Button
                 variant="secondary"
@@ -2206,6 +2259,6 @@ export function App() {
           </>
         )}
       </main>
-    </>
+    </div>
   );
 }

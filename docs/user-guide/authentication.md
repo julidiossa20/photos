@@ -1,8 +1,8 @@
-# Authentication
+# Mi espacio familiar
 
 [Volver a la guía](README.md)
 
-Abre Authentication para entrar con tu cuenta familiar y ver las aplicaciones a las que tienes acceso. Si ya tenías una cuenta de Photos, usa tu mismo correo y tu misma contraseña.
+Abre el portal **Mi espacio familiar** en `/auth/` para entrar y ver las aplicaciones a las que tienes acceso. Si ya tenías una cuenta de Photos, usa el mismo correo y contraseña.
 
 ## Entrar y elegir una aplicación
 
@@ -17,17 +17,19 @@ Si todavía no tienes cuenta, usa **Solicitar acceso**. La persona administrador
 ## Asignar aplicaciones
 
 1. En **Aplicaciones**, activa **Modo Administrador**.
-2. Abre **Cuentas** y busca a la persona.
+2. Abre **Centro de control → Cuentas y aplicaciones** y busca a la persona. Las solicitudes nuevas aparecen también en **Solicitudes de registro**.
 3. Marca la aplicación que debe usar. Para retirarla, desmarca su casilla.
 
 **Resultado.** Si habilitas Home para Ana, aparecerá entre sus aplicaciones. Al retirarle el acceso, su cuenta pierde la entrada al hogar.
 
-Después de dar acceso a Documents, puedes conceder **Consultar** u **Organizar** en los permisos de la carpeta principal. Para Home, la asignación incorpora a la persona al hogar compartido.
+Para que Ana pueda leer facturas, crea una carpeta en Documents. Abre la ficha de Ana y elige **Administrar carpetas de Documents**. Selecciona **Consultar** junto a la carpeta y guarda. **Organizar** permite gestionar también el contenido y las subcarpetas según las reglas de herencia. Home concede acceso al hogar compartido.
 
 ## Representar a alguien
 
-En **Aplicaciones**, pulsa **Representar**, elige una cuenta y confirma con **Acceder**. Verás las aplicaciones disponibles para esa persona. Vuelve a **Modo Administrador** desde la misma pantalla para salir de la representación. Las acciones conservan la identidad de ambas cuentas.
+En la ficha de la persona, pulsa **Representar**. Abre Documents y comprueba que la carpeta de facturas esté disponible. La barra de representación indica qué espacio estás usando. Usa **Volver a mi cuenta** para salir. Las acciones registran la persona administradora y la persona representada.
 
 ## Proteger tu cuenta
 
-Desde **Perfil** puedes cambiar la contraseña y cerrar sesiones remotas. Para recuperar una cuenta familiar, el administrador puede elegir **Restablecer contraseña** en **Cuentas**. Usa **Tab** para recorrer controles y **Escape** para cerrar los diálogos. En un equipo compartido, cierra sesión al terminar.
+Abre el menú del avatar y elige **Perfil** para cambiar la contraseña o cerrar sesiones remotas. Desde Photos, Documents o Home, el perfil muestra un enlace de regreso. En el menú del avatar puedes cambiar la apariencia.
+
+Para recuperar una cuenta familiar, una persona administradora abre su ficha y elige **Restablecer contraseña**. Comparte la contraseña temporal en privado. La persona deberá cambiarla al entrar. Usa **Tab** para recorrer controles y **Escape** para cerrar los diálogos. En un equipo compartido, cierra sesión al terminar.

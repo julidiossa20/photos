@@ -1,5 +1,7 @@
 const paths = {
   menu: 'M4 6h16M4 12h16M4 18h16',
+  home: 'm3 11 9-8 9 8M5 10v10h5v-6h4v6h5V10',
+  person: 'M16 8a4 4 0 1 1-8 0 4 4 0 0 1 8 0ZM4 21a8 8 0 0 1 16 0',
   photos:
     'M4 20h16a1 1 0 0 0 1-1V5a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1Zm-.5-4 5-5 4 4 3-3 5.5 5.5M16 8h.01',
   albums: 'M4 7h6l2 2h8v11H4zM7 4h12',
@@ -8,6 +10,7 @@ const paths = {
   favorite:
     'M20.8 5.8a5 5 0 0 0-7.1 0L12 7.5l-1.7-1.7a5 5 0 0 0-7.1 7.1l1.7 1.7L12 21l7.1-6.4 1.7-1.7a5 5 0 0 0 0-7.1Z',
   archive: 'M4 7v13h16V7M3 4h18v3H3zM9 11h6',
+  document: 'M5 3h9l5 5v13H5zM14 3v6h5M8 13h8m-8 4h6',
   trash: 'M4 7h16M9 7V4h6v3m3 0-1 13H7L6 7m4 4v5m4-5v5',
   upload: 'M12 16V4m-5 5 5-5 5 5M4 16v4h16v-4',
   download: 'M12 4v12m-5-5 5 5 5-5M4 17v3h16v-3',

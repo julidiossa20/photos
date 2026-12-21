@@ -30,7 +30,11 @@ export function SiteHeader({
                 <a href="/auth/">Aplicaciones</a>
               )}
               <NavLink to="/library">Biblioteca</NavLink>
-              <NavLink to="/profile">Perfil</NavLink>
+              {android ? (
+                <NavLink to="/profile">Perfil</NavLink>
+              ) : (
+                <a href="/auth/?view=profile&return=photos">Perfil</a>
+              )}
               <Button
                 type="button"
                 variant="subtle"

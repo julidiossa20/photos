@@ -1,5 +1,6 @@
 import { applicationDetails } from '@photos/shared';
 import { AppSwitcher } from '@photos/ui/AppSwitcher';
+import { RepresentationBanner } from '@photos/ui/RepresentationBanner';
 import { type FormEvent, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { android } from '../../services/api';
@@ -147,11 +148,16 @@ export function LibraryTopbar({
             {android ? (
               <Link to="/profile">Perfil</Link>
             ) : (
-              <a href="/auth/?view=profile">Perfil</a>
+              <a href="/auth/?view=profile&return=photos">Perfil</a>
             )}
-            {!status?.represented && (
-              <Link to="/profile#sessions">Sesiones</Link>
-            )}
+            {!status?.represented &&
+              (android ? (
+                <Link to="/profile#sessions">Sesiones</Link>
+              ) : (
+                <a href="/auth/?view=profile&return=photos#sessions">
+                  Sesiones
+                </a>
+              ))}
             <Appearance />
             <Button
               type="button"
@@ -165,7 +171,13 @@ export function LibraryTopbar({
         </details>
       </div>
       {status?.represented && (
-        <p className={styles.representedAccount}>Como {displayName}</p>
+        <div className={styles.representedAccount}>
+          {android ? (
+            `Como ${displayName}`
+          ) : (
+            <RepresentationBanner name={displayName} />
+          )}
+        </div>
       )}
     </header>
   );
