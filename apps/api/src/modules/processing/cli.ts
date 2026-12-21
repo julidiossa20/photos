@@ -2,6 +2,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { z } from 'zod';
 import { readConfig } from '../../config/env.js';
 import { makeDataSource } from '../../database/data-source.js';
+import { processDocuments } from '../documents/processing.js';
 import { processNextGeocode } from '../media/geocoding.js';
 import { storageSettings } from '../storage/settings.js';
 import { processNext } from './worker.js';
@@ -12,6 +13,7 @@ try {
   const storage = storageSettings(config);
   if (!storage) throw new Error('Configura el volumen multimedia.');
   const db = await makeDataSource(config).initialize();
+  const spool = process.env.DOCUMENT_JOBS_ROOT;
   const controller = new AbortController();
   const stop = () => controller.abort();
   process.once('SIGINT', stop);
@@ -22,6 +24,7 @@ try {
         (await processNext(db, storage)) ?? 'Sin trabajos pendientes.',
       );
       await processNextGeocode(db, config.PHOTOS_PHOTON_URL);
+      if (spool) await processDocuments(db, storage, spool);
     } else if (command === 'watch' && args.length <= 1) {
       const concurrency = z.coerce
         .number()
@@ -48,12 +51,40 @@ try {
           }
         })(),
       );
+      if (spool)
+        workers.push(
+          (async () => {
+            while (!controller.signal.aborted) {
+              try {
+                await processDocuments(db, storage, spool);
+              } catch {
+                console.error('No se pudo sincronizar la cola de Documentos.');
+              }
+              await delay(2000, undefined, { signal: controller.signal }).catch(
+                () => undefined,
+              );
+            }
+          })(),
+        );
       try {
         await Promise.all(workers);
       } finally {
         controller.abort();
         await Promise.allSettled(workers);
       }
+    } else if (command === 'retry-documents' && args.length === 1) {
+      const owner = z.uuid().parse(args[0]);
+      const [result] = await db.query(
+        `WITH updated AS (
+          UPDATE public.document_processing job
+          SET status='pending',page_count=NULL,content='',ticket=NULL,queued_at=NULL
+          FROM public.documents item WHERE item.id=job.document_id AND item.owner_id=$1
+            AND item.trashed_at IS NULL AND item.state<>'rejected' AND job.status IN ('ready','failed')
+          RETURNING job.document_id
+        ) SELECT count(*)::integer AS count FROM updated`,
+        [owner],
+      );
+      console.log(JSON.stringify({ queued: result.count }));
     } else if (command === 'retry' && args.length === 2) {
       const [ownerId, mediaId] = z.tuple([z.uuid(), z.uuid()]).parse(args);
       const changed = await db.query(
@@ -76,7 +107,7 @@ try {
   }
 } catch {
   console.error(
-    'Comprueba PostgreSQL y el volumen. Usa processing once, watch [1-4] o retry <propietario> <id>.',
+    'Comprueba PostgreSQL y el volumen. Usa processing once, watch [1-4], retry <biblioteca> <id> o retry-documents <biblioteca>.',
   );
   process.exitCode = 1;
 }

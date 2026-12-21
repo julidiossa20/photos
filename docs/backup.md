@@ -11,9 +11,19 @@ node apps/api/dist/modules/backup/cli.js verify /respaldo/exportacion-001
 
 La exportación contiene originales en `originals/<sha256>`, metadatos en `metadata/<id>.json` y JSON originales de Takeout en `sources/<import-id>/`. El catálogo incluye carpetas y jerarquía, álbumes, etiquetas y asociaciones, historial de edición, agrupaciones, reglas de álbumes inteligentes y Papelera. También conserva las fechas parciales y el historial de importación.
 
-El manifiesto sigue siendo v1. El verificador actual lee las exportaciones v1 anteriores y las ampliadas. Comprueba los SHA-256 y las referencias sin PostgreSQL, usando un índice temporal privado en disco. `manifest.partial` indica una exportación interrumpida. Usa un directorio nuevo para cada exportación.
+El manifiesto de una biblioteca personal es v1. El verificador actual lee las exportaciones v1 anteriores y las ampliadas. Comprueba los SHA-256 y las referencias sin PostgreSQL, usando un índice temporal privado en disco. `manifest.partial` indica una exportación interrumpida. Usa un directorio nuevo para cada exportación.
 
-La exportación contiene datos privados, incluidas las coordenadas e información original de Takeout cuando existen. Cifra el destino de respaldo y restringe su acceso. La exportación es portable por biblioteca. Una recuperación completa de la instalación usa también el dump de PostgreSQL, que conserva usuarios y relaciones de autenticación.
+### Exportación portable del ecosistema
+
+`backup export-family UUID_ADMINISTRADOR_FAMILIAR /respaldo/exportacion-familia` produce el formato portable v2 con alcance familiar (`scope: family`). Además del catálogo completo de Photos, incluye:
+
+- El catálogo de Documents: carpetas y jerarquía, documentos con su nombre original y metadatos, estado de procesamiento y texto indexado, favoritos, solicitudes de eliminación, historial y retiradas de carpetas. Los originales se copian una sola vez por SHA-256, compartidos con las fotos que tengan el mismo contenido.
+- Los datos completos de Home incluyen la moneda predeterminada, el país y la moneda de cada registro financiero, cuentas y saldos iniciales, transferencias y sus tasas, deudas y pagos con su historial de correcciones, así como las recetas y sus fotos propias, compras, facturas, presupuestos, metas y eventos.
+- Las concesiones por aplicación (`application_access`) de las cuentas de la biblioteca familiar.
+
+La exportación identifica su contenido de forma explícita en la primera línea del manifiesto, informa de archivos ausentes durante la copia de originales y se verifica con `backup verify`, que comprueba SHA-256 y las referencias entre Photos, Documents y Home sin PostgreSQL. La restauración (`backup restore ... --offline`) reconoce ambas versiones y repuebla además `documents`, `document_processing` y el esquema `home` junto a las concesiones por aplicación; las copias v1 de Photos v1.0.0 siguen restaurándose igual que antes.
+
+La exportación contiene datos privados, incluidas las coordenadas e información original de Takeout cuando existen. Cifra el destino de respaldo y restringe su acceso. Una recuperación completa de la instalación usa también el dump de PostgreSQL, que conserva usuarios y relaciones de autenticación.
 
 ### Restaurar una biblioteca portable
 
@@ -32,10 +42,26 @@ Al finalizar, comprueba los álbumes, el historial y Papelera. El worker genera 
 
 ## Copia coordinada
 
-1. Detén la entrada de escritura, los importadores y el worker. Mantén PostgreSQL disponible para el dump.
+La copia coordinada conserva Photos y Documents, incluidas las cuentas, permisos, aportaciones, solicitudes, historial, texto indexado y estados. Un original compartido aparece una sola vez en el volumen. El formato portable v2 exporta ahora el ecosistema familiar completo, mientras que v1 sigue siendo una exportación de Photos y conserva su lector y restauración.
+
+Authentication y Home se recuperan con el mismo dump y, en la exportación portable v2, también viajan explícitamente el esquema `home` y las asignaciones `application_access` junto a las tablas históricas. Verifica los pagos vinculados y las asignaciones documentales tras restaurar y antes de reabrir el acceso.
+
+En Home, compara saldos de cuentas, capital pendiente, transferencias anuladas y pagos corregidos con el respaldo de origen. Las copias portables anteriores que contienen datos de Home recuperan la moneda que tenían configurada. COP se recupera con país Colombia, EUR con España y las demás monedas con Otro.
+
+1. Detén la entrada de escritura, los importadores, el worker y `document-renderer`. Mantén PostgreSQL disponible para el dump.
 2. Usa `pg_dump --format=custom` con el rol de respaldo. En Windows, escribe el archivo dentro del contenedor antes de copiarlo para preservar su formato binario. [Comandos PostgreSQL](database.md#respaldo-y-restauración).
 3. Copia el volumen privado completo desde su montaje. Conserva propietario, permisos y el marcador `.photos-volume`. Guarda el dump, el volumen y la configuración de esa misma captura. Protege las copias con cifrado y conserva al menos una copia en otro disco.
 4. Genera hashes de los artefactos de respaldo y guarda una exportación verificada de las bibliotecas que quieras contrastar después de restaurar.
+
+Con los servicios de escritura detenidos, la CLI puede empaquetar el dump y el volumen juntos. El destino debe ser un directorio nuevo fuera del volumen. Antes de restaurar PostgreSQL, verifica y desempaqueta la copia en un directorio nuevo.
+
+```sh
+node apps/api/dist/modules/backup/cli.js export-ecosystem /respaldo/postgres.dump /respaldo/copia --offline
+node apps/api/dist/modules/backup/cli.js verify-ecosystem /respaldo/copia
+node apps/api/dist/modules/backup/cli.js unpack-ecosystem /respaldo/copia /respaldo/restauracion --offline
+```
+
+El desempaquetado prepara `postgres.dump`, el directorio `volume` y el indicador `restore.ready`. Aplica al volumen restaurado la propiedad del usuario de la API y conserva su marcador `.photos-volume`.
 
 ## Ensayo de restauración
 
@@ -43,6 +69,8 @@ Al finalizar, comprueba los álbumes, el historial y Papelera. El worker genera 
 2. Ejecuta `storage check`, comprueba `/api/v1/ready` y exporta una biblioteca restaurada. Comprueba SHA-256 de originales, metadatos, membresías y referencias de importación contra la copia verificada.
 3. Prueba inicio de sesión, miniaturas, reproducción y una descarga autenticada. Puedes ejecutar `processing retry <propietario> <id>` y el worker para regenerar derivados.
 4. Para una recuperación de producción, rota el secreto JWT y revoca las sesiones recuperadas antes de admitir tráfico. Haz este cambio en la instalación restaurada. Documenta el tiempo de recuperación y el estado del respaldo antes de retirar una copia anterior.
+
+Tras recuperar una copia anterior a Documents, aplica las migraciones y concesiones antes de arrancar la API nueva. Para regenerar vistas y texto documental de una biblioteca restaurada ejecuta `node apps/api/dist/modules/processing/cli.js retry-documents UUID_BIBLIOTECA` con el worker detenido y luego arráncalo. El volumen temporal `document-jobs` puede empezar vacío. Una tarea restaurada que figure en curso volverá a estar disponible para reintento tras vencer su plazo.
 
 ### Ensayo reproducible con datos sintéticos
 

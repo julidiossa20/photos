@@ -17,7 +17,7 @@ export async function migrateTestDatabase(db: DataSource) {
   }
 }
 
-export async function testDatabaseTemplate(url: string) {
+export async function testDatabaseTemplate(url: string, before?: string) {
   if (new URL(url).pathname !== '/photos_test')
     throw new Error('Se requiere photos_test.');
   const control = await makeDataSource({
@@ -36,6 +36,13 @@ export async function testDatabaseTemplate(url: string) {
     DB_POOL_MAX: 2,
   }).initialize();
   try {
+    if (before) {
+      const last = model.migrations.findIndex(
+        (migration) => migration.constructor.name === before,
+      );
+      if (last < 0) throw new Error(`Migración desconocida: ${before}`);
+      model.migrations.splice(last);
+    }
     await model.runMigrations();
   } finally {
     await model.destroy();

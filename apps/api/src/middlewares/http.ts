@@ -12,6 +12,10 @@ const derivativePath = new RegExp(
   `^${API_PREFIX}/(?:family/)?media/[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}/derivatives/(?:thumbnail|preview)/?$`,
   'i',
 );
+const recipePath = new RegExp(
+  `^${API_PREFIX}/home/recipes(?:/[0-9a-f-]{36})?/?$`,
+  'i',
+);
 
 export function configureHttp(app: Express, config: Config) {
   const allowedOrigins = new Set([
@@ -41,7 +45,7 @@ export function configureHttp(app: Express, config: Config) {
       origin: (origin, callback) =>
         callback(null, origin !== undefined && allowedOrigins.has(origin)),
       credentials: true,
-      methods: ['GET', 'POST', 'PATCH'],
+      methods: ['GET', 'POST', 'PATCH', 'DELETE'],
       allowedHeaders: [
         'Content-Type',
         'Authorization',
@@ -59,8 +63,17 @@ export function configureHttp(app: Express, config: Config) {
   });
   const json = express.json({ limit: '16kb' });
   const metadataBatchJson = express.json({ limit: '32kb' });
+  const homeJson = express.json({ limit: '96kb' });
+  const recipeJson = express.json({ limit: '448kb' });
   const archiveManifestJson = express.json({ limit: '208kb' });
   app.use((req, res, next) => {
+    if (['POST', 'PATCH'].includes(req.method) && recipePath.test(req.path))
+      return recipeJson(req, res, next);
+    if (
+      req.path.startsWith(`${API_PREFIX}/home/`) &&
+      ['POST', 'PATCH'].includes(req.method)
+    )
+      return homeJson(req, res, next);
     if (req.method === 'POST') {
       const path = req.path
         .replace(/\/$/, '')

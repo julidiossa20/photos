@@ -6,19 +6,20 @@ import type {
   TakeoutJob,
   TakeoutPreview,
 } from '@photos/shared';
+import { FieldHelp } from '@photos/ui/FieldHelp';
 import { useCallback, useEffect, useState } from 'react';
 import { api, canManageLibrary, errorMessage } from '../../../services/api';
 import { Button, ButtonLink } from '../../core/Button';
 import { Feedback } from '../../core/Feedback';
 import { Icon, type IconName } from '../../core/Icon';
 import { Panel } from '../../core/Panel';
+import { CollectionPicker } from './CollectionPicker';
 import {
   ImportProgress,
   jobStatus,
   resultLabels,
   sourceNames,
 } from './ImportProgress';
-import { CollectionPicker } from './CollectionPicker';
 import styles from './LibraryUpload.module.css';
 import { TagPicker } from './TagPicker';
 import { TakeoutFolderPicker } from './TakeoutFolderPicker';
@@ -940,6 +941,10 @@ export function TakeoutImport({
           disabled={busy || uploading || running}
         >
           <legend>Destino de la importación</legend>
+          <FieldHelp
+            label="destino de la importación"
+            text="Todos los archivos se incorporan a Fotografías. Si también los añades a un álbum, sus miembros podrán verlos según los permisos de ese álbum."
+          />
           <label>
             <input
               type="radio"

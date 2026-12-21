@@ -1,0 +1,16 @@
+.field {
+  min-height: var(--control-height, 44px);
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  cursor: pointer;
+}
+.field input {
+  width: 1.35rem;
+  height: 1.35rem;
+  accent-color: var(--primary);
+  flex: none;
+}
+.field span {
+  overflow-wrap: anywhere;
+}

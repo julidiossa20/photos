@@ -4,8 +4,8 @@
 
 ## Consultar el espacio y verificar un original
 
-1. Abre **Gestionar → Almacenamiento**. En móvil, abre **Más → Almacenamiento**.
-2. Consulta el espacio de fotos, vídeos, miniaturas y vistas previas. En **Archivos más grandes** aparecen hasta 20 resultados. Pulsa un nombre para abrirlo.
+1. Activa el modo administrador y abre **Centro de control → Almacenamiento** en el portal.
+2. Consulta los originales exclusivos de cada aplicación, los compartidos y las vistas previas. Un original utilizado por Photos y Documents se registra una sola vez. Las fotos de recetas aparecen aparte porque se guardan en la base de datos. En **Originales más grandes de Photos** aparecen hasta 20 resultados. Pulsa un nombre para abrirlo.
 3. Usa **Verificar SHA-256** para comprobar un original. Si falta o difiere del registrado, consulta a quien administra la biblioteca para recuperar una copia.
 
 ## Recuperar archivos de Papelera
@@ -16,6 +16,6 @@ Desde **Almacenamiento**, pulsa **Abrir Papelera**. Abre un archivo y pulsa **Re
 
 ## Inventario, exportación y respaldos
 
-La administración puede inspeccionar en modo de lectura los originales y derivados sin vínculo y comprobar la integridad de toda la biblioteca. **Almacenamiento** muestra los originales registrados que quedaron sin vínculo.
+La administración puede inspeccionar desde la consola los originales y derivados sin vínculo y comprobar la integridad de toda la biblioteca. **Almacenamiento** muestra los originales registrados que quedaron sin vínculo. El total del inventario corresponde a los archivos registrados y las vistas previas medidas.
 
-Pide guardar la exportación portable en otro disco o volumen privado. Conserva los originales, la organización y su historial. Para recuperar toda la instalación, incluidas las cuentas, usa una copia coordinada del catálogo y del volumen. [Guía técnica de exportación, respaldo y restauración](../backup.md).
+En **Centro de control → Respaldos** puedes consultar el alcance de cada copia. Guarda la exportación portable en otro disco o volumen privado. Conserva los originales, la organización, los documentos y los datos de Home. Para recuperar toda la instalación, incluidas las cuentas, usa una copia coordinada de PostgreSQL y del volumen multimedia. [Guía técnica de exportación, respaldo y restauración](../backup.md).

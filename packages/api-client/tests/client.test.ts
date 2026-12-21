@@ -4,6 +4,18 @@ import { createApi } from '../src/index.js';
 const success = { id: 'public-id', name: 'Ada' };
 afterEach(() => vi.unstubAllGlobals());
 describe('Cliente Fetch', () => {
+  it('explica un 413 del proxy aunque la respuesta no sea JSON', async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>(
+      async () => new Response('<html>413</html>', { status: 413 }),
+    );
+    const api = createApi({ baseUrl: '/api/v1', auth: { kind: 'web' }, fetch });
+    await expect(
+      api.home('/recipes', { method: 'POST', body: '{}' }),
+    ).rejects.toMatchObject({
+      status: 413,
+      message: expect.stringContaining('demasiado grande'),
+    });
+  });
   it('envía un File sin convertirlo a JSON y conserva la protección web', async () => {
     const fetch = vi.fn<typeof globalThis.fetch>(async (url, options) => {
       const headers = new Headers(options?.headers);
@@ -140,6 +152,18 @@ describe('Cliente Fetch', () => {
     expect(
       fetch.mock.calls.filter(([url]) => String(url).endsWith('/refresh')),
     ).toHaveLength(1);
+  });
+
+  it('explica un fallo de conexión sin reenviar la solicitud', async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>(async () => {
+      throw new TypeError('Failed to fetch');
+    });
+    const api = createApi({ baseUrl: '/api/v1', auth: { kind: 'web' }, fetch });
+    await expect(api.me()).rejects.toMatchObject({
+      code: 'NETWORK_ERROR',
+      message: 'No pudimos conectar con el servidor. Vuelve a intentarlo.',
+    });
+    expect(fetch).toHaveBeenCalledTimes(1);
   });
 
   it('evita repetir una renovación web cuya respuesta se perdió', async () => {

@@ -33,5 +33,19 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON family_scope.media, family_scope.albums,
   family_scope.media_sources, family_scope.photo_groups, family_scope.photo_group_members,
   family_scope.import_jobs, family_scope.import_entries TO photos_app;
 GRANT SELECT ON family_scope.family_folder_media TO photos_app;
+GRANT SELECT, INSERT, UPDATE ON public.documents, public.document_processing TO photos_app;
+GRANT SELECT, INSERT, DELETE ON public.document_favorites TO photos_app;
+GRANT SELECT, INSERT, UPDATE ON public.document_removals TO photos_app;
+GRANT SELECT, INSERT ON public.document_history TO photos_app;
+GRANT SELECT ON family_scope.documents, family_scope.document_folders TO photos_app;
 
+GRANT SELECT, INSERT, UPDATE ON public.application_access TO photos_app;
+GRANT USAGE ON SCHEMA home TO photos_app;
+GRANT SELECT, INSERT, UPDATE ON home.settings,home.meals,home.recipes,home.shopping_lists,home.shopping_items,
+  home.categories,home.movements,home.bills,home.budgets,home.goals,home.contributions,home.events TO photos_app;
+GRANT SELECT, INSERT ON home.activity TO photos_app;
+GRANT SELECT, INSERT, UPDATE ON home.accounts,home.transfers,home.debts,home.debt_payments TO photos_app;
+GRANT SELECT ON home.cashflow TO photos_app;
+GRANT SELECT, INSERT, UPDATE ON home.recipe_images TO photos_app;
+GRANT SELECT, INSERT, DELETE ON public.document_folder_retirements TO photos_app;
 COMMIT;

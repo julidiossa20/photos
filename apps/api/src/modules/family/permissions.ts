@@ -9,10 +9,11 @@ export async function requireRoot(
   manager: EntityManager,
   owner: string,
   id: string,
+  application?: 'photos' | 'documents',
 ) {
   const [folder] = await manager.query(
-    'SELECT id FROM public.album_folders WHERE owner_id = $1 AND id = $2 AND parent_id IS NULL',
-    [owner, id],
+    'SELECT id FROM public.album_folders WHERE owner_id = $1 AND id = $2 AND parent_id IS NULL AND ($3::text IS NULL OR application=$3)',
+    [owner, id, application ?? null],
   );
   if (!folder) throw missingFamilyResource();
 }

@@ -1,12 +1,49 @@
 import { readConfig } from '../../config/env.js';
 import { makeDataSource } from '../../database/data-source.js';
 import { storageSettings } from '../storage/settings.js';
+import { checkVolume } from '../storage/volume.js';
+import {
+  assertCatalogFiles,
+  exportEcosystem,
+  unpackEcosystem,
+  verifyEcosystem,
+} from './ecosystem.js';
 import { exportLibrary, verifyLibraryExport } from './library.js';
 import { restoreLibrary } from './restore.js';
 
 try {
   const [command, first, second, ...extra] = process.argv.slice(2);
-  if (command === 'verify' && first && !second) {
+  if (command === 'verify-ecosystem' && first && !second) {
+    console.log(JSON.stringify(await verifyEcosystem(first)));
+  } else if (
+    command === 'unpack-ecosystem' &&
+    first &&
+    second &&
+    extra.length === 1 &&
+    extra[0] === '--offline'
+  ) {
+    console.log(JSON.stringify(await unpackEcosystem(first, second)));
+  } else if (
+    command === 'export-ecosystem' &&
+    first &&
+    second &&
+    extra.length === 1 &&
+    extra[0] === '--offline'
+  ) {
+    const config = readConfig();
+    const storage = storageSettings(config);
+    if (!storage) throw new Error('Configura el volumen multimedia.');
+    const dev = await checkVolume(storage);
+    const database = await makeDataSource(config).initialize();
+    try {
+      await assertCatalogFiles(database, storage.root, dev);
+    } finally {
+      await database.destroy();
+    }
+    console.log(
+      JSON.stringify(await exportEcosystem(storage.root, first, second)),
+    );
+  } else if (command === 'verify' && first && !second) {
     console.log(JSON.stringify(await verifyLibraryExport(first)));
   } else if (
     first &&
@@ -47,9 +84,11 @@ try {
   } else {
     throw new Error('Argumentos inválidos.');
   }
-} catch {
+} catch (failure) {
+  if (process.argv[2]?.endsWith('-ecosystem') && failure instanceof Error)
+    console.error(failure.message);
   console.error(
-    'Uso: backup export <propietario> <directorio-nuevo>, backup export-family <administrador-familiar> <directorio-nuevo>, backup verify <directorio> o backup restore <propietario-destino> <directorio> --offline.',
+    'Uso: backup export, export-family (ecosistema portable), verify o restore. Para la copia integral: export-ecosystem <dump> <directorio-nuevo> --offline, verify-ecosystem <directorio> o unpack-ecosystem <directorio> <destino-nuevo> --offline.',
   );
   process.exitCode = 1;
 }

@@ -1,4 +1,4 @@
-import { familyRoleSchema, familyRoles } from '@photos/shared';
+import { familyRoleSchema, familyRoles, historyLabel } from '@photos/shared';
 import { type ReactNode, useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { api, errorMessage } from '../../services/api';
@@ -28,51 +28,6 @@ const status = {
   suspended: 'Suspendida',
   rejected: 'Rechazada',
 };
-const historyLabels: Record<string, string> = {
-  representation_started: 'Inicio de representación',
-  representation_ended: 'Fin de representación',
-  approve: 'Cuenta aprobada',
-  reject: 'Solicitud rechazada',
-  suspend: 'Cuenta suspendida',
-  reactivate: 'Cuenta reactivada',
-  close_sessions: 'Sesiones cerradas',
-  reset_password: 'Contraseña restablecida',
-  role_changed: 'Rol familiar guardado',
-  access_changed: 'Permisos actualizados',
-  membership_revoked: 'Membresía revocada',
-  member_invited: 'Invitación enviada',
-  registration_opened: 'Registro abierto',
-  registration_closed: 'Registro cerrado',
-  contribution_approved: 'Aportación aprobada',
-  contribution_rejected: 'Aportación rechazada',
-};
-
-function historyLabel(action: string) {
-  const represented =
-    /^represented_write (\S+) \/api\/v1\/(?:family\/)?(media|albums)(.*)$/.exec(
-      action,
-    );
-  if (!represented) return historyLabels[action] ?? 'Acción administrativa';
-
-  const [, method, resource, path] = represented;
-  if (resource === 'media') {
-    if (path === '/upload') return 'Aportación enviada en representación';
-    if (path?.endsWith('/request-removal'))
-      return 'Eliminación solicitada en representación';
-    if (method === 'PATCH') return 'Favorito actualizado en representación';
-  } else {
-    if (path === '/') return 'Álbum creado en representación';
-    if (path === '/folders') return 'Carpeta creada en representación';
-    if (path?.startsWith('/folders/'))
-      return 'Carpeta editada en representación';
-    if (path === '/organization/move')
-      return 'Contenido movido en representación';
-    if (path === '/organization/memberships' || path?.endsWith('/items'))
-      return 'Contenido de álbum organizado en representación';
-    if (method === 'PATCH') return 'Álbum editado en representación';
-  }
-  return 'Cambio realizado en representación';
-}
 const date = new Intl.DateTimeFormat('es', {
   dateStyle: 'medium',
   timeStyle: 'short',
@@ -612,7 +567,11 @@ function ControlTask({
   );
 }
 
-export function FamilyAccounts() {
+export function FamilyAccounts({
+  moderationOnly = false,
+}: {
+  moderationOnly?: boolean;
+}) {
   const [data, setData] = useState<Accounts>();
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -626,8 +585,16 @@ export function FamilyAccounts() {
     'eliminaciones',
     'historial',
   ] as const;
+  const tabs: readonly (typeof sections)[number][] = moderationOnly
+    ? (['Aportaciones', 'Eliminaciones'] as const)
+    : sections;
+  const requested = sections[sectionKeys.indexOf(query.get('tarea') ?? '')];
   const section =
-    sections[sectionKeys.indexOf(query.get('tarea') ?? '')] ?? 'Usuarios';
+    requested && tabs.some((item) => item === requested)
+      ? requested
+      : moderationOnly
+        ? 'Aportaciones'
+        : 'Usuarios';
   function setSection(value: (typeof sections)[number]) {
     const key = sectionKeys[sections.indexOf(value)];
     if (
@@ -637,9 +604,11 @@ export function FamilyAccounts() {
       setQuery({ tarea: key });
   }
   async function reload() {
+    if (moderationOnly) return;
     setData(await api.familyAccounts());
   }
   useEffect(() => {
+    if (moderationOnly) return;
     const active = new AbortController();
     void api.familyAccounts(active.signal).then(
       (value) => {
@@ -650,7 +619,7 @@ export function FamilyAccounts() {
       },
     );
     return () => active.abort();
-  }, []);
+  }, [moderationOnly]);
   async function change(
     action: () => Promise<void>,
     message = 'Cambio guardado.',
@@ -671,7 +640,9 @@ export function FamilyAccounts() {
   return (
     <section className={styles.management} aria-labelledby="family-management">
       <header>
-        <h1 id="family-management">Centro de control</h1>
+        <h1 id="family-management">
+          {moderationOnly ? 'Revisión familiar' : 'Centro de control'}
+        </h1>
         {data && (
           <>
             <div className={styles.taskCards}>
@@ -721,24 +692,24 @@ export function FamilyAccounts() {
       </header>
       {error && <Feedback error>{error}</Feedback>}
       {notice && <Feedback>{notice}</Feedback>}
-      {!data && !error && (
+      {!data && !error && !moderationOnly && (
         <Feedback>Cargando administración familiar…</Feedback>
       )}
-      {data && (
+      {(data || moderationOnly) && (
         <>
           <Tabs<(typeof sections)[number]>
             id="family"
             label="Administración familiar"
-            items={sections}
+            items={tabs}
             selected={section}
             onChange={(value) => setSection(value)}
           />
           <div
             id="family-panel"
             role="tabpanel"
-            aria-labelledby={`family-${sections.indexOf(section)}`}
+            aria-labelledby={`family-${tabs.indexOf(section)}`}
           >
-            {section === 'Usuarios' && (
+            {section === 'Usuarios' && data && (
               <AccountsSection
                 accounts={data.accounts}
                 dirty={dirty}
@@ -748,14 +719,14 @@ export function FamilyAccounts() {
                 reload={reload}
               />
             )}
-            {section === 'Solicitudes' && (
+            {section === 'Solicitudes' && data && (
               <Requests data={data} busy={busy} change={change} />
             )}
             {section === 'Aportaciones' && <Moderation reload={reload} />}
             {section === 'Eliminaciones' && (
               <FamilyRemovals onReviewed={reload} />
             )}
-            {section === 'Historial' && (
+            {section === 'Historial' && data && (
               <Panel>
                 <h3>Historial administrativo</h3>
                 {data.history.length === 0 && (

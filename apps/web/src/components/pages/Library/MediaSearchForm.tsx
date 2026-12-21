@@ -111,105 +111,126 @@ export function MediaSearchForm({
         }}
       >
         <summary>Más filtros</summary>
-        <div className={styles.searchFilters}>
-          <label>
-            Tipo
-            <select name="kind" defaultValue={initial.kind ?? ''}>
-              <option value="">Todos</option>
-              <option value="photo">Fotos</option>
-              <option value="video">Vídeos</option>
-            </select>
-          </label>
-          <label>
-            Captura desde
-            <input
-              type="date"
-              name="from"
-              defaultValue={initial.from}
-              aria-invalid={Boolean(error)}
-              aria-describedby={error ? errorId : undefined}
-            />
-          </label>
-          <label>
-            Captura hasta
-            <input
-              type="date"
-              name="to"
-              defaultValue={initial.to}
-              aria-invalid={Boolean(error)}
-              aria-describedby={error ? errorId : undefined}
-            />
-          </label>
-          <label>
-            Cámara
-            <input
-              type="text"
-              name="camera"
-              maxLength={80}
-              defaultValue={initial.camera}
-            />
-          </label>
-          <label>
-            Dispositivo
-            <select name="device" defaultValue={initial.device ?? ''}>
-              <option value="">Todos</option>
-              <option value="ANDROID_PHONE">Android</option>
-              <option value="IOS_PHONE">iPhone</option>
-            </select>
-          </label>
-          <label>
-            Lugares
-            <select name="location" defaultValue={initial.location ?? ''}>
-              <option value="">Todos</option>
-              <option value="yes">Con ubicación</option>
-              <option value="no">Sin ubicación</option>
-            </select>
-          </label>
-          <SearchReferenceSelect
-            key={`tag-${reset}`}
-            field="tag"
-            initial={initial.tag}
-            active={referencesActive}
-          />
-          <SearchReferenceSelect
-            key={`album-${reset}`}
-            field="inAlbum"
-            initial={initial.inAlbum}
-            active={referencesActive}
-          />
-          <label>
-            Procedencia
-            <select name="origin" defaultValue={initial.origin ?? ''}>
-              <option value="">Todas</option>
-              <option value="upload">Carga directa</option>
-              <option value="takeout">Lote de carpeta o ZIP</option>
-              <option value="loose">Importación local de archivos</option>
-            </select>
-          </label>
-          <label>
-            Formato
-            <select name="format" defaultValue={initial.format ?? ''}>
-              <option value="">Todos</option>
-              <option value="image/jpeg">JPEG</option>
-              <option value="image/png">PNG</option>
-              <option value="video/mp4">MP4</option>
-            </select>
-          </label>
-          {numericFilters.map(({ field, label, min, max, step }) => (
-            <label key={field}>
-              {label}
+        <fieldset className={styles.searchFilterGroup}>
+          <legend>Fecha y tipo de recuerdo</legend>
+          <div className={styles.searchFilters}>
+            <label>
+              Tipo
+              <select name="kind" defaultValue={initial.kind ?? ''}>
+                <option value="">Todos</option>
+                <option value="photo">Fotos</option>
+                <option value="video">Vídeos</option>
+              </select>
+            </label>
+            <label>
+              Captura desde
               <input
-                name={field}
-                type="number"
-                min={min}
-                max={max}
-                step={step}
-                defaultValue={initial[field]}
+                type="date"
+                name="from"
+                defaultValue={initial.from}
+                aria-invalid={Boolean(error)}
+                aria-describedby={error ? errorId : undefined}
               />
             </label>
-          ))}
-          {organizationFilters && (
-            <>
+            <label>
+              Captura hasta
+              <input
+                type="date"
+                name="to"
+                defaultValue={initial.to}
+                aria-invalid={Boolean(error)}
+                aria-describedby={error ? errorId : undefined}
+              />
+            </label>
+          </div>
+        </fieldset>
+        <fieldset className={styles.searchFilterGroup}>
+          <legend>Dispositivo y ubicación</legend>
+          <div className={styles.searchFilters}>
+            <label>
+              Cámara
+              <input
+                type="text"
+                name="camera"
+                maxLength={80}
+                defaultValue={initial.camera}
+              />
+            </label>
+            <label>
+              Dispositivo
+              <select name="device" defaultValue={initial.device ?? ''}>
+                <option value="">Todos</option>
+                <option value="ANDROID_PHONE">Android</option>
+                <option value="IOS_PHONE">iPhone</option>
+              </select>
+            </label>
+            <label>
+              Lugares
+              <select name="location" defaultValue={initial.location ?? ''}>
+                <option value="">Todos</option>
+                <option value="yes">Con ubicación</option>
+                <option value="no">Sin ubicación</option>
+              </select>
+            </label>
+          </div>
+        </fieldset>
+        <fieldset className={styles.searchFilterGroup}>
+          <legend>Álbumes, etiquetas e importación</legend>
+          <div className={styles.searchFilters}>
+            <SearchReferenceSelect
+              key={`tag-${reset}`}
+              field="tag"
+              initial={initial.tag}
+              active={referencesActive}
+            />
+            <SearchReferenceSelect
+              key={`album-${reset}`}
+              field="inAlbum"
+              initial={initial.inAlbum}
+              active={referencesActive}
+            />
+            <label>
+              Procedencia
+              <select name="origin" defaultValue={initial.origin ?? ''}>
+                <option value="">Todas</option>
+                <option value="upload">Carga directa</option>
+                <option value="takeout">Lote de carpeta o ZIP</option>
+                <option value="loose">Importación local de archivos</option>
+              </select>
+            </label>
+          </div>
+        </fieldset>
+        <fieldset className={styles.searchFilterGroup}>
+          <legend>Formato, tamaño y duración</legend>
+          <div className={styles.searchFilters}>
+            <label>
+              Formato
+              <select name="format" defaultValue={initial.format ?? ''}>
+                <option value="">Todos</option>
+                <option value="image/jpeg">JPEG</option>
+                <option value="image/png">PNG</option>
+                <option value="video/mp4">MP4</option>
+              </select>
+            </label>
+            {numericFilters.map(({ field, label, min, max, step }) => (
+              <label key={field}>
+                {label}
+                <input
+                  name={field}
+                  type="number"
+                  min={min}
+                  max={max}
+                  step={step}
+                  defaultValue={initial[field]}
+                />
+              </label>
+            ))}
+          </div>
+        </fieldset>
+        {organizationFilters && (
+          <fieldset className={styles.searchFilterGroup}>
+            <legend>Organización</legend>
+            <div className={styles.searchFilters}>
               <label>
                 Estado de revisión
                 <select name="review" defaultValue={initial.review ?? ''}>
@@ -232,9 +253,9 @@ export function MediaSearchForm({
                   ))}
                 </select>
               </label>
-            </>
-          )}
-        </div>
+            </div>
+          </fieldset>
+        )}
       </details>
       {error && (
         <Feedback id={errorId} error>

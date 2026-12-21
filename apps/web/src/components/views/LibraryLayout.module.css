@@ -339,8 +339,18 @@
     display: none;
   }
   .accessMode {
-    max-inline-size: min(10rem, 42vw);
+    max-inline-size: min(10rem, 34vw);
     font-size: 0.875rem;
+  }
+}
+@media (max-width: 360px) {
+  .topbar {
+    flex-wrap: wrap;
+    row-gap: 0;
+  }
+  .topEnd {
+    flex: 1 1 100%;
+    justify-content: space-between;
   }
 }
 .uploadAssist {

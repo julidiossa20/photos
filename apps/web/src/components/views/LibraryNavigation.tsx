@@ -1,23 +1,27 @@
 import { Link, useLocation } from 'react-router-dom';
-import { libraryCapabilities, libraryRouteAllowed } from '../../services/api';
+import {
+  android,
+  libraryCapabilities,
+  libraryRouteAllowed,
+} from '../../services/api';
 import { Icon, type IconName } from '../core/Icon';
 import styles from './LibraryLayout.module.css';
 
 const groups = [
   {
-    title: '',
+    title: 'Biblioteca',
     links: [
       { label: 'Fotografías', href: '/library', icon: 'photos' },
-      { label: 'Álbumes', href: '/library/albums', icon: 'albums' },
+      { label: 'Favoritos', href: '/library?view=favorites', icon: 'favorite' },
+      { label: 'Lugares', href: '/library/places', icon: 'pin' },
     ],
   },
   {
-    title: 'Biblioteca',
+    title: 'Organización',
     links: [
       { label: 'Organizar', href: '/library/organize', icon: 'check' },
       { label: 'Etiquetas', href: '/library/tags', icon: 'tag' },
-      { label: 'Lugares', href: '/library/places', icon: 'pin' },
-      { label: 'Favoritos', href: '/library?view=favorites', icon: 'favorite' },
+      { label: 'Álbumes', href: '/library/albums', icon: 'albums' },
       { label: 'Archivo', href: '/library?view=archive', icon: 'archive' },
       { label: 'Papelera', href: '/library?view=trash', icon: 'trash' },
     ],
@@ -26,8 +30,11 @@ const groups = [
     title: 'Gestionar',
     links: [
       { label: 'Importaciones', href: '/library/manage', icon: 'upload' },
-      { label: 'Almacenamiento', href: '/library/storage', icon: 'archive' },
-      { label: 'Perfil', href: '/profile', icon: 'settings' },
+      {
+        label: 'Revisión familiar',
+        href: '/library/moderation',
+        icon: 'check',
+      },
       { label: 'Ayuda', href: '/help', icon: 'help' },
     ],
   },
@@ -35,6 +42,10 @@ const groups = [
   title: string;
   links: { label: string; href: string; icon: IconName }[];
 }[];
+const portalLinks: Record<string, string> = {
+  '/help': '/auth/help?section=photos',
+  '/library/control': '/auth/?view=control',
+};
 
 export function LibraryNavigation({
   bytes,
@@ -66,6 +77,13 @@ export function LibraryNavigation({
   function link(label: string, href: string, icon: IconName) {
     const [path = '', query] = href.split('?');
     if (!libraryRouteAllowed(path, query ?? '')) return null;
+    if (portalLinks[href] && !android)
+      return (
+        <a key={href} href={portalLinks[href]} className={styles.navItem}>
+          <Icon name={icon} />
+          <span>{label}</span>
+        </a>
+      );
     if (href === '/library/manage' && libraryCapabilities().ownContributions) {
       label = 'Mis aportaciones y solicitudes';
       href = '/library/family';
@@ -92,7 +110,7 @@ export function LibraryNavigation({
             <div key={title} className={styles.navGroup}>
               {title && <div className={styles.navLabel}>{title}</div>}
               {links.map(({ label, href, icon }) => link(label, href, icon))}
-              {!title &&
+              {title === 'Gestionar' &&
                 admin &&
                 link('Centro de control', '/library/control', 'settings')}
             </div>
@@ -144,11 +162,14 @@ export function LibraryNavigation({
             <span>Más</span>
           </summary>
           <div className={styles.menuPanel}>
-            {groups
-              .slice(1)
-              .flatMap(({ links }) =>
-                links.map(({ label, href, icon }) => link(label, href, icon)),
-              )}
+            {groups.flatMap(({ links }) =>
+              links
+                .filter(
+                  ({ href }) =>
+                    href !== '/library' && href !== '/library/albums',
+                )
+                .map(({ label, href, icon }) => link(label, href, icon)),
+            )}
             {admin && link('Centro de control', '/library/control', 'settings')}
           </div>
         </details>

@@ -1,0 +1,20 @@
+.empty {
+  display: grid;
+  gap: var(--space-2);
+  justify-items: start;
+  padding: var(--space-5);
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--surface-secondary);
+  color: var(--text-secondary);
+}
+.empty h3,
+.empty p {
+  margin: 0;
+}
+.empty :is(h3, p) {
+  overflow-wrap: anywhere;
+}
+.action {
+  margin-top: var(--space-2);
+}

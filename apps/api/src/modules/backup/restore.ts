@@ -1,5 +1,6 @@
 import { link, mkdtemp, realpath } from 'node:fs/promises';
 import { isAbsolute, join, relative, sep } from 'node:path';
+import { homeCountryFor } from '@photos/shared';
 import type { DataSource, EntityManager } from 'typeorm';
 import { z } from 'zod';
 import { locationPoint } from '../media/geography-sql.js';
@@ -31,18 +32,48 @@ const tables = {
   photo_group_member: 'photo_group_members',
   source: 'media_sources',
   history: 'media_metadata_history',
+  document_folder: 'album_folders',
+  document: 'documents',
+  document_favorite: 'document_favorites',
+  document_removal: 'document_removals',
+  document_history: 'document_history',
+  document_folder_retirement: 'document_folder_retirements',
+  home_category: 'home.categories',
+  home_account: 'home.accounts',
+  home_transfer: 'home.transfers',
+  home_debt: 'home.debts',
+  home_debt_payment: 'home.debt_payments',
+  home_recipe: 'home.recipes',
+  home_meal: 'home.meals',
+  home_shopping_list: 'home.shopping_lists',
+  home_shopping_item: 'home.shopping_items',
+  home_bill: 'home.bills',
+  home_movement: 'home.movements',
+  home_budget: 'home.budgets',
+  home_goal: 'home.goals',
+  home_contribution: 'home.contributions',
+  home_event: 'home.events',
 } as const;
+const ownerless = new Set([
+  'document_processing',
+  'document_favorite',
+  'document_removal',
+  'document_history',
+]);
 
 async function insert(
   manager: EntityManager,
   owner: string,
   table: string,
   fields: Record<string, unknown>,
+  rowKind = '',
 ) {
   // Keys come from the portable row schemas and the static mappings below.
-  const entries = Object.entries({ owner_id: owner, ...fields }).filter(
-    ([, value]) => value !== undefined,
-  );
+  const entries = (
+    ownerless.has(rowKind)
+      ? Object.entries(fields)
+      : Object.entries({ owner_id: owner, ...fields })
+  ).filter(([, value]) => value !== undefined);
   const columns = entries.map(([column]) => column).join(', ');
   const parameters = entries.map((_, index) => `$${index + 1}`).join(', ');
   await manager.query(
@@ -63,7 +94,25 @@ async function emptyDestination(manager: EntityManager, owner: string) {
       OR EXISTS (SELECT 1 FROM album_folders WHERE owner_id = $1)
       OR EXISTS (SELECT 1 FROM media_tags WHERE owner_id = $1)
       OR EXISTS (SELECT 1 FROM photo_groups WHERE owner_id = $1)
-      OR EXISTS (SELECT 1 FROM import_jobs WHERE owner_id = $1) AS occupied`,
+      OR EXISTS (SELECT 1 FROM import_jobs WHERE owner_id = $1)
+      OR EXISTS (SELECT 1 FROM documents WHERE owner_id = $1)
+      OR EXISTS (SELECT 1 FROM document_favorites favorite
+        JOIN documents item ON item.id=favorite.document_id AND item.owner_id = $1)
+      OR EXISTS (SELECT 1 FROM home.settings WHERE owner_id = $1)
+      OR EXISTS (SELECT 1 FROM home.recipes WHERE owner_id = $1)
+      OR EXISTS (SELECT 1 FROM home.meals WHERE owner_id = $1)
+      OR EXISTS (SELECT 1 FROM home.shopping_lists WHERE owner_id = $1)
+      OR EXISTS (SELECT 1 FROM home.categories WHERE owner_id = $1)
+      OR EXISTS (SELECT 1 FROM home.bills WHERE owner_id = $1)
+      OR EXISTS (SELECT 1 FROM home.movements WHERE owner_id = $1)
+      OR EXISTS (SELECT 1 FROM home.budgets WHERE owner_id = $1)
+      OR EXISTS (SELECT 1 FROM home.goals WHERE owner_id = $1)
+      OR EXISTS (SELECT 1 FROM home.accounts WHERE owner_id = $1)
+      OR EXISTS (SELECT 1 FROM home.transfers WHERE owner_id = $1)
+      OR EXISTS (SELECT 1 FROM home.debts WHERE owner_id = $1)
+      OR EXISTS (SELECT 1 FROM home.debt_payments WHERE owner_id = $1)
+      OR EXISTS (SELECT 1 FROM home.events WHERE owner_id = $1)
+      OR EXISTS (SELECT 1 FROM home.activity WHERE owner_id = $1) AS occupied`,
     [owner],
   );
   if (contents?.occupied)
@@ -128,6 +177,7 @@ export async function restoreLibrary(
       await emptyDestination(manager, owner);
       let originals = 0;
       let bytes = 0n;
+      let legacyCurrency = 'COP';
       for await (const row of readPortableCatalog(
         backup.root,
         backup.dev,
@@ -215,6 +265,175 @@ export async function restoreLibrary(
               ...group,
               kind: group_kind,
             });
+            break;
+          }
+          case 'document': {
+            await manager.query(
+              `INSERT INTO media_objects(owner_id,sha256,size_bytes,mime) VALUES($1,$2,$3,$4)
+                ON CONFLICT DO NOTHING`,
+              [owner, row.sha256, row.size_bytes, row.mime],
+            );
+            await insert(
+              manager,
+              owner,
+              'documents',
+              {
+                id: row.id,
+                sha256: row.sha256,
+                folder_id: row.folder_id,
+                submitted_by: row.submitted_by,
+                upload_id: row.upload_id,
+                original_name: row.original_name,
+                mime: row.mime,
+                source_path: row.source_path,
+                name: row.name,
+                description: row.description,
+                document_date: row.document_date,
+                tags: row.tags,
+                state: row.state,
+                created_at: row.created_at,
+                updated_at: row.updated_at,
+                archived_at: row.archived_at,
+                trashed_at: row.trashed_at,
+              },
+              'document',
+            );
+            break;
+          }
+          case 'document_processing': {
+            await insert(
+              manager,
+              owner,
+              'document_processing',
+              {
+                document_id: row.document_id,
+                status: row.status === 'queued' ? 'pending' : row.status,
+                page_count: row.page_count,
+                content: row.content,
+                text_status: row.text_status,
+                total_pages: row.total_pages,
+              },
+              'document_processing',
+            );
+            break;
+          }
+          case 'home_setting': {
+            legacyCurrency = row.currency;
+            await manager.query(
+              'INSERT INTO home.settings(owner_id,currency) VALUES($1,$2) ON CONFLICT DO NOTHING',
+              [owner, row.currency],
+            );
+            break;
+          }
+          case 'home_recipe': {
+            await insert(
+              manager,
+              owner,
+              'home.recipes',
+              {
+                id: row.id,
+                name: row.name,
+                description: row.description,
+                servings: row.servings,
+                minutes: row.minutes,
+                category: row.category,
+                tags: row.tags,
+                steps: row.steps,
+                notes: row.notes,
+                ingredients: JSON.stringify(row.ingredients),
+                picture_id: row.picture_id,
+                favorite: row.favorite,
+                deleted_at: row.deleted_at,
+              },
+              'home_recipe',
+            );
+            if (row.image)
+              await manager.query(
+                'INSERT INTO home.recipe_images(owner_id,recipe_id,image) VALUES($1,$2,$3)',
+                [owner, row.id, row.image],
+              );
+            break;
+          }
+          case 'home_movement': {
+            const {
+              kind: _movement,
+              movement_kind,
+              currency = legacyCurrency,
+              country = homeCountryFor(currency),
+              ...movement
+            } = row;
+            await insert(
+              manager,
+              owner,
+              'home.movements',
+              { ...movement, kind: movement_kind, currency, country },
+              'home_movement',
+            );
+            break;
+          }
+          case 'home_bill':
+          case 'home_budget':
+          case 'home_goal': {
+            const {
+              kind,
+              currency = legacyCurrency,
+              country = homeCountryFor(currency),
+              ...data
+            } = row;
+            await insert(manager, owner, tables[kind], {
+              ...data,
+              currency,
+              country,
+            });
+            break;
+          }
+          case 'home_contribution': {
+            const {
+              kind: _contribution,
+              contribution_kind,
+              ...contribution
+            } = row;
+            await insert(
+              manager,
+              owner,
+              'home.contributions',
+              { ...contribution, kind: contribution_kind },
+              'home_contribution',
+            );
+            break;
+          }
+          case 'home_activity': {
+            await insert(
+              manager,
+              owner,
+              'home.activity',
+              {
+                entity: row.entity,
+                resource_id: row.resource_id,
+                operation: row.operation,
+                actor_id: row.actor_id,
+                effective_id: row.effective_id,
+                created_at: row.created_at,
+              },
+              'home_activity',
+            );
+            break;
+          }
+          case 'application_access': {
+            await manager.query(
+              `INSERT INTO application_access(user_id,application,enabled) VALUES($1,$2,$3)
+                ON CONFLICT DO NOTHING`,
+              [row.user_id, row.application, row.enabled],
+            );
+            break;
+          }
+          case 'document_folder':
+          case 'document_favorite':
+          case 'document_removal':
+          case 'document_history':
+          case 'document_folder_retirement': {
+            const { kind, ...data } = row;
+            await insert(manager, owner, tables[kind], data, kind);
             break;
           }
           default: {

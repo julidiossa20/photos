@@ -37,6 +37,7 @@ export function SmartAlbumDialog({
         if (!busy) onClose();
       }}
       wide={Boolean(album)}
+      confirmUnsaved
     >
       {error && <Feedback error>{error}</Feedback>}
       {album ? (

@@ -136,7 +136,8 @@ export function inspectLibraryStorage(
         referenced: boolean;
       }[] = await db.query(
         `SELECT object.owner_id, object.sha256, object.size_bytes,
-        EXISTS (SELECT 1 FROM media item WHERE item.owner_id = object.owner_id AND item.sha256 = object.sha256) AS referenced
+        (EXISTS (SELECT 1 FROM media item WHERE item.owner_id = object.owner_id AND item.sha256 = object.sha256)
+          OR EXISTS(SELECT 1 FROM public.documents item WHERE item.owner_id=object.owner_id AND item.sha256=object.sha256)) AS referenced
         FROM media_objects object WHERE $1::uuid IS NULL OR (object.owner_id, object.sha256) > ($1::uuid, $2::char(64))
         ORDER BY object.owner_id, object.sha256 LIMIT 250`,
         cursor,

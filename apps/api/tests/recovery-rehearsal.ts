@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { isAbsolute, join } from 'node:path';
 import request from 'supertest';
 import { createApp } from '../src/app.js';
 import { readConfig } from '../src/config/env.js';
@@ -19,16 +19,22 @@ import { initializeVolume } from '../src/modules/storage/volume.js';
 
 const operation = process.argv[2];
 const testUrl = new URL(process.env.TEST_DATABASE_URL ?? 'about:blank');
+const recoveryRoot = process.env.PHOTOS_RECOVERY_TEST_ROOT;
+const local =
+  testUrl.hostname === '127.0.0.1' && recoveryRoot && isAbsolute(recoveryRoot);
 if (
   process.env.METADATA_TEST_TOOLS !== '1' ||
-  testUrl.hostname !== 'db-test' ||
-  testUrl.pathname !== '/photos_test' ||
+  (testUrl.hostname !== 'db-test' && !local) ||
+  (testUrl.pathname !== '/photos_test' &&
+    !(local && testUrl.pathname === '/photos_recovery_test')) ||
   (operation !== 'prepare' && operation !== 'verify')
 )
-  throw new Error('El ensayo requiere db-test en un proyecto Compose aislado.');
+  throw new Error(
+    'El ensayo requiere db-test aislado o PostgreSQL de pruebas local con PHOTOS_RECOVERY_TEST_ROOT.',
+  );
 
 const prepare = operation === 'prepare';
-const base = '/tmp/photos-recovery';
+const base = local ? recoveryRoot : '/tmp/photos-recovery';
 const recordPath = join(base, 'fixture.json');
 const origin = 'http://localhost:5173';
 const prefix = '/api/v1';
@@ -43,13 +49,15 @@ const memberCredentials = {
 };
 const sha256 = (bytes: Buffer) =>
   createHash('sha256').update(bytes).digest('hex');
-const record = prepare
-  ? { volumeId: randomUUID(), album: '', hashes: {} as Record<string, string> }
-  : (JSON.parse(await readFile(recordPath, 'utf8')) as {
-      volumeId: string;
-      album: string;
-      hashes: Record<string, string>;
-    });
+type RecoveryRecord = {
+  volumeId: string;
+  album: string;
+  hashes: Record<string, string>;
+  documents: Record<string, string>;
+};
+const record: RecoveryRecord = prepare
+  ? { volumeId: randomUUID(), album: '', hashes: {}, documents: {} }
+  : (JSON.parse(await readFile(recordPath, 'utf8')) as RecoveryRecord);
 if (!prepare) testUrl.pathname = '/photos_restore';
 const storage = {
   root: join(base, prepare ? 'live' : 'restored'),
@@ -213,6 +221,11 @@ try {
       .set(csrf)
       .send({ action: 'approve' })
       .expect(204);
+    await browser
+      .patch(`${prefix}/auth/applications/accounts/${familyMember.id}`)
+      .set(csrf)
+      .send({ application: 'documents', enabled: true })
+      .expect(204);
     const folder = await browser
       .post(`${prefix}/albums/folders`)
       .set(csrf)
@@ -221,6 +234,52 @@ try {
         permissions: [{ id: familyMember.id, level: 'view' }],
       })
       .expect(201);
+    const documentFolder = await browser
+      .post(`${prefix}/documents/folders`)
+      .set(csrf)
+      .send({ name: 'Certificados sintéticos' })
+      .expect(201);
+    await browser
+      .patch(`${prefix}/family/accounts/${familyMember.id}/access`)
+      .set(csrf)
+      .send({
+        changes: [{ id: documentFolder.body.id, level: 'view' }],
+        confirm: true,
+      })
+      .expect(204);
+    const nested = await browser
+      .post(`${prefix}/documents/folders`)
+      .set(csrf)
+      .send({ name: 'Digitalizaciones', parentId: documentFolder.body.id })
+      .expect(201);
+    const fixtures = new Map([
+      ['Digitalizacion.png', await readFile(join(album, 'foto.png'))],
+      [
+        'Certificado.txt',
+        Buffer.from('Certificado sintético para recuperación.'),
+      ],
+    ]);
+    for (const [filename, bytes] of fixtures) {
+      const { body } = await browser
+        .post(`${prefix}/documents/upload?folder=${nested.body.id}`)
+        .set(csrf)
+        .set('Content-Type', 'application/octet-stream')
+        .set('X-Photos-Filename', filename)
+        .set('X-Photos-Upload-Id', randomUUID())
+        .send(bytes)
+        .expect(201);
+      record.documents[body.id] = sha256(bytes);
+      await browser
+        .patch(`${prefix}/documents/${body.id}`)
+        .set(csrf)
+        .send({ tags: ['revisión sintética'] })
+        .expect(204);
+    }
+    const [physical] = await db.query(
+      'SELECT count(*)::int AS count FROM public.media_objects WHERE owner_id=$1',
+      [ownerId],
+    );
+    assert.equal(physical.count, 3);
     const created = await browser
       .post(`${prefix}/albums`)
       .set(csrf)
@@ -275,6 +334,7 @@ try {
       JSON.stringify({
         operation,
         items: items.length,
+        documents: Object.keys(record.documents).length,
         fixtureMs: Math.round(performance.now() - started),
       }),
     );
@@ -294,6 +354,25 @@ try {
     );
     const items = await listing();
     await loginMember();
+    const documents = await member.get(`${prefix}/documents`).expect(200);
+    assert.equal(
+      documents.body.items.length,
+      Object.keys(record.documents).length,
+    );
+    for (const [id, hash] of Object.entries(record.documents)) {
+      const path = `${prefix}/documents/${id}`;
+      await request(app).get(`${path}/original`).expect(401);
+      const downloaded = await member.get(`${path}/original`).expect(200);
+      assert.equal(sha256(downloaded.body), hash);
+      const { body } = await member.get(path).expect(200);
+      assert.deepEqual(body.tags, ['revisión sintética']);
+      const history = await member.get(`${path}/history`).expect(200);
+      assert.ok(
+        history.body.some(
+          ({ action }: { action: string }) => action === 'edited',
+        ),
+      );
+    }
     const albumItems = await browser
       .get(`${prefix}/media`)
       .query({ album: record.album })
@@ -352,6 +431,7 @@ try {
       JSON.stringify({
         operation,
         items: items.length,
+        documents: Object.keys(record.documents).length,
         verificationMs: Math.round(performance.now() - started),
       }),
     );

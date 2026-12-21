@@ -1,0 +1,16 @@
+.field {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-1);
+  color: var(--text-secondary);
+  font-weight: 560;
+}
+.field select {
+  inline-size: 100%;
+  min-block-size: var(--control-height);
+  padding-inline: var(--space-3);
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius-small);
+  background-color: var(--surface);
+  color: var(--text-primary);
+}

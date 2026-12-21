@@ -1,5 +1,9 @@
+import { applicationDetails } from '@photos/shared';
+import { AppSwitcher } from '@photos/ui/AppSwitcher';
+import { RepresentationBanner } from '@photos/ui/RepresentationBanner';
 import { type FormEvent, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { android } from '../../services/api';
 import { Avatar } from '../core/Avatar';
 import { Button, ButtonLink } from '../core/Button';
 import { Icon } from '../core/Icon';
@@ -101,6 +105,15 @@ export function LibraryTopbar({
         </form>
       </div>
       <div className={styles.topEnd}>
+        {!android && (
+          <AppSwitcher
+            current="photos"
+            destinations={(status?.applications ?? ['photos']).map((id) => ({
+              id,
+              ...applicationDetails[id],
+            }))}
+          />
+        )}
         <FamilyModeSelector />
         <Link
           className={styles.mobileSearch}
@@ -132,10 +145,19 @@ export function LibraryTopbar({
           </summary>
           <div className={styles.menuPanel}>
             <div className={styles.accountName}>{displayName}</div>
-            <Link to="/profile">Perfil</Link>
-            {!status?.represented && (
-              <Link to="/profile#sessions">Sesiones</Link>
+            {android ? (
+              <Link to="/profile">Perfil</Link>
+            ) : (
+              <a href="/auth/?view=profile&return=photos">Perfil</a>
             )}
+            {!status?.represented &&
+              (android ? (
+                <Link to="/profile#sessions">Sesiones</Link>
+              ) : (
+                <a href="/auth/?view=profile&return=photos#sessions">
+                  Sesiones
+                </a>
+              ))}
             <Appearance />
             <Button
               type="button"
@@ -149,7 +171,13 @@ export function LibraryTopbar({
         </details>
       </div>
       {status?.represented && (
-        <p className={styles.representedAccount}>Como {displayName}</p>
+        <div className={styles.representedAccount}>
+          {android ? (
+            `Como ${displayName}`
+          ) : (
+            <RepresentationBanner name={displayName} />
+          )}
+        </div>
       )}
     </header>
   );

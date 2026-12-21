@@ -2,7 +2,35 @@
 
 ## Unreleased
 
-## 1.0.0 · Pendiente de publicación
+- El portal **Mi espacio familiar** reúne aplicaciones, cuenta y ayuda. El Centro de control centraliza accesos, permisos de carpetas, representación, actividad, inventario y guías de respaldo.
+- Photos agrupa los filtros avanzados, Documents incorpora navegación lateral por carpetas y Home organiza Hogar, Finanzas y Organización con el menú de hoy ilustrado cuando hay fotos. Comparten la paleta, los componentes de navegación y el aviso de representación.
+
+- Home acepta fotos de recetas a través de Nginx, pagina las imágenes vinculables y mejora el formulario con fracciones, unidades y vista previa. La lista de compras reúne unidades compatibles.
+- Home tiene navegación inferior en móvil. Authentication agrupa las opciones de cuenta y el selector de aplicaciones se mantiene dentro de la pantalla.
+
+- Home simplifica el formulario de recetas y guarda fotos propias de los platos. Photos, Documents y Home muestran ayuda breve en campos que requieren contexto.
+
+- Inicio de Home muestra el saldo acumulado al cierre del periodo por moneda, junto al resultado del mes. El saldo anterior se mantiene al cambiar de mes o año.
+
+- Home permite terminar de editar el año del periodo mensual antes de actualizar los datos.
+
+- Home registra finanzas simultáneas en COP y EUR, con filtros por país y totales separados por moneda. Añade cuentas manuales, transferencias con tasa y comisión, y deudas con pagos corregibles e historial. La migración conserva los importes y la copia portable incorpora los datos nuevos.
+
+- La ayuda global incorpora ejemplos guiados de cuentas, documentos y Home, con enlaces desde el visor y las secciones del hogar.
+
+- El centro de ayuda web se abre desde el portal de Authentication y reúne Photos, Documents, Home y Mi cuenta.
+- Home carga sus secciones con los parámetros que requiere cada consulta. Las aplicaciones muestran en español los errores de conexión.
+- La recuperación portable conserva los tipos de grupos, los movimientos y retiros de Home, y los pagos revertidos. El desempaquetado integral prepara los directorios que requiere la API.
+
+- Authentication concentra el acceso web, la selección de aplicaciones y la gestión de cuentas, contraseñas y sesiones. Documents y Home requieren una concesión por cuenta familiar.
+- Home incorpora menús, recetas, compras, movimientos, facturas, presupuestos, metas, calendario e informes domésticos. Puede vincular documentos e imágenes autorizados.
+- Nginx sirve cuatro frontends desde el mismo origen y monta los backends en el proceso Express existente.
+
+- Documents incorpora un catálogo y un árbol independientes con sesión, permisos, componentes y almacenamiento físico compartidos con Photos.
+- La biblioteca documental incorpora cargas por lotes, carpetas, etiquetas, favoritos, moderación, Archivo y Papelera, con descarga de originales según la carpeta autorizada.
+- El procesamiento local prepara páginas PDF y Office, extrae texto y aplica OCR en español e inglés. La recuperación coordinada incluye el catálogo documental.
+
+## 1.0.0
 
 - Primera versión web estable de Photos. Reúne las fases 00–11.
 - La instalación crea el rol restringido antes de migrar y aplica las mismas concesiones explícitas en instalaciones nuevas y existentes. Disponibilidad comprueba el esquema familiar y el acceso de la API.

@@ -1,4 +1,5 @@
 import {
+  formIssues,
   type MediaItem,
   type MediaLocation,
   type MediaTag,
@@ -6,6 +7,8 @@ import {
   metadataPatchSchema,
   partialCaptureSchema,
 } from '@photos/shared';
+import { FieldHelp } from '@photos/ui/FieldHelp';
+import { showFieldErrors } from '@photos/ui/formFeedback';
 import { type FormEvent, type ReactNode, useEffect, useState } from 'react';
 import { api } from '../../../services/api';
 import { Button } from '../../core/Button';
@@ -135,9 +138,11 @@ export function MetadataEditor({
   const [tagAction, setTagAction] = useState<keyof typeof tagActions | ''>('');
   const [selected, setSelected] = useState<MediaTag[]>([]);
   const [error, setError] = useState('');
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    setFieldErrors({});
     const data = new FormData(event.currentTarget);
     const input: Record<string, unknown> = {};
     const summary: string[] = [];
@@ -195,6 +200,20 @@ export function MetadataEditor({
     }
     const result = metadataPatchSchema.safeParse(input);
     if (!result.success) {
+      setFieldErrors(
+        showFieldErrors(
+          event.currentTarget,
+          formIssues(result.error.issues).map((issue) => ({
+            ...issue,
+            path:
+              issue.path[0] === 'captureDate'
+                ? ['date']
+                : issue.path[0] === 'location'
+                  ? [issue.path[1] ?? 'latitude']
+                  : issue.path,
+          })),
+        ),
+      );
       setError(
         Object.keys(input).length
           ? 'Revisa los valores y las etiquetas seleccionadas.'
@@ -219,25 +238,37 @@ export function MetadataEditor({
               Nuevo título
               <input
                 name="title"
+                aria-invalid={Boolean(fieldErrors.title)}
                 required
                 maxLength={255}
                 defaultValue={item?.title ?? ''}
               />
             </label>
+            {fieldErrors.title && (
+              <Feedback error>{fieldErrors.title}</Feedback>
+            )}
           </EditField>
           <EditField name="description">
             <label>
               Nueva descripción
               <textarea
                 name="description"
+                aria-invalid={Boolean(fieldErrors.description)}
                 required
                 maxLength={2048}
                 rows={3}
                 defaultValue={item?.description ?? ''}
               />
             </label>
+            {fieldErrors.description && (
+              <Feedback error>{fieldErrors.description}</Feedback>
+            )}
           </EditField>
           <EditField name="captureDate">
+            <FieldHelp
+              label="precisión de la fecha"
+              text="Si solo recuerdas el año o el mes, elige esa precisión para guardar lo que sabes. Fecha original recupera la fecha del archivo."
+            />
             <label>
               Precisión conocida
               <select
@@ -264,6 +295,7 @@ export function MetadataEditor({
                     : 'Fecha'}
                 <input
                   name="date"
+                  aria-invalid={Boolean(fieldErrors.date)}
                   key={precision}
                   required
                   type={precision === 'day' ? 'date' : 'text'}
@@ -290,9 +322,15 @@ export function MetadataEditor({
                 />
               </label>
             )}
+            {fieldErrors.date && <Feedback error>{fieldErrors.date}</Feedback>}
           </EditField>
           <EditField name="location">
             <LocationInputs item={item} />
+            {(fieldErrors.latitude || fieldErrors.longitude) && (
+              <Feedback error>
+                {fieldErrors.latitude ?? fieldErrors.longitude}
+              </Feedback>
+            )}
           </EditField>
         </>
       )}

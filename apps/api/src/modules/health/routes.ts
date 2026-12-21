@@ -35,8 +35,25 @@ export function healthRoutes(db: DataSource, storage?: StorageSettings) {
         LIMIT 1
       `);
       if (family.length === 0) throw new Error('Falta la biblioteca familiar.');
+      await db.query(
+        `SELECT access.enabled, settings.currency, activity.operation, account.opening_balance,
+          transfer.rate, debt.principal, payment.replaces_id, cashflow.amount, recipe_image.recipe_id
+          FROM public.application_access access CROSS JOIN home.settings settings CROSS JOIN home.activity activity
+          CROSS JOIN home.accounts account CROSS JOIN home.transfers transfer CROSS JOIN home.debts debt
+          CROSS JOIN home.debt_payments payment CROSS JOIN home.cashflow cashflow
+          CROSS JOIN home.recipe_images recipe_image LIMIT 0`,
+      );
       if (storage)
-        await db.query('SELECT photo_hash FROM processing_jobs LIMIT 0');
+        await db.query(`
+          SELECT job.photo_hash, document.id, document.mime, folder.id,
+            processing.status, favorite.user_id, removal.state, history.action
+          FROM processing_jobs job CROSS JOIN family_scope.documents document
+          CROSS JOIN family_scope.document_folders folder
+          CROSS JOIN public.document_processing processing
+          CROSS JOIN public.document_favorites favorite
+          CROSS JOIN public.document_removals removal
+          CROSS JOIN public.document_history history LIMIT 0
+        `);
     } catch {
       throw new HttpError(
         503,

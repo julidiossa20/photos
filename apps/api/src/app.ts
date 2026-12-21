@@ -1,3 +1,5 @@
+import { ecosystemRoutes } from '@photos/auth-api';
+import { homeRoutes } from '@photos/home-api';
 import { API_PREFIX } from '@photos/shared';
 import express from 'express';
 import type { DataSource } from 'typeorm';
@@ -8,11 +10,23 @@ import { mountApiDocs } from './docs/routes.js';
 import { errorHandler, notFound } from './middlewares/error-handler.js';
 import { configureHttp } from './middlewares/http.js';
 import { requestLog } from './middlewares/request-log.js';
+import { csrf, secureTransport } from './middlewares/security.js';
 import { albumRoutes } from './modules/albums/routes.js';
 import { authRoutes } from './modules/auth/routes.js';
 import { authService } from './modules/auth/service.js';
+import {
+  authenticate,
+  currentUser,
+} from './modules/auth/session-middleware.js';
+import { mountDocuments } from './modules/documents/integration.js';
+import { effectiveContext } from './modules/family/identity.js';
 import { familyRoutes } from './modules/family/routes.js';
-import { scopedDatabase } from './modules/family/scope.js';
+import {
+  currentFamily,
+  familyContext,
+  lockFamily,
+  scopedDatabase,
+} from './modules/family/scope.js';
 import { healthRoutes } from './modules/health/routes.js';
 import { takeoutRoutes } from './modules/imports/routes.js';
 import { mediaRoutes } from './modules/media/routes.js';
@@ -29,6 +43,57 @@ export function createApp(config: Config, db: DataSource) {
 
   const storage = storageSettings(config);
   const familyDb = scopedDatabase(db);
+  const cookieWriteProtection: express.RequestHandler = (req, res, next) => {
+    if (!['GET', 'HEAD'].includes(req.method) && !req.get('authorization'))
+      return csrf(config)(req, res, next);
+    next();
+  };
+  app.use(
+    `${API_PREFIX}/auth/applications`,
+    secureTransport(config),
+    authenticate(auth),
+    cookieWriteProtection,
+    ecosystemRoutes({
+      db,
+      error: (status, code, message) => new HttpError(status, code, message),
+      lock: lockFamily,
+      async context(connection, locals) {
+        const context = await effectiveContext(connection, locals);
+        const authenticated = currentUser(locals).id;
+        const ownAdmin = !context.target && context.role === 'administrator';
+        return {
+          owner: context.owner,
+          authenticated,
+          actor: context.target ?? authenticated,
+          ownAdmin,
+          managing: ownAdmin && context.admin,
+          contextId: context.contextId,
+        };
+      },
+    }),
+  );
+  app.use(
+    `${API_PREFIX}/home`,
+    secureTransport(config),
+    authenticate(auth),
+    cookieWriteProtection,
+    familyContext(db, 'home'),
+    homeRoutes({
+      db: familyDb,
+      scope() {
+        const scope = currentFamily();
+        if (!scope)
+          throw new HttpError(403, 'FAMILY_ACCESS_DENIED', 'Acceso denegado.');
+        return scope;
+      },
+      error: (status, code, message, issues) =>
+        new HttpError(status, code, message, issues),
+    }),
+  );
+  app.use(
+    `${API_PREFIX}/documents`,
+    mountDocuments(familyDb, db, auth, config, storage),
+  );
   app.use(
     `${API_PREFIX}/takeout`,
     takeoutRoutes(familyDb, auth, config, storage, db),
