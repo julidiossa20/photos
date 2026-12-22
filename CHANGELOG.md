@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Reorganiza los clientes HTTP, las rutas de Home, Documents y familia, y las pantallas de las cuatro aplicaciones por responsabilidad, conservando las entradas públicas.
 - Mi perfil aplica las asignaciones personales también a las cuentas administradoras. El acceso a todas las aplicaciones se habilita con Modo Administrador.
 - Home permite ocultar importes, tasas y gráficos de todo el hogar con una preferencia independiente por cuenta y representación. La exportación CSV avisa cuando contiene cifras ocultas en pantalla.
 - Inicio de Home separa tareas domésticas de finanzas, usa miniaturas para el menú y agrupa saldos por el país y la moneda que figuran en los registros. Las ayudas de campo de la plataforma pueden quedar abiertas junto al control.

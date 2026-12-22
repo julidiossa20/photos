@@ -1,0 +1,256 @@
+import { homeCurrencies } from '@photos/shared';
+import { countryNames } from '../../client';
+
+type FieldType =
+  | 'text'
+  | 'notes'
+  | 'date'
+  | 'month'
+  | 'number'
+  | 'amount'
+  | 'opening'
+  | 'account'
+  | 'check'
+  | 'choice'
+  | 'link'
+  | 'ingredients'
+  | 'reference'
+  | 'quantity'
+  | 'tags';
+export type Field = {
+  key: string;
+  label: string;
+  type?: FieldType;
+  optional?: boolean;
+  group?: Group;
+  choices?: Record<string, string>;
+  reference?: 'photos' | 'documents';
+  initial?: string;
+};
+const field = (
+  key: string,
+  label: string,
+  type: FieldType = 'text',
+  optional = false,
+): Field => ({ key, label, type, optional });
+const choice = (
+  key: string,
+  label: string,
+  choices: Record<string, string>,
+  optional = false,
+): Field => ({ key, label, type: 'choice', choices, optional });
+const relation = (
+  key: string,
+  label: string,
+  group: Group,
+  optional = false,
+): Field => ({ key, label, type: 'link', group, optional });
+const reference = (
+  key: string,
+  label: string,
+  application: 'photos' | 'documents',
+): Field => ({
+  key,
+  label,
+  type: 'reference',
+  reference: application,
+  optional: true,
+});
+export type Group =
+  | 'recipes'
+  | 'meals'
+  | 'shopping_lists'
+  | 'shopping_items'
+  | 'categories'
+  | 'movements'
+  | 'bills'
+  | 'budgets'
+  | 'goals'
+  | 'contributions'
+  | 'events'
+  | 'accounts'
+  | 'transfers'
+  | 'debts'
+  | 'debt_payments';
+export const mealSlots = {
+  breakfast: 'Desayuno',
+  lunch: 'Almuerzo',
+  dinner: 'Cena',
+  other: 'Otro',
+};
+export const labels: Record<Group, string> = {
+  recipes: 'Recetas',
+  meals: 'Comidas',
+  shopping_lists: 'Listas',
+  shopping_items: 'Productos',
+  categories: 'Categorías',
+  movements: 'Movimientos',
+  bills: 'Facturas',
+  budgets: 'Presupuestos',
+  goals: 'Metas',
+  contributions: 'Aportaciones',
+  events: 'Eventos',
+  accounts: 'Cuentas',
+  transfers: 'Transferencias',
+  debts: 'Deudas',
+  debt_payments: 'Pagos de deuda',
+};
+const date = () => field('day', 'Fecha', 'date');
+const notes = () => field('notes', 'Notas', 'notes', true);
+const category = (optional = true) =>
+  relation('category_id', 'Categoría', 'categories', optional);
+const amount = () => field('amount', 'Importe', 'amount');
+const docs = () =>
+  reference('document_id', 'Documento relacionado', 'documents');
+const context = [
+  choice(
+    'currency',
+    'Moneda',
+    Object.fromEntries(homeCurrencies.map((code) => [code, code])),
+  ),
+  choice('country', 'País', countryNames),
+];
+export const fields: Record<Group, Field[]> = {
+  recipes: [
+    field('name', 'Nombre'),
+    field('description', 'Descripción', 'notes', true),
+    field('servings', 'Raciones', 'number'),
+    field('minutes', 'Minutos de preparación', 'number', true),
+    field('category', 'Categoría', 'text', true),
+    field('tags', 'Etiquetas', 'tags', true),
+    field('ingredients', 'Ingredientes', 'ingredients'),
+    field('steps', 'Pasos', 'notes', true),
+    notes(),
+    reference('picture_id', 'Imagen de Photos', 'photos'),
+    field('favorite', 'Favorita', 'check'),
+  ],
+  meals: [
+    field('title', 'Nombre'),
+    date(),
+    choice('slot', 'Momento', mealSlots),
+    relation('recipe_id', 'Receta', 'recipes', true),
+    field('servings', 'Raciones', 'number'),
+    notes(),
+    field('favorite', 'Favorita', 'check'),
+  ],
+  shopping_lists: [field('name', 'Nombre de la lista')],
+  shopping_items: [
+    relation('list_id', 'Lista', 'shopping_lists'),
+    field('name', 'Producto'),
+    field('quantity', 'Cantidad', 'quantity', true),
+    field('unit', 'Unidad', 'text', true),
+    field('category', 'Sección', 'text', true),
+    field('bought', 'Comprado', 'check'),
+  ],
+  categories: [field('name', 'Nombre')],
+  movements: [
+    choice('kind', 'Tipo', { expense: 'Gasto', income: 'Ingreso' }),
+    field('description', 'Concepto'),
+    date(),
+    amount(),
+    ...context,
+    field('account_id', 'Cuenta', 'account', true),
+    category(),
+    field('method', 'Método de pago', 'text', true),
+    notes(),
+    docs(),
+  ],
+  bills: [
+    field('name', 'Nombre'),
+    field('provider', 'Proveedor', 'text', true),
+    category(),
+    amount(),
+    ...context,
+    field('period', 'Periodo', 'text', true),
+    field('issued', 'Emisión', 'date', true),
+    field('due', 'Vencimiento', 'date'),
+    choice(
+      'recurrence',
+      'Repetición',
+      { '1': 'Mensual', '3': 'Trimestral', '12': 'Anual' },
+      true,
+    ),
+    notes(),
+    docs(),
+  ],
+  budgets: [
+    field('month', 'Mes', 'month'),
+    category(false),
+    amount(),
+    ...context,
+  ],
+  goals: [
+    field('name', 'Nombre'),
+    field('description', 'Descripción', 'notes', true),
+    field('target', 'Importe objetivo', 'amount'),
+    ...context,
+    field('due', 'Fecha objetivo', 'date', true),
+    choice('status', 'Estado', {
+      active: 'Activa',
+      paused: 'Pausada',
+      complete: 'Cumplida',
+    }),
+    choice('icon', 'Icono', {
+      favorite: 'Favorito',
+      calendar: 'Calendario',
+      folder: 'Carpeta',
+      tag: 'Etiqueta',
+    }),
+  ],
+  contributions: [
+    relation('goal_id', 'Meta', 'goals'),
+    choice('kind', 'Operación', {
+      deposit: 'Aportación',
+      withdrawal: 'Retiro',
+    }),
+    amount(),
+    date(),
+    notes(),
+  ],
+  events: [field('title', 'Nombre'), date(), notes()],
+  accounts: [
+    field('name', 'Nombre'),
+    choice('account_kind', 'Tipo de cuenta', {
+      bank: 'Banco',
+      cash: 'Efectivo',
+      card: 'Tarjeta',
+    }),
+    ...context,
+    field('opening_balance', 'Saldo inicial', 'opening'),
+  ],
+  debts: [
+    field('name', 'Nombre'),
+    field('creditor', 'Acreedor'),
+    ...context,
+    field('principal', 'Capital inicial', 'amount'),
+    field('installment', 'Cuota prevista', 'amount', true),
+    field('due', 'Próximo vencimiento', 'date', true),
+    notes(),
+    docs(),
+  ],
+  transfers: [],
+  debt_payments: [],
+};
+
+export const fieldHelp: Record<string, string> = {
+  country:
+    'Elige el país al que corresponde la operación para encontrarla luego con el filtro.',
+  currency:
+    'Elige la moneda del importe original. Home muestra los totales de cada moneda por separado.',
+  servings:
+    'Indica para cuántas personas son las cantidades. Home ajusta los ingredientes si cambias las raciones al planificar.',
+  tags: 'Separa las etiquetas con comas, por ejemplo: rápida, económica, sin horno.',
+  minutes: 'Escribe el tiempo aproximado de preparación en minutos.',
+  category:
+    'Escribe una categoría para encontrar la receta más fácilmente, por ejemplo, Desayunos o Platos principales.',
+  recipe_id:
+    'Elige una receta guardada en Home. Sus ingredientes se pueden añadir a la lista de compras desde el menú.',
+  category_id:
+    'Elige una categoría creada en Gastos e ingresos para agrupar operaciones del mismo tipo.',
+  recurrence:
+    'Al registrar el pago, Home crea el próximo vencimiento según la frecuencia elegida.',
+  opening_balance:
+    'Escribe el saldo que tenía la cuenta antes de empezar a registrarla en Home. Para una tarjeta con deuda puedes usar un importe negativo.',
+  installment:
+    'Indica el importe de la próxima cuota acordada con el acreedor, si lo conoces.',
+};

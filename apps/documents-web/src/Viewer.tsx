@@ -15,8 +15,9 @@ import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
 import { api, json, message } from './api';
 import { format, sizeLabel } from './documentLabels';
-import { TextPreview } from './TextPreview';
 
+import { DocumentActions } from './components/pages/viewer/DocumentActions';
+import { DocumentPreview } from './components/pages/viewer/DocumentPreview';
 const events: Record<string, string> = {
   uploaded: 'Documento incorporado',
   contributed: 'Aportación enviada',
@@ -216,127 +217,20 @@ function DocumentView({ id, admin }: { id: string; admin: boolean }) {
       </div>
       {error && <Feedback error>{error}</Feedback>}
       <div className="documents-reader">
-        <div className="documents-reader-main">
-          <div className="documents-page-tools documents-actions">
-            {pages > 0 && (
-              <>
-                <Button
-                  variant="secondary"
-                  disabled={page <= 1}
-                  onClick={() => changePage(-1)}
-                  aria-label="Página anterior"
-                >
-                  <Icon name="previous" />
-                </Button>
-                <span aria-live="polite">
-                  Página {page} de {pages}
-                </span>
-                <Button
-                  variant="secondary"
-                  disabled={page >= pages}
-                  onClick={() => changePage(1)}
-                  aria-label="Página siguiente"
-                >
-                  <Icon name="next" />
-                </Button>
-                <label>
-                  Zoom{' '}
-                  <select
-                    value={zoom}
-                    onChange={(event) =>
-                      setZoom(Number(event.currentTarget.value))
-                    }
-                  >
-                    <option value="75">75 %</option>
-                    <option value="100">Ajustar al ancho</option>
-                    <option value="125">125 %</option>
-                    <option value="150">150 %</option>
-                    <option value="200">200 %</option>
-                  </select>
-                </label>
-                <label>
-                  Página{' '}
-                  <input
-                    type="number"
-                    min={1}
-                    max={pages}
-                    value={page}
-                    onChange={(event) => {
-                      const target = event.currentTarget.valueAsNumber;
-                      if (Number.isFinite(target))
-                        setPage(
-                          Math.max(1, Math.min(pages, Math.trunc(target))),
-                        );
-                    }}
-                    style={{ inlineSize: '6rem' }}
-                  />
-                </label>
-                <Button
-                  variant="secondary"
-                  onClick={() => {
-                    void frame.current
-                      ?.requestFullscreen()
-                      .catch(() => undefined);
-                  }}
-                >
-                  Pantalla completa
-                </Button>
-              </>
-            )}
-          </div>
-          <div className="documents-paper" ref={frame}>
-            {pages > 0 ? (
-              <section
-                aria-label="Vista previa del documento"
-                // biome-ignore lint/a11y/noNoninteractiveTabindex: The named reader region supports keyboard paging.
-                tabIndex={0}
-                onKeyDown={(event) => {
-                  if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
-                    event.preventDefault();
-                    changePage(event.key === 'ArrowRight' ? 1 : -1);
-                  }
-                }}
-              >
-                <img
-                  src={api.documentUrl(id, `pages/${page}`)}
-                  alt={`Página ${page} de ${item.name}`}
-                  width={`${zoom}%`}
-                />
-              </section>
-            ) : preview ? (
-              <TextPreview
-                content={preview.content}
-                csv={item.mime === 'text/csv'}
-              />
-            ) : (
-              <div className="documents-preview-state">
-                <Icon name="archive" />
-                <strong>{format(item)}</strong>
-                {item.processing === 'failed' ? (
-                  <p>
-                    No pudimos preparar la vista previa. El documento está
-                    guardado.
-                  </p>
-                ) : item.processing === 'ready' ? (
-                  <p>Este documento se puede consultar al descargarlo.</p>
-                ) : (
-                  <p>Estamos preparando el documento.</p>
-                )}
-                {item.processing === 'failed' &&
-                  item.canOrganize &&
-                  !item.trashed && (
-                    <Button
-                      variant="secondary"
-                      disabled={busy}
-                      onClick={() => void change({ action: 'retry' })}
-                    >
-                      Reintentar
-                    </Button>
-                  )}
-              </div>
-            )}
-          </div>
-        </div>
+        <DocumentPreview
+          id={id}
+          item={item}
+          pages={pages}
+          page={page}
+          zoom={zoom}
+          setZoom={setZoom}
+          setPage={setPage}
+          changePage={changePage}
+          frame={frame}
+          preview={preview}
+          busy={busy}
+          change={change}
+        />
         <Panel>
           <h2>Información</h2>
           <p>Original conservado.</p>
@@ -397,114 +291,18 @@ function DocumentView({ id, admin }: { id: string; admin: boolean }) {
               ))}
             </ul>
           )}
-          <div className="documents-form">
-            {original && (
-              <Button
-                variant="secondary"
-                aria-pressed={item.favorite}
-                disabled={busy}
-                onClick={() => void change({ favorite: !item.favorite })}
-              >
-                <Icon name="favorite" />
-                {item.favorite ? 'Quitar de Favoritos' : 'Añadir a Favoritos'}
-              </Button>
-            )}
-            {item.canOrganize && !item.trashed && (
-              <Button variant="secondary" onClick={() => setEdit(true)}>
-                Editar datos y destino
-              </Button>
-            )}
-            {item.canOrganize && original && (
-              <Button
-                variant="secondary"
-                disabled={busy}
-                onClick={() =>
-                  void change({
-                    action: item.archived ? 'unarchive' : 'archive',
-                  })
-                }
-              >
-                {item.archived ? 'Desarchivar' : 'Archivar'}
-              </Button>
-            )}
-            {admin && item.state === 'pending' && (
-              <div className="documents-actions">
-                <Button
-                  disabled={busy}
-                  onClick={() => void change({ action: 'approve' })}
-                >
-                  Aprobar aportación
-                </Button>
-                <Button
-                  variant="secondary"
-                  onClick={() =>
-                    setConfirm({
-                      action: 'reject',
-                      title: 'Rechazar aportación',
-                    })
-                  }
-                >
-                  Rechazar
-                </Button>
-              </div>
-            )}
-            {admin && item.trashed && (
-              <Button
-                disabled={busy}
-                onClick={() => void change({ action: 'restore' })}
-              >
-                Restaurar
-              </Button>
-            )}
-            {original && (
-              <Button
-                variant="danger"
-                onClick={() =>
-                  setConfirm({
-                    action: admin ? 'trash' : 'request-removal',
-                    title: admin
-                      ? 'Enviar a Papelera'
-                      : 'Solicitar eliminación',
-                  })
-                }
-              >
-                {admin ? 'Enviar a Papelera' : 'Solicitar eliminación'}
-              </Button>
-            )}
-            {admin && from.includes('view=removals') && (
-              <div className="documents-actions">
-                <Button
-                  variant="danger"
-                  onClick={() =>
-                    setConfirm({
-                      action: 'approve-removal',
-                      title: 'Aprobar eliminación',
-                    })
-                  }
-                >
-                  Aprobar eliminación
-                </Button>
-                <Button
-                  variant="secondary"
-                  onClick={() =>
-                    setConfirm({
-                      action: 'reject-removal',
-                      title: 'Rechazar eliminación',
-                    })
-                  }
-                >
-                  Rechazar solicitud
-                </Button>
-              </div>
-            )}
-            <Button
-              variant="subtle"
-              aria-expanded={seeHistory}
-              onClick={() => setSeeHistory(!seeHistory)}
-            >
-              Historial
-            </Button>
-          </div>
+          <DocumentActions
+            item={item}
+            admin={admin}
+            original={original}
+            busy={busy}
+            change={change}
+            setEdit={setEdit}
+            setConfirm={setConfirm}
+            from={from}
+            seeHistory={seeHistory}
+            setSeeHistory={setSeeHistory}
+          />
           {seeHistory && (
             <ul className="documents-history">
               {history.map((entry, index) => (

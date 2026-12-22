@@ -1,0 +1,15 @@
+export const fields = `item.id, item.folder_id AS "folderId", item.name, item.original_name AS "originalName",
+  item.description, item.tags, item.mime, object.size_bytes::integer AS size,
+  item.document_date::text AS "documentDate", item.created_at AS "createdAt", item.updated_at AS "updatedAt",
+  item.state, job.status AS processing, job.page_count AS "pageCount",
+  job.text_status AS "textStatus", job.total_pages AS "totalPages",
+  item.archived_at IS NOT NULL AS archived, item.trashed_at IS NOT NULL AS trashed,
+  item.source_path AS "sourcePath",
+  EXISTS (SELECT 1 FROM public.document_favorites favorite WHERE favorite.document_id=item.id
+    AND favorite.user_id=family_scope.actor()) AS favorite,
+  COALESCE(family_scope.member_role()='administrator'
+    OR (item.state='published' AND family_scope.folder_level(item.folder_id)='organize'),false)
+    AS "canOrganize"`;
+export const catalog = `FROM family_scope.documents item
+  JOIN public.media_objects object USING(owner_id,sha256)
+  JOIN public.document_processing job ON job.document_id=item.id`;

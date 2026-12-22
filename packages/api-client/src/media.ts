@@ -1,0 +1,323 @@
+import type {
+  FileIntegrity,
+  MediaCursor,
+  MediaDerivative,
+  MediaItem,
+  MediaManagement,
+  MediaOrganization,
+  MediaPage,
+  MediaSearch,
+  MediaTag,
+  MediaTagPage,
+  MediaTimeline,
+  MediaTimelineScope,
+  MediaUpdate,
+  MediaView,
+  MetadataBatch,
+  MetadataBatchResult,
+  MetadataReview,
+  PhotoGroupInput,
+  PhotoGroupPage,
+  PhotoMatches,
+  ReviewResult,
+  ReviewSummary,
+  ReviewUpdate,
+  StorageOverview,
+  TagRemovalPreview,
+} from '@photos/shared';
+import type { createSession } from './session.js';
+export function mediaClient({
+  authenticated,
+  contextualUrl,
+}: ReturnType<typeof createSession>) {
+  return {
+    listMedia(
+      cursor?: MediaCursor,
+      signal?: AbortSignal,
+      view: MediaView = 'library',
+      albumId?: string,
+      search: MediaSearch = {},
+      excludeAlbumId?: string,
+      timeline?: MediaTimelineScope,
+      options?: {
+        only?: string[];
+        limit?: number;
+        importId?: string;
+        folderId?: string;
+        unorganized?: boolean;
+      },
+    ) {
+      const query = new URLSearchParams({
+        limit: String(options?.limit ?? 24),
+      });
+      if (options?.only) query.set('only', options.only.join(','));
+      if (view !== 'library') query.set('view', view);
+      if (albumId) query.set('album', albumId);
+      if (excludeAlbumId) query.set('excludeAlbum', excludeAlbumId);
+      if (timeline) query.set('timeline', timeline);
+      if (options?.unorganized) query.set('unorganized', '1');
+      if (options?.folderId) query.set('folder', options.folderId);
+      if (options?.importId) query.set('import', options.importId);
+      for (const [field, value] of Object.entries(search)) {
+        if (value !== undefined) query.set(field, String(value));
+      }
+      if (cursor) {
+        query.set('sortAt', cursor.sortAt);
+        query.set('cursorId', cursor.id);
+        if (cursor.period) query.set('cursorPeriod', cursor.period);
+        if (cursor.captureTime !== undefined)
+          query.set('cursorCapture', cursor.captureTime);
+      }
+      return authenticated<MediaPage>(`/media?${query}`, {}, signal);
+    },
+    mediaTimeline: (signal?: AbortSignal) =>
+      authenticated<MediaTimeline>('/media/timeline', {}, signal),
+    reviewSummary: (signal?: AbortSignal) =>
+      authenticated<ReviewSummary>('/media/review/summary', {}, signal),
+    nextReview: (after?: string) =>
+      authenticated<{ id: string | null }>(
+        `/media/review/next${after ? `?after=${encodeURIComponent(after)}` : ''}`,
+        {},
+      ),
+    saveReviewPosition: (id: string) =>
+      authenticated<void>('/media/review/resume', {
+        method: 'PATCH',
+        body: JSON.stringify({ id }),
+      }),
+    updateReview: (update: ReviewUpdate) =>
+      authenticated<ReviewResult>('/media/review/status', {
+        method: 'POST',
+        body: JSON.stringify(update),
+      }),
+    listTags: (q = '', offset = 0, signal?: AbortSignal) =>
+      authenticated<MediaTagPage>(
+        `/media/tags?${new URLSearchParams({ q, offset: String(offset) })}`,
+        {},
+        signal,
+      ),
+    saveTag: (name: string, id?: string) =>
+      authenticated<MediaTag>(
+        id ? `/media/tags/${encodeURIComponent(id)}` : '/media/tags',
+        {
+          method: id ? 'PATCH' : 'POST',
+          body: JSON.stringify({ name }),
+        },
+      ),
+    previewTagRemoval: (id: string, signal?: AbortSignal) =>
+      authenticated<TagRemovalPreview>(
+        `/media/tags/${encodeURIComponent(id)}/removal`,
+        {},
+        signal,
+      ),
+    removeTag: (id: string, confirmation: string) =>
+      authenticated<void>(
+        `/media/tags/${encodeURIComponent(id)}/remove`,
+        {
+          method: 'POST',
+          body: JSON.stringify({ confirmation }),
+        },
+        undefined,
+        60_000,
+      ),
+    mediaReferences: (id: string, signal?: AbortSignal) =>
+      authenticated<
+        {
+          id: string;
+          kind: 'folder' | 'album';
+          path: { id: string; name: string }[];
+          smart: boolean;
+          canRemove: boolean;
+        }[]
+      >(`/media/${encodeURIComponent(id)}/references`, {}, signal),
+    mediaOrigin: (id: string, signal?: AbortSignal) =>
+      authenticated<{
+        importedAt: string | null;
+        sources: {
+          id: string;
+          originalName: string | null;
+          relativePath: string | null;
+          importedAt: string | null;
+          captureSource: string | null;
+          actor: string | null;
+          approver: string | null;
+          approvedAt: string | null;
+          mime: string | null;
+          sha256: string | null;
+          method: string;
+          importId: string | null;
+        }[];
+      }>(`/media/${encodeURIComponent(id)}/origin`, {}, signal),
+    setFolderReference: (
+      id: string,
+      folder: string,
+      action: 'add' | 'remove',
+      signal?: AbortSignal,
+    ) =>
+      authenticated<void>(
+        `/media/${encodeURIComponent(id)}/folder-reference`,
+        {
+          method: 'POST',
+          body: JSON.stringify({ folder, action }),
+        },
+        signal,
+      ),
+    mediaActivity: (id: string, offset: number, signal?: AbortSignal) =>
+      authenticated<{
+        items: {
+          id: string;
+          at: string;
+          actor: string | null;
+          action: string;
+          fields: string[];
+          changes: Record<string, { before: unknown; after: unknown }> | null;
+        }[];
+        next: number | null;
+      }>(
+        `/media/${encodeURIComponent(id)}/activity?offset=${offset}`,
+        {},
+        signal,
+      ),
+    mediaAccess: (id: string, signal?: AbortSignal) =>
+      authenticated<
+        {
+          id: string;
+          name: string;
+          administrator: boolean;
+          visible: boolean;
+          hidden: boolean;
+          pending: boolean;
+          folders: { id: string; name: string; level: 'view' | 'organize' }[];
+        }[]
+      >(`/media/${encodeURIComponent(id)}/access`, {}, signal),
+    mediaOrganization: (id: string, signal?: AbortSignal) =>
+      authenticated<MediaOrganization>(
+        `/media/${encodeURIComponent(id)}/metadata`,
+        {},
+        signal,
+      ),
+    reviewMetadata: (ids: string[]) =>
+      authenticated<MetadataReview>('/media/metadata/review', {
+        method: 'POST',
+        body: JSON.stringify({ ids }),
+      }),
+    applyMetadataBatch: (batch: MetadataBatch) =>
+      authenticated<MetadataBatchResult>(
+        '/media/metadata/batch',
+        { method: 'POST', body: JSON.stringify(batch) },
+        undefined,
+        60_000,
+      ),
+    getMedia: (id: string, signal?: AbortSignal) =>
+      authenticated<MediaItem>(`/media/${encodeURIComponent(id)}`, {}, signal),
+    getSimilarPhotos: (id: string, signal?: AbortSignal) =>
+      authenticated<PhotoMatches>(
+        `/media/${encodeURIComponent(id)}/similar`,
+        {},
+        signal,
+      ),
+    listPhotoGroups: (cursor?: string, signal?: AbortSignal) =>
+      authenticated<PhotoGroupPage>(
+        cursor
+          ? `/media/photo-groups?cursor=${encodeURIComponent(cursor)}`
+          : '/media/photo-groups',
+        {},
+        signal,
+      ),
+    createPhotoGroup: (data: PhotoGroupInput) =>
+      authenticated<void>('/media/photo-groups', {
+        method: 'POST',
+        body: JSON.stringify(data),
+      }),
+    changePhotoRepresentative: (id: string, representativeId: string) =>
+      authenticated<void>(`/media/photo-groups/${encodeURIComponent(id)}`, {
+        method: 'PATCH',
+        body: JSON.stringify({ representativeId }),
+      }),
+    removePhotoGroup: (id: string) =>
+      authenticated<void>(
+        `/media/photo-groups/${encodeURIComponent(id)}/remove`,
+        {
+          method: 'POST',
+          body: JSON.stringify({ confirm: id }),
+        },
+      ),
+    editMedia: (id: string, changes: MediaUpdate, signal?: AbortSignal) =>
+      authenticated<MediaItem>(
+        `/media/${encodeURIComponent(id)}`,
+        {
+          method: 'PATCH',
+          body: JSON.stringify(changes),
+        },
+        signal,
+      ),
+    mediaManagement: (signal?: AbortSignal) =>
+      authenticated<MediaManagement>('/media/management', {}, signal),
+    storageOverview: (signal?: AbortSignal) =>
+      authenticated<StorageOverview>('/media/storage', {}, signal),
+    verifyOriginal: (id: string, signal?: AbortSignal) =>
+      authenticated<{ status: FileIntegrity }>(
+        `/media/${encodeURIComponent(id)}/integrity`,
+        { method: 'POST' },
+        signal,
+        180_000,
+      ),
+    retryMedia: (id: string, signal?: AbortSignal) =>
+      authenticated<void>(
+        `/media/${encodeURIComponent(id)}/retry`,
+        { method: 'POST' },
+        signal,
+      ),
+    removeMediaFromCatalog: (id: string, signal?: AbortSignal) =>
+      authenticated<void>(
+        `/media/${encodeURIComponent(id)}/purge`,
+        {
+          method: 'POST',
+          body: JSON.stringify({ confirm: id }),
+        },
+        signal,
+      ),
+    mediaUrl: (id: string, variant: 'original' | MediaDerivative) =>
+      contextualUrl(
+        `/media/${encodeURIComponent(id)}/${variant === 'original' ? variant : `derivatives/${variant}`}`,
+      ),
+    async getDerivative(
+      id: string,
+      kind: MediaDerivative,
+      signal?: AbortSignal,
+    ) {
+      return authenticated<Blob>(
+        `/media/${encodeURIComponent(id)}/derivatives/${kind}`,
+        {},
+        signal,
+        undefined,
+        (response) => response.blob(),
+      );
+    },
+    uploadFile: (
+      file: File,
+      uploadId: string,
+      signal?: AbortSignal,
+      folders: string[] = [],
+    ) =>
+      authenticated<
+        { id: string; snapshotPending: boolean } | { pending: true }
+      >(
+        '/media/upload' +
+          (folders.length
+            ? `?${new URLSearchParams(folders.map((id) => ['folder', id]))}`
+            : ''),
+        {
+          method: 'POST',
+          body: file,
+          headers: {
+            'Content-Type': 'application/octet-stream',
+            'X-Photos-Filename': encodeURIComponent(file.name),
+            'X-Photos-Upload-Id': uploadId,
+            'X-Photos-Size': String(file.size),
+          },
+        },
+        signal,
+        310_000,
+      ),
+  };
+}

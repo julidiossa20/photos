@@ -42,6 +42,8 @@ El repositorio de usuarios concentra la inserción idempotente que usan el regis
 
 Los paquetes compartidos compilan primero a `dist` con exportaciones JS y tipos para Node y Vite. Los módulos crecen cuando ganan responsabilidades. `scripts/` alberga el arranque coordinado, la configuración local y el wrapper Gradle multiplataforma.
 
+Home, Documents y Authentication usan la misma separación entre pantallas por dominio, vistas reutilizadas y composición de rutas. Home organiza calendario, recetas y movimientos bajo `components/pages`. El cliente Fetch ensambla sus dominios sobre un transporte y una sesión por instancia. Los puntos de entrada de Home, Documents y familia registran sus rutas usando el contexto y los servicios que comparten. Las hojas de Documents conservan el orden explícito de estilos de biblioteca, visor, reglas adaptables y vistas de texto y archivo.
+
 Consulta los ADR de [npm Workspaces](adr/001-npm-workspaces.md) y [organización de web y API](adr/009-organizacion-web-api.md).
 
 ## Diseño de la biblioteca multimedia

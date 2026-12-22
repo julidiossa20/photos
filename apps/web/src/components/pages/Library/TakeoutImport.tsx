@@ -6,30 +6,19 @@ import type {
   TakeoutJob,
   TakeoutPreview,
 } from '@photos/shared';
-import { FieldHelp } from '@photos/ui/FieldHelp';
 import { useCallback, useEffect, useState } from 'react';
 import { api, canManageLibrary, errorMessage } from '../../../services/api';
-import { Button, ButtonLink } from '../../core/Button';
+import { Button } from '../../core/Button';
 import { Feedback } from '../../core/Feedback';
 import { Icon, type IconName } from '../../core/Icon';
 import { Panel } from '../../core/Panel';
-import { CollectionPicker } from './CollectionPicker';
-import {
-  ImportProgress,
-  jobStatus,
-  resultLabels,
-  sourceNames,
-} from './ImportProgress';
+import { ImportProgress, jobStatus, sourceNames } from './ImportProgress';
 import styles from './LibraryUpload.module.css';
-import { TagPicker } from './TagPicker';
 import { TakeoutFolderPicker } from './TakeoutFolderPicker';
 import { appendFolderFile } from './takeoutFolderForm';
 
-const entryStatus = {
-  pending: 'Pendiente',
-  finished: 'Conservado',
-  failed: 'Con errores',
-} as const;
+import { TakeoutReport } from './TakeoutReport';
+import { TakeoutDestination } from './TakeoutDestination';
 
 const importSources = [
   {
@@ -57,20 +46,6 @@ const importSources = [
   title: string;
   description: string;
 }[];
-
-function describeEntry(entry: {
-  status: 'pending' | 'finished' | 'failed';
-  entryKind?: 'media' | 'auxiliary' | 'incompatible' | 'damaged' | 'cancelled';
-  result?: string;
-}) {
-  if (entry.entryKind === 'auxiliary') return 'Archivo auxiliar';
-  if (entry.entryKind === 'incompatible') return 'Formato incompatible';
-  if (entry.entryKind === 'damaged') return 'Archivo dañado';
-  if (entry.entryKind === 'cancelled') return 'Cancelado';
-  if (entry.result === 'verified') return 'Original existente verificado';
-  if (entry.result === 'conserved') return 'Original conservado';
-  return entryStatus[entry.status];
-}
 
 export function TakeoutImport({
   onImported,
@@ -777,91 +752,16 @@ export function TakeoutImport({
         />
       )}
       {job && job.status !== 'running' && (
-        <div className={styles.report}>
-          <h3>Resultado de la importación</h3>
-          <p>
-            {job.completed} conservados · {job.failed} con errores · {job.total}{' '}
-            entradas inventariadas
-          </p>
-          {job.results && (
-            <ul>
-              {Object.entries(job.results)
-                .filter(([, count]) => count > 0)
-                .map(([result, count]) => (
-                  <li key={result}>
-                    {resultLabels[result as keyof typeof resultLabels]} ·{' '}
-                    {count}
-                  </li>
-                ))}
-            </ul>
-          )}
-          {job.preparationExpiresAt &&
-            job.status !== 'finished' &&
-            job.status !== 'cancelled' && (
-              <p>
-                Preparación recuperable hasta{' '}
-                {new Intl.DateTimeFormat('es', {
-                  dateStyle: 'medium',
-                  timeStyle: 'short',
-                }).format(new Date(job.preparationExpiresAt))}
-                . No se eliminarán automáticamente insumos que puedan ser la
-                única copia disponible.
-              </p>
-            )}
-          {reportError && <Feedback error>{reportError}</Feedback>}
-          {entries.length > 0 && (
-            <ul className={styles.entries}>
-              {entries.map((entry) => (
-                <li
-                  key={`${entry.part}:${entry.path}`}
-                  className={styles.entryRow}
-                >
-                  <span>
-                    <strong>{describeEntry(entry)}</strong>
-                    {entry.errorCode?.startsWith('IMPORT_DESTINATION_')
-                      ? ' · Pendiente de organizar'
-                      : entry.errorCode && ` · ${entry.errorCode}`}
-                  </span>
-                  <span className={styles.entryPath} title={entry.path}>
-                    {entry.path}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          )}
-          <div className={styles.actions}>
-            {entryOffset !== undefined && entryOffset !== null && (
-              <Button
-                type="button"
-                variant="secondary"
-                disabled={busy}
-                onClick={() => void moreEntries()}
-              >
-                Mostrar más entradas
-              </Button>
-            )}
-            {canManageLibrary() && (
-              <>
-                <Button
-                  type="button"
-                  variant="secondary"
-                  disabled={downloading}
-                  onClick={() => void downloadReport()}
-                >
-                  {downloading
-                    ? 'Preparando informe…'
-                    : 'Descargar informe JSON'}
-                </Button>
-                <ButtonLink
-                  variant="secondary"
-                  to={`/library?import=${encodeURIComponent(job.id)}`}
-                >
-                  Organizar esta importación
-                </ButtonLink>
-              </>
-            )}
-          </div>
-        </div>
+        <TakeoutReport
+          job={job}
+          reportError={reportError}
+          entries={entries}
+          entryOffset={entryOffset}
+          busy={busy}
+          moreEntries={moreEntries}
+          downloading={downloading}
+          downloadReport={downloadReport}
+        />
       )}
       {inbox?.available && !filesOnly && !current && !preview && (
         <details>
@@ -936,108 +836,20 @@ export function TakeoutImport({
         <p>La administración revisará los archivos antes de publicarlos.</p>
       )}
       {canManageLibrary() && (preview?.media ?? 0) > 0 && (
-        <fieldset
-          className={styles.destination}
-          disabled={busy || uploading || running}
-        >
-          <legend>Destino de la importación</legend>
-          <FieldHelp
-            label="destino de la importación"
-            text="Todos los archivos se incorporan a Fotografías. Si también los añades a un álbum, sus miembros podrán verlos según los permisos de ese álbum."
-          />
-          <label>
-            <input
-              type="radio"
-              name="import-destination"
-              checked={destination === 'photos'}
-              onChange={() => {
-                setDestination('photos');
-                setAlbumIds([]);
-              }}
-            />{' '}
-            Solo en Fotografías
-          </label>
-          <label>
-            <input
-              type="radio"
-              name="import-destination"
-              checked={destination === 'album'}
-              onChange={() => setDestination('album')}
-            />{' '}
-            Añadir a álbumes existentes
-          </label>
-          {destination === 'album' && (
-            <CollectionPicker
-              disabled={busy}
-              choice={{
-                kind: 'album',
-                selected: albumIds,
-                memberships: [],
-                onToggle: (id) =>
-                  setAlbumIds((ids) =>
-                    ids.includes(id)
-                      ? ids.filter((value) => value !== id)
-                      : [...ids, id],
-                  ),
-              }}
-            />
-          )}
-          <label>
-            <input
-              type="radio"
-              name="import-destination"
-              checked={destination === 'new'}
-              onChange={() => {
-                setDestination('new');
-                setNewAlbumName('');
-              }}
-            />{' '}
-            Crear un álbum
-          </label>
-          {destination === 'new' && (
-            <label>
-              Nombre del nuevo álbum
-              <input
-                value={newAlbumName}
-                maxLength={120}
-                onChange={(event) => setNewAlbumName(event.currentTarget.value)}
-              />
-            </label>
-          )}
-          {!!preview?.groups?.length && (
-            <label>
-              <input
-                type="radio"
-                name="import-destination"
-                checked={destination === 'folders'}
-                onChange={() => setDestination('folders')}
-              />
-              Conservar la estructura como carpetas virtuales y álbumes
-            </label>
-          )}
-          {destination === 'folders' && (
-            <details open>
-              <summary>{preview?.groupCount} álbumes propuestos</summary>
-              <ul>
-                {preview?.groups?.map(([path, count]) => (
-                  <li key={path}>
-                    {path} · {count} archivos
-                  </li>
-                ))}
-              </ul>
-              <p>
-                Photos creará la estructura al confirmar. Si un nombre ya
-                existe, elige otro destino.
-              </p>
-            </details>
-          )}
-          {destination === 'album' && (
-            <p>
-              Añadir archivos a un álbum existente puede ampliar quién los ve.
-            </p>
-          )}
-          <TagPicker selected={tags} onChange={setTags} />
-        </fieldset>
+        <TakeoutDestination
+          destination={destination}
+          setDestination={setDestination}
+          albumIds={albumIds}
+          setAlbumIds={setAlbumIds}
+          tags={tags}
+          setTags={setTags}
+          busy={busy}
+          uploading={uploading}
+          running={running}
+          preview={preview}
+          newAlbumName={newAlbumName}
+          setNewAlbumName={setNewAlbumName}
+        />
       )}
       <div className={styles.actions}>
         {preview && (

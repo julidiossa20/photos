@@ -989,7 +989,10 @@ describe('Rutas iniciales', () => {
       currentPassword: 'actual-test-only',
       password: 'temporal-test-only',
     });
-    await act(() => pending.resolve());
+    await act(async () => {
+      pending.resolve();
+      await pending.promise;
+    });
     expect(await screen.findByText(/Contraseña guardada/)).toBeTruthy();
     fireEvent.click(screen.getByRole('tab', { name: 'Historial' }));
     expect(

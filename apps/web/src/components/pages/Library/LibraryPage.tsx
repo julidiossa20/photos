@@ -1,3 +1,4 @@
+import { useLibraryReview } from './useLibraryReview';
 import {
   type Album,
   type FolderReference,
@@ -8,8 +9,6 @@ import {
   mediaSearchFields,
   mediaSearchSchema,
   mediaTimelineScopeSchema,
-  type ReviewState,
-  reviewLimit,
 } from '@photos/shared';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
@@ -21,30 +20,20 @@ import {
 } from '../../../services/api';
 import { Button, ButtonLink } from '../../core/Button';
 import { Feedback } from '../../core/Feedback';
-import { Icon } from '../../core/Icon';
 import { PageHeading } from '../../core/PageHeading';
 import { HelpLink } from '../Help/HelpLink';
-import { AlbumActions } from './AlbumActions';
 import { AlbumMediaPicker } from './AlbumMediaPicker';
 import styles from './LibraryPage.module.css';
 import { groupByMonth, MediaGrid } from './MediaGrid';
 import { MediaSearchForm } from './MediaSearchForm';
 import { OrganizationBreadcrumbs } from './OrganizationNavigation';
 import { needLabels, reviewLabels, reviewTitle } from './review-labels';
-import { nextFilteredReview, type ReviewNavigation } from './reviewNavigation';
-import {
-  collectReviewSelection,
-  reviewSelectionLimit,
-  runReviewBatches,
-} from './reviewSelection';
+import { reviewSelectionLimit } from './reviewSelection';
 import { SelectionPeriod } from './SelectionPeriod';
 import { SelectionToolbar } from './SelectionToolbar';
 import { ShareFamilySelection } from './ShareFamilySelection';
 import { SmartAlbumDialog } from './SmartAlbumDialog';
 import {
-  periodLabel,
-  TimelineControls,
-  TimelineOverview,
   TimelineRail,
   type TimelineView,
   timelineYears,
@@ -56,6 +45,10 @@ import {
   useMediaTimeline,
   useVisiblePeriod,
 } from './useMediaTimeline';
+import { LibraryEmptyState } from './LibraryEmptyState';
+
+import { LibraryAlbumActions } from './LibraryAlbumActions';
+import { LibraryTimeline } from './LibraryTimeline';
 
 const titles: Record<MediaView, string> = {
   library: 'Fotografías',
@@ -203,11 +196,6 @@ function LibraryContent({
   const [showRules, setShowRules] = useState(false);
   const selectionAnchor = useRef<string>(undefined);
   const selectionRevisions = useRef(new Map<string, number>());
-  const stopReview = useRef(false);
-  const [batchProgress, setBatchProgress] = useState<{
-    done: number;
-    total: number;
-  }>();
   const filterKey = JSON.stringify(filters);
   // Keep the catalogue request stable when only unrelated state changes.
   const search = useMemo(
@@ -374,7 +362,7 @@ function LibraryContent({
         : searching
           ? 'Buscar'
           : titles[view]);
-  const message = organizing
+  const message: [string, string?] = organizing
     ? ['No hay archivos con estos filtros']
     : searching
       ? [
@@ -412,153 +400,30 @@ function LibraryContent({
     setSelected(next);
   }
 
-  async function selectResults() {
-    setBusy(true);
-    setSelectionError('');
-    try {
-      const result = await collectReviewSelection((cursor) =>
-        api.listMedia(
-          cursor,
-          undefined,
-          view,
-          albumId,
-          search,
-          undefined,
-          catalogPeriod,
-          { limit: reviewLimit },
-        ),
-      );
-      if (!result) {
-        setSelectionError(
-          `Hay más de ${reviewSelectionLimit} resultados. Reduce la búsqueda por fecha u otro filtro.`,
-        );
-        return;
-      }
-      selectionRevisions.current = result;
-      setSelected([...result.keys()]);
-    } catch (failure) {
-      setSelectionError(errorMessage(failure));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function startFilteredReview() {
-    setBusy(true);
-    setSelectionError('');
-    const filter = { search, period: catalogPeriod ?? 'all' } as const;
-    try {
-      const entry = await nextFilteredReview(filter);
-      if (!entry) {
-        await revalidate();
-        return;
-      }
-      const reviewNavigation: ReviewNavigation = {
-        filter,
-        entries: [entry],
-        index: 0,
-        processed: 0,
-      };
-      navigate(`/library${locationSearch}`, {
-        replace: true,
-        state: {
-          ...state,
-          restoreId: entry.id,
-          restoreNeighbor: ids[1],
-          restoreDepth: ids.length,
-          scroll: window.scrollY,
-        },
-      });
-      navigate(`/library/${entry.id}?queue=1`, {
-        state: { search: locationSearch, galleryEntry: true, reviewNavigation },
-      });
-    } catch (failure) {
-      setSelectionError(errorMessage(failure));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function updateReview(state: ReviewState) {
-    const revisions = new Map(
-      page?.items.map((item) => [item.id, item.review?.revision ?? 0]),
-    );
-    const targets = selected.map((id) => ({
-      id,
-      revision: selectionRevisions.current.get(id) ?? revisions.get(id) ?? 0,
-    }));
-    setBusy(true);
-    setSelectionError('');
-    setAlbumFeedback('');
-    stopReview.current = false;
-    setBatchProgress({ done: 0, total: targets.length });
-    const pending = new Set(targets.map(({ id }) => id));
-    let completed = 0;
-    let conflicts = 0;
-    let unavailable = 0;
-    try {
-      await runReviewBatches(
-        targets,
-        () => stopReview.current,
-        async (batch) => {
-          const { items } = await api.updateReview({
-            state,
-            targets: batch,
-          });
-          for (const { id, status } of items) {
-            if (status === 'conflict') conflicts++;
-            else {
-              pending.delete(id);
-              if (status === 'unavailable') unavailable++;
-              else completed++;
-            }
-          }
-          setBatchProgress({
-            done: completed + conflicts + unavailable,
-            total: targets.length,
-          });
-          const stale = items
-            .filter(({ status }) => status === 'conflict')
-            .map(({ id }) => id);
-          if (stale.length) {
-            const current = await api.listMedia(
-              undefined,
-              undefined,
-              'library',
-              undefined,
-              {},
-              undefined,
-              undefined,
-              {
-                only: stale,
-                limit: stale.length,
-              },
-            );
-            for (const item of current.items)
-              selectionRevisions.current.set(
-                item.id,
-                item.review?.revision ?? 0,
-              );
-          }
-        },
-      );
-      if (conflicts || unavailable)
-        setSelectionError(
-          `${conflicts} archivos cambiaron y ${unavailable} ya no están disponibles. Actualiza la selección antes de reintentar.`,
-        );
-    } catch (failure) {
-      setSelectionError(errorMessage(failure));
-    } finally {
-      setSelected([...pending]);
-      if (!pending.size) setSelecting(false);
-      setAlbumFeedback(
-        `${completed} de ${targets.length} archivos procesados. ${pending.size} ${pending.size === 1 ? 'queda' : 'quedan'} en la selección.`,
-      );
-      setBatchProgress(undefined);
-      setBusy(false);
-      if (completed || conflicts || unavailable) void revalidate();
-    }
-  }
+  const {
+    selectResults,
+    startFilteredReview,
+    updateReview,
+    batchProgress,
+    stopBatch,
+  } = useLibraryReview({
+    view,
+    albumId,
+    search,
+    catalogPeriod,
+    revalidate,
+    locationSearch,
+    state,
+    ids,
+    page,
+    selected,
+    selectionRevisions,
+    setBusy,
+    setSelectionError,
+    setSelected,
+    setSelecting,
+    setAlbumFeedback,
+  });
 
   function refreshAffected(affected: string[]) {
     if (!organizing) {
@@ -765,45 +630,22 @@ function LibraryContent({
                           : 'Fotografías'
                     }
                   />
-                  {albumId &&
-                    album &&
-                    !album.rules &&
-                    !adding &&
-                    (manage || album.canOrganize) && (
-                      <ButtonLink
-                        to={`/library?album=${encodeURIComponent(albumId)}&add=1`}
-                      >
-                        <Icon name="plus" /> Añadir fotos y vídeos
-                      </ButtonLink>
-                    )}
-                  {album?.rules && canManageLibrary() && (
-                    <Button
-                      variant="secondary"
-                      onClick={() => setShowRules(true)}
-                    >
-                      Editar reglas
-                    </Button>
-                  )}
-                  {manage && album?.customCoverId && !adding && (
-                    <Button
-                      variant="secondary"
-                      disabled={busy}
-                      onClick={() => void changeAlbum('automatic')}
-                    >
-                      Usar portada automática
-                    </Button>
-                  )}
-                  {album && !adding && (manage || organizeAlbum) && (
-                    <AlbumActions
-                      album={album}
-                      path={albumPath}
-                      onUpdated={(value, message) => {
-                        if (!value.folderId) setAlbumPath([]);
-                        setAlbum(value);
-                        setAlbumFeedback(message);
-                      }}
-                    />
-                  )}
+                  <LibraryAlbumActions
+                    albumId={albumId}
+                    album={album}
+                    albumPath={albumPath}
+                    adding={adding}
+                    manage={manage}
+                    organizeAlbum={organizeAlbum}
+                    busy={busy}
+                    showRules={() => setShowRules(true)}
+                    automaticCover={() => void changeAlbum('automatic')}
+                    updateAlbum={(value, message) => {
+                      if (!value.folderId) setAlbumPath([]);
+                      setAlbum(value);
+                      setAlbumFeedback(message);
+                    }}
+                  />
                   {(manage || organizeAlbum) &&
                     !adding &&
                     mode === 'photos' &&
@@ -828,70 +670,21 @@ function LibraryContent({
             }
           />
         </div>
-        {period && (
-          <TimelineControls
-            view={mode}
-            setView={(next) => showTimeline(next, year)}
-            density={density}
-            setDensity={setDensity}
-            active={active}
-            years={years}
-            undated={undated}
-            onPeriod={showPeriod}
-          />
-        )}
-        {period && timeline.error && (
-          <Feedback error>
-            {timeline.error}{' '}
-            <Button variant="secondary" onClick={timeline.reload}>
-              Reintentar cronología
-            </Button>
-          </Feedback>
-        )}
-        {period &&
-          mode !== 'photos' &&
-          (timeline.summary ? (
-            periods.length ? (
-              <TimelineOverview
-                years={years}
-                year={year}
-                view={mode}
-                undated={undated}
-                onYear={(value) => showTimeline('months', value)}
-                onPeriod={showPeriod}
-              />
-            ) : (
-              <Feedback>Tu biblioteca está vacía.</Feedback>
-            )
-          ) : (
-            !timeline.error && <Feedback>Cargando cronología…</Feedback>
-          ))}
-        {period && period !== 'all' && mode === 'photos' && (
-          <nav
-            className={timelineStyles.neighbors}
-            aria-label="Periodos cercanos"
-          >
-            {position > 0 && (
-              <Button
-                variant="subtle"
-                onClick={() => showPeriod(periods[position - 1] ?? 'all')}
-              >
-                {periodLabel(periods[position - 1])}
-              </Button>
-            )}
-            <Button variant="subtle" onClick={() => showPeriod('all')}>
-              Todos los periodos
-            </Button>
-            {position >= 0 && position + 1 < periods.length && (
-              <Button
-                variant="subtle"
-                onClick={() => showPeriod(periods[position + 1] ?? 'all')}
-              >
-                {periodLabel(periods[position + 1])}
-              </Button>
-            )}
-          </nav>
-        )}
+        <LibraryTimeline
+          period={period}
+          mode={mode}
+          showTimeline={showTimeline}
+          year={year}
+          density={density}
+          setDensity={setDensity}
+          active={active}
+          years={years}
+          undated={undated}
+          showPeriod={showPeriod}
+          timeline={timeline}
+          periods={periods}
+          position={position}
+        />
         {album && (
           <p className={styles.albumDetails}>
             {album.rules && 'Álbum inteligente · '}
@@ -1070,9 +863,7 @@ function LibraryContent({
                 : undefined
             }
             batchProgress={batchProgress}
-            onStopBatch={() => {
-              stopReview.current = true;
-            }}
+            onStopBatch={stopBatch}
             onDownload={
               !canManageLibrary() ||
               android ||
@@ -1135,39 +926,15 @@ function LibraryContent({
           </div>
         )}
         {page?.items.length === 0 && !error && (
-          <section className={styles.empty}>
-            <Icon
-              name={
-                view === 'trash'
-                  ? 'trash'
-                  : view === 'favorites'
-                    ? 'favorite'
-                    : searching
-                      ? 'search'
-                      : 'photos'
-              }
-            />
-            <h2>{message[0]}</h2>
-            {message[1] && <p>{message[1]}</p>}
-            {searching ? (
-              <Button variant="secondary" onClick={() => setFilters({})}>
-                Limpiar filtros
-              </Button>
-            ) : !organizing &&
-              !albumId &&
-              view === 'library' &&
-              (!period || period === 'all') ? (
-              <ButtonLink to="/library/manage#upload">
-                Subir fotografías
-              </ButtonLink>
-            ) : (
-              view === 'favorites' && (
-                <ButtonLink to="/library" variant="secondary">
-                  Ver fotografías
-                </ButtonLink>
-              )
-            )}
-          </section>
+          <LibraryEmptyState
+            view={view}
+            searching={searching}
+            message={message}
+            clearFilters={() => setFilters({})}
+            organizing={organizing}
+            albumId={albumId}
+            period={period}
+          />
         )}
         {!!ids.length && (
           <MediaGrid

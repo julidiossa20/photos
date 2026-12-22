@@ -1,0 +1,41 @@
+.documents-text {
+  margin: 0;
+  padding: clamp(1rem, 4vw, 2rem);
+  overflow: auto;
+  max-block-size: 65vh;
+  background: var(--surface);
+}
+pre.documents-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.documents-text table {
+  border-collapse: collapse;
+  inline-size: 100%;
+}
+.documents-text td {
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  white-space: pre-wrap;
+  min-inline-size: 5rem;
+}
+.documents-text tr:nth-child(even) {
+  background: var(--surface-secondary);
+}
+.documents-retired {
+  padding: 0;
+  list-style: none;
+}
+.documents-retired li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-3);
+  padding-block: var(--space-2);
+  border-block-end: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
+.documents-toolbar {
+  padding-block-start: var(--space-4);
+  border-block-start: 1px solid var(--border);
+}

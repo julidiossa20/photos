@@ -1,3 +1,4 @@
+import { DocumentFilters } from './components/pages/library/DocumentFilters';
 import { ApiError } from '@photos/api-client';
 import type { DocumentFolder, DocumentPage } from '@photos/shared';
 import { Button } from '@photos/ui/Button';
@@ -6,27 +7,20 @@ import { EmptyState } from '@photos/ui/EmptyState';
 import { Feedback } from '@photos/ui/Feedback';
 import { FieldHelp } from '@photos/ui/FieldHelp';
 import { showFieldErrors } from '@photos/ui/formFeedback';
-import { Icon, type IconName } from '@photos/ui/Icon';
+import { Icon } from '@photos/ui/Icon';
 import { InputField } from '@photos/ui/InputField';
 import { Pagination } from '@photos/ui/Pagination';
 import { Panel } from '@photos/ui/Panel';
-import { NavigationGroup } from '@photos/ui/WorkspaceNav';
 import { type FormEvent, useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { api, json, message } from './api';
-import { format, sizeLabel } from './documentLabels';
 import { Upload } from './Upload';
 
-const navigation = [
-  ['library', 'Documentos', 'folder'],
-  ['recent', 'Recientes', 'clock'],
-  ['favorites', 'Favoritos', 'favorite'],
-  ['archive', 'Archivo', 'archive'],
-  ['trash', 'Papelera', 'trash'],
-  ['contributions', 'Mis aportaciones', 'upload'],
-  ['review', 'Aportaciones pendientes', 'check'],
-  ['removals', 'Solicitudes de eliminación', 'trash'],
-] satisfies [string, string, IconName][];
+import { DocumentCard } from './components/pages/library/DocumentCard';
+import {
+  LibraryNavigation,
+  navigation,
+} from './components/pages/library/LibraryNavigation';
 const emptyDescriptions: Record<string, string> = {
   library: 'Sube un documento o abre otra carpeta para seguir explorando.',
   recent: 'Aquí aparecerán los documentos subidos recientemente.',
@@ -177,65 +171,15 @@ export function Library({
       navigation.find(([key]) => key === view)?.[1] ??
       'Documentos');
   const list = page?.items ?? [];
-  const expandedFolders = new Set(ancestors.map(({ id }) => id));
-  function folderLinks(parent: string | null, depth = 0) {
-    return folders
-      .filter((folder) => (folder.parentId ?? null) === parent)
-      .map((folder) => (
-        <li key={folder.id}>
-          <Link
-            to={`/?folder=${folder.id}`}
-            aria-current={
-              folder.id === current && view === 'library' ? 'page' : undefined
-            }
-          >
-            <Icon name="folder" /> <span>{folder.name}</span>
-          </Link>
-          {depth < 11 && expandedFolders.has(folder.id) && (
-            <ul>{folderLinks(folder.id, depth + 1)}</ul>
-          )}
-        </li>
-      ));
-  }
   return (
     <div className="documents-layout">
-      <nav className="documents-sidebar" aria-label="Biblioteca documental">
-        <NavigationGroup label="Documentos">
-          {navigation
-            .filter(([key]) =>
-              admin
-                ? key !== 'contributions'
-                : !['trash', 'review', 'removals'].includes(key),
-            )
-            .map(([key, title, icon]) => (
-              <Link
-                to={key === 'library' ? '/' : `/?view=${key}`}
-                aria-current={
-                  key === view && (key !== 'library' || !current)
-                    ? 'page'
-                    : undefined
-                }
-                key={key}
-              >
-                <Icon name={icon} />
-                {title}
-              </Link>
-            ))}
-        </NavigationGroup>
-        {folders.length > 0 && (
-          <div className="documents-folder-nav">
-            <NavigationGroup label="Carpetas">
-              <ul>{folderLinks(null)}</ul>
-            </NavigationGroup>
-          </div>
-        )}
-        <NavigationGroup label="Recursos">
-          <a href="/auth/help?section=documents">
-            <Icon name="help" />
-            Ayuda de Documents
-          </a>
-        </NavigationGroup>
-      </nav>
+      <LibraryNavigation
+        folders={folders}
+        ancestors={ancestors}
+        current={current}
+        view={view}
+        admin={admin}
+      />
       <main className="documents-main" id="documents-main">
         <nav className="documents-breadcrumbs" aria-label="Ruta de la carpeta">
           <Link to="/">Biblioteca</Link>
@@ -381,71 +325,7 @@ export function Library({
               </fieldset>
             </div>
           </div>
-          <details className="documents-filters">
-            <summary>
-              <Icon name="settings" />
-              Filtros
-            </summary>
-            <form
-              className="documents-actions"
-              onSubmit={(event) => {
-                event.preventDefault();
-                const next = new URLSearchParams(params);
-                for (const [key, value] of new FormData(event.currentTarget)) {
-                  if (value) next.set(key, String(value));
-                  else next.delete(key);
-                }
-                next.delete('offset');
-                setParams(next);
-              }}
-            >
-              <label>
-                Formato{' '}
-                <select name="format" defaultValue={params.get('format') ?? ''}>
-                  <option value="">Todos</option>
-                  <option value="application/pdf">PDF</option>
-                  <option value="image/jpeg">JPEG</option>
-                  <option value="image/png">PNG</option>
-                  <option value="application/vnd.openxmlformats-officedocument.wordprocessingml.document">
-                    Word
-                  </option>
-                  <option value="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet">
-                    Excel
-                  </option>
-                  <option value="application/vnd.openxmlformats-officedocument.presentationml.presentation">
-                    PowerPoint
-                  </option>
-                  <option value="text/plain">TXT</option>
-                  <option value="text/csv">CSV</option>
-                </select>
-              </label>
-              <label>
-                Etiqueta{' '}
-                <input
-                  name="tag"
-                  defaultValue={params.get('tag') ?? ''}
-                  maxLength={80}
-                />
-              </label>
-              <label>
-                Fecha documental desde{' '}
-                <input
-                  name="dateFrom"
-                  type="date"
-                  defaultValue={params.get('dateFrom') ?? ''}
-                />
-              </label>
-              <label>
-                Fecha de carga desde{' '}
-                <input
-                  name="addedFrom"
-                  type="date"
-                  defaultValue={params.get('addedFrom') ?? ''}
-                />
-              </label>
-              <Button variant="secondary">Aplicar filtros</Button>
-            </form>
-          </details>
+          <DocumentFilters params={params} setParams={setParams} />
           {error && <Feedback error>{error}</Feedback>}
           {notice && <Feedback>{notice}</Feedback>}
           {!page && !error && <Feedback>Cargando documentos…</Feedback>}
@@ -491,103 +371,33 @@ export function Library({
           )}
           <ul className={`documents-items documents-${layout}`}>
             {list.map((item, index) => (
-              <li className="documents-item" key={item.id}>
-                <Link
-                  className="documents-item-open"
-                  to={`/view/${item.id}`}
-                  state={{
-                    from: `/?${bound}`,
-                    previous: list[index - 1]?.id,
-                    next: list[index + 1]?.id,
-                  }}
-                >
-                  <span
-                    className={`documents-preview format-${format(item).toLowerCase()}`}
-                  >
-                    {item.pageCount &&
-                    !item.trashed &&
-                    (item.state === 'published' ||
-                      (admin && item.state === 'pending')) ? (
-                      <img
-                        src={api.documentUrl(item.id, 'pages/1')}
-                        alt=""
-                        loading="lazy"
-                      />
-                    ) : (
-                      <>
-                        <Icon
-                          name={
-                            item.mime.startsWith('image/')
-                              ? 'photos'
-                              : 'document'
-                          }
-                        />
-                        <small>{format(item)}</small>
-                      </>
-                    )}
-                  </span>
-                  <span className="documents-item-text">
-                    <strong>{item.name}</strong>
-                    <small>
-                      {format(item)} · {sizeLabel(item.size)}
-                    </small>
-                    {item.snippet && (
-                      <span className="documents-snippet">{item.snippet}</span>
-                    )}
-                    {(item.processing === 'pending' ||
-                      item.processing === 'queued') && (
-                      <small>Preparando la vista previa y la búsqueda</small>
-                    )}
-                    {item.processing === 'failed' && (
-                      <small>Vista previa no disponible</small>
-                    )}
-                  </span>
-                </Link>
-                <div className="documents-item-actions">
-                  {item.canOrganize && (
-                    <input
-                      aria-label={`Seleccionar ${item.name}`}
-                      type="checkbox"
-                      checked={selected.includes(item.id)}
-                      disabled={
-                        selected.length >= 100 && !selected.includes(item.id)
-                      }
-                      onChange={(event) =>
-                        setSelected((previous) =>
-                          event.target.checked
-                            ? [...previous, item.id]
-                            : previous.filter((id) => id !== item.id),
-                        )
-                      }
-                    />
-                  )}
-                  {item.state === 'published' && !item.trashed && (
-                    <Button
-                      variant="subtle"
-                      type="button"
-                      aria-label={`Favorito: ${item.name}`}
-                      aria-pressed={item.favorite}
-                      onClick={() =>
-                        void mutate(
-                          () =>
-                            api.documents(
-                              `/${item.id}`,
-                              json('PATCH', { favorite: !item.favorite }),
-                            ),
-                          'Favoritos actualizados.',
-                        )
-                      }
-                    >
-                      <Icon name="favorite" />
-                    </Button>
-                  )}
-                  {item.state !== 'published' && (
-                    <small>
-                      {item.state === 'pending' ? 'Pendiente' : 'Rechazado'}
-                    </small>
-                  )}
-                </div>
-              </li>
+              <DocumentCard
+                key={item.id}
+                item={item}
+                admin={admin}
+                from={`/?${bound}`}
+                previous={list[index - 1]?.id}
+                next={list[index + 1]?.id}
+                checked={selected.includes(item.id)}
+                selectionFull={selected.length >= 100}
+                select={(checked) =>
+                  setSelected((previous) =>
+                    checked
+                      ? [...previous, item.id]
+                      : previous.filter((id) => id !== item.id),
+                  )
+                }
+                toggleFavorite={() =>
+                  void mutate(
+                    () =>
+                      api.documents(
+                        `/${item.id}`,
+                        json('PATCH', { favorite: !item.favorite }),
+                      ),
+                    'Favoritos actualizados.',
+                  )
+                }
+              />
             ))}
           </ul>
           <Pagination

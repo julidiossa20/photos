@@ -1,0 +1,164 @@
+import { randomUUID } from 'node:crypto';
+import type { Router } from 'express';
+import { z } from 'zod';
+
+import { uuid, name, folderName, sourcePath } from './schemas.js';
+import type { DocumentsDependencies } from './types.js';
+import type { DocumentServices } from './service.js';
+export function registerUpload(
+  router: Router,
+  {
+    db,
+    scope,
+    error,
+    parse,
+    folder,
+    insertFolder,
+    administrator,
+    record,
+  }: DocumentServices,
+  dependencies: DocumentsDependencies,
+) {
+  let uploads = 0;
+  router.post('/upload', async (req, res) => {
+    if (
+      !req.is('application/octet-stream') ||
+      (req.get('content-encoding') &&
+        req.get('content-encoding') !== 'identity')
+    )
+      throw error(415, 'INVALID_CONTENT_TYPE', 'Envía el archivo original.');
+    const input = parse(
+      z.strictObject({
+        folder: uuid,
+        sourcePath: sourcePath.optional(),
+        preserveFolders: z.enum(['1']).optional(),
+      }),
+      req.query,
+    );
+    let filename: string;
+    try {
+      filename = decodeURIComponent(req.get('x-photos-filename') ?? '');
+    } catch {
+      throw error(400, 'INVALID_INPUT', 'Revisa el nombre del archivo.');
+    }
+    filename = parse(name, filename);
+    const uploadId = parse(uuid, req.get('x-photos-upload-id'));
+    const length = parse(
+      z.coerce.number().int().min(1),
+      req.get('content-length') ?? req.get('x-photos-size'),
+    );
+    if (length > dependencies.maxBytes)
+      throw error(
+        413,
+        'MEDIA_TOO_LARGE',
+        'El documento supera el límite de carga.',
+      );
+    if (uploads >= 2)
+      throw error(
+        429,
+        'UPLOAD_BUSY',
+        'Hay dos cargas en curso. Reintenta más tarde.',
+      );
+    await folder(db, input.folder);
+    const controller = new AbortController();
+    const abort = () => controller.abort();
+    res.once('close', abort);
+    uploads++;
+    try {
+      const owner = scope().owner;
+      const response = await dependencies.stage(
+        scope(),
+        filename,
+        req,
+        length,
+        controller.signal,
+        (file, publish) =>
+          db.transaction(async (manager) => {
+            const actor = scope().actor;
+            let target = await folder(manager, input.folder);
+            const [existing] = await manager.query(
+              'SELECT id,sha256 FROM public.documents WHERE owner_id=$1 AND submitted_by=$2 AND upload_id=$3',
+              [owner, actor, uploadId],
+            );
+            if (existing) {
+              if (existing.sha256 !== file.sha256)
+                throw error(
+                  409,
+                  'DOCUMENT_UPLOAD_CONFLICT',
+                  'Selecciona el mismo archivo para reintentar.',
+                );
+              return { id: existing.id, pending: !administrator() };
+            }
+            if (
+              input.preserveFolders &&
+              input.sourcePath &&
+              target.canOrganize
+            ) {
+              for (const segment of input.sourcePath.split('/').slice(0, -1)) {
+                const label = parse(folderName, segment);
+                const [child] = await manager.query(
+                  'SELECT id FROM family_scope.document_folders WHERE parent_id=$1 AND lower(name)=lower($2)',
+                  [target.id, label],
+                );
+                target = await folder(
+                  manager,
+                  child?.id ?? (await insertFolder(manager, target.id, label)),
+                );
+              }
+            }
+            if (dependencies.quotaBytes !== undefined) {
+              await manager.query(
+                'SELECT id FROM public.libraries WHERE id=$1 FOR NO KEY UPDATE',
+                [owner],
+              );
+              const [quota] = await manager.query(
+                `SELECT EXISTS (SELECT 1 FROM public.media_objects WHERE owner_id=$1 AND sha256=$2)
+                OR COALESCE(sum(size_bytes),0)+$3::bigint <= $4::bigint AS allowed
+                FROM public.media_objects WHERE owner_id=$1`,
+                [owner, file.sha256, file.size, dependencies.quotaBytes],
+              );
+              if (!quota.allowed)
+                throw error(
+                  413,
+                  'LIBRARY_QUOTA',
+                  'La biblioteca alcanzó su cuota de almacenamiento.',
+                );
+            }
+            await publish();
+            await manager.query(
+              'INSERT INTO public.media_objects(owner_id,sha256,size_bytes,mime) VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING',
+              [owner, file.sha256, file.size, file.mime],
+            );
+            const id = randomUUID();
+            const pending = !administrator();
+            await manager.query(
+              `INSERT INTO public.documents(id,owner_id,sha256,folder_id,submitted_by,upload_id,original_name,name,source_path,state,mime)
+             VALUES($1,$2,$3,$4,$5,$6,$7,$7,$8,$9,$10)`,
+              [
+                id,
+                owner,
+                file.sha256,
+                target.id,
+                actor,
+                uploadId,
+                filename,
+                input.sourcePath ?? null,
+                pending ? 'pending' : 'published',
+                file.mime,
+              ],
+            );
+            await manager.query(
+              'INSERT INTO public.document_processing(document_id) VALUES($1)',
+              [id],
+            );
+            await record(manager, id, pending ? 'contributed' : 'uploaded');
+            return { id, pending };
+          }),
+      );
+      res.status(response.pending ? 202 : 201).json(response);
+    } finally {
+      res.off('close', abort);
+      uploads--;
+    }
+  });
+}

@@ -1,0 +1,185 @@
+import type { Router } from 'express';
+import type { EntityManager } from 'typeorm';
+import { z } from 'zod';
+
+import { uuid, patch } from './schemas.js';
+import type { DocumentServices } from './service.js';
+export function registerRecords(
+  router: Router,
+  {
+    db,
+    scope,
+    error,
+    parse,
+    requireAdmin,
+    folder,
+    document,
+    record,
+    missing,
+    denied,
+    administrator,
+    canReadBytes,
+  }: DocumentServices,
+) {
+  async function update(
+    manager: EntityManager,
+    id: string,
+    input: z.infer<typeof patch>,
+  ) {
+    const item = await document(manager, id);
+    const action = input.action;
+    const actor = scope().actor;
+    if (input.favorite !== undefined) {
+      if (item.state !== 'published' || item.trashed) throw missing();
+      await manager.query(
+        input.favorite
+          ? 'INSERT INTO public.document_favorites(document_id,user_id) VALUES($1,$2) ON CONFLICT DO NOTHING'
+          : 'DELETE FROM public.document_favorites WHERE document_id=$1 AND user_id=$2',
+        [id, actor],
+      );
+      await record(manager, id, input.favorite ? 'favorited' : 'unfavorited');
+    }
+    if (action === 'request-removal') {
+      if (item.state !== 'published' || item.trashed) throw missing();
+      await manager.query(
+        `INSERT INTO public.document_removals(document_id,user_id) VALUES($1,$2)
+        ON CONFLICT(document_id,user_id) DO UPDATE SET state='pending',created_at=now()`,
+        [id, actor],
+      );
+      await record(manager, id, action);
+      return;
+    }
+    if (action === 'approve-removal' || action === 'reject-removal') {
+      requireAdmin();
+      const [updated] = await manager.query(
+        `WITH updated AS (
+          UPDATE public.document_removals SET state=$2 WHERE document_id=$1 AND state='pending' RETURNING document_id
+        ) SELECT count(*)::integer AS count FROM updated`,
+        [id, action === 'approve-removal' ? 'approved' : 'rejected'],
+      );
+      if (!updated.count)
+        throw error(
+          409,
+          'DOCUMENT_STATE_CHANGED',
+          'La solicitud ya se revisó.',
+        );
+      if (action === 'approve-removal')
+        await manager.query(
+          'UPDATE public.documents SET trashed_at=now(),updated_at=now() WHERE id=$1',
+          [id],
+        );
+      await record(manager, id, action);
+      return;
+    }
+    if (action === 'retry') {
+      if (!item.canOrganize || !canReadBytes(item)) throw denied();
+      await manager.query(
+        "UPDATE public.document_processing SET status='pending',content='',page_count=NULL,total_pages=NULL,text_status='unknown' WHERE document_id=$1 AND (status='failed' OR (status='ready' AND text_status IN ('partial','unavailable')))",
+        [id],
+      );
+      await record(manager, id, action);
+      return;
+    }
+    const editing =
+      input.name !== undefined ||
+      input.description !== undefined ||
+      input.documentDate !== undefined ||
+      input.tags !== undefined ||
+      input.folderId !== undefined;
+    if (!action && !editing) return;
+    if (
+      action === 'approve' ||
+      action === 'reject' ||
+      action === 'trash' ||
+      action === 'restore'
+    )
+      requireAdmin();
+    if (!item.canOrganize || (item.trashed && action !== 'restore'))
+      throw denied();
+    if (
+      item.state !== 'published' &&
+      action &&
+      ['archive', 'unarchive', 'trash', 'restore'].includes(action)
+    )
+      throw error(
+        409,
+        'DOCUMENT_STATE_CHANGED',
+        'La aportación debe publicarse primero.',
+      );
+    if (
+      (action === 'approve' || action === 'reject') &&
+      item.state !== 'pending'
+    )
+      throw error(409, 'DOCUMENT_STATE_CHANGED', 'La aportación ya se revisó.');
+    if (input.folderId) {
+      const destination = await folder(manager, input.folderId, true);
+      if (
+        !administrator() &&
+        destination.root !== (await folder(manager, item.folderId)).root
+      )
+        throw denied();
+    }
+    await manager.query(
+      `UPDATE public.documents SET name=$2,description=$3,document_date=$4,tags=$5,folder_id=$6,state=$7,
+        archived_at=CASE WHEN $8='archive' THEN now() WHEN $8='unarchive' THEN NULL ELSE archived_at END,
+        trashed_at=CASE WHEN $8='trash' THEN now() WHEN $8='restore' THEN NULL ELSE trashed_at END,updated_at=now()
+        WHERE id=$1 AND owner_id=$9`,
+      [
+        id,
+        input.name ?? item.name,
+        input.description ?? item.description,
+        input.documentDate === undefined
+          ? item.documentDate
+          : input.documentDate,
+        input.tags ? [...new Set(input.tags)] : item.tags,
+        input.folderId ?? item.folderId,
+        action === 'approve'
+          ? 'published'
+          : action === 'reject'
+            ? 'rejected'
+            : item.state,
+        action ?? null,
+        scope().owner,
+      ],
+    );
+    await record(manager, id, action ?? (input.folderId ? 'moved' : 'edited'));
+  }
+
+  router.patch('/batch', async (req, res) => {
+    const { ids, changes } = parse(
+      z.strictObject({ ids: z.array(uuid).min(1).max(100), changes: patch }),
+      req.body,
+    );
+    await db.transaction(async (manager) => {
+      for (const id of new Set(ids)) await update(manager, id, changes);
+    });
+    res.sendStatus(204);
+  });
+  router.get('/:id', async (req, res) => {
+    const {
+      sha256: _sha,
+      submittedBy: _actor,
+      ...item
+    } = await document(db, parse(uuid, req.params.id));
+    res.json(item);
+  });
+  router.patch('/:id', async (req, res) => {
+    const id = parse(uuid, req.params.id);
+    const changes = parse(patch, req.body);
+    await db.transaction((manager) => update(manager, id, changes));
+    res.sendStatus(204);
+  });
+  router.get('/:id/history', async (req, res) => {
+    const id = parse(uuid, req.params.id);
+    res.json(
+      await db.query(
+        `SELECT event.action, actor.name AS actor, member.name AS effective, event.created_at AS "createdAt"
+      FROM family_scope.documents item JOIN public.document_history event ON event.document_id=item.id
+      LEFT JOIN public.users actor ON actor.id=event.actor_id LEFT JOIN public.users member ON member.id=event.effective_id
+      WHERE item.id=$1 AND (item.state='published' OR item.submitted_by=family_scope.actor() OR family_scope.member_role()='administrator')
+      ORDER BY event.id DESC LIMIT 50`,
+        [id],
+      ),
+    );
+  });
+}

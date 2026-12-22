@@ -7,61 +7,13 @@ import { Icon } from '@photos/ui/Icon';
 import { useEffect, useRef, useState } from 'react';
 import { api, message } from './api';
 
+import { type Checkpoint, fileKey, retrieve, store } from './uploadCheckpoint';
 type UploadItem = {
   file: File;
   id: string;
   state: 'waiting' | 'done' | 'failed';
   note?: string;
 };
-type Checkpoint = {
-  context: string;
-  destination: string;
-  preserve: boolean;
-  ids: Record<string, string>;
-};
-const checkpointKey = 'photos-documents-upload';
-
-function retrieve(context: string) {
-  try {
-    const saved = JSON.parse(
-      sessionStorage.getItem(checkpointKey) ?? 'null',
-    ) as Checkpoint | null;
-    return context &&
-      saved?.context === context &&
-      typeof saved.ids === 'object'
-      ? saved
-      : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
-function store(checkpoint?: Checkpoint) {
-  try {
-    if (checkpoint)
-      sessionStorage.setItem(checkpointKey, JSON.stringify(checkpoint));
-    else sessionStorage.removeItem(checkpointKey);
-  } catch {
-    /* The same open form can still retry without browser storage. */
-  }
-}
-
-async function fileKey(file: File, ordinal: number) {
-  const identifier = new TextEncoder().encode(
-    JSON.stringify([
-      file.name,
-      file.webkitRelativePath,
-      file.lastModified,
-      file.size,
-      ordinal,
-    ]),
-  );
-  const digest = await crypto.subtle.digest('SHA-256', identifier);
-  return Array.from(new Uint8Array(digest), (byte) =>
-    byte.toString(16).padStart(2, '0'),
-  ).join('');
-}
-
 export function Upload({
   folders,
   selected,

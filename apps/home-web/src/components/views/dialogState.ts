@@ -1,0 +1,11 @@
+import type { Item } from '../../client';
+import type { Group } from '../../RecordForm';
+
+export type DialogState =
+  | { kind: 'edit'; group: Group; item?: Partial<Item> }
+  | { kind: 'remove'; group: Group; item: Item }
+  | { kind: 'pay'; item: Item }
+  | { kind: 'reverse'; item: Item }
+  | { kind: 'history'; group: Group; item: Item }
+  | { kind: 'copy' }
+  | { kind: 'generate'; list: Item };

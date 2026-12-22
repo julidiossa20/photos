@@ -17,7 +17,6 @@ import { FamilyModeSelector } from '../../views/FamilyModeSelector';
 import { MediaActions } from './MediaActions';
 import { MediaImage } from './MediaImage';
 import styles from './MediaViewer.module.css';
-import { reviewLabels } from './review-labels';
 import {
   nextFilteredReview,
   type ReviewNavigation,
@@ -25,6 +24,7 @@ import {
 } from './reviewNavigation';
 import { ViewerInfo, type ViewerTab } from './ViewerInfo';
 
+import { ViewerReviewControls } from './ViewerReviewControls';
 type ViewerPanel = 'info' | 'actions' | undefined;
 
 const compactQuery = '(max-width: 1023px)';
@@ -410,97 +410,20 @@ function Viewer({
     ));
   const reviewControls = reviewing &&
     (queue || (media?.review && !media.trashedAt && !media.archived)) && (
-      <section className={styles.reviewBar} aria-label="Revisión del archivo">
-        {media?.review && <span>{reviewLabels[media.review.state]}</span>}
-        {queue && <span>Decisiones en esta sesión: {processed}</span>}
-        {queue && navigation.index > 0 && (
-          <Button
-            variant="subtle"
-            disabled={reviewBusy}
-            onClick={() =>
-              openQueue(
-                { ...navigation, undo, processed },
-                navigation.index - 1,
-              )
-            }
-          >
-            Anterior
-          </Button>
-        )}
-        {queueEnd ? (
-          <>
-            <span role="status">
-              {navigation.filter
-                ? 'No hay más archivos en este filtro.'
-                : 'No hay más archivos pendientes.'}
-            </span>
-            {!navigation.filter && (
-              <Link to="/library?review=deferred">Ver omitidos</Link>
-            )}
-            <Link
-              to={
-                originSearch ? `/library${originSearch}` : '/library/organize'
-              }
-            >
-              {originSearch ? 'Volver a los resultados' : 'Volver a Organizar'}
-            </Link>
-          </>
-        ) : (
-          <>
-            {media?.review &&
-              !media.archived &&
-              !media.trashedAt &&
-              media.review.state !== 'reviewed' && (
-                <Button
-                  disabled={reviewBusy}
-                  onClick={() => void reviewFile('reviewed')}
-                >
-                  {queue ? 'Marcar y seguir' : 'Marcar como revisado'}
-                </Button>
-              )}
-            {media?.review &&
-              !media.archived &&
-              !media.trashedAt &&
-              media.review.state === 'pending' && (
-                <Button
-                  variant="secondary"
-                  disabled={reviewBusy}
-                  onClick={() => void reviewFile('deferred')}
-                >
-                  Omitir por ahora
-                </Button>
-              )}
-            {!queue && media?.review && media.review.state !== 'pending' && (
-              <Button
-                variant="secondary"
-                disabled={reviewBusy}
-                onClick={() => void reviewFile('pending')}
-              >
-                Volver a pendientes
-              </Button>
-            )}
-            {queue && (
-              <Button
-                variant="subtle"
-                disabled={reviewBusy}
-                onClick={() => void reviewFile()}
-              >
-                Siguiente
-              </Button>
-            )}
-          </>
-        )}
-        {undo && (
-          <Button
-            variant="secondary"
-            disabled={reviewBusy}
-            onClick={() => void undoReview()}
-          >
-            Deshacer revisión de {undo.name}
-          </Button>
-        )}
-        {reviewFeedback && <span role="status">{reviewFeedback}</span>}
-      </section>
+      <ViewerReviewControls
+        media={media}
+        queue={queue}
+        processed={processed}
+        navigation={navigation}
+        undo={undo}
+        reviewBusy={reviewBusy}
+        openQueue={openQueue}
+        queueEnd={queueEnd}
+        originSearch={originSearch}
+        reviewFile={reviewFile}
+        undoReview={undoReview}
+        reviewFeedback={reviewFeedback}
+      />
     );
   return (
     <main className={styles.viewer}>
