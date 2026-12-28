@@ -1,4 +1,25 @@
-name: photos-prod
+﻿name: photos-prod
+
+# Runtime requirements consumed by the orchestrator. Compose ignores this extension.
+x-private-server:
+  profiles: [processing]
+  web: { service: web, target: 8080 }
+  origins: WEB_ORIGINS
+  proxy:
+    network: edge
+    service: web
+    services: [api]
+    key: TRUSTED_PROXIES
+    gateway: PHOTOS_TLS_PROXY_IP
+  owners: { media: 1000, document-jobs: 1000 }
+  postgres:
+    service: db
+    connection: PROD_DATABASE_URL
+    permissions: infrastructure/postgres/photos-app-grants.sql
+  tasks: [migrate]
+  prepare:
+    - service: api
+      args: [node, apps/api/dist/modules/storage/cli.js, init]
 
 x-log: &log
   driver: json-file
@@ -29,7 +50,7 @@ x-api: &api
     REFRESH_TTL_SECONDS: ${REFRESH_TTL_SECONDS:-2592000}
     WEB_ORIGINS: ${WEB_ORIGINS:?Configura el origen HTTPS}
     ANDROID_ORIGINS: ${ANDROID_ORIGINS:-https://localhost}
-    TRUSTED_PROXIES: 172.30.106.10
+    TRUSTED_PROXIES: ${TRUSTED_PROXIES:-172.30.106.10}
     MEDIA_ROOT: ${MEDIA_VOLUME_ID:+/var/lib/photos/media}
     MEDIA_VOLUME_ID: ${MEDIA_VOLUME_ID:-}
     MEDIA_REQUIRE_MOUNT: '1'
@@ -148,6 +169,8 @@ services:
     restart: unless-stopped
 
   web:
+    environment:
+      PHOTOS_TLS_PROXY_IP: ${PHOTOS_TLS_PROXY_IP:-172.30.106.1}
     build:
       context: .
       dockerfile: apps/web/Dockerfile
