@@ -5,6 +5,35 @@ x-private-server:
   profiles: [processing]
   web: { service: web, target: 8080 }
   origins: WEB_ORIGINS
+  inputs:
+    POSTGRES_PASSWORD: {"label":"Clave del propietario","help":"Contraseña de PostgreSQL para el propietario. No la usa la API.","kind":"secret","example":"64 dígitos hexadecimales aleatorios","automatic":"database-owner"}
+    PROD_MIGRATION_DATABASE_URL: {"label":"Conexión de migraciones","help":"Conexión del propietario para cambios de esquema, nunca para la API.","kind":"secret","example":"postgresql://photos_owner:CLAVE_PROPIETARIO@db:5432/photos","automatic":"database-migrations"}
+    PROD_DATABASE_URL: {"label":"Conexión de la aplicación","help":"Conexión con una cuenta sin privilegios de migración.","kind":"secret","example":"postgresql://photos_app:CLAVE_APLICACION@db:5432/photos","automatic":"database-app"}
+    JWT_SECRET: {"label":"Firma de sesiones","help":"Clave aleatoria para firmar tokens de acceso.","kind":"secret","example":"96 dígitos hexadecimales aleatorios","automatic":"token"}
+    MEDIA_VOLUME_ID: {"label":"Identidad de la biblioteca","help":"Identifica la biblioteca de esta instalación. Debe acompañar siempre a sus archivos.","kind":"uuid","example":"UUID v4 generado con el disco montado","automatic":"uuid"}
+    WEB_ORIGINS: {"label":"Dominio de acceso","help":"Orígenes web HTTPS exactos autorizados, separados por comas. No admite comodines.","kind":"origins","example":"https://galeria.home.arpa"}
+    TRUSTED_PROXIES: {"label":"Proxy de la aplicación","help":"IP interna del frontal autorizado a comunicar el cliente real.","kind":"text","example":"172.28.10.10","automatic":"proxy"}
+    PHOTOS_TLS_PROXY_IP: {"label":"Puerta de enlace de HTTPS","help":"Dirección interna del proxy TLS en la red privada de esta aplicación.","kind":"text","example":"172.28.10.1","automatic":"proxy"}
+    POSTGRES_DB: {"label":"Nombre de base de datos","help":"Base que se inicializa al estrenar el volumen.","kind":"identifier","example":"photos","automatic":"local"}
+    POSTGRES_USER: {"label":"Propietario de migraciones","help":"Rol propietario para cambios de esquema.","kind":"identifier","example":"photos_owner","automatic":"local"}
+    WEB_PORT: {"label":"Puerto local","help":"Puerto del frontal solo para Compose ejecutado directamente. El panel reserva una entrada interna libre.","kind":"number","example":"8080","automatic":"local"}
+    PHOTOS_ADMIN_EMAIL: {"label":"Correo del administrador","help":"Correo para inicializar la cuenta. Usa la misma dirección al crear la cuenta.","kind":"email","example":"admin@example.org","group":"INITIAL_ADMIN"}
+    PHOTOS_ADMIN_PASSWORD: {"label":"Contraseña del administrador","help":"Clave inicial de 12 a 128 caracteres. No se publica ni se reenvía al actualizar.","kind":"password","example":"Una frase privada de 20 caracteres o más","group":"INITIAL_ADMIN","min":12,"max":128}
+    PHOTOS_ADMIN_PASSWORD_FILE: {"label":"Archivo de contraseña","help":"Ruta de solo lectura dentro del contenedor. Es alternativa a la contraseña directa para despliegues manuales.","kind":"file","example":"/run/secrets/admin-password","automatic":"external-file"}
+    ANDROID_ORIGINS: {"label":"Orígenes de la aplicación móvil","help":"Orígenes HTTPS exactos de los clientes móviles. No deben coincidir con los de la web.","kind":"origins","example":"https://localhost","default":"https://localhost"}
+    REGISTRATION_ENABLED: {"label":"Permitir registros","help":"0 mantiene cerradas las nuevas altas y 1 permite registrarse.","kind":"flag","example":"0","default":"0","options":["0","1"]}
+    JWT_AUDIENCE: {"label":"Destinatario de sesiones","help":"Nombre que identifica al cliente que recibe los tokens.","kind":"text","example":"photos-app","default":"photos-app"}
+    JWT_ISSUER: {"label":"Emisor de sesiones","help":"Identidad del servicio que firma los tokens.","kind":"text","example":"photos-api","default":"photos-api"}
+    DB_POOL_MAX: {"label":"Conexiones a la base por proceso","help":"Conexiones a la base por proceso. Valor entero positivo hasta 100.","kind":"number","example":"10","default":"10","min":1,"max":100}
+    ACCESS_TTL_SECONDS: {"label":"Duración del acceso en segundos","help":"Duración del acceso en segundos. Valor entero positivo hasta 900.","kind":"number","example":"300","default":"300","min":1,"max":900}
+    REFRESH_TTL_SECONDS: {"label":"Duración de la sesión en segundos","help":"Duración de la sesión en segundos. Valor entero positivo hasta 7776000.","kind":"number","example":"2592000","default":"2592000","min":1,"max":7776000}
+    MEDIA_MAX_BYTES: {"label":"Tamaño máximo por archivo multimedia","help":"Tamaño máximo por archivo multimedia en bytes. Valor entero positivo hasta 9007199254740991.","kind":"number","example":"2147483648","default":"2147483648","min":1,"max":9007199254740991}
+    DOCUMENT_MAX_BYTES: {"label":"Tamaño máximo por documento","help":"Tamaño máximo por documento en bytes. Valor entero positivo hasta 536870912.","kind":"number","example":"268435456","default":"268435456","min":1,"max":536870912}
+    MEDIA_QUOTA_BYTES: {"label":"Cuota total de biblioteca","help":"Cuota total de biblioteca en bytes. Valor entero positivo hasta 9007199254740991.","kind":"number","example":"107374182400","default":"107374182400","min":1,"max":9007199254740991}
+    PROCESSING_CONCURRENCY: {"label":"Tareas en paralelo","help":"Tareas en paralelo. Valor entero positivo.","kind":"number","example":"1","default":"1","min":1}
+    DOCUMENT_PREVIEW_PAGES: {"label":"Páginas de vista previa","help":"Páginas de vista previa. Valor entero positivo.","kind":"number","example":"60","default":"60","min":1}
+    DOCUMENT_OCR_PAGES: {"label":"Páginas de reconocimiento de texto","help":"Páginas de reconocimiento de texto. Valor entero positivo.","kind":"number","example":"20","default":"20","min":1}
+    DOCUMENT_PROCESS_SECONDS: {"label":"Segundos de procesamiento por documento","help":"Segundos de procesamiento por documento. Valor entero positivo.","kind":"number","example":"150","default":"150","min":1}
   proxy:
     network: edge
     service: web
