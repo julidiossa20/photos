@@ -63,6 +63,9 @@ describe.skipIf(!url)('Sesiones con PostgreSQL', () => {
   beforeEach(async () => {
     fixture = await template.clone();
     db = fixture.db;
+    await db.query(
+      'UPDATE family_registration SET enabled = true WHERE singleton',
+    );
     config = readConfig({
       NODE_ENV: 'test',
       DATABASE_URL: fixture.url,
@@ -377,6 +380,26 @@ describe.skipIf(!url)('Sesiones con PostgreSQL', () => {
       await db.getRepository(users).existsBy({ email: differentEmail.email }),
     ).toBe(false);
     await familyBrowser.get(`${prefix}/users/me`).expect(200);
+  });
+
+  it('inicia con el registro familiar cerrado, incluso si se actualiza un cierre anterior', async () => {
+    const clean = await template.clone();
+    try {
+      const current = async () =>
+        (
+          await clean.db.query(
+            'SELECT enabled FROM family_registration WHERE singleton',
+          )
+        )[0].enabled;
+      expect(await current()).toBe(false);
+      await clean.db.query(
+        "DELETE FROM migrations WHERE name = 'CloseFamilyRegistration1760000046000'",
+      );
+      await clean.db.runMigrations();
+      expect(await current()).toBe(false);
+    } finally {
+      await clean.dispose();
+    }
   });
 
   it('respeta el cierre familiar en web y Android', async () => {

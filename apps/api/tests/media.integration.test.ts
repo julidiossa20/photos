@@ -147,6 +147,9 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
       accountsInFixture = 0;
       fixture = await template.clone();
       db = fixture.db;
+      await db.query(
+        'UPDATE family_registration SET enabled = true WHERE singleton',
+      );
       const root = await mkdtemp(
         join(await realpath(tmpdir()), 'photos-catalog-'),
       );

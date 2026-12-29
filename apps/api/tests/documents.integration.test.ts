@@ -30,6 +30,9 @@ it.skipIf(!url)(
     const template = await testDatabaseTemplate(url);
     const fixture = await template.clone();
     const { db } = fixture;
+    await db.query(
+      'UPDATE family_registration SET enabled = true WHERE singleton',
+    );
     const root = await mkdtemp(join(tmpdir(), 'photos-documents-'));
     const storage = { root, volumeId: randomUUID(), maxBytes: 1024 * 1024 };
     const restrictedUrl = new URL(fixture.url);
