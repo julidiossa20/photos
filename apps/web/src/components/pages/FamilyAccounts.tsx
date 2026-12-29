@@ -160,6 +160,70 @@ function AccountsSection({
   );
 }
 
+function UploadSettings({
+  data,
+  busy,
+  change,
+}: {
+  data: Accounts;
+  busy: boolean;
+  change: Change;
+}) {
+  const limits = data.uploadLimits;
+  if (!limits) return null;
+  return (
+    <details>
+      <summary>Límites de carga</summary>
+      <form
+        key={JSON.stringify(limits)}
+        className={styles.inline}
+        onSubmit={(event) => {
+          event.preventDefault();
+          const form = new FormData(event.currentTarget);
+          const value = (key: string) =>
+            form.get(key) ? Number(form.get(key)) : null;
+          void change(
+            () =>
+              api.setUploadLimits({
+                media: value('media'),
+                documents: value('documents'),
+                folder: value('folder'),
+              }),
+            'Límites de carga guardados.',
+          );
+        }}
+      >
+        <p>
+          En MiB. Deja un campo vacío para usar el límite del servidor. Se
+          aplica el menor de ambos.
+        </p>
+        {(
+          [
+            ['media', 'Foto o vídeo', 2048],
+            ['documents', 'Documento', 512],
+            ['folder', 'Carpeta de importación', 16384],
+          ] as const
+        ).map(([name, label, max]) => (
+          <label key={name}>
+            {label} (hasta {max} MiB)
+            <input
+              type="number"
+              min={1}
+              max={max}
+              name={name}
+              defaultValue={limits[name] ?? ''}
+              placeholder="Servidor"
+              disabled={busy}
+            />
+          </label>
+        ))}
+        <Button type="submit" disabled={busy}>
+          Guardar límites
+        </Button>
+      </form>
+    </details>
+  );
+}
 function Requests({
   data,
   busy,
@@ -434,6 +498,9 @@ export function FamilyAccounts({
           </>
         )}
       </header>
+      {data && !moderationOnly && (
+        <UploadSettings data={data} busy={busy} change={change} />
+      )}
       {error && <Feedback error>{error}</Feedback>}
       {notice && <Feedback>{notice}</Feedback>}
       {!data && !error && !moderationOnly && (

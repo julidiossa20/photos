@@ -110,7 +110,7 @@ export function LibraryManagement() {
               aria-pressed={source === 'takeout'}
               onClick={() => setSource('takeout')}
             >
-              Carpetas y ZIP
+              Carpetas
             </Button>
           </div>
         </fieldset>

@@ -70,6 +70,7 @@ export async function checkPreparationBudget(
   runner: QueryRunner,
   owner: string,
   bytes: number,
+  exclude?: string,
 ) {
   const [budget]: { total: string; own: string; pending: number }[] =
     await runner.query(
@@ -80,9 +81,9 @@ export async function checkPreparationBudget(
          SELECT owner_id, COALESCE((web_source->'preparation'->>'reserved')::bigint,
            (web_source->>'reserved')::bigint, 0) AS bytes,
            (web_source->'preparation'->>'phase' = 'preparing' OR web_source->>'staging' = 'true') AS pending
-         FROM import_jobs WHERE web_source IS NOT NULL
+         FROM import_jobs WHERE web_source IS NOT NULL AND ($2::uuid IS NULL OR id<>$2)
        ) reservations`,
-      [owner],
+      [owner, exclude ?? null],
     );
   if (
     !budget ||

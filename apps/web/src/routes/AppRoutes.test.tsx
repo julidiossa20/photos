@@ -609,6 +609,7 @@ describe('Rutas iniciales', () => {
       'Seleccionar carpeta de Takeout',
     );
     expect(directory.hasAttribute('webkitdirectory')).toBe(true);
+    expect(screen.queryByText(/Archivos ZIP/i)).toBeNull();
     const file = new File(['datos sintéticos'], 'foto.png', {
       type: 'image/png',
     });

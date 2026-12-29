@@ -10,6 +10,7 @@ import type { AuthService } from '../auth/service.js';
 import { authenticate, currentUser } from '../auth/session-middleware.js';
 import { currentFamily, familyContext, libraryOwner } from '../family/scope.js';
 import { StorageError } from '../storage/errors.js';
+import { enforceSize, readLimits } from '../storage/upload-limits.js';
 import type { StorageSettings } from '../storage/volume.js';
 import {
   archiveManifest,
@@ -476,22 +477,74 @@ export function takeoutRoutes(
         'LENGTH_REQUIRED',
         'El navegador debe declarar el tamaño de la carpeta.',
       );
-    const reserved = Number(length);
-    if (reserved > maxFolderRequestBytes)
+    const bytes = Number(length);
+    if (bytes > maxFolderRequestBytes)
       throw new HttpError(
         413,
         'TAKEOUT_TOO_LARGE',
         'La carpeta supera el límite de importación.',
       );
     const prepared = await withVolume(async (runner, volume) => {
-      await checkPreparationBudget(runner, owner, reserved);
-      const id = randomUUID();
-      await runner.query(
-        `INSERT INTO import_jobs (id, owner_id, status, summary, web_source, preparation_expires_at)
-         VALUES ($1, $2, 'failed', '{}', $3, now() + interval '48 hours')`,
-        [id, owner, { kind: 'folder', staging: true, reserved }],
+      const previousId = parseInput(
+        z.uuid().optional(),
+        req.get('x-photos-folder-id'),
       );
-      await receiveTakeoutFolder(req, volume, id);
+      const more =
+        parseInput(
+          z.literal('1').optional(),
+          req.get('x-photos-folder-more'),
+        ) === '1';
+      const id = previousId ?? randomUUID();
+      let previous = 0;
+      if (previousId) {
+        const [row] = await runner.query(
+          `SELECT web_source FROM import_jobs WHERE id=$1 AND owner_id=$2 AND web_source->>'kind'='folder' AND web_source->>'staging'='true' AND web_source->>'accepting'='true' AND preparation_expires_at>now()`,
+          [id, owner],
+        );
+        if (!row) throw importNotFound();
+        previous = row.web_source.reserved;
+      }
+      const reserved = previous + bytes;
+      if (reserved > maxFolderRequestBytes)
+        throw new HttpError(
+          413,
+          'TAKEOUT_TOO_LARGE',
+          'La carpeta supera los 16 GiB.',
+        );
+      const limits = await readLimits(db);
+      enforceSize(reserved, limits.folder, 'La carpeta con sus metadatos');
+      await checkPreparationBudget(runner, owner, reserved, previousId);
+      const source = { kind: 'folder', staging: true, reserved };
+      if (previousId)
+        await runner.query(
+          'UPDATE import_jobs SET web_source=$2 WHERE id=$1 AND owner_id=$3',
+          [id, source, owner],
+        );
+      else
+        await runner.query(
+          `INSERT INTO import_jobs (id, owner_id, status, summary, web_source, preparation_expires_at)
+ VALUES ($1,$2,'failed','{}',$3,now()+interval '48 hours')`,
+          [id, owner, source],
+        );
+      await receiveTakeoutFolder(
+        req,
+        {
+          ...volume,
+          maxBytes: Math.min(
+            volume.maxBytes,
+            (limits.media ?? 2048) * 1024 ** 2,
+          ),
+        },
+        id,
+        { append: !!previousId, more, previous },
+      );
+      if (more) {
+        await runner.query(
+          'UPDATE import_jobs SET web_source=$2 WHERE id=$1 AND owner_id=$3',
+          [id, { ...source, accepting: true }, owner],
+        );
+        return { id };
+      }
       const preview = await inspect(
         await webSourceParts(volume, id, { kind: 'folder' }),
       );

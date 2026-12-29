@@ -23,10 +23,21 @@ export function importsClient({
         `/takeout/history?offset=${offset}`,
         {},
       ),
-    uploadTakeoutFolder: (body: FormData, signal?: AbortSignal) =>
+    uploadTakeoutFolder: (
+      body: FormData,
+      signal?: AbortSignal,
+      batch?: { id?: string; more: boolean },
+    ) =>
       authenticated<{ id: string; preview: TakeoutPreview }>(
         '/takeout/folder',
-        { method: 'POST', body },
+        {
+          method: 'POST',
+          body,
+          headers: {
+            ...(batch?.id ? { 'x-photos-folder-id': batch.id } : {}),
+            ...(batch?.more ? { 'x-photos-folder-more': '1' } : {}),
+          },
+        },
         signal,
         310_000,
       ),

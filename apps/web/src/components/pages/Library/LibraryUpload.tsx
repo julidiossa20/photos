@@ -16,6 +16,7 @@ import { Button } from '../../core/Button';
 import { Feedback } from '../../core/Feedback';
 import { Panel } from '../../core/Panel';
 import styles from './LibraryUpload.module.css';
+import { isFolderOriginal } from './takeoutFolderForm';
 
 type UploadItem = {
   file: File;
@@ -202,10 +203,50 @@ function UploadQueue({
             ))}
           </fieldset>
         )}
-        <p>
-          Para conservar las fechas y los JSON de una exportación completa, usa{' '}
-          <Link to="/library/manage">Importar desde Google Fotos</Link>.
-        </p>
+        {manage ? (
+          <p>
+            Para conservar las fechas y los JSON de una exportación completa,
+            usa <Link to="/library/manage">Importar desde Google Fotos</Link>.
+          </p>
+        ) : (
+          <>
+            <label htmlFor="family-folder">
+              Seleccionar una carpeta o Google Takeout descomprimido
+            </label>
+            <input
+              id="family-folder"
+              type="file"
+              webkitdirectory=""
+              multiple
+              disabled={uploading || restoring}
+              onChange={(event) => {
+                const chosen = Array.from(event.currentTarget.files ?? []);
+                event.currentTarget.value = '';
+                const originals = chosen.filter((file) =>
+                  isFolderOriginal(file.name),
+                );
+                if (!originals.length) {
+                  setQueueError(
+                    'Selecciona una carpeta con archivos JPEG, PNG o MP4.',
+                  );
+                  return;
+                }
+                setQueueError('');
+                setFiles(
+                  originals.map((file) => ({
+                    file,
+                    id: crypto.randomUUID(),
+                    state: 'pending',
+                  })),
+                );
+              }}
+            />
+            <p>
+              Se enviarán las fotos y los vídeos a revisión. Los archivos JSON y
+              otros formatos se omiten.
+            </p>
+          </>
+        )}
         <label htmlFor="library-files">Fotos y vídeos JPEG, PNG o MP4</label>
         <input
           id="library-files"

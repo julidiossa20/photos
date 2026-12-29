@@ -6,6 +6,7 @@ import { parseInput } from '../../middlewares/validation.js';
 import { currentFamily, libraryOwner } from '../family/scope.js';
 import { MetadataError } from '../metadata/extract.js';
 import { StorageError } from '../storage/errors.js';
+import { enforceSize, readLimits } from '../storage/upload-limits.js';
 import type { StorageSettings } from '../storage/volume.js';
 import { registerOriginal } from './catalog.js';
 
@@ -96,6 +97,7 @@ export function uploadOriginal(
         'INVALID_INPUT',
         'El tamaño declarado es inconsistente.',
       );
+    enforceSize(expectedBytes, (await readLimits(db)).media, 'El archivo');
     if (expectedBytes > storage.maxBytes)
       throw new HttpError(
         413,

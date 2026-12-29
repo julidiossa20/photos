@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Las carpetas se analizan por lotes con progreso. La administración puede limitar las cargas. Los familiares pueden aportar carpetas descomprimidas. Se retira el selector ZIP.
+
 - Reorganiza los clientes HTTP, las rutas de Home, Documents y familia, y las pantallas de las cuatro aplicaciones por responsabilidad, conservando las entradas públicas.
 - Mi perfil aplica las asignaciones personales también a las cuentas administradoras. El acceso a todas las aplicaciones se habilita con Modo Administrador.
 - Home permite ocultar importes, tasas y gráficos de todo el hogar con una preferencia independiente por cuenta y representación. La exportación CSV avisa cuando contiene cifras ocultas en pantalla.

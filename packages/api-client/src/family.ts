@@ -1,3 +1,8 @@
+export type UploadLimits = Record<
+  'media' | 'documents' | 'folder',
+  number | null
+>;
+
 import type {
   FamilyPermissionChange,
   FamilyPermissionPage,
@@ -20,6 +25,7 @@ export function familyClient({
     familyAccounts: (signal?: AbortSignal) =>
       authenticated<{
         registrationEnabled: boolean;
+        uploadLimits?: UploadLimits;
 
         counts: {
           contributions: number;
@@ -46,6 +52,11 @@ export function familyClient({
           targetId?: string | null;
         }[];
       }>('/family/accounts', {}, signal),
+    setUploadLimits: (limits: UploadLimits) =>
+      authenticated<void>('/family/upload-limits', {
+        method: 'PATCH',
+        body: JSON.stringify(limits),
+      }),
     setFamilyRegistration: (enabled: boolean) =>
       authenticated<void>('/family/registration', {
         method: 'PATCH',

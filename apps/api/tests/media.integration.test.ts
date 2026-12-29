@@ -1449,6 +1449,63 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
       expect(await readFile(retained)).toEqual(last);
     }, 15000);
 
+    it('limita las cargas desde administración sin cambiar la política de registro', async () => {
+      const owner = await account();
+      const member = await account();
+      const path = `${prefix}/family/upload-limits`;
+      const limits = { media: 1, documents: 5, folder: 100 };
+      await member.agent.patch(path).set(csrf).send(limits).expect(403);
+      await owner.agent
+        .patch(path)
+        .set(csrf)
+        .send({ ...limits, documents: 513 })
+        .expect(400);
+      await owner.agent.patch(path).set(csrf).send(limits).expect(204);
+      const response = await owner.agent
+        .get(`${prefix}/family/accounts`)
+        .expect(200);
+      expect(response.body.uploadLimits).toEqual(limits);
+      expect(response.body.registrationEnabled).toBe(true);
+      await owner.agent
+        .post(`${prefix}/takeout/folder`)
+        .set(csrf)
+        .attach('file:a.png', image, 'a.png')
+        .expect(201);
+      await owner.agent
+        .post(`${prefix}/media/upload`)
+        .set(csrf)
+        .set('X-Photos-Upload-Id', randomUUID())
+        .set('X-Photos-Filename', 'foto.png')
+        .set('Content-Type', 'application/octet-stream')
+        .set('Transfer-Encoding', 'chunked')
+        .set('X-Photos-Size', String(1024 ** 2 + 1))
+        .send()
+        .expect(413)
+        .expect((res) => expect(res.body.error.code).toBe('UPLOAD_LIMIT'));
+    });
+    it('une lotes de una sola biblioteca antes de analizar y cierra la carga', async () => {
+      const owner = await account();
+      const other = await account();
+      const path = `${prefix}/takeout/folder`;
+      const first = await owner.agent
+        .post(path)
+        .set(csrf)
+        .set('X-Photos-Folder-More', '1')
+        .attach('file:a.png', image, 'a.png')
+        .expect(201);
+      expect(first.body.preview).toBeUndefined();
+      const next = (user: typeof owner) =>
+        user.agent
+          .post(path)
+          .set(csrf)
+          .set('X-Photos-Folder-Id', first.body.id)
+          .attach('file:b.png', image, 'b.png');
+      await next(other).expect(403);
+      const final = await next(owner).expect(201);
+      expect(final.body.id).toBe(first.body.id);
+      expect(final.body.preview.scanned).toBe(2);
+      await next(owner).expect(404);
+    });
     it('permite guardar el inventario de una carpeta formada solo por formatos incompatibles', async () => {
       const { agent } = await account();
       const path = `${prefix}/takeout`;

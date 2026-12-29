@@ -1295,6 +1295,7 @@ it.skipIf(!url)(
       'HomeFinance1760000035000',
       'HomeRecipeImages1760000036000',
       'CloseFamilyRegistration1760000046000',
+      'UploadLimits1760000047000',
     ]);
     const before = makeDataSource(config).setOptions({
       migrations: db.migrations

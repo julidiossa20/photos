@@ -81,3 +81,8 @@ La plantilla manual queda en ocho valores, incluidos los dos datos opcionales de
 ## Registro de cuentas
 
 Se eliminó la doble condición de entorno y base de datos. El control **Aceptar solicitudes nuevas** afecta a las solicitudes de familiares. Se verificaron cinco casos en dos archivos de pruebas con PostgreSQL 18 de laboratorio, incluidos el alta y el restablecimiento del administrador y el cierre en los dos canales. Los cuatro proyectos TypeScript afectados pasaron la comprobación. En ps-cierre la versión publicada c14d655 requiere mantener habilitada su opción de compatibilidad hasta actualizar.
+
+### 29 de diciembre de 2026 · Cargas
+
+- Centro de control: límites por archivo multimedia, documento y carpeta. Importación por lotes con análisis único y barra de actividad. Aportaciones familiares de carpetas descomprimidas bajo revisión. Retirado el selector ZIP.
+- Validación local: tipos de web y API, dos pruebas de interfaz y tres pruebas con PostgreSQL aislado. Se comprobó la unión de lotes, la autorización, el límite de archivo y la importación con JSON y la extracción de metadatos con ExifTool del contenedor. Falta probar en el Samsung la exportación de 5.185,9 MiB.

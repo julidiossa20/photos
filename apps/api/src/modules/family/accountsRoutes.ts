@@ -1,4 +1,4 @@
-﻿import {
+import {
   accountPasswordSchema,
   administratorPasswordSchema,
   familyMemberRoleSchema,
@@ -13,6 +13,7 @@ import { parseInput } from '../../middlewares/validation.js';
 import { isFamilyAdministrator } from '../auth/account-management.js';
 import { hashPassword } from '../auth/password.js';
 import { currentUser } from '../auth/session-middleware.js';
+import { readLimits, uploadLimits } from '../storage/upload-limits.js';
 import { requireRoot, setFolderPermission } from './permissions.js';
 
 import {
@@ -68,9 +69,20 @@ export function registerFamilyAccounts(router: Router, db: DataSource) {
             )
           )[0],
           registrationEnabled: registration.enabled,
+          uploadLimits: await readLimits(manager),
         };
       }),
     );
+  });
+  router.patch('/upload-limits', async (req, res) => {
+    const limits = parseInput(uploadLimits, req.body);
+    await adminTransaction(db, res.locals, async (manager) => {
+      await manager.query(
+        'UPDATE family_registration SET media_mib=$1, document_mib=$2, folder_mib=$3 WHERE singleton',
+        [limits.media, limits.documents, limits.folder],
+      );
+    });
+    res.sendStatus(204);
   });
   router.patch('/registration', async (req, res) => {
     const { enabled } = parseInput(

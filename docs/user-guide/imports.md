@@ -2,13 +2,13 @@
 
 [Volver a la guía](README.md)
 
-Las importaciones de carpetas y ZIP están disponibles en modo Administrador. En Mi perfil puedes enviar fotos y vídeos para revisión desde **Subir**. [Aportaciones familiares](family.md#enviar-una-aportación)
+En **Subir** puedes elegir archivos, una carpeta o una exportación de Takeout descomprimida. Las aportaciones familiares de fotos y vídeos pasan por revisión. Para aprovechar los JSON de Takeout usa el asistente de administración.
 
 Guarda recuerdos desde tu equipo o desde una exportación de Google Fotos. En **Importar fotografías y vídeos** verás cinco pasos. Empieza por **Origen**, espera al análisis, revisa el contenido, confirma la importación y consulta el resultado para organizarlo.
 
 > **Importante.** Conserva tus archivos de origen hasta comprobar el resultado en Photos. Un archivo pendiente, incompatible o con error aún necesita su copia de origen.
 
-![El asistente de importación muestra las tres opciones de origen y el selector de ZIP](../evidence/phase-11/pulido-importaciones.png)
+La barra muestra los lotes enviados y se mantiene activa durante el análisis. Mantén la pestaña abierta hasta ver el resumen.
 
 ## Subir archivos sueltos
 
@@ -19,11 +19,11 @@ Guarda recuerdos desde tu equipo o desde una exportación de Google Fotos. En **
 
 ### Detalles de Android
 
-En Android, **Archivos individuales** envía los archivos al pulsar **Subir archivos**. Si aparece **Conservar las cargas pendientes en este dispositivo**, puedes mantener la selección para continuar cuando vuelva la conexión. Los destinos del asistente se usan desde **Carpetas y ZIP**.
+En Android, **Archivos individuales** envía los archivos al pulsar **Subir archivos**. Si aparece **Conservar las cargas pendientes en este dispositivo**, puedes mantener la selección para continuar cuando vuelva la conexión. Los destinos del asistente se usan desde **Carpetas**.
 
 ## Incorporar Google Takeout desde una carpeta
 
-1. Abre **Importaciones → Carpetas y ZIP** y marca **Google Fotos — Carpeta exportada**. Pulsa **Seleccionar carpeta de Takeout**.
+1. Abre **Importaciones → Carpetas** y marca **Google Fotos — Carpeta exportada**. Pulsa **Seleccionar carpeta de Takeout**.
 2. Selecciona la carpeta completa **Takeout** o **Google Fotos**, con sus fotos, vídeos y fichas JSON.
 3. Pulsa **Preparar carpeta**. Espera al recuento, elige el destino y confirma con **Iniciar importación**.
 
@@ -33,32 +33,17 @@ El selector depende del navegador. La preparación admite hasta 50.000 archivos 
 
 ## Importar una carpeta normal
 
-1. Abre **Importaciones → Carpetas y ZIP** y marca **Una carpeta de mi ordenador**. Selecciónala y pulsa **Analizar archivos**.
+1. Abre **Importaciones → Carpetas** y marca **Una carpeta de mi ordenador**. Selecciónala y pulsa **Analizar archivos**.
 2. Mantén abierta la pestaña mientras se recibe y analiza. Abre **Carpetas preparadas** si vuelves en otra sesión después de completarse la recepción.
 3. Revisa el recuento y elige si quieres conservar la estructura como carpetas virtuales y álbumes. Pulsa **Iniciar importación**.
 
-## Importar ZIP desde el navegador
+## Límites de carga
 
-1. En **Carpetas y ZIP**, marca **Google Fotos — Archivos ZIP**, selecciona las partes de la misma exportación y pulsa **Preparar archivos ZIP**. Photos muestra el estado de cada parte.
-2. Si se interrumpe el envío, abre **Preparaciones ZIP**, elige tu trabajo y vuelve a seleccionar las partes pendientes. Las partes recibidas se conservan y se comprueban antes del análisis.
-3. Cuando estén todas, pulsa **Revisar contenido de los ZIP**. Elige el destino y pulsa **Iniciar importación**.
+En **Centro de control → Límites de carga** la administración ajusta el tamaño por foto o vídeo, documento y carpeta. Un campo vacío recupera el límite del servidor. La carpeta se transfiere en lotes y se revisa como una sola importación. Los archivos individuales deben respetar el límite de cada petición.
 
-### Detalles del periodo de preparación
+## Bandeja del servidor
 
-El periodo inicial mostrado es de 48 horas. Las partes pueden permanecer reservadas después del vencimiento si Photos no puede asegurar que prescindir de ellas sea seguro. Conserva tus ZIP. La cuota y el espacio disponible pueden detener nuevas preparaciones. El límite es de 128 partes, 2 GiB por parte y 128 GiB en total.
-
-## Importar ZIP o varias partes desde el servidor
-
-Si tu cuenta tiene acceso a la bandeja del servidor, aparece **Importar ZIP o carpetas de la bandeja del servidor**.
-
-1. Pide a la persona administradora que copie la carpeta o todos los ZIP de la misma exportación a la bandeja.
-2. Marca las partes y pulsa **Revisar contenido**.
-3. Comprueba las fotos, los vídeos y las incidencias. Elige el destino.
-4. Pulsa **Iniciar importación**.
-
-![Photos muestra el inventario y los destinos antes de iniciar la importación](../evidence/phase-05/importaciones-revision.jpg)
-
-Si no ves la bandeja, usa el selector de carpeta o ZIP del navegador. [Guía técnica para administrar la bandeja](../imports.md#uso-de-la-cli)
+Elige una carpeta ya descomprimida de la bandeja del servidor y revisa su contenido antes de importarla.
 
 ## Elegir destinos y revisar resultados
 
@@ -71,7 +56,7 @@ Si no ves la bandeja, usa el selector de carpeta o ZIP del navegador. [Guía té
 
 ## Si falta un archivo o falla el envío
 
-- Si un lote quedó interrumpido y Photos conserva sus insumos, usa **Reintentar importación** desde el historial. Si faltaba parte del envío de una carpeta, vuelve a seleccionarla. Para ZIP, usa **Preparaciones ZIP**.
+- Si un lote quedó interrumpido y Photos conserva sus insumos, usa **Reintentar importación** desde el historial. Si faltaba parte del envío de una carpeta, vuelve a seleccionarla.
 - **Cancelar importación** detiene lo pendiente. Las fotos y los vídeos guardados se conservan.
 - Un archivo existente con el mismo contenido se verifica antes de reutilizarlo. Dos archivos de contenido distinto pueden compartir nombre.
 - Si falla una miniatura, comprueba el informe y abre el original cuando esté disponible. Si hubo un error al conservarlo, guarda tu copia y revisa lo pendiente antes de volver a enviar.

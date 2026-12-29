@@ -194,7 +194,7 @@ export function MediaSearchForm({
               <select name="origin" defaultValue={initial.origin ?? ''}>
                 <option value="">Todas</option>
                 <option value="upload">Carga directa</option>
-                <option value="takeout">Lote de carpeta o ZIP</option>
+                <option value="takeout">Lote de importación</option>
                 <option value="loose">Importación local de archivos</option>
               </select>
             </label>

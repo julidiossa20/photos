@@ -11,6 +11,7 @@ import { currentFamily, familyContext } from '../family/scope.js';
 import { StorageError } from '../storage/errors.js';
 import { detectMediaFormat } from '../storage/formats.js';
 import { openOriginal, withValidatedOriginal } from '../storage/originals.js';
+import { enforceSize, readLimits } from '../storage/upload-limits.js';
 import {
   checkVolume,
   openRegularFile,
@@ -61,6 +62,7 @@ export function mountDocuments(
       quotaBytes: storage.quotaBytes,
       async stage(scope, name, input, length, signal, use) {
         try {
+          enforceSize(length, (await readLimits(db)).documents, 'El documento');
           return await withValidatedOriginal(
             { ...storage, maxBytes },
             { libraryId: scope.owner, input, expectedBytes: length, signal },
