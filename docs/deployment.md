@@ -1,4 +1,4 @@
-﻿# Despliegue de Photos
+# Despliegue de Photos
 
 El [README](../README.md#qué-abrir-en-el-portátil) reúne los tres entornos del portátil. Esta guía cubre la actualización del servidor privado y la puesta en marcha de producción.
 
@@ -6,31 +6,17 @@ Nginx sirve Authentication en `/auth/`, Documents en `/documents/`, Home en `/ho
 
 Tras actualizar una instalación, entra en Authentication como administrador para conceder Documents o Home a los familiares que deban usarlos. Usa el Centro de control para las concesiones de carpetas. El acceso a Photos conserva el alcance de la instalación anterior.
 
-## Servidor privado en Windows
+## Private Server en el Samsung
 
-En este portátil, `D:\Server` contiene el portal, Nginx y los complementos de Docker Compose. Desde el portal se administran Photos Dev, Photos de producción y Portainer. El proceso de control arranca al iniciar sesión en Windows con la cuenta propietaria de Docker Desktop.
+El Samsung con Debian es el único servidor. Instala y actualiza las aplicaciones desde [Private Server](https://private-server.lan/) en **Despliegues**. Su dirección en la oficina es `192.168.8.195` y en WireGuard es `10.1.0.6`.
 
-### Arrancar y actualizar
+En **Nuevo despliegue** selecciona el [repositorio](https://github.com/julidiossa20/photos), la rama y la revisión. El panel lee `docker-compose.prod.yml` y su contrato. Elige un nombre, un dominio privado y una carpeta independiente en el WD. Para crear la primera cuenta, usa el correo y la contraseña indicados en el formulario al registrarte. Al actualizar, conserva el proyecto y su carpeta para mantener el PostgreSQL y el identificador de biblioteca.
 
-Abre Docker Desktop. Si el proxy está apagado, arráncalo en PowerShell:
-
-```powershell
-docker compose -f D:/Server/compose.yaml up -d
-```
-
-Entra en [Private Server](https://server.home.arpa/) y pulsa **Administrar**. La clave inicial se guarda en `D:\Server\data\portal\clave-panel.txt`. Cada tarjeta permite **Iniciar**, **Actualizar**, **Parar** y consultar **Registros**. Parar conserva los datos.
-
-- **Photos Dev** usa la rama `develop` de GitHub. Abre `https://photos-dev.home.arpa`.
-- **Photos** usa la rama `main` de GitHub. Abre `https://photos.home.arpa`. Su base y su biblioteca pertenecen al proyecto `photos-prod-server`.
-- **Portainer** se abre en `https://admin.home.arpa` y usa sus propias credenciales.
-
-**Iniciar** y **Actualizar** consultan el [repositorio de Photos en GitHub](https://github.com/julidiossa20/photos) y preparan la revisión en `D:\Server\projects`. La configuración privada de cada entorno queda en `D:\Server\data\portal`. Si GitHub no está disponible, los servicios que ya están en marcha siguen funcionando. **Parar** y **Registros** funcionan sin consultar GitHub. La guía de operación está en `D:\Server\docs\portal.md`.
-
-Para activar o recuperar el administrador, configura `PHOTOS_ADMIN_EMAIL` y `PHOTOS_ADMIN_PASSWORD` en `D:\Server\data\portal\development.env` para **Photos Dev** o en `D:\Server\data\portal\production.env` para **Photos**. Pulsa **Actualizar** en su tarjeta y sigue el [flujo de Crear cuenta](security.md#administrador-inicial). Cada entorno tiene su propio administrador y su propia contraseña.
-
-La vista previa privada también ocupa `localhost:8080` cuando está encendida. Si quieres ensayar producción en ese puerto, pulsa **Parar** en la tarjeta de **Photos Dev**. La instalación privada de producción sigue disponible en `https://photos.home.arpa`.
+El panel genera las dos conexiones con privilegios distintos, la clave de firma y la identidad inicial de almacenamiento. Usa el dominio para determinar el origen HTTPS. Para conservar ajustes anteriores, Compose sigue admitiendo las opciones de servicio personalizadas. Los valores omitidos se resuelven en cada servicio.
 
 ## Producción local en el puerto 8080
+
+Usa este ensayo solo para validar la configuración en el portátil. La publicación se realiza desde el panel del Samsung.
 
 El proyecto `photos-prod` usa configuración y datos propios. Empieza en PowerShell, desde la raíz de Photos. Define en cada terminal la ubicación de tu archivo de entorno y las opciones de Compose:
 
@@ -43,33 +29,13 @@ $prod = @('-f', 'docker-compose.prod.yml', '--env-file', $prodEnv, '--profile', 
 
 Guarda estas variables en `$prodEnv`. Sustituye los marcadores por secretos distintos y guarda el archivo fuera de Git. Para generar contraseñas y el secreto de sesión puedes usar `node -p "require('node:crypto').randomBytes(32).toString('base64url')"`. Para generar el identificador de almacenamiento usa `node -p "require('node:crypto').randomUUID()"`.
 
-```dotenv
-POSTGRES_PASSWORD=CLAVE_PROPIETARIO
-PROD_MIGRATION_DATABASE_URL=postgresql://photos_owner:CLAVE_PROPIETARIO@db:5432/photos
-PROD_DATABASE_URL=postgresql://photos_app:CLAVE_APLICACION@db:5432/photos
-JWT_SECRET=SECRETO_DE_SESION
-MEDIA_VOLUME_ID=UUID_DEL_VOLUMEN
-WEB_ORIGINS=http://localhost:8080
-```
+En [la plantilla de producción](../.env.prod.example) están las dos conexiones y los valores que debes sustituir en una instalación manual. Usa la misma contraseña de propietario en la URL de migraciones y en PostgreSQL. Conserva el UUID con los datos del disco. Private Server prepara estos valores al instalar desde el repositorio y obtiene el origen HTTPS del dominio. En la primera instalación puedes indicar el correo y la clave de administración para crear la cuenta desde Autenticación.
 
 Arranca PostgreSQL y crea el rol de la API antes de aplicar las migraciones. Las migraciones históricas que conceden permisos buscan `photos_app` durante su ejecución.
 
 ```powershell
 docker compose @prod up -d --wait db
-docker compose @prod exec db psql -U photos_owner -d photos
-```
-
-Dentro de `psql`, crea el usuario que usará la API. Cuando `\password` pida la contraseña, usa `CLAVE_APLICACION` del archivo de entorno.
-
-```sql
-CREATE ROLE photos_app LOGIN;
-\password photos_app
-\q
-```
-
-Aplica las migraciones con la conexión del propietario, concede los permisos de la API e inicializa el volumen. Si personalizaste `POSTGRES_USER` o `POSTGRES_DB`, usa esos nombres en `psql`.
-
-```powershell
+docker compose @prod stop web api worker document-renderer
 docker compose @prod run --rm --build migrate
 Get-Content -Raw -LiteralPath 'infrastructure/postgres/photos-app-grants.sql' |
   docker compose @prod exec -T db psql -X -v ON_ERROR_STOP=1 -U photos_owner -d photos
@@ -85,16 +51,18 @@ Para crear la primera cuenta, añade `PHOTOS_ADMIN_EMAIL` y `PHOTOS_ADMIN_PASSWO
 Tras preparar el entorno, arranca los servicios. Para actualizar una instalación existente, conserva el rol, su contraseña y el volumen. Haz una copia coordinada y detén la escritura de la API y el worker antes de migrar. Aplica el mismo archivo de permisos para reparar instalaciones en las que `photos_app` se creó después de migrar. El archivo concede los permisos explícitos del esquema vigente y se puede ejecutar otra vez.
 
 ```powershell
+
 docker compose @prod up -d --wait db
 docker compose @prod stop web api worker document-renderer
 docker compose @prod run --rm --build migrate
 Get-Content -Raw -LiteralPath 'infrastructure/postgres/photos-app-grants.sql' |
   docker compose @prod exec -T db psql -X -v ON_ERROR_STOP=1 -U photos_owner -d photos
+
 docker compose @prod up -d --build --wait
 ```
 
 Abre `http://localhost:8080`. Este acceso web por HTTP está limitado al ensayo con ese origen como único valor de `WEB_ORIGINS` y el puerto de Docker publicado en loopback. La [comprobación de disponibilidad](http://localhost:8080/api/v1/ready) comprueba el esquema familiar, el acceso a sus vistas y el volumen configurado con la conexión de la API. Si devuelve 503, revisa las migraciones, las concesiones y el montaje antes de abrir la aplicación al tráfico. `docker compose @prod ps` muestra los servicios. `docker compose @prod stop` los detiene y conserva los datos.
 
-### Llevar producción a otro servidor
+### Comprobar la configuración antes de publicar
 
-Usa el mismo Compose, una versión aprobada y secretos y volúmenes del servidor. Configura `WEB_ORIGINS` con el dominio HTTPS y un proxy del anfitrión que sobrescriba `X-Forwarded-Proto` y `X-Real-IP`. La web de Compose escucha solo en loopback. Valida el proxy, la sesión y una restauración antes de cargar una biblioteca real. Consulta [respaldos](backup.md) y [almacenamiento](storage.md#activación-y-comprobación).
+Comprueba las migraciones, la sesión HTTPS, las concesiones a la API y el acceso al volumen antes de cargar una biblioteca real. Consulta [respaldos](backup.md) y [almacenamiento](storage.md#activación-y-comprobación).

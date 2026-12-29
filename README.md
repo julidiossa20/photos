@@ -1,4 +1,4 @@
-﻿# Photos
+# Photos
 
 Photos es una biblioteca personal de fotos y vídeos que puedes alojar en tu equipo.
 
@@ -49,15 +49,9 @@ Entra en `http://localhost:8082`. Para apagar ese entorno, sustituye `up -d --bu
 
 Usa `docker-compose.prod.yml` y un archivo de entorno dedicado. La [guía de producción](docs/deployment.md#producción-local-en-el-puerto-8080) incluye la preparación inicial y el comando de actualización.
 
-## Servidor privado de D:\Server
+## Servidor doméstico
 
-En este portátil, `D:\photos` contiene el código y `D:\Server` configura el portal y el proxy HTTPS. Si el proxy está apagado, arráncalo en PowerShell:
-
-```powershell
-docker compose -f D:/Server/compose.yaml up -d
-```
-
-Entra en [Private Server](https://server.home.arpa/) y pulsa **Administrar**. Al pulsar **Iniciar** o **Actualizar**, Photos Dev consulta `develop` en GitHub y Photos de producción consulta `main`. GitHub Actions ejecuta las comprobaciones al subir a `main`. [Guía del servidor privado](docs/deployment.md#servidor-privado-en-windows)
+El Samsung con Debian es el único servidor. Instala y actualiza las aplicaciones desde [Private Server](https://private-server.lan/) en **Despliegues**. Su dirección en la oficina es `192.168.8.195` y en WireGuard es `10.1.0.6`. Consulta [cómo instalar Photos](docs/deployment.md#private-server-en-el-samsung). Los entornos del portátil sirven para desarrollo y pruebas locales.
 
 ## Guías
 

@@ -73,3 +73,7 @@ La **fase 09** (Almacenamiento y conservación, objetivo `v0.10.0`) está **apro
 La **fase 10** está **aprobada en su validación web mínima**. La auditoría web y el cierre técnico aportan la evidencia adicional para la revisión de estabilidad. [Comprobación de integración](phase-10-web-validation.md) · [Auditoría web](web-audit-00-11.md)
 
 El [plan maestro](master-plan.md#5-plan-maestro-aprobado) conserva el orden y las versiones objetivo. El [índice de fichas](README.md#índice) enlaza el alcance y las evidencias de cada fase.
+
+## Configuración de producción
+
+La plantilla manual queda en ocho valores, incluidos los dos datos opcionales de administración inicial. Se verificó el Compose local de producción con seis servicios, generación de credenciales y cuentas SQL separadas. En desarrollo se comprobó el acceso a las cuatro entradas y la actualización CSS en caliente de /auth/. El ensayo en el Samsung utilizó la revisión publicada de develop, anterior a la simplificación local.
