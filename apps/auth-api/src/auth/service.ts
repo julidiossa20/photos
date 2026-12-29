@@ -109,7 +109,7 @@ export function authService(db: DataSource, config: Config) {
         throw new HttpError(
           403,
           'REGISTRATION_CLOSED',
-          'El registro está cerrado.',
+          'Registro cerrado. Contacte con el administrador.',
         );
       const passwordHash = await hashPassword(password);
       await insertUserIfAbsent(db, {
