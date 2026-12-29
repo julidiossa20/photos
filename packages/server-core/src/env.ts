@@ -117,10 +117,7 @@ const schema = z
       optionalValue,
       positive(Number.MAX_SAFE_INTEGER).optional(),
     ),
-    REGISTRATION_ENABLED: z
-      .enum(['0', '1'])
-      .transform((value) => value === '1')
-      .optional(),
+
     LOG_LEVEL: z
       .enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'])
       .default('info'),

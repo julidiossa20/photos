@@ -8,6 +8,8 @@ import { parseInput } from '../../middlewares/validation.js';
 import type { AuthService } from '../auth/service.js';
 import { authenticate, currentUser } from '../auth/session-middleware.js';
 import type { StorageSettings } from '../storage/volume.js';
+import { registerFamilyAccounts } from './accountsRoutes.js';
+import { registerFamilyContributions } from './contributionRoutes.js';
 import {
   applicationAccessMode,
   contextChanged,
@@ -15,12 +17,9 @@ import {
   recordRepresentation,
   sessionContext,
 } from './identity.js';
-import { lockFamily } from './scope.js';
-
-import { empty, unavailable, denied, familyOwner } from './routeSupport.js';
-import { registerFamilyAccounts } from './accountsRoutes.js';
-import { registerFamilyContributions } from './contributionRoutes.js';
 import { registerFamilyRemovals } from './removalRoutes.js';
+import { denied, empty, familyOwner, unavailable } from './routeSupport.js';
+import { lockFamily } from './scope.js';
 export function familyRoutes(
   db: DataSource,
   auth: AuthService,
@@ -166,7 +165,7 @@ export function familyRoutes(
     });
     res.sendStatus(204);
   });
-  registerFamilyAccounts(router, db, config);
+  registerFamilyAccounts(router, db);
   registerFamilyContributions(router, db, storage);
   registerFamilyRemovals(router, db, storage);
   return router;

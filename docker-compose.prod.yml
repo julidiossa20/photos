@@ -73,7 +73,7 @@ x-api: &api
     MEDIA_MAX_BYTES:
     DOCUMENT_MAX_BYTES:
     MEDIA_QUOTA_BYTES: ${MEDIA_QUOTA_BYTES:-107374182400}
-    REGISTRATION_ENABLED: ${REGISTRATION_ENABLED:-0}
+
   depends_on:
     db:
       condition: service_healthy

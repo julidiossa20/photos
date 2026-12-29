@@ -1,18 +1,18 @@
-import {
-  createHmac,
+﻿import {
   createHash,
+  createHmac,
   randomBytes,
   randomUUID,
   timingSafeEqual,
 } from 'node:crypto';
+import type { Config } from '@photos/server-core/env';
+import { HttpError, unauthorized } from '@photos/server-core/errors';
 import type { Login, Registration } from '@photos/shared';
 import argon2 from 'argon2';
 import jwt from 'jsonwebtoken';
 import type { DataSource, EntityManager } from 'typeorm';
 import { IsNull, MoreThan } from 'typeorm';
 import { z } from 'zod';
-import { HttpError, unauthorized } from '@photos/server-core/errors';
-import type { Config } from '@photos/server-core/env';
 import { profile, users } from '../users/entities.js';
 import { insertUserIfAbsent } from '../users/repository.js';
 import { revokeSession } from './account-management.js';
@@ -102,12 +102,6 @@ export function authService(db: DataSource, config: Config) {
           'Configura la contraseña del administrador en el archivo de entorno para usar Crear cuenta.',
         );
       }
-      if (!(config.REGISTRATION_ENABLED ?? config.NODE_ENV !== 'production'))
-        throw new HttpError(
-          403,
-          'REGISTRATION_CLOSED',
-          'El registro está cerrado.',
-        );
       const [registration]: { enabled: boolean }[] = await db.query(
         'SELECT enabled FROM family_registration WHERE singleton',
       );

@@ -279,7 +279,7 @@ export function ControlCenter({
               <input
                 type="checkbox"
                 checked={directory.registrationEnabled}
-                disabled={busy || !directory.registrationAllowed}
+                disabled={busy}
                 onChange={(event) => {
                   const enabled = event.currentTarget.checked;
                   save(() => api.setFamilyRegistration(enabled));

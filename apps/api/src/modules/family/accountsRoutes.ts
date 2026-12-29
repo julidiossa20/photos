@@ -1,4 +1,4 @@
-import {
+﻿import {
   accountPasswordSchema,
   administratorPasswordSchema,
   familyMemberRoleSchema,
@@ -9,7 +9,6 @@ import type { Router } from 'express';
 import type { DataSource } from 'typeorm';
 import { z } from 'zod';
 import { HttpError } from '../../common/errors.js';
-import type { Config } from '../../config/env.js';
 import { parseInput } from '../../middlewares/validation.js';
 import { isFamilyAdministrator } from '../auth/account-management.js';
 import { hashPassword } from '../auth/password.js';
@@ -17,19 +16,15 @@ import { currentUser } from '../auth/session-middleware.js';
 import { requireRoot, setFolderPermission } from './permissions.js';
 
 import {
-  key,
-  unavailable,
   adminTransaction,
-  stopImports,
   audit,
+  key,
   preserveAdministrator,
   requireAdministratorPassword,
+  stopImports,
+  unavailable,
 } from './routeSupport.js';
-export function registerFamilyAccounts(
-  router: Router,
-  db: DataSource,
-  config: Config,
-) {
+export function registerFamilyAccounts(router: Router, db: DataSource) {
   router.get('/accounts', async (_req, res) => {
     res.json(
       await adminTransaction(db, res.locals, async (manager, owner) => {
@@ -73,8 +68,6 @@ export function registerFamilyAccounts(
             )
           )[0],
           registrationEnabled: registration.enabled,
-          registrationAllowed:
-            config.REGISTRATION_ENABLED ?? config.NODE_ENV !== 'production',
         };
       }),
     );
@@ -86,15 +79,6 @@ export function registerFamilyAccounts(
     );
     const actor = currentUser(res.locals).id;
     await adminTransaction(db, res.locals, async (manager, owner) => {
-      if (
-        enabled &&
-        !(config.REGISTRATION_ENABLED ?? config.NODE_ENV !== 'production')
-      )
-        throw new HttpError(
-          403,
-          'REGISTRATION_CLOSED',
-          'El entorno mantiene cerrado el registro.',
-        );
       await manager.query(
         'UPDATE family_registration SET enabled = $1 WHERE singleton',
         [enabled],

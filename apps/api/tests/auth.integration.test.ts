@@ -137,6 +137,9 @@ describe.skipIf(!url)('Sesiones con PostgreSQL', () => {
       .get(`${prefix}/users/me`)
       .expect(200);
     const directory = await mkdtemp(join(tmpdir(), 'photos-admin-test-'));
+    await db.query(
+      'UPDATE family_registration SET enabled = false WHERE singleton',
+    );
     const passwordFile = join(directory, 'password');
     let adminBrowser: ReturnType<typeof request.agent>;
     try {
@@ -150,7 +153,6 @@ describe.skipIf(!url)('Sesiones con PostgreSQL', () => {
             ...config,
             PHOTOS_ADMIN_EMAIL: operator.email,
             PHOTOS_ADMIN_PASSWORD_FILE: passwordFile,
-            REGISTRATION_ENABLED: false,
           },
           db,
         ).app,
@@ -171,6 +173,9 @@ describe.skipIf(!url)('Sesiones con PostgreSQL', () => {
       await rm(directory, { recursive: true, force: true });
     }
     await previous.get(`${prefix}/users/me`).expect(401);
+    await db.query(
+      'UPDATE family_registration SET enabled = true WHERE singleton',
+    );
     await familyBrowser
       .post(endpoint('web', 'register'))
       .set(csrf)
@@ -261,7 +266,6 @@ describe.skipIf(!url)('Sesiones con PostgreSQL', () => {
           LOG_LEVEL: 'silent',
           PHOTOS_ADMIN_EMAIL: operator.email,
           PHOTOS_ADMIN_PASSWORD: replacement,
-          REGISTRATION_ENABLED: '0',
         }),
         db,
       ).app,
@@ -301,6 +305,9 @@ describe.skipIf(!url)('Sesiones con PostgreSQL', () => {
       role: 'ADMIN',
       name: operator.name,
     });
+    await db.query(
+      'UPDATE family_registration SET enabled = true WHERE singleton',
+    );
     const anotherFamily = account();
     const familyWithAdminConfigured = request.agent(
       createApp(
@@ -308,7 +315,6 @@ describe.skipIf(!url)('Sesiones con PostgreSQL', () => {
           ...config,
           PHOTOS_ADMIN_EMAIL: operator.email,
           PHOTOS_ADMIN_PASSWORD: replacement,
-          REGISTRATION_ENABLED: true,
         },
         db,
       ).app,
@@ -373,16 +379,11 @@ describe.skipIf(!url)('Sesiones con PostgreSQL', () => {
     await familyBrowser.get(`${prefix}/users/me`).expect(200);
   });
 
-  it('cierra el registro en ambos canales cuando está deshabilitado', async () => {
-    const config = readConfig({
-      NODE_ENV: 'test',
-      DATABASE_URL: url,
-      WEB_ORIGINS: origin,
-      LOG_LEVEL: 'silent',
-      JWT_SECRET: randomBytes(32).toString('base64url'),
-      REGISTRATION_ENABLED: '0',
-    });
-    const restricted = request(createApp(config, db).app);
+  it('respeta el cierre familiar en web y Android', async () => {
+    await db.query(
+      'UPDATE family_registration SET enabled = false WHERE singleton',
+    );
+    const restricted = request(app);
     for (const channel of ['web', 'android']) {
       const response = await restricted
         .post(endpoint(channel, 'register'))

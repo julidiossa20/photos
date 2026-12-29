@@ -20,7 +20,7 @@ export function familyClient({
     familyAccounts: (signal?: AbortSignal) =>
       authenticated<{
         registrationEnabled: boolean;
-        registrationAllowed: boolean;
+
         counts: {
           contributions: number;
           removals: number;

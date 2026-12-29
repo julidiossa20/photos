@@ -874,7 +874,7 @@ describe('Rutas iniciales', () => {
     });
     vi.spyOn(api, 'familyAccounts').mockResolvedValue({
       registrationEnabled: false,
-      registrationAllowed: true,
+
       counts: { contributions: 0, removals: 0, unorganized: 0 },
       accounts: [
         {

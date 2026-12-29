@@ -76,4 +76,8 @@ El [plan maestro](master-plan.md#5-plan-maestro-aprobado) conserva el orden y la
 
 ## Configuración de producción
 
-La plantilla manual queda en ocho valores, incluidos los dos datos opcionales de administración inicial. Se verificó el Compose local de producción con seis servicios, generación de credenciales y cuentas SQL separadas. En desarrollo se comprobó el acceso a las cuatro entradas y la actualización CSS en caliente de /auth/. El ensayo en el Samsung utilizó la revisión publicada de develop, anterior a la simplificación local.
+La plantilla manual queda en ocho valores, incluidos los dos datos opcionales de administración inicial. Se verificó el Compose local de producción con seis servicios, generación de credenciales y cuentas SQL separadas. En desarrollo se comprobó el acceso a las cuatro entradas y la actualización CSS en caliente de /auth/. En el Samsung se actualizó la instancia de prueba desde el formulario de Private Server, de b280731536 a c14d655340 en develop. Se conservaron la configuración y las identidades de la base y los directorios. Los cinco servicios quedaron operativos y la cuenta previa inició sesión por HTTPS.
+
+## Registro de cuentas
+
+Se eliminó la doble condición de entorno y base de datos. El control **Aceptar solicitudes nuevas** afecta a las solicitudes de familiares. Se verificaron cinco casos en dos archivos de pruebas con PostgreSQL 18 de laboratorio, incluidos el alta y el restablecimiento del administrador y el cierre en los dos canales. Los cuatro proyectos TypeScript afectados pasaron la comprobación. En ps-cierre la versión publicada c14d655 requiere mantener habilitada su opción de compatibilidad hasta actualizar.

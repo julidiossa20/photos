@@ -37,6 +37,7 @@ import {
   AccountSecurity,
   RoleOptions,
 } from './FamilyAccountDetails';
+
 function AccountsSection({
   accounts,
   busy,
@@ -177,18 +178,16 @@ function Requests({
       <label className={styles.check}>
         <input
           type="checkbox"
-          checked={data.registrationAllowed && data.registrationEnabled}
-          disabled={busy || !data.registrationAllowed}
+          checked={data.registrationEnabled}
+          disabled={busy}
           onChange={(event) => {
             const enabled = event.currentTarget.checked;
             void change(() => api.setFamilyRegistration(enabled));
           }}
         />{' '}
-        Permitir solicitudes de registro
+        Aceptar solicitudes nuevas
       </label>
-      {!data.registrationAllowed && (
-        <p>La instalación mantiene cerrado el registro.</p>
-      )}
+
       {pending.length === 0 && <p>No hay solicitudes pendientes.</p>}
       <ul className={styles.requests}>
         {pending.map((account) => (
