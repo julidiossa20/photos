@@ -14,6 +14,10 @@ En **Fotografías**, abre la vista **Fotos** de toda la biblioteca. Si hay fotos
 
 En días normales se usan tus permisos y tus favoritos. Una celebración puede compartir temporalmente una vista previa de fotos que no ves en tus carpetas. Cuando termina, vuelven los recuerdos habituales. [Cómo preparar un cumpleaños](organize.md#preparar-una-presentación).
 
+## Cargar la siguiente foto sin interrumpir la reproducción
+
+Cuando Photos reproduce una presentación, prepara la siguiente imagen mientras miras la actual. Si la red tarda, mantén la vista abierta o pulsa **Pausar**. Al volver a la pestaña se actualiza la autorización. Puedes deslizar el dedo hacia la izquierda para avanzar o hacia la derecha para volver. Si has elegido reducir el movimiento, usa **Continuar** para empezar.
+
 ## Explorar y encontrar recuerdos
 
 Si recuerdas el nombre de una foto, usa **Buscar**. También puedes encontrarla por su título o descripción.

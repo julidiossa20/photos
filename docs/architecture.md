@@ -69,3 +69,15 @@ El [worker de procesamiento](processing.md) comparte PostgreSQL y el volumen pri
 El estado web de Takeout se guarda en PostgreSQL. Las carpetas completas conservan un manifiesto y archivos de trabajo bajo `imports/` en el volumen privado hasta terminar. La API mantiene la coordinación mediante bloqueos consultivos de PostgreSQL. El worker prepara derivados fuera de la transacción y publica solo cuando conserva una concesión válida bajo bloqueo de fila.
 
 Lugares separa la cartografía, la resolución de nombres y el catálogo de recuerdos. Los proveedores y sus autorizaciones se controlan en la API. MapLibre es un consumidor web de los contratos de la API compartida. El reconocedor local cruza coordenadas con polígonos y ciudades de Natural Earth. El trabajador guarda los nombres para la navegación y búsqueda. Photon es opcional para direcciones. [ADR cartográfico](adr/025-cartografia-y-geocodificacion.md)
+
+## Índice visual y revisión de grupos
+
+La migración 1760000049000 añade una cola de análisis, índices parciales por banda, vínculos de similitud y decisiones por biblioteca. Al migrar se encolan los trabajos preparados con huella. Los cambios de estado o huella vuelven a poner el elemento disponible en la cola. Los permisos del proceso se detallan en el archivo de concesiones de PostgreSQL. Actualizar la API y el worker después de aplicar la migración. La reversión elimina ese índice y las revisiones nuevas, de modo que requiere copia de seguridad.
+
+Cada lote reserva hasta 32 tareas mediante FOR UPDATE SKIP LOCKED. Si la transacción falla, se liberan las reservas. En siete segmentos independientes de nueve bits, dos huellas con seis cambios como máximo comparten al menos un segmento. El índice genera candidatos y PostgreSQL comprueba la distancia sobre los 64 bits. Las huellas idénticas se encadenan para evitar guardar todas las parejas. Una huella parecida no equivale a contenido idéntico. Los orígenes se cuentan sobre el único objeto almacenado por biblioteca y SHA-256.
+
+La revisión agrupa componentes conexos de los medios vigentes de la identidad autorizada y cuenta las siete categorías antes de seleccionar hasta diez grupos. Cada decisión usa categoría y firma de los integrantes ordenados. El cambio de miembros reactiva la propuesta. El coste de reconstruir los componentes en la API depende del número de archivos activos y de vínculos. La paginación limita la respuesta, no el tamaño del grafo en memoria.
+
+La selección de recuerdos usa la misma clave de captura que la cronología. La hora se evalúa en el servidor con la zona de la presentación y la prioridad mayor. La API recalcula la vigencia antes de servir cada recurso especial. En el cliente se decodifica una foto por adelantado durante la reproducción y se conserva la imagen anterior mientras carga la nueva. Al cambiar de contexto de presentación se libera la caché en memoria.
+
+[Pruebas, controles y capturas](evidence/library-analysis/README.md)

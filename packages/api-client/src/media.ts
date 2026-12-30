@@ -59,36 +59,40 @@ export function mediaClient({
         undefined,
         (response) => response.blob(),
       ),
-    reviewSuggestion: (id: string, partner: string) =>
+    reviewSuggestion: (category: string, signature: string) =>
       authenticated<void>('/media/suggestions/review', {
         method: 'POST',
-        body: JSON.stringify({ id, partner }),
+        body: JSON.stringify({ category, signature }),
       }),
-    suggestions: (signal: AbortSignal, after?: string) =>
-      authenticated<
-        {
-          id: string;
-          name: string | null;
-          total: number;
-          photo: boolean;
-          postponed: boolean | null;
-          reviewed: boolean;
-          blurry: boolean | null;
-          focus: number | null;
-          exposure: number | null;
-          pixels: number | null;
-          bytes: number;
-          taken: string | null;
-          width: string | null;
-          height: string | null;
-          screenshot: boolean;
-          meme: boolean;
-          matches: { id: string; burst: boolean; version: boolean }[];
-        }[]
-      >(
-        after
-          ? `/media/suggestions?after=${encodeURIComponent(after)}`
-          : '/media/suggestions',
+    suggestions: (signal: AbortSignal, category: string, offset: number) =>
+      authenticated<{
+        counts: Record<string, number>;
+        measured: number;
+        photos: number;
+        delayed: number;
+        groups: {
+          signature: string;
+          members: {
+            id: string;
+            name: string | null;
+            total: number;
+            photo: boolean;
+            postponed: boolean | null;
+
+            blurry: boolean | null;
+            focus: number | null;
+            exposure: number | null;
+            pixels: number | null;
+            bytes: number;
+            taken: string | null;
+            width: string | null;
+            height: string | null;
+            screenshot: boolean;
+            meme: boolean;
+          }[];
+        }[];
+      }>(
+        `/media/suggestions?category=${category}&offset=${offset}`,
         {},
         signal,
       ),

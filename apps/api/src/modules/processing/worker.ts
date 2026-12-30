@@ -69,7 +69,10 @@ export async function processNext(db: DataSource, storage: StorageSettings) {
     [token],
   );
   const job = jobs[0];
-  if (!job) return measureExisting(db, storage);
+  if (!job) {
+    if (await indexSimilarities(db)) return 'ready' as const;
+    return measureExisting(db, storage);
+  }
   let staged: Awaited<ReturnType<typeof stageDerivatives>> | undefined;
   try {
     staged = await stageDerivatives(storage, {
@@ -117,4 +120,39 @@ async function measureExisting(db: DataSource, storage: StorageSettings) {
   } catch {
     return 'retry' as const;
   }
+}
+
+// Seven disjoint bands guarantee a common band for hashes at distance <= 6.
+// Equal hashes form a single bucket at read time instead of a quadratic clique.
+export async function indexSimilarities(db: DataSource) {
+  return db.transaction(async (manager) => {
+    const queue: { id: string }[] = await manager.query(
+      'SELECT media_id AS id FROM similarity_queue ORDER BY media_id LIMIT 32 FOR UPDATE SKIP LOCKED',
+    );
+    if (!queue.length) return 0;
+    const ids = queue.map((row) => row.id);
+    await manager.query(
+      'DELETE FROM similarity_links WHERE a=ANY($1::uuid[]) OR b=ANY($1::uuid[])',
+      [ids],
+    );
+    const bands = Array.from(
+      { length: 7 },
+      (_, i) =>
+        `substr(b.photo_hash::text,${1 + 9 * i},9)=substr(a.photo_hash::text,${1 + 9 * i},9)`,
+    );
+    await manager.query(
+      `INSERT INTO similarity_links(owner_id,a,b,distance)
+ SELECT a.owner_id,least(a.media_id,b.media_id),greatest(a.media_id,b.media_id),bit_count(a.photo_hash # b.photo_hash)
+ FROM processing_jobs a JOIN processing_jobs b ON a.owner_id=b.owner_id AND b.photo_hash IS NOT NULL AND (${bands.join(' OR ')})
+ WHERE a.media_id=ANY($1::uuid[]) AND a.status='ready' AND b.status='ready'
+ AND a.photo_hash<>b.photo_hash AND bit_count(a.photo_hash # b.photo_hash)<=6
+ ON CONFLICT DO NOTHING`,
+      [ids],
+    );
+    await manager.query(
+      'DELETE FROM similarity_queue WHERE media_id=ANY($1::uuid[])',
+      [ids],
+    );
+    return ids.length;
+  });
 }

@@ -1,3 +1,4 @@
+import { Analysis1760000049000 } from './migrations/1760000049000-analysis.js';
 import { Presentations1760000048000 } from './migrations/1760000048000-presentations.js';
 import { UploadLimits1760000047000 } from './migrations/1760000047000-upload-limits.js';
 import 'reflect-metadata';
@@ -97,6 +98,7 @@ export function makeDataSource(
       CloseFamilyRegistration1760000046000,
       UploadLimits1760000047000,
       Presentations1760000048000,
+      Analysis1760000049000,
     ],
   });
 }

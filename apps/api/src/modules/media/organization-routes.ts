@@ -57,27 +57,49 @@ export function mountMediaOrganization(
   const batchWrites = mediaRequestLimit(20);
   router.get('/suggestions', mediaRequestLimit(30), async (req, res) => {
     requireFamilyAdministrator();
-    const { after } = parseInput(
-      z.strictObject({ after: z.uuid().optional() }),
+    const { category, offset } = parseInput(
+      z.strictObject({
+        category: z
+          .enum([
+            'duplicate',
+            'similar',
+            'burst',
+            'version',
+            'screenshot',
+            'blurry',
+            'meme',
+          ])
+          .default('similar'),
+        offset: z.coerce.number().int().min(0).default(0),
+      }),
       req.query,
     );
     res
       .set('Cache-Control', 'private, no-store')
-      .json(await reviewSuggestions(db, libraryOwner(res.locals), after));
+      .json(
+        await reviewSuggestions(db, libraryOwner(res.locals), category, offset),
+      );
   });
   router.post('/suggestions/review', batchWrites, async (req, res) => {
     requireFamilyAdministrator();
-    const { id, partner } = parseInput(
-      z.strictObject({ id: z.uuid(), partner: z.uuid() }),
+    const { category, signature } = parseInput(
+      z.strictObject({
+        category: z.enum([
+          'duplicate',
+          'similar',
+          'burst',
+          'version',
+          'screenshot',
+          'blurry',
+          'meme',
+        ]),
+        signature: z.string().regex(/^[a-f0-9]{64}$/),
+      }),
       req.body,
     );
     await db.query(
-      `INSERT INTO public.suggestion_reviews(owner_id,media_id,partner)
-      SELECT $1,least($2::uuid,$3::uuid),greatest($2::uuid,$3::uuid)
-      WHERE EXISTS(SELECT FROM media WHERE owner_id=$1 AND id=$2)
-      AND EXISTS(SELECT FROM media WHERE owner_id=$1 AND id=$3)
-      ON CONFLICT DO NOTHING`,
-      [libraryOwner(res.locals), id, partner],
+      'INSERT INTO public.library_decisions(owner_id,category,signature) VALUES($1,$2,$3) ON CONFLICT DO NOTHING',
+      [libraryOwner(res.locals), category, signature],
     );
     res.status(204).end();
   });

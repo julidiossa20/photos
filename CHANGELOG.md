@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Photos analiza las incorporaciones y el catálogo anterior en segundo plano, compara grupos completos y registra la revisión por categoría. Los duplicados con varios orígenes conservan su original. Presentaciones distingue el mes en curso de los aniversarios, incorpora pestañas de selección y mantiene visible la foto actual hasta decodificar la siguiente.
+
 - Photos muestra recuerdos en Fotografías. La administración puede elegir criterios para cada persona y aprobar fotos para celebraciones con horario y zona horaria. Organizar permite revisar orígenes y comparar sugerencias antes de decidir qué conservar.
 
 - Las carpetas se analizan por lotes con progreso. La administración puede limitar las cargas. Los familiares pueden aportar carpetas descomprimidas. Se retira el selector ZIP.

@@ -230,6 +230,7 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
       for (const criterion of [
         'all',
         'month',
+        'anniversary',
         'today',
         'years',
         'year',
@@ -260,16 +261,115 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
         .expect(200)
         .expect('Cache-Control', /no-store/);
       await reader.agent.get(`${url}/${second.id}`).expect(404);
+      await reader.agent
+        .get(`${route}/${first.id}/derivatives/thumbnail`)
+        .expect(404);
       await reader.agent.get(`${route}/${first.id}/original`).expect(403);
+      await admin.agent
+        .post(`${route}/presentations`)
+        .set(csrf)
+        .send({
+          config: { ...config, approved: [second.id] },
+          confirm: true,
+          remove: false,
+        })
+        .expect(204);
+      await reader.agent.get(`${url}/${first.id}`).expect(404);
+      await reader.agent.get(`${url}/${second.id}`).expect(200);
+      await admin.agent
+        .post(`${route}/presentations`)
+        .set(csrf)
+        .send({
+          config: {
+            ...config,
+            schedule: 'once',
+            start: '2024-01-01T10:00',
+            end: '2024-01-01T11:00',
+          },
+          confirm: true,
+          remove: false,
+        })
+        .expect(204);
+      await reader.agent.get(`${url}/${second.id}`).expect(404);
+      await save(true, true).expect(204);
       await save(false, false).expect(204);
       await reader.agent.get(`${url}/${first.id}`).expect(404);
       await reader.agent.get(`${route}/memories`).expect(200, { ids: [] });
       await admin.agent
         .post(`${route}/suggestions/review`)
         .set(csrf)
-        .send({ id: first.id, partner: second.id })
+        .send({ category: 'similar', signature: 'a'.repeat(64) })
         .expect(204);
       await admin.agent.get(`${route}/suggestions`).expect(200);
+    });
+
+    it('indexa toda la galería y separa las revisiones por categoría al restaurar', async () => {
+      const owner = await account();
+      const route = `${prefix}/media/suggestions`;
+      await db.query(
+        "INSERT INTO media_objects SELECT $1,lpad(to_hex(n),64,'0'),n,CASE WHEN n=204 THEN 'video/mp4' ELSE 'image/png' END FROM generate_series(1,204) n",
+        [owner.id],
+      );
+      await db.query(
+        `INSERT INTO media(id,owner_id,sha256,sort_at,metadata,snapshot_pending)
+      SELECT ('00000000-0000-4000-8000-'||lpad(size_bytes::text,12,'0'))::uuid,owner_id,sha256,now(),
+      jsonb_build_object('kind',CASE WHEN mime='video/mp4' THEN 'video' ELSE 'photo' END,'originalName','test.png','width',size_bytes,'height',20,'capturedAt',jsonb_build_object('instant','2025-01-01T10:00:00Z')),false
+      FROM media_objects WHERE owner_id=$1`,
+        [owner.id],
+      );
+      await db.query(
+        `INSERT INTO media_sources(id,owner_id,media_id,source_key,metadata,private_tags)
+        SELECT gen_random_uuid(),owner_id,id,'qa-'||id||'-'||n,'{}','{}' FROM media CROSS JOIN generate_series(1,2)n WHERE owner_id=$1 AND right(id::text,3) IN ('001','204')`,
+        [owner.id],
+      );
+      await db.query(
+        `INSERT INTO processing_jobs(media_id,owner_id,status,photo_hash)
+        SELECT id,owner_id,'ready',CASE right(id::text,3) WHEN '001' THEN 0::bit(64) WHEN '201' THEN 1::bit(64) ELSE 3::bit(64) END
+        FROM media WHERE owner_id=$1 AND right(id::text,3) IN ('001','201','203')`,
+        [owner.id],
+      );
+      expect(await processNext(db, storage)).toBe('ready');
+      const get = async (category: string) =>
+        (await owner.agent.get(route).query({ category }).expect(200)).body;
+      const result = await get('similar');
+      expect(result.counts).toMatchObject({
+        duplicate: 2,
+        similar: 1,
+        burst: 1,
+        version: 1,
+      });
+      expect(result.groups[0].members).toHaveLength(3);
+      const id = result.groups[0].members[0].id;
+      await db.query(
+        "UPDATE processing_jobs SET photo_hash=repeat('1',64)::bit(64) WHERE media_id=$1",
+        [id],
+      );
+      expect(await processNext(db, storage)).toBe('ready');
+      expect((await get('similar')).groups[0].members).toHaveLength(2);
+      await db.query(
+        "UPDATE processing_jobs SET photo_hash=B'0'::bit(64) WHERE media_id=$1",
+        [id],
+      );
+      expect(await processNext(db, storage)).toBe('ready');
+      expect((await get('similar')).groups[0].members).toHaveLength(3);
+      await owner.agent
+        .post(`${route}/review`)
+        .set(csrf)
+        .send({ category: 'similar', signature: result.groups[0].signature })
+        .expect(204);
+      expect((await get('similar')).counts).toMatchObject({
+        similar: 0,
+        version: 1,
+        burst: 1,
+      });
+      await db.query('UPDATE media SET trashed_at=now() WHERE id=$1', [id]);
+      expect((await get('similar')).groups[0].members).toHaveLength(2);
+      await db.query('UPDATE media SET trashed_at=NULL WHERE id=$1', [id]);
+      expect((await get('similar')).counts.similar).toBe(0);
+      expect((await get('duplicate')).groups).toHaveLength(2);
+      expect(
+        await db.query('SELECT id FROM media WHERE owner_id=$1', [owner.id]),
+      ).toHaveLength(204);
     });
 
     it('organiza el catálogo activo, retoma entre sesiones y protege los cambios de revisión', async () => {
@@ -797,7 +897,7 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
         .expect(200);
       await agent.get(`${path}/memories`).expect(200, { ids: [] });
       const suggestions = await agent.get(`${path}/suggestions`).expect(200);
-      expect(suggestions.body).toHaveLength(2);
+      expect(suggestions.body.counts).toBeDefined();
       await agent.get(`${path}/suggestions?after=invalid`).expect(400);
       const { body: summary } = await agent.get(`${path}/timeline`).expect(200);
       expect(summary).toEqual({

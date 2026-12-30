@@ -110,12 +110,14 @@ async function candidates(
   const filters: Record<Presentation['criterion'], string> = {
     all: 'true',
     random: 'true',
-    month: 'substr(taken,6,2)=substr($3,6,2)',
+    month: 'left(taken,7)=left($3,7)',
+    anniversary: 'substr(taken,6,2)=substr($3,6,2)',
     today:
       "substr(taken,6,5)=substr(CASE WHEN ($4->>'normal')='false' THEN $4->>'from' ELSE $3 END,6,5)",
-    years: 'left(taken,4)<left($3,4)',
+    years: "taken<>'' AND left(taken,4)<left($3,4)",
     year: "left(taken,4)=($4->>'year')",
-    range: "left(taken,10) BETWEEN ($4->>'from') AND ($4->>'to')",
+    range:
+      "length(taken)>=10 AND left(taken,10) BETWEEN ($4->>'from') AND ($4->>'to')",
     favorites: currentFamily()
       ? 'EXISTS (SELECT FROM public.family_favorites f WHERE f.owner_id=item.owner_id AND f.media_id=item.id AND f.user_id=family_scope.actor())'
       : 'item.favorite',
@@ -138,7 +140,7 @@ async function candidates(
   const rows: { id: string }[] = await db.query(
     `SELECT item.id FROM media item
  JOIN public.processing_jobs job ON (job.owner_id,job.media_id)=(item.owner_id,item.id)
- CROSS JOIN LATERAL (SELECT coalesce(item.metadata->'capturedAt'->>'localTime',item.metadata->'capturedAt'->>'instant') AS taken) dates
+ CROSS JOIN LATERAL (SELECT photos_capture_key(item.metadata) AS taken) dates
  WHERE item.owner_id=$1 AND ${libraryVisibility}
  AND item.metadata->>'kind'='photo' AND job.status='ready'
  AND ($2::boolean IS FALSE OR item.contribution_state='published')
@@ -156,7 +158,25 @@ export function mountPresentations(
 ) {
   router.get('/presentations', async (_req, res) => {
     requireFamilyAdministrator();
-    res.json(await settings(db, libraryOwner(res.locals)));
+    const configs = await settings(db, libraryOwner(res.locals));
+    const now = new Date();
+    const active = (await playback(db, libraryOwner(res.locals), now)).special;
+    res.json(
+      configs.map((p) => ({
+        ...p,
+        state: !p.enabled
+          ? 'Desactivada'
+          : p.normal
+            ? 'Normal'
+            : active === p.id
+              ? 'Activa'
+              : isShowing(p, now)
+                ? 'En espera'
+                : p.schedule === 'once' && localMinute(now, p.zone) >= p.end
+                  ? 'Finalizada'
+                  : 'Programada',
+      })),
+    );
   });
   router.post('/presentations/candidates', async (req, res) => {
     requireFamilyAdministrator();

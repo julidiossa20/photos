@@ -2,6 +2,8 @@
 
 ## Fase actual
 
+Photos · Segunda revisión del [índice global y la programación](../evidence/library-analysis/README.md) sobre la base 8083314. Cambios pendientes de aprobación del usuario.
+
 **Photos · Presentaciones y revisión de fotografías.** En revisión independiente. El [informe de pruebas](../evidence/memories/README.md) enlaza las capturas de la biblioteca, la programación, el centro de organización y la comparación. La aprobación funcional y el despliegue corresponden al responsable del proyecto.
 
 El [ensayo de publicación 2.0.0](release-2.0.0.md) registra el cierre funcional verificado, la restauración y el bloqueo de disponibilidad del servidor real.

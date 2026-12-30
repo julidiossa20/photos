@@ -4,6 +4,10 @@
 
 ## Preparar una presentación
 
+Para recordar viajes de diciembre elige **Mismo mes de todos los años**. **Mes actual de este año** limita la selección a diciembre del año actual. Una fecha parcial como diciembre de 2021 permite filtrar por mes, pero no por día. La fecha de importación no sustituye a la de captura.
+
+En **Sugeridas**, pulsa **Añadir** o **Excluir**. En **Biblioteca** puedes buscar una foto que falte. Abre **Seleccionadas** para cambiar el orden y comprobar qué vas a publicar. Si cambia la selección, vuelve a aprobarla. La prioridad más alta se reproduce primero. **En espera** indica que el evento está vigente pero no se está mostrando.
+
 En modo Administrador abre **Organizar → Presentaciones**.
 
 1. En **Días normales**, elige el criterio, el número de fotos, el orden y los segundos por imagen. Si eliges favoritas, cada persona verá las suyas. Prueba el criterio con **Buscar sugeridas** y guarda.
@@ -16,11 +20,11 @@ En modo Administrador abre **Organizar → Presentaciones**.
 
 ## Comparar sugerencias de limpieza
 
-En **Organizar**, busca el panel de sugerencias. Los recuentos se calculan sobre la página actual, de hasta 200 archivos. Puedes consultar el progreso del análisis. La biblioteca sigue disponible mientras se procesan las miniaturas.
+En **Organizar**, abre **Depurar tu biblioteca**. Los recuentos abarcan toda la biblioteca activa, incluidas las fotos que aún no has visto. Cada grupo cuenta una sola vez. Las páginas sirven para avanzar por los resultados. Puedes consultar el progreso del análisis. La biblioteca sigue disponible mientras se procesan las miniaturas. Si llegan fotos nuevas, el análisis se reanuda. No hace falta mantener abierta la pantalla.
 
-1. Elige una categoría. Si ves varios orígenes, abre la lista para consultar los nombres, fechas y rutas disponibles. Un archivo importado desde dos sitios puede ocupar espacio una sola vez. No cuentes sus orígenes como bytes recuperables.
-2. En un par de fotos, pulsa cada imagen para ampliarla y ver sus datos. En el teléfono se muestran una debajo de la otra. La recomendación usa resolución, detalle, exposición y fecha disponible. Un retrato con fondo desenfocado puede ser tu favorito.
-3. Puedes omitir la sugerencia para volver más tarde. Marca la revisión para conservar ambas fotos o descarta una sugerencia incorrecta. Las capturas y los posibles memes son estimaciones locales. La detección de memes es experimental y depende del nombre.
+1. Elige una categoría. Si ves varios orígenes, abre la lista para consultar los nombres, fechas y rutas disponibles. Consulta también las carpetas y los álbumes asignados. Se guarda un único original. Por ejemplo, dos entradas del mismo vídeo de 12 MiB ahorran unos 12 MiB. No puedes liberar esos 12 MiB borrando una entrada. No cuentes sus orígenes como bytes recuperables.
+2. Compara todas las tarjetas del grupo. Toca cada foto para ampliarla. La etiqueta **Recomendada** explica qué detalle, resolución, exposición o fecha favorece a esa imagen. Una foto con poco detalle puede ser intencional.
+3. Pulsa **Omitir** para decidir más tarde. Usa **Conservar todas y marcar como revisado** para guardar tu decisión. Por ejemplo, conservar una ráfaga no descarta el mismo conjunto en **Fotografías similares**. Si cambia el grupo, vuelve a revisarlo. Los posibles memes son experimentales y se basan en el nombre del archivo.
 4. Si quieres apartar una foto, comprueba su número, marca su casilla y lee el aviso antes de confirmar. El archivo dejará de aparecer en sus álbumes y presentaciones y otras personas perderán acceso. Para recuperarlo, abre **Papelera**, selecciona el archivo y pulsa **Restaurar**. Evita la eliminación definitiva si piensas recuperarlo.
 
 ## Organizar una importación recién terminada

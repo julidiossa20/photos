@@ -31,6 +31,7 @@ export const presentationSchema = z
     criterion: z.enum([
       'all',
       'month',
+      'anniversary',
       'today',
       'years',
       'year',

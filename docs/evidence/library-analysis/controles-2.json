@@ -1,0 +1,98 @@
+[
+  {
+    "route": "editor",
+    "width": 390,
+    "colorScheme": "dark",
+    "w": 390,
+    "theme": "dark",
+    "labels": 24
+  },
+  {
+    "route": "comparacion",
+    "width": 390,
+    "colorScheme": "dark",
+    "w": 390,
+    "theme": "dark",
+    "labels": 14
+  },
+  {
+    "route": "biblioteca",
+    "width": 390,
+    "colorScheme": "dark",
+    "w": 390,
+    "theme": "dark",
+    "labels": 10
+  },
+  {
+    "route": "editor",
+    "width": 430,
+    "colorScheme": "dark",
+    "w": 430,
+    "theme": "dark",
+    "labels": 24
+  },
+  {
+    "route": "comparacion",
+    "width": 430,
+    "colorScheme": "dark",
+    "w": 430,
+    "theme": "dark",
+    "labels": 14
+  },
+  {
+    "route": "biblioteca",
+    "width": 430,
+    "colorScheme": "dark",
+    "w": 430,
+    "theme": "dark",
+    "labels": 10
+  },
+  {
+    "route": "editor",
+    "width": 768,
+    "colorScheme": "dark",
+    "w": 768,
+    "theme": "dark",
+    "labels": 24
+  },
+  {
+    "route": "comparacion",
+    "width": 768,
+    "colorScheme": "dark",
+    "w": 768,
+    "theme": "dark",
+    "labels": 14
+  },
+  {
+    "route": "biblioteca",
+    "width": 768,
+    "colorScheme": "dark",
+    "w": 768,
+    "theme": "dark",
+    "labels": 10
+  },
+  {
+    "route": "editor",
+    "width": 1440,
+    "colorScheme": "dark",
+    "w": 1440,
+    "theme": "dark",
+    "labels": 24
+  },
+  {
+    "route": "comparacion",
+    "width": 1440,
+    "colorScheme": "dark",
+    "w": 1440,
+    "theme": "dark",
+    "labels": 14
+  },
+  {
+    "route": "biblioteca",
+    "width": 1440,
+    "colorScheme": "dark",
+    "w": 1440,
+    "theme": "dark",
+    "labels": 10
+  }
+]

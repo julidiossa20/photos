@@ -158,3 +158,24 @@
     padding-bottom: env(safe-area-inset-bottom);
   }
 }
+
+.tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  border-bottom: 1px solid var(--border);
+}
+.tabs button {
+  background: transparent;
+  color: inherit;
+  padding: 0.6rem;
+  min-height: 44px;
+  border: 0;
+  border-bottom: 3px solid transparent;
+  cursor: pointer;
+}
+.tabs button[aria-pressed='true'] {
+  color: var(--primary);
+  border-color: currentColor;
+  font-weight: 700;
+}

@@ -49,6 +49,7 @@ function Selection({
   config: Presentation;
   change: (approved: string[]) => void;
 }) {
+  const [tab, setTab] = useState('Seleccionadas');
   const [query, setQuery] = useState('');
   const [photos, setPhotos] = useState<MediaItem[]>([]);
   const [cursor, setCursor] = useState<MediaCursor | null>();
@@ -105,6 +106,8 @@ function Selection({
               await api.candidates(draft.data, new AbortController().signal),
             );
             setSearched(true);
+            setTab('Sugeridas');
+            setHidden([]);
           } catch (failure) {
             setError(errorMessage(failure));
           }
@@ -117,6 +120,21 @@ function Selection({
       )}
       {error && <Feedback error>{error}</Feedback>}
       {!config.normal && (
+        <nav aria-label="Selección de fotos" className={styles.tabs}>
+          {['Seleccionadas', 'Sugeridas', 'Biblioteca'].map((title) => (
+            <button
+              type="button"
+              key={title}
+              aria-pressed={tab === title}
+              onClick={() => setTab(title)}
+            >
+              {title}
+              {title === 'Seleccionadas' ? ` (${approved.length})` : ''}
+            </button>
+          ))}
+        </nav>
+      )}
+      {!config.normal && tab === 'Seleccionadas' && (
         <>
           <h3>Seleccionadas ({approved.length})</h3>
           <p>
@@ -159,6 +177,11 @@ function Selection({
               </div>
             ))}
           </div>
+        </>
+      )}
+      {!config.normal && tab === 'Biblioteca' && (
+        <>
+          {' '}
           <label>
             Buscar en la biblioteca
             <input
@@ -188,6 +211,7 @@ function Selection({
         ] as const
       ).map(
         ([label, ids]) =>
+          (config.normal || tab === label) &&
           ids.length > 0 && (
             <section key={label}>
               <h3>
@@ -236,7 +260,7 @@ function Selection({
             </section>
           ),
       )}
-      {!config.normal && cursor && (
+      {!config.normal && tab === 'Biblioteca' && cursor && (
         <Button
           type="button"
           onClick={async () => {
@@ -281,7 +305,8 @@ function Selection({
 
 const criteria = {
   all: 'Todas',
-  month: 'Mes actual',
+  month: 'Mes actual de este año',
+  anniversary: 'Mismo mes de todos los años',
   today: 'Mismo día y mes de todos los años',
   years: 'Años anteriores',
   year: 'Año concreto',
@@ -655,6 +680,18 @@ export function Presentations() {
     );
     return () => request.abort();
   }, [refresh]);
+  useEffect(() => {
+    if (!canManageLibrary()) return;
+    const controller = new AbortController();
+    const timer = setInterval(() => {
+      if (document.hidden) return;
+      void api.presentations(controller.signal).then(setList, () => undefined);
+    }, 30000);
+    return () => {
+      controller.abort();
+      clearInterval(timer);
+    };
+  }, []);
   if (!canManageLibrary()) return null;
   return (
     <div className={styles.page}>
@@ -701,13 +738,16 @@ export function Presentations() {
                   />
                 )}
                 <strong>{item.name}</strong>
+                {item.schedule !== 'now' && (
+                  <small>
+                    {item.schedule === 'annual' ? 'Cada año · ' : ''}
+                    {item.start.replace('T', ' ')} –{' '}
+                    {item.end.replace('T', ' ')} · {item.zone}
+                  </small>
+                )}
                 <span>
-                  {item.enabled
-                    ? item.schedule === 'now'
-                      ? 'Activa'
-                      : 'Programada'
-                    : 'Desactivada'}{' '}
-                  · {item.approved.length} fotos
+                  {'state' in item ? String(item.state) : 'Guardada'} ·{' '}
+                  {item.approved.length} fotos · Prioridad {item.priority}
                 </span>
               </button>
             ))}

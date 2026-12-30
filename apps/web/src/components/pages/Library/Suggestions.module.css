@@ -154,3 +154,101 @@
   width: 100%;
   accent-color: var(--primary);
 }
+
+.card {
+  flex: 1 1 13rem;
+  min-width: 0;
+  display: grid;
+  align-content: start;
+  gap: 0.55rem;
+}
+.card :where(a) {
+  width: 100%;
+  display: grid;
+  gap: 0.5rem;
+}
+.card :where(label),
+.decision :where(button) {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+.card :where(input) {
+  width: 1.2rem;
+  height: 1.2rem;
+  accent-color: var(--primary);
+}
+.badge {
+  background: var(--primary);
+  color: var(--on-primary);
+  padding: 0.55rem;
+  border-radius: 0.65rem;
+}
+.decision {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.7rem;
+  align-items: center;
+}
+.decision :where(button) {
+  background: var(--surface);
+  color: inherit;
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  padding: 0.65rem;
+  cursor: pointer;
+}
+.decision :where(button:disabled) {
+  opacity: 0.55;
+}
+.controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+}
+@media (max-width: 480px) {
+  .decision :where(button) {
+    width: 100%;
+    justify-content: center;
+  }
+  .card img {
+    max-height: 42dvh;
+    object-fit: contain;
+  }
+}
+
+.grid b {
+  white-space: nowrap;
+}
+.grid :where(span) {
+  overflow-wrap: anywhere;
+}
+.card :where(a) {
+  overflow-wrap: anywhere;
+}
+@media (min-width: 710px) {
+  .pair {
+    align-items: flex-start;
+  }
+  .card {
+    flex-basis: 14rem;
+  }
+  .card img {
+    height: clamp(12rem, 27vw, 24rem);
+    object-fit: contain;
+  }
+}
+@media (max-width: 390px) {
+  .grid button {
+    column-gap: 0.3rem;
+  }
+  .controls {
+    gap: 0.22rem;
+  }
+  .controls > * {
+    font-size: 0.875rem;
+  }
+}

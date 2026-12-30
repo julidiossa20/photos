@@ -1558,14 +1558,15 @@ export const openApi = {
         ...mediaSecurity,
         summary: 'Examinar sugerencias de organización por página',
         parameters: [
+          { name: 'category', in: 'query', schema: { type: 'string' } },
           {
-            name: 'after',
+            name: 'offset',
             in: 'query',
-            schema: { type: 'string', format: 'uuid' },
+            schema: { type: 'integer', minimum: 0 },
           },
         ],
         responses: {
-          200: response('Hasta 200 elementos y sus coincidencias'),
+          200: response('Contadores globales y hasta diez grupos'),
           401: error,
           403: error,
         },
@@ -1574,7 +1575,10 @@ export const openApi = {
     '/media/suggestions/review': {
       post: mediaMutation(
         'Marcar una propuesta como revisada',
-        z.strictObject({ id: z.uuid(), partner: z.uuid() }),
+        z.strictObject({
+          category: z.string(),
+          signature: z.string().length(64),
+        }),
         204,
         response('Revisión guardada'),
       ),

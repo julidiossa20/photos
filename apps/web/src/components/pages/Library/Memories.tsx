@@ -1,32 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../../../services/api';
 import type { Playback } from '@photos/shared';
-import { MediaImage } from './MediaImage';
+
 import styles from './Memories.module.css';
 
-function SpecialImage({ show, id }: { show: string; id: string }) {
-  const [image, setImage] = useState<{ key: string; url: string }>();
-  const key = show + id;
-  useEffect(() => {
-    const controller = new AbortController();
-    let url: string | undefined;
-    void api
-      .memoryImage(show, id, controller.signal)
-      .then((blob) => {
-        if (controller.signal.aborted) return;
-        url = URL.createObjectURL(blob);
-        setImage({ key, url });
-      })
-      .catch(() => setImage(undefined));
-    return () => {
-      controller.abort();
-      if (url) URL.revokeObjectURL(url);
-    };
-  }, [show, id, key]);
-  return image?.key === key ? (
-    <img src={image.url} alt="Recuerdo especial" />
-  ) : null;
-}
+import { SlideImage } from './SlideImage';
 export function Memories({ preview }: { preview?: Playback }) {
   const [show, setShow] = useState<Playback>(preview ?? { ids: [] });
   const { ids, special, seconds = 6 } = show;
@@ -53,14 +31,21 @@ export function Memories({ preview }: { preview?: Playback }) {
         setShow({ ids: [] });
         return;
       }
-      setShow((previous) => (previous.special ? { ids: [] } : previous));
+
       void api
         .memories(active.signal)
         .then((result) => {
           if (active.signal.aborted) return;
-          setShow(result);
+          setShow((previous) =>
+            JSON.stringify(previous) === JSON.stringify(result)
+              ? previous
+              : result,
+          );
           setIndex((previous) => previous % Math.max(1, result.ids.length));
-          timer = window.setTimeout(refresh, result.expires ?? 30000);
+          timer = window.setTimeout(
+            refresh,
+            Math.min(result.expires ?? 30000, 15000),
+          );
         })
         .catch(() => {
           if (!active.signal.aborted) {
@@ -89,6 +74,7 @@ export function Memories({ preview }: { preview?: Playback }) {
   }, [playing, ids.length, seconds]);
 
   const id = ids[index];
+  const next = ids[(index + 1) % ids.length];
   if (!id) return null;
   function move(delta: number) {
     setIndex((previous) => (previous + delta + ids.length) % ids.length);
@@ -112,16 +98,13 @@ export function Memories({ preview }: { preview?: Playback }) {
           move(end < start.current ? 1 : -1);
       }}
     >
-      {special ? (
-        <SpecialImage show={special} id={id} />
-      ) : (
-        <MediaImage
-          key={id}
-          id={id}
-          kind="preview"
-          alt={`Recuerdo ${index + 1} de ${ids.length}`}
-        />
-      )}
+      <SlideImage
+        key={special ?? 'normal'}
+        special={special}
+        id={id}
+        next={next}
+        playing={playing}
+      />
       <strong>{show.name ?? 'Nuestros recuerdos'}</strong>
       <fieldset
         onKeyUp={(e) => {
