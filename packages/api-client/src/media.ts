@@ -1,3 +1,4 @@
+import type { Presentation, Playback } from '@photos/shared';
 import type {
   FileIntegrity,
   MediaCursor,
@@ -31,6 +32,66 @@ export function mediaClient({
   contextualUrl,
 }: ReturnType<typeof createSession>) {
   return {
+    memories: (signal: AbortSignal) =>
+      authenticated<Playback>('/media/memories', {}, signal),
+    candidates: (config: Presentation, signal: AbortSignal) =>
+      authenticated<string[]>(
+        '/media/presentations/candidates',
+        { method: 'POST', body: JSON.stringify(config) },
+        signal,
+      ),
+    presentations: (signal: AbortSignal) =>
+      authenticated<Presentation[]>('/media/presentations', {}, signal),
+    savePresentation: (
+      config: Presentation,
+      confirm: boolean,
+      remove = false,
+    ) =>
+      authenticated<void>('/media/presentations', {
+        method: 'POST',
+        body: JSON.stringify({ config, confirm, remove }),
+      }),
+    memoryImage: (show: string, id: string, signal: AbortSignal) =>
+      authenticated<Blob>(
+        `/media/memories/${encodeURIComponent(show)}/${encodeURIComponent(id)}`,
+        {},
+        signal,
+        undefined,
+        (response) => response.blob(),
+      ),
+    reviewSuggestion: (id: string, partner: string) =>
+      authenticated<void>('/media/suggestions/review', {
+        method: 'POST',
+        body: JSON.stringify({ id, partner }),
+      }),
+    suggestions: (signal: AbortSignal, after?: string) =>
+      authenticated<
+        {
+          id: string;
+          name: string | null;
+          total: number;
+          photo: boolean;
+          postponed: boolean | null;
+          reviewed: boolean;
+          blurry: boolean | null;
+          focus: number | null;
+          exposure: number | null;
+          pixels: number | null;
+          bytes: number;
+          taken: string | null;
+          width: string | null;
+          height: string | null;
+          screenshot: boolean;
+          meme: boolean;
+          matches: { id: string; burst: boolean; version: boolean }[];
+        }[]
+      >(
+        after
+          ? `/media/suggestions?after=${encodeURIComponent(after)}`
+          : '/media/suggestions',
+        {},
+        signal,
+      ),
     listMedia(
       cursor?: MediaCursor,
       signal?: AbortSignal,

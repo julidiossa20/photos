@@ -1,3 +1,4 @@
+import { libraryVisibility } from './timeline.js';
 import {
   mediaTagInputSchema,
   mediaSearchSchema,
@@ -21,7 +22,8 @@ import type { StorageSettings } from '../storage/volume.js';
 import { findMedia } from './catalog.js';
 import { recordMediaActivity } from './activity.js';
 import { mediaSearchConditions } from './search.js';
-import { libraryVisibility } from './timeline.js';
+import { mountPresentations } from './presentations.js';
+import { reviewSuggestions } from './review-suggestions.js';
 import {
   applyMetadataBatch,
   readMediaOrganization,
@@ -53,6 +55,33 @@ export function mountMediaOrganization(
   const tagRemoval = mediaRequestLimit(10);
   const batchReview = mediaRequestLimit(30);
   const batchWrites = mediaRequestLimit(20);
+  router.get('/suggestions', mediaRequestLimit(30), async (req, res) => {
+    requireFamilyAdministrator();
+    const { after } = parseInput(
+      z.strictObject({ after: z.uuid().optional() }),
+      req.query,
+    );
+    res
+      .set('Cache-Control', 'private, no-store')
+      .json(await reviewSuggestions(db, libraryOwner(res.locals), after));
+  });
+  router.post('/suggestions/review', batchWrites, async (req, res) => {
+    requireFamilyAdministrator();
+    const { id, partner } = parseInput(
+      z.strictObject({ id: z.uuid(), partner: z.uuid() }),
+      req.body,
+    );
+    await db.query(
+      `INSERT INTO public.suggestion_reviews(owner_id,media_id,partner)
+      SELECT $1,least($2::uuid,$3::uuid),greatest($2::uuid,$3::uuid)
+      WHERE EXISTS(SELECT FROM media WHERE owner_id=$1 AND id=$2)
+      AND EXISTS(SELECT FROM media WHERE owner_id=$1 AND id=$3)
+      ON CONFLICT DO NOTHING`,
+      [libraryOwner(res.locals), id, partner],
+    );
+    res.status(204).end();
+  });
+  mountPresentations(router, db, storage);
   router.get('/tags', tagListing, async (req, res) => {
     const { q, offset } = parseInput(tagQuery, req.query);
     res.json(await listTags(db, libraryOwner(res.locals), q, offset));

@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { MediaMetadata, MediaMime } from '@photos/shared';
 import type { DataSource } from 'typeorm';
 import type { StorageSettings } from '../storage/volume.js';
-import { stageDerivatives } from './derivatives.js';
+import { thumbnailQuality, stageDerivatives } from './derivatives.js';
 
 type Job = {
   id: string;
@@ -20,7 +20,7 @@ export async function completeProcessing(
   staged: Pick<
     Awaited<ReturnType<typeof stageDerivatives>>,
     'hash' | 'publish'
-  >,
+  > & { quality?: { focus: number; exposure: number } | undefined },
 ) {
   return db.transaction(async (manager) => {
     const [lease] = await manager.query(
@@ -32,8 +32,13 @@ export async function completeProcessing(
     await staged.publish();
     await manager.query(
       `UPDATE processing_jobs SET status = 'ready', lease_until = NULL,
-        lease_token = NULL, photo_hash = $2 WHERE media_id = $1`,
-      [id, staged.hash],
+        lease_token = NULL, photo_hash = $2,focus_score=$3,exposure_score=$4 WHERE media_id = $1`,
+      [
+        id,
+        staged.hash,
+        staged.quality?.focus ?? null,
+        staged.quality?.exposure ?? null,
+      ],
     );
     return true;
   });
@@ -64,7 +69,7 @@ export async function processNext(db: DataSource, storage: StorageSettings) {
     [token],
   );
   const job = jobs[0];
-  if (!job) return null;
+  if (!job) return measureExisting(db, storage);
   let staged: Awaited<ReturnType<typeof stageDerivatives>> | undefined;
   try {
     staged = await stageDerivatives(storage, {
@@ -89,5 +94,27 @@ export async function processNext(db: DataSource, storage: StorageSettings) {
     return 'retry' as const;
   } finally {
     await staged?.dispose().catch(() => undefined);
+  }
+}
+
+// Only use idle slots. A failed measurement must not invalidate a ready preview.
+async function measureExisting(db: DataSource, storage: StorageSettings) {
+  const [next]: { id: string; owner: string }[] = await db.query(`
+ WITH candidate AS (
+ SELECT media_id FROM processing_jobs WHERE status='ready' AND photo_hash IS NOT NULL AND focus_score IS NULL AND analysis_after<=now()
+ ORDER BY analysis_after,media_id LIMIT 1 FOR UPDATE SKIP LOCKED
+ )
+ UPDATE processing_jobs job SET analysis_after=now()+interval '1 hour' FROM candidate
+ WHERE job.media_id=candidate.media_id RETURNING job.media_id AS id,job.owner_id AS owner`);
+  if (!next) return null;
+  try {
+    const quality = await thumbnailQuality(storage, next.owner, next.id);
+    await db.query(
+      "UPDATE processing_jobs SET focus_score=$2, exposure_score=$3 WHERE media_id=$1 AND status='ready' AND focus_score IS NULL",
+      [next.id, quality.focus, quality.exposure],
+    );
+    return 'ready' as const;
+  } catch {
+    return 'retry' as const;
   }
 }

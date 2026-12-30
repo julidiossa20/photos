@@ -173,6 +173,105 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
     });
     afterAll(async () => template?.dispose());
 
+    it('limita la presentación especial a la selección vigente y protege el original', async () => {
+      const admin = await account();
+      const reader = await account();
+      const first = await register(admin.id, 'show-private');
+      const second = await register(admin.id, 'show-hidden', alternate);
+      expect(await processNext(db, storage)).toBe('ready');
+      expect(await processNext(db, storage)).toBe('ready');
+      const route = `${prefix}/media`;
+      const config = {
+        id: randomUUID(),
+        normal: false,
+        name: 'Fiesta',
+        description: '',
+        enabled: true,
+        schedule: 'now',
+        start: '2026-02-01T10:00',
+        end: '2026-02-01T18:00',
+        zone: 'America/Bogota',
+        priority: 2,
+        seconds: 5,
+        transition: 'fade',
+        count: 10,
+        order: 'recent',
+        criterion: 'all',
+        year: 2026,
+        from: '2026-01-01',
+        to: '2026-12-31',
+        collection: null,
+        approved: [first.id],
+      };
+      const save = (enabled: boolean, confirm: boolean) =>
+        admin.agent
+          .post(`${route}/presentations`)
+          .set(csrf)
+          .send({ config: { ...config, enabled }, confirm, remove: false });
+      await reader.agent.get(`${route}/presentations`).expect(403);
+      await reader.agent.get(`${route}/memories`).expect(200, { ids: [] });
+      await save(true, false).expect(400);
+      const annual = {
+        ...config,
+        schedule: 'annual',
+        start: '2025-12-24T18:00',
+        end: '2026-01-02T09:00',
+      };
+      await admin.agent
+        .post(`${route}/presentations`)
+        .set(csrf)
+        .send({ config: annual, confirm: true, remove: false })
+        .expect(204);
+      await admin.agent
+        .post(`${route}/presentations`)
+        .set(csrf)
+        .send({ config: annual, confirm: false, remove: true })
+        .expect(204);
+      for (const criterion of [
+        'all',
+        'month',
+        'today',
+        'years',
+        'year',
+        'range',
+        'album',
+        'folder',
+        'favorites',
+        'random',
+      ]) {
+        await admin.agent
+          .post(`${route}/presentations/candidates`)
+          .set(csrf)
+          .send({ ...config, criterion, collection: randomUUID() })
+          .expect(200);
+      }
+      await admin.agent
+        .get(`${route}/memories`)
+        .expect(200)
+        .expect((result) => {
+          expect(result.body.ids).toHaveLength(2);
+        });
+      await save(true, true).expect(204);
+      const active = await reader.agent.get(`${route}/memories`).expect(200);
+      expect(active.body.ids).toEqual([first.id]);
+      const url = `${route}/memories/${config.id}`;
+      await reader.agent
+        .get(`${url}/${first.id}`)
+        .expect(200)
+        .expect('Cache-Control', /no-store/);
+      await reader.agent.get(`${url}/${second.id}`).expect(404);
+      await reader.agent.get(`${route}/${first.id}/original`).expect(403);
+      await save(false, false).expect(204);
+      await reader.agent.get(`${url}/${first.id}`).expect(404);
+      await reader.agent.get(`${route}/memories`).expect(200, { ids: [] });
+      await admin.agent
+        .post(`${route}/suggestions/review`)
+        .set(csrf)
+        .send({ id: first.id, partner: second.id })
+        .expect(204);
+      await admin.agent.get(`${route}/suggestions`).expect(200);
+    });
+
     it('organiza el catálogo activo, retoma entre sesiones y protege los cambios de revisión', async () => {
       const owner = await account();
       const other = await account();
@@ -696,6 +795,10 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
           captureDate: { precision: 'year', value: '2005' },
         })
         .expect(200);
+      await agent.get(`${path}/memories`).expect(200, { ids: [] });
+      const suggestions = await agent.get(`${path}/suggestions`).expect(200);
+      expect(suggestions.body).toHaveLength(2);
+      await agent.get(`${path}/suggestions?after=invalid`).expect(400);
       const { body: summary } = await agent.get(`${path}/timeline`).expect(200);
       expect(summary).toEqual({
         months: [{ period: '2005-08', count: 1, coverId: null }],
@@ -2153,6 +2256,9 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
         };
         restored = await makeDataSource(restoredConfig).initialize();
         await restored.runMigrations();
+        await restored.query(
+          'UPDATE family_registration SET enabled=true WHERE singleton',
+        );
         await mkdir(destination.root);
         await initializeVolume(destination);
         const browser = request.agent(createApp(restoredConfig, restored).app);

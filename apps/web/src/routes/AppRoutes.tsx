@@ -50,6 +50,11 @@ const StoragePage = lazy(
   () => import('../components/pages/Library/StoragePage'),
 );
 const PlacesPage = lazy(() => import('../components/pages/Library/PlacesPage'));
+const Presentations = lazy(() =>
+  import('../components/pages/Library/Presentations').then(
+    ({ Presentations }) => ({ default: Presentations }),
+  ),
+);
 const ReviewCenter = lazy(() =>
   import('../components/pages/Library/ReviewCenter').then(
     ({ ReviewCenter }) => ({
@@ -122,6 +127,16 @@ export function AppRoutes() {
                   fallback={<Feedback>Cargando Almacenamiento…</Feedback>}
                 >
                   <StoragePage />
+                </Suspense>
+              }
+            />
+            <Route
+              path="library/presentations"
+              element={
+                <Suspense
+                  fallback={<Feedback>Cargando presentaciones…</Feedback>}
+                >
+                  <Presentations />
                 </Suspense>
               }
             />

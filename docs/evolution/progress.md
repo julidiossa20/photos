@@ -2,6 +2,8 @@
 
 ## Fase actual
 
+**Photos · Presentaciones y revisión de fotografías.** En revisión independiente. El [informe de pruebas](../evidence/memories/README.md) enlaza las capturas de la biblioteca, la programación, el centro de organización y la comparación. La aprobación funcional y el despliegue corresponden al responsable del proyecto.
+
 El [ensayo de publicación 2.0.0](release-2.0.0.md) registra el cierre funcional verificado, la restauración y el bloqueo de disponibilidad del servidor real.
 
 **Authentication, Documents (12) y Home (13).** Estabilización del conjunto en `develop` para revisión independiente. Photos mantiene el alcance publicado de v1.0.0. [Fase 12](phase-12-documents.md) · [Fase 13](phase-13-home.md) · [Arquitectura de identidad](../adr/027-authentication-y-home.md)

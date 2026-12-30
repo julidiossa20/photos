@@ -39,6 +39,7 @@ import {
   timelineYears,
 } from './TimelineNavigation';
 import timelineStyles from './TimelineNavigation.module.css';
+import { Memories } from './Memories';
 import { useMediaCatalog } from './useMediaCatalog';
 import {
   useGalleryDensity,
@@ -140,6 +141,7 @@ export function LibraryPage() {
   ]);
   return (
     <LibraryContent
+      chronological={chronological}
       key={key}
       view={view}
       albumId={albumId}
@@ -155,6 +157,7 @@ export function LibraryPage() {
 }
 
 function LibraryContent({
+  chronological,
   view,
   albumId,
   filters,
@@ -166,6 +169,7 @@ function LibraryContent({
   unorganized,
 }: {
   view: MediaView;
+  chronological: boolean;
   albumId?: string;
   filters: MediaSearch;
   period?: MediaTimelineScope;
@@ -563,6 +567,7 @@ function LibraryContent({
       className={period && periods.length ? timelineStyles.layout : undefined}
     >
       <div className={timelineStyles.content}>
+        {chronological && period === 'all' && mode === 'photos' && <Memories />}
         {organizing && (
           <ButtonLink variant="subtle" to="/library/organize">
             Volver a Organizar

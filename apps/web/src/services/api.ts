@@ -76,6 +76,7 @@ export function libraryRouteAllowed(path: string, search: string) {
   if (
     [
       '/library/organize',
+      '/library/presentations',
       '/library/tags',
       '/library/storage',
       '/library/control',

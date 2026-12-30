@@ -24,6 +24,7 @@ import {
   organizationNeeds,
   organizationSorts,
   photoGroupInputSchema,
+  presentationSchema,
   photoGroupKinds,
   photoRepresentativeSchema,
   refreshSchema,
@@ -1501,6 +1502,83 @@ export const openApi = {
         z.toJSONSchema(mediaTimelineSchema),
       ),
     ),
+    '/media/presentations': {
+      ...protectedEndpoint(
+        'Consultar las presentaciones de la biblioteca como administrador',
+        response('Configuraciones y selección aprobada'),
+      ),
+      post: mediaMutation(
+        'Guardar o retirar una presentación',
+        z.strictObject({
+          config: presentationSchema,
+          confirm: z.boolean(),
+          remove: z.boolean(),
+        }),
+        204,
+        response('Configuración actualizada'),
+      ),
+    },
+    '/media/presentations/candidates': {
+      post: mediaMutation(
+        'Obtener propuestas sin publicarlas',
+        presentationSchema,
+        200,
+        response('Fotos candidatas según el criterio'),
+      ),
+    },
+    '/media/memories': protectedEndpoint(
+      'Resolver la presentación vigente para la identidad efectiva',
+      response('Selección, duración y transición'),
+    ),
+    '/media/memories/{show}/{id}': {
+      get: {
+        ...mediaSecurity,
+        summary:
+          'Ver una vista previa aprobada durante la presentación especial',
+        parameters: ['show', 'id'].map((name) => ({
+          name,
+          in: 'path',
+          required: true,
+          schema: { type: 'string', format: 'uuid' },
+        })),
+        responses: {
+          200: {
+            description: 'Vista previa privada sin caché',
+            content: {
+              'image/jpeg': { schema: { type: 'string', format: 'binary' } },
+            },
+          },
+          401: error,
+          404: error,
+        },
+      },
+    },
+    '/media/suggestions': {
+      get: {
+        ...mediaSecurity,
+        summary: 'Examinar sugerencias de organización por página',
+        parameters: [
+          {
+            name: 'after',
+            in: 'query',
+            schema: { type: 'string', format: 'uuid' },
+          },
+        ],
+        responses: {
+          200: response('Hasta 200 elementos y sus coincidencias'),
+          401: error,
+          403: error,
+        },
+      },
+    },
+    '/media/suggestions/review': {
+      post: mediaMutation(
+        'Marcar una propuesta como revisada',
+        z.strictObject({ id: z.uuid(), partner: z.uuid() }),
+        204,
+        response('Revisión guardada'),
+      ),
+    },
     '/media/review/summary': protectedEndpoint(
       'Contar categorías y estados de la biblioteca activa',
       response('Recuentos por propietario'),

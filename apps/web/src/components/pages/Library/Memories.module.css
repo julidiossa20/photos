@@ -1,0 +1,93 @@
+.banner {
+  position: relative;
+  isolation: isolate;
+  touch-action: pan-y;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  height: clamp(15rem, 34vw, 28rem);
+  font-variant-numeric: tabular-nums;
+  overflow: hidden;
+  background: #071610;
+  color: white;
+  border-radius: 1rem;
+  margin-bottom: 1rem;
+}
+.banner img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  z-index: -1;
+}
+.banner strong,
+.banner fieldset {
+  padding: 0.75rem;
+  background: linear-gradient(#000e, #0007 65%, transparent);
+  font-size: clamp(1rem, 2vw, 1.6rem);
+}
+.banner fieldset {
+  display: flex;
+  min-width: 0;
+  border: 0;
+  margin: 0;
+  align-items: center;
+  gap: 0.3rem;
+  background: linear-gradient(transparent, #0009 30%, #000e);
+  font-size: 1rem;
+}
+.banner button {
+  background: #081911dc;
+  color: white;
+  border: 1px solid #85e7bf;
+  border-radius: 50%;
+  min-width: 44px;
+  min-height: 44px;
+  width: 44px;
+  height: 44px;
+  font-size: 1.3rem;
+}
+.banner progress {
+  flex: 1;
+  min-width: 0;
+  width: 0;
+  accent-color: #85e7bf;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .banner:not([data-transition='none']) img {
+    animation: appear 0.5s ease;
+  }
+  @keyframes appear {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
+  }
+}
+.banner:fullscreen {
+  height: 100%;
+  margin: 0;
+  border-radius: 0;
+}
+
+@media (max-width: 480px) {
+  .banner {
+    height: clamp(13rem, 69vw, 20rem);
+  }
+  .banner fieldset {
+    padding: 0.45rem;
+    gap: 0.22rem;
+    font-size: 0.86rem;
+  }
+  .banner button {
+    width: 40px;
+    height: 44px;
+    min-width: 40px;
+  }
+  .banner span {
+    white-space: nowrap;
+  }
+}

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Photos muestra recuerdos en Fotografías. La administración puede elegir criterios para cada persona y aprobar fotos para celebraciones con horario y zona horaria. Organizar permite revisar orígenes y comparar sugerencias antes de decidir qué conservar.
+
 - Las carpetas se analizan por lotes con progreso. La administración puede limitar las cargas. Los familiares pueden aportar carpetas descomprimidas. Se retira el selector ZIP.
 
 - Reorganiza los clientes HTTP, las rutas de Home, Documents y familia, y las pantallas de las cuatro aplicaciones por responsabilidad, conservando las entradas públicas.

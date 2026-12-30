@@ -2,6 +2,27 @@
 
 [Volver a la guía](README.md)
 
+## Preparar una presentación
+
+En modo Administrador abre **Organizar → Presentaciones**.
+
+1. En **Días normales**, elige el criterio, el número de fotos, el orden y los segundos por imagen. Si eliges favoritas, cada persona verá las suyas. Prueba el criterio con **Buscar sugeridas** y guarda.
+2. Para una celebración, pulsa **Nueva presentación**. Por ejemplo, para un cumpleaños el 12 de febrero elige el mismo día y mes de todos los años y usa esa fecha como referencia.
+3. Pulsa **Buscar sugeridas**. Añade solo las fotos que quieras publicar. Puedes buscar por nombre en la biblioteca, cambiar el orden con las flechas, quitar una foto y abrir **Vista previa**. Las nuevas coincidencias quedan fuera hasta que tú las añadas.
+4. Guarda desactivada para continuar después. Para Navidad, elige **Cada año**, empieza el 24 de diciembre a las 00:00 y termina el 27 a las 00:00. Así cubres todo el día 26. Comprueba la zona horaria. Si coinciden dos eventos con fotos disponibles, gana el de mayor prioridad.
+5. Activa la presentación, lee la advertencia y confirma la selección antes de guardar. Para terminarla antes de tiempo, desmarca la activación y guarda. Al eliminar la presentación se conservan las fotos.
+
+**Antes de publicar**, revisa las miniaturas una por una. Todos los usuarios de Photos podrán ver esas fotos durante la presentación aunque no tengan permiso para sus carpetas. Este acceso temporal solo cubre la vista previa. Los permisos de búsqueda, edición y descarga del original siguen dependiendo de la biblioteca de cada persona.
+
+## Comparar sugerencias de limpieza
+
+En **Organizar**, busca el panel de sugerencias. Los recuentos se calculan sobre la página actual, de hasta 200 archivos. Puedes consultar el progreso del análisis. La biblioteca sigue disponible mientras se procesan las miniaturas.
+
+1. Elige una categoría. Si ves varios orígenes, abre la lista para consultar los nombres, fechas y rutas disponibles. Un archivo importado desde dos sitios puede ocupar espacio una sola vez. No cuentes sus orígenes como bytes recuperables.
+2. En un par de fotos, pulsa cada imagen para ampliarla y ver sus datos. En el teléfono se muestran una debajo de la otra. La recomendación usa resolución, detalle, exposición y fecha disponible. Un retrato con fondo desenfocado puede ser tu favorito.
+3. Puedes omitir la sugerencia para volver más tarde. Marca la revisión para conservar ambas fotos o descarta una sugerencia incorrecta. Las capturas y los posibles memes son estimaciones locales. La detección de memes es experimental y depende del nombre.
+4. Si quieres apartar una foto, comprueba su número, marca su casilla y lee el aviso antes de confirmar. El archivo dejará de aparecer en sus álbumes y presentaciones y otras personas perderán acceso. Para recuperarlo, abre **Papelera**, selecciona el archivo y pulsa **Restaurar**. Evita la eliminación definitiva si piensas recuperarlo.
+
 ## Organizar una importación recién terminada
 
 Después de completar una importación, abre **Organizar esta importación** desde el resultado.

@@ -395,3 +395,43 @@
     text-align: end;
   }
 }
+@media (max-width: 767px) {
+  .layout {
+    scroll-padding-bottom: calc(80px + env(safe-area-inset-bottom));
+  }
+  .main
+    :where(
+      input:not([type='checkbox'], [type='radio'], [type='range']),
+      textarea,
+      select
+    ) {
+    font-size: max(1rem, 16px);
+    min-width: 0;
+    max-width: 100%;
+    scroll-margin-block: calc(var(--header) + 1rem)
+      calc(96px + env(safe-area-inset-bottom));
+  }
+  .layout :where(dialog, [role='dialog']) {
+    max-inline-size: calc(100dvw - 1rem);
+    max-block-size: calc(
+      100dvh -
+      env(safe-area-inset-top) -
+      env(safe-area-inset-bottom) -
+      1rem
+    );
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .topbar .accessMode {
+    min-block-size: 44px;
+    min-inline-size: 0;
+  }
+  .topbar {
+    padding-block-start: env(safe-area-inset-top);
+  }
+  .bottom :where(a, summary) {
+    touch-action: manipulation;
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+  }
+}

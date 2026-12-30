@@ -7,6 +7,8 @@ END
 $database$;
 
 GRANT USAGE ON SCHEMA public, family_scope TO photos_app;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.presentations TO photos_app;
+GRANT SELECT, INSERT ON public.suggestion_reviews TO photos_app;
 GRANT SELECT, INSERT, UPDATE ON public.users, public.sessions, public.refresh_tokens,
   public.media_objects, public.media, public.media_sources, public.import_jobs,
   public.import_entries, public.processing_jobs, public.albums, public.album_media,

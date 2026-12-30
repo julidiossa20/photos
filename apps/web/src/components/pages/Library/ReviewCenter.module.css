@@ -1,5 +1,5 @@
 .center {
-  max-inline-size: 58rem;
+  max-inline-size: 86rem;
   margin-inline: auto;
   display: grid;
   gap: var(--space-4);
@@ -147,5 +147,39 @@
   .categoryIcon {
     inline-size: 2rem;
     block-size: 2rem;
+  }
+}
+.sections {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr);
+  gap: var(--space-4);
+  align-items: start;
+}
+.sections:has(article) {
+  grid-template-columns: minmax(0, 1fr);
+}
+.sections:has(article) .categoryPanel {
+  display: none;
+}
+.sections > * {
+  min-width: 0;
+}
+@media (max-width: 1100px) {
+  .sections {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@media (max-width: 480px) {
+  .action > * {
+    flex: 1 1 100%;
+  }
+  .statusLinks {
+    gap: 0.15rem;
+  }
+  .row {
+    gap: 0.45rem;
+  }
+  .center {
+    grid-template-columns: minmax(0, 1fr);
   }
 }

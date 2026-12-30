@@ -14,7 +14,7 @@ import {
   type StorageSettings,
   syncDirectory,
 } from '../storage/volume.js';
-import { photoHash } from './photo-hash.js';
+import { assessPhoto, photoHash } from './photo-hash.js';
 
 const imageKinds = ['thumbnail', 'preview'] as const;
 export const derivativeKinds = [...imageKinds, 'video'] as const;
@@ -100,6 +100,7 @@ export async function stageDerivatives(
 
   const video = media.mime === 'video/mp4';
   let hash: string | null = null;
+  let quality: { focus: number; exposure: number } | undefined;
   const orient =
     !video && media.orientation
       ? orientationFilters[media.orientation]
@@ -196,35 +197,14 @@ export async function stageDerivatives(
         await output.handle.close();
       }
       if (!video && kind === 'thumbnail') {
-        const { stdout } = await runFfmpeg([
-          '-v',
-          'error',
-          '-nostdin',
-          '-threads',
-          '1',
-          '-filter_threads',
-          '1',
-          '-protocol_whitelist',
-          'file,pipe',
-          '-f',
-          'jpeg_pipe',
-          '-i',
-          staged,
-          '-vf',
-          'scale=9:8,format=gray',
-          '-frames:v',
-          '1',
-          '-threads',
-          '1',
-          '-f',
-          'rawvideo',
-          'pipe:1',
-        ]);
-        hash = photoHash(stdout);
+        hash = photoHash((await sample(staged, '9:8')).stdout);
+        const { stdout } = await sample(staged, '96:96');
+        if (stdout.length === 96 * 96) quality = assessPhoto(stdout);
       }
     }
     return {
       hash,
+      quality,
       async publish() {
         for (const { temporary, kind } of stagedFiles)
           await rename(
@@ -265,5 +245,50 @@ export async function readDerivative(
   } catch (error) {
     await derivative.handle.close();
     throw error;
+  }
+}
+function sample(staged: string, size: string) {
+  return runFfmpeg([
+    '-v',
+    'error',
+    '-nostdin',
+    '-threads',
+    '1',
+    '-filter_threads',
+    '1',
+    '-protocol_whitelist',
+    'file,pipe',
+    '-f',
+    'jpeg_pipe',
+    '-i',
+    staged,
+    '-vf',
+    `scale=${size},format=gray`,
+    '-frames:v',
+    '1',
+    '-threads',
+    '1',
+    '-f',
+    'rawvideo',
+    'pipe:1',
+  ]);
+}
+
+export async function thumbnailQuality(
+  storage: StorageSettings,
+  owner: string,
+  id: string,
+) {
+  const dev = await checkVolume(storage);
+  const folders = derivativePath(storage, owner, id);
+  for (const folder of folders) await inspectDirectory(folder, dev);
+  const path = join(folders[2], derivativeName('thumbnail'));
+  const file = await openRegularFile(path, dev);
+  try {
+    const { stdout } = await sample(path, '96:96');
+    if (stdout.length !== 96 * 96) throw new Error('Miniatura incompleta.');
+    return assessPhoto(stdout);
+  } finally {
+    await file.handle.close();
   }
 }

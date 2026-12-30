@@ -278,3 +278,4 @@ export {
 export { recipeImageMaxBytes, recipeImageSchema } from './home-recipe-image.js';
 export * from './media-organization.js';
 export * from './media-review.js';
+export * from './presentations.js';

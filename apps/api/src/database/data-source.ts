@@ -1,3 +1,4 @@
+import { Presentations1760000048000 } from './migrations/1760000048000-presentations.js';
 import { UploadLimits1760000047000 } from './migrations/1760000047000-upload-limits.js';
 import 'reflect-metadata';
 import { DataSource } from 'typeorm';
@@ -95,6 +96,7 @@ export function makeDataSource(
       HomeRecipeImages1760000036000,
       CloseFamilyRegistration1760000046000,
       UploadLimits1760000047000,
+      Presentations1760000048000,
     ],
   });
 }

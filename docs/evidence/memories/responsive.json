@@ -1,0 +1,1442 @@
+[
+  {
+    "path": "/library/febce5ab-6831-4381-b1ee-bc4fa7fc3114",
+    "heading": "mismo-nombre.png",
+    "scheme": "light",
+    "width": 320,
+    "measured": 320,
+    "theme": "light"
+  },
+  {
+    "path": "/library/febce5ab-6831-4381-b1ee-bc4fa7fc3114",
+    "heading": "mismo-nombre.png",
+    "scheme": "light",
+    "width": 360,
+    "measured": 360,
+    "theme": "light"
+  },
+  {
+    "path": "/library/febce5ab-6831-4381-b1ee-bc4fa7fc3114",
+    "heading": "mismo-nombre.png",
+    "scheme": "light",
+    "width": 390,
+    "measured": 390,
+    "theme": "light"
+  },
+  {
+    "path": "/library/febce5ab-6831-4381-b1ee-bc4fa7fc3114",
+    "heading": "mismo-nombre.png",
+    "scheme": "light",
+    "width": 430,
+    "measured": 430,
+    "theme": "light"
+  },
+  {
+    "path": "/library/febce5ab-6831-4381-b1ee-bc4fa7fc3114",
+    "heading": "mismo-nombre.png",
+    "scheme": "light",
+    "width": 768,
+    "measured": 768,
+    "theme": "light"
+  },
+  {
+    "path": "/library/febce5ab-6831-4381-b1ee-bc4fa7fc3114",
+    "heading": "mismo-nombre.png",
+    "scheme": "light",
+    "width": 1440,
+    "measured": 1440,
+    "theme": "light"
+  },
+  {
+    "path": "/library/febce5ab-6831-4381-b1ee-bc4fa7fc3114",
+    "heading": "mismo-nombre.png",
+    "scheme": "dark",
+    "width": 320,
+    "measured": 320,
+    "theme": "dark"
+  },
+  {
+    "path": "/library/febce5ab-6831-4381-b1ee-bc4fa7fc3114",
+    "heading": "mismo-nombre.png",
+    "scheme": "dark",
+    "width": 360,
+    "measured": 360,
+    "theme": "dark"
+  },
+  {
+    "path": "/library/febce5ab-6831-4381-b1ee-bc4fa7fc3114",
+    "heading": "mismo-nombre.png",
+    "scheme": "dark",
+    "width": 390,
+    "measured": 390,
+    "theme": "dark"
+  },
+  {
+    "path": "/library/febce5ab-6831-4381-b1ee-bc4fa7fc3114",
+    "heading": "mismo-nombre.png",
+    "scheme": "dark",
+    "width": 430,
+    "measured": 430,
+    "theme": "dark"
+  },
+  {
+    "path": "/library/febce5ab-6831-4381-b1ee-bc4fa7fc3114",
+    "heading": "mismo-nombre.png",
+    "scheme": "dark",
+    "width": 768,
+    "measured": 768,
+    "theme": "dark"
+  },
+  {
+    "path": "/library/febce5ab-6831-4381-b1ee-bc4fa7fc3114",
+    "heading": "mismo-nombre.png",
+    "scheme": "dark",
+    "width": 1440,
+    "measured": 1440,
+    "theme": "dark"
+  },
+  {
+    "path": "/library",
+    "heading": "Fotografías",
+    "scheme": "light",
+    "width": 320,
+    "measured": 320,
+    "theme": "light"
+  },
+  {
+    "path": "/library",
+    "heading": "Fotografías",
+    "scheme": "light",
+    "width": 360,
+    "measured": 360,
+    "theme": "light"
+  },
+  {
+    "path": "/library",
+    "heading": "Fotografías",
+    "scheme": "light",
+    "width": 390,
+    "measured": 390,
+    "theme": "light"
+  },
+  {
+    "path": "/library",
+    "heading": "Fotografías",
+    "scheme": "light",
+    "width": 430,
+    "measured": 430,
+    "theme": "light"
+  },
+  {
+    "path": "/library",
+    "heading": "Fotografías",
+    "scheme": "light",
+    "width": 768,
+    "measured": 768,
+    "theme": "light"
+  },
+  {
+    "path": "/library",
+    "heading": "Fotografías",
+    "scheme": "light",
+    "width": 1440,
+    "measured": 1440,
+    "theme": "light"
+  },
+  {
+    "path": "/library",
+    "heading": "Fotografías",
+    "scheme": "dark",
+    "width": 320,
+    "measured": 320,
+    "theme": "dark"
+  },
+  {
+    "path": "/library",
+    "heading": "Fotografías",
+    "scheme": "dark",
+    "width": 360,
+    "measured": 360,
+    "theme": "dark"
+  },
+  {
+    "path": "/library",
+    "heading": "Fotografías",
+    "scheme": "dark",
+    "width": 390,
+    "measured": 390,
+    "theme": "dark"
+  },
+  {
+    "path": "/library",
+    "heading": "Fotografías",
+    "scheme": "dark",
+    "width": 430,
+    "measured": 430,
+    "theme": "dark"
+  },
+  {
+    "path": "/library",
+    "heading": "Fotografías",
+    "scheme": "dark",
+    "width": 768,
+    "measured": 768,
+    "theme": "dark"
+  },
+  {
+    "path": "/library",
+    "heading": "Fotografías",
+    "scheme": "dark",
+    "width": 1440,
+    "measured": 1440,
+    "theme": "dark"
+  },
+  {
+    "path": "/library/presentations",
+    "heading": "Presentaciones",
+    "scheme": "light",
+    "width": 320,
+    "measured": 320,
+    "theme": "light"
+  },
+  {
+    "path": "/library/presentations",
+    "heading": "Presentaciones",
+    "scheme": "light",
+    "width": 360,
+    "measured": 360,
+    "theme": "light"
+  },
+  {
+    "path": "/library/presentations",
+    "heading": "Presentaciones",
+    "scheme": "light",
+    "width": 390,
+    "measured": 390,
+    "theme": "light"
+  },
+  {
+    "path": "/library/presentations",
+    "heading": "Presentaciones",
+    "scheme": "light",
+    "width": 430,
+    "measured": 430,
+    "theme": "light"
+  },
+  {
+    "path": "/library/presentations",
+    "heading": "Presentaciones",
+    "scheme": "light",
+    "width": 768,
+    "measured": 768,
+    "theme": "light"
+  },
+  {
+    "path": "/library/presentations",
+    "heading": "Presentaciones",
+    "scheme": "light",
+    "width": 1440,
+    "measured": 1440,
+    "theme": "light"
+  },
+  {
+    "path": "/library/presentations",
+    "heading": "Presentaciones",
+    "scheme": "dark",
+    "width": 320,
+    "measured": 320,
+    "theme": "dark"
+  },
+  {
+    "path": "/library/presentations",
+    "heading": "Presentaciones",
+    "scheme": "dark",
+    "width": 360,
+    "measured": 360,
+    "theme": "dark"
+  },
+  {
+    "path": "/library/presentations",
+    "heading": "Presentaciones",
+    "scheme": "dark",
+    "width": 390,
+    "measured": 390,
+    "theme": "dark"
+  },
+  {
+    "path": "/library/presentations",
+    "heading": "Presentaciones",
+    "scheme": "dark",
+    "width": 430,
+    "measured": 430,
+    "theme": "dark"
+  },
+  {
+    "path": "/library/presentations",
+    "heading": "Presentaciones",
+    "scheme": "dark",
+    "width": 768,
+    "measured": 768,
+    "theme": "dark"
+  },
+  {
+    "path": "/library/presentations",
+    "heading": "Presentaciones",
+    "scheme": "dark",
+    "width": 1440,
+    "measured": 1440,
+    "theme": "dark"
+  },
+  {
+    "path": "/library/organize",
+    "heading": "Centro de organización",
+    "scheme": "light",
+    "width": 320,
+    "measured": 320,
+    "theme": "light"
+  },
+  {
+    "path": "/library/organize",
+    "heading": "Centro de organización",
+    "scheme": "light",
+    "width": 360,
+    "measured": 360,
+    "theme": "light"
+  },
+  {
+    "path": "/library/organize",
+    "heading": "Centro de organización",
+    "scheme": "light",
+    "width": 390,
+    "measured": 390,
+    "theme": "light"
+  },
+  {
+    "path": "/library/organize",
+    "heading": "Centro de organización",
+    "scheme": "light",
+    "width": 430,
+    "measured": 430,
+    "theme": "light"
+  },
+  {
+    "path": "/library/organize",
+    "heading": "Centro de organización",
+    "scheme": "light",
+    "width": 768,
+    "measured": 768,
+    "theme": "light"
+  },
+  {
+    "path": "/library/organize",
+    "heading": "Centro de organización",
+    "scheme": "light",
+    "width": 1440,
+    "measured": 1440,
+    "theme": "light"
+  },
+  {
+    "path": "/library/organize",
+    "heading": "Centro de organización",
+    "scheme": "dark",
+    "width": 320,
+    "measured": 320,
+    "theme": "dark"
+  },
+  {
+    "path": "/library/organize",
+    "heading": "Centro de organización",
+    "scheme": "dark",
+    "width": 360,
+    "measured": 360,
+    "theme": "dark"
+  },
+  {
+    "path": "/library/organize",
+    "heading": "Centro de organización",
+    "scheme": "dark",
+    "width": 390,
+    "measured": 390,
+    "theme": "dark"
+  },
+  {
+    "path": "/library/organize",
+    "heading": "Centro de organización",
+    "scheme": "dark",
+    "width": 430,
+    "measured": 430,
+    "theme": "dark"
+  },
+  {
+    "path": "/library/organize",
+    "heading": "Centro de organización",
+    "scheme": "dark",
+    "width": 768,
+    "measured": 768,
+    "theme": "dark"
+  },
+  {
+    "path": "/library/organize",
+    "heading": "Centro de organización",
+    "scheme": "dark",
+    "width": 1440,
+    "measured": 1440,
+    "theme": "dark"
+  },
+  {
+    "path": "/library/albums",
+    "heading": "Álbumes",
+    "scheme": "light",
+    "width": 320,
+    "measured": 320,
+    "theme": "light"
+  },
+  {
+    "path": "/library/albums",
+    "heading": "Álbumes",
+    "scheme": "light",
+    "width": 360,
+    "measured": 360,
+    "theme": "light"
+  },
+  {
+    "path": "/library/albums",
+    "heading": "Álbumes",
+    "scheme": "light",
+    "width": 390,
+    "measured": 390,
+    "theme": "light"
+  },
+  {
+    "path": "/library/albums",
+    "heading": "Álbumes",
+    "scheme": "light",
+    "width": 430,
+    "measured": 430,
+    "theme": "light"
+  },
+  {
+    "path": "/library/albums",
+    "heading": "Álbumes",
+    "scheme": "light",
+    "width": 768,
+    "measured": 768,
+    "theme": "light"
+  },
+  {
+    "path": "/library/albums",
+    "heading": "Álbumes",
+    "scheme": "light",
+    "width": 1440,
+    "measured": 1440,
+    "theme": "light"
+  },
+  {
+    "path": "/library/albums",
+    "heading": "Álbumes",
+    "scheme": "dark",
+    "width": 320,
+    "measured": 320,
+    "theme": "dark"
+  },
+  {
+    "path": "/library/albums",
+    "heading": "Álbumes",
+    "scheme": "dark",
+    "width": 360,
+    "measured": 360,
+    "theme": "dark"
+  },
+  {
+    "path": "/library/albums",
+    "heading": "Álbumes",
+    "scheme": "dark",
+    "width": 390,
+    "measured": 390,
+    "theme": "dark"
+  },
+  {
+    "path": "/library/albums",
+    "heading": "Álbumes",
+    "scheme": "dark",
+    "width": 430,
+    "measured": 430,
+    "theme": "dark"
+  },
+  {
+    "path": "/library/albums",
+    "heading": "Álbumes",
+    "scheme": "dark",
+    "width": 768,
+    "measured": 768,
+    "theme": "dark"
+  },
+  {
+    "path": "/library/albums",
+    "heading": "Álbumes",
+    "scheme": "dark",
+    "width": 1440,
+    "measured": 1440,
+    "theme": "dark"
+  },
+  {
+    "path": "/library?search=1",
+    "heading": "Buscar",
+    "scheme": "light",
+    "width": 320,
+    "measured": 320,
+    "theme": "light"
+  },
+  {
+    "path": "/library?search=1",
+    "heading": "Buscar",
+    "scheme": "light",
+    "width": 360,
+    "measured": 360,
+    "theme": "light"
+  },
+  {
+    "path": "/library?search=1",
+    "heading": "Buscar",
+    "scheme": "light",
+    "width": 390,
+    "measured": 390,
+    "theme": "light"
+  },
+  {
+    "path": "/library?search=1",
+    "heading": "Buscar",
+    "scheme": "light",
+    "width": 430,
+    "measured": 430,
+    "theme": "light"
+  },
+  {
+    "path": "/library?search=1",
+    "heading": "Buscar",
+    "scheme": "light",
+    "width": 768,
+    "measured": 768,
+    "theme": "light"
+  },
+  {
+    "path": "/library?search=1",
+    "heading": "Buscar",
+    "scheme": "light",
+    "width": 1440,
+    "measured": 1440,
+    "theme": "light"
+  },
+  {
+    "path": "/library?search=1",
+    "heading": "Buscar",
+    "scheme": "dark",
+    "width": 320,
+    "measured": 320,
+    "theme": "dark"
+  },
+  {
+    "path": "/library?search=1",
+    "heading": "Buscar",
+    "scheme": "dark",
+    "width": 360,
+    "measured": 360,
+    "theme": "dark"
+  },
+  {
+    "path": "/library?search=1",
+    "heading": "Buscar",
+    "scheme": "dark",
+    "width": 390,
+    "measured": 390,
+    "theme": "dark"
+  },
+  {
+    "path": "/library?search=1",
+    "heading": "Buscar",
+    "scheme": "dark",
+    "width": 430,
+    "measured": 430,
+    "theme": "dark"
+  },
+  {
+    "path": "/library?search=1",
+    "heading": "Buscar",
+    "scheme": "dark",
+    "width": 768,
+    "measured": 768,
+    "theme": "dark"
+  },
+  {
+    "path": "/library?search=1",
+    "heading": "Buscar",
+    "scheme": "dark",
+    "width": 1440,
+    "measured": 1440,
+    "theme": "dark"
+  },
+  {
+    "path": "/library/places",
+    "heading": "Lugares",
+    "scheme": "light",
+    "width": 320,
+    "measured": 320,
+    "theme": "light"
+  },
+  {
+    "path": "/library/places",
+    "heading": "Lugares",
+    "scheme": "light",
+    "width": 360,
+    "measured": 360,
+    "theme": "light"
+  },
+  {
+    "path": "/library/places",
+    "heading": "Lugares",
+    "scheme": "light",
+    "width": 390,
+    "measured": 390,
+    "theme": "light"
+  },
+  {
+    "path": "/library/places",
+    "heading": "Lugares",
+    "scheme": "light",
+    "width": 430,
+    "measured": 430,
+    "theme": "light"
+  },
+  {
+    "path": "/library/places",
+    "heading": "Lugares",
+    "scheme": "light",
+    "width": 768,
+    "measured": 768,
+    "theme": "light"
+  },
+  {
+    "path": "/library/places",
+    "heading": "Lugares",
+    "scheme": "light",
+    "width": 1440,
+    "measured": 1440,
+    "theme": "light"
+  },
+  {
+    "path": "/library/places",
+    "heading": "Lugares",
+    "scheme": "dark",
+    "width": 320,
+    "measured": 320,
+    "theme": "dark"
+  },
+  {
+    "path": "/library/places",
+    "heading": "Lugares",
+    "scheme": "dark",
+    "width": 360,
+    "measured": 360,
+    "theme": "dark"
+  },
+  {
+    "path": "/library/places",
+    "heading": "Lugares",
+    "scheme": "dark",
+    "width": 390,
+    "measured": 390,
+    "theme": "dark"
+  },
+  {
+    "path": "/library/places",
+    "heading": "Lugares",
+    "scheme": "dark",
+    "width": 430,
+    "measured": 430,
+    "theme": "dark"
+  },
+  {
+    "path": "/library/places",
+    "heading": "Lugares",
+    "scheme": "dark",
+    "width": 768,
+    "measured": 768,
+    "theme": "dark"
+  },
+  {
+    "path": "/library/places",
+    "heading": "Lugares",
+    "scheme": "dark",
+    "width": 1440,
+    "measured": 1440,
+    "theme": "dark"
+  },
+  {
+    "path": "/library?view=trash",
+    "heading": "Papelera",
+    "scheme": "light",
+    "width": 320,
+    "measured": 320,
+    "theme": "light"
+  },
+  {
+    "path": "/library?view=trash",
+    "heading": "Papelera",
+    "scheme": "light",
+    "width": 360,
+    "measured": 360,
+    "theme": "light"
+  },
+  {
+    "path": "/library?view=trash",
+    "heading": "Papelera",
+    "scheme": "light",
+    "width": 390,
+    "measured": 390,
+    "theme": "light"
+  },
+  {
+    "path": "/library?view=trash",
+    "heading": "Papelera",
+    "scheme": "light",
+    "width": 430,
+    "measured": 430,
+    "theme": "light"
+  },
+  {
+    "path": "/library?view=trash",
+    "heading": "Papelera",
+    "scheme": "light",
+    "width": 768,
+    "measured": 768,
+    "theme": "light"
+  },
+  {
+    "path": "/library?view=trash",
+    "heading": "Papelera",
+    "scheme": "light",
+    "width": 1440,
+    "measured": 1440,
+    "theme": "light"
+  },
+  {
+    "path": "/library?view=trash",
+    "heading": "Papelera",
+    "scheme": "dark",
+    "width": 320,
+    "measured": 320,
+    "theme": "dark"
+  },
+  {
+    "path": "/library?view=trash",
+    "heading": "Papelera",
+    "scheme": "dark",
+    "width": 360,
+    "measured": 360,
+    "theme": "dark"
+  },
+  {
+    "path": "/library?view=trash",
+    "heading": "Papelera",
+    "scheme": "dark",
+    "width": 390,
+    "measured": 390,
+    "theme": "dark"
+  },
+  {
+    "path": "/library?view=trash",
+    "heading": "Papelera",
+    "scheme": "dark",
+    "width": 430,
+    "measured": 430,
+    "theme": "dark"
+  },
+  {
+    "path": "/library?view=trash",
+    "heading": "Papelera",
+    "scheme": "dark",
+    "width": 768,
+    "measured": 768,
+    "theme": "dark"
+  },
+  {
+    "path": "/library?view=trash",
+    "heading": "Papelera",
+    "scheme": "dark",
+    "width": 1440,
+    "measured": 1440,
+    "theme": "dark"
+  },
+  {
+    "path": "/library?view=favorites",
+    "heading": "Favoritos",
+    "scheme": "light",
+    "width": 320,
+    "measured": 320,
+    "theme": "light"
+  },
+  {
+    "path": "/library?view=favorites",
+    "heading": "Favoritos",
+    "scheme": "light",
+    "width": 360,
+    "measured": 360,
+    "theme": "light"
+  },
+  {
+    "path": "/library?view=favorites",
+    "heading": "Favoritos",
+    "scheme": "light",
+    "width": 390,
+    "measured": 390,
+    "theme": "light"
+  },
+  {
+    "path": "/library?view=favorites",
+    "heading": "Favoritos",
+    "scheme": "light",
+    "width": 430,
+    "measured": 430,
+    "theme": "light"
+  },
+  {
+    "path": "/library?view=favorites",
+    "heading": "Favoritos",
+    "scheme": "light",
+    "width": 768,
+    "measured": 768,
+    "theme": "light"
+  },
+  {
+    "path": "/library?view=favorites",
+    "heading": "Favoritos",
+    "scheme": "light",
+    "width": 1440,
+    "measured": 1440,
+    "theme": "light"
+  },
+  {
+    "path": "/library?view=favorites",
+    "heading": "Favoritos",
+    "scheme": "dark",
+    "width": 320,
+    "measured": 320,
+    "theme": "dark"
+  },
+  {
+    "path": "/library?view=favorites",
+    "heading": "Favoritos",
+    "scheme": "dark",
+    "width": 360,
+    "measured": 360,
+    "theme": "dark"
+  },
+  {
+    "path": "/library?view=favorites",
+    "heading": "Favoritos",
+    "scheme": "dark",
+    "width": 390,
+    "measured": 390,
+    "theme": "dark"
+  },
+  {
+    "path": "/library?view=favorites",
+    "heading": "Favoritos",
+    "scheme": "dark",
+    "width": 430,
+    "measured": 430,
+    "theme": "dark"
+  },
+  {
+    "path": "/library?view=favorites",
+    "heading": "Favoritos",
+    "scheme": "dark",
+    "width": 768,
+    "measured": 768,
+    "theme": "dark"
+  },
+  {
+    "path": "/library?view=favorites",
+    "heading": "Favoritos",
+    "scheme": "dark",
+    "width": 1440,
+    "measured": 1440,
+    "theme": "dark"
+  },
+  {
+    "path": "/library?view=archive",
+    "heading": "Archivo",
+    "scheme": "light",
+    "width": 320,
+    "measured": 320,
+    "theme": "light"
+  },
+  {
+    "path": "/library?view=archive",
+    "heading": "Archivo",
+    "scheme": "light",
+    "width": 360,
+    "measured": 360,
+    "theme": "light"
+  },
+  {
+    "path": "/library?view=archive",
+    "heading": "Archivo",
+    "scheme": "light",
+    "width": 390,
+    "measured": 390,
+    "theme": "light"
+  },
+  {
+    "path": "/library?view=archive",
+    "heading": "Archivo",
+    "scheme": "light",
+    "width": 430,
+    "measured": 430,
+    "theme": "light"
+  },
+  {
+    "path": "/library?view=archive",
+    "heading": "Archivo",
+    "scheme": "light",
+    "width": 768,
+    "measured": 768,
+    "theme": "light"
+  },
+  {
+    "path": "/library?view=archive",
+    "heading": "Archivo",
+    "scheme": "light",
+    "width": 1440,
+    "measured": 1440,
+    "theme": "light"
+  },
+  {
+    "path": "/library?view=archive",
+    "heading": "Archivo",
+    "scheme": "dark",
+    "width": 320,
+    "measured": 320,
+    "theme": "dark"
+  },
+  {
+    "path": "/library?view=archive",
+    "heading": "Archivo",
+    "scheme": "dark",
+    "width": 360,
+    "measured": 360,
+    "theme": "dark"
+  },
+  {
+    "path": "/library?view=archive",
+    "heading": "Archivo",
+    "scheme": "dark",
+    "width": 390,
+    "measured": 390,
+    "theme": "dark"
+  },
+  {
+    "path": "/library?view=archive",
+    "heading": "Archivo",
+    "scheme": "dark",
+    "width": 430,
+    "measured": 430,
+    "theme": "dark"
+  },
+  {
+    "path": "/library?view=archive",
+    "heading": "Archivo",
+    "scheme": "dark",
+    "width": 768,
+    "measured": 768,
+    "theme": "dark"
+  },
+  {
+    "path": "/library?view=archive",
+    "heading": "Archivo",
+    "scheme": "dark",
+    "width": 1440,
+    "measured": 1440,
+    "theme": "dark"
+  },
+  {
+    "path": "/library/tags",
+    "heading": "Etiquetas",
+    "scheme": "light",
+    "width": 320,
+    "measured": 320,
+    "theme": "light"
+  },
+  {
+    "path": "/library/tags",
+    "heading": "Etiquetas",
+    "scheme": "light",
+    "width": 360,
+    "measured": 360,
+    "theme": "light"
+  },
+  {
+    "path": "/library/tags",
+    "heading": "Etiquetas",
+    "scheme": "light",
+    "width": 390,
+    "measured": 390,
+    "theme": "light"
+  },
+  {
+    "path": "/library/tags",
+    "heading": "Etiquetas",
+    "scheme": "light",
+    "width": 430,
+    "measured": 430,
+    "theme": "light"
+  },
+  {
+    "path": "/library/tags",
+    "heading": "Etiquetas",
+    "scheme": "light",
+    "width": 768,
+    "measured": 768,
+    "theme": "light"
+  },
+  {
+    "path": "/library/tags",
+    "heading": "Etiquetas",
+    "scheme": "light",
+    "width": 1440,
+    "measured": 1440,
+    "theme": "light"
+  },
+  {
+    "path": "/library/tags",
+    "heading": "Etiquetas",
+    "scheme": "dark",
+    "width": 320,
+    "measured": 320,
+    "theme": "dark"
+  },
+  {
+    "path": "/library/tags",
+    "heading": "Etiquetas",
+    "scheme": "dark",
+    "width": 360,
+    "measured": 360,
+    "theme": "dark"
+  },
+  {
+    "path": "/library/tags",
+    "heading": "Etiquetas",
+    "scheme": "dark",
+    "width": 390,
+    "measured": 390,
+    "theme": "dark"
+  },
+  {
+    "path": "/library/tags",
+    "heading": "Etiquetas",
+    "scheme": "dark",
+    "width": 430,
+    "measured": 430,
+    "theme": "dark"
+  },
+  {
+    "path": "/library/tags",
+    "heading": "Etiquetas",
+    "scheme": "dark",
+    "width": 768,
+    "measured": 768,
+    "theme": "dark"
+  },
+  {
+    "path": "/library/tags",
+    "heading": "Etiquetas",
+    "scheme": "dark",
+    "width": 1440,
+    "measured": 1440,
+    "theme": "dark"
+  },
+  {
+    "path": "/library/storage",
+    "heading": "Almacenamiento",
+    "scheme": "light",
+    "width": 320,
+    "measured": 320,
+    "theme": "light"
+  },
+  {
+    "path": "/library/storage",
+    "heading": "Almacenamiento",
+    "scheme": "light",
+    "width": 360,
+    "measured": 360,
+    "theme": "light"
+  },
+  {
+    "path": "/library/storage",
+    "heading": "Almacenamiento",
+    "scheme": "light",
+    "width": 390,
+    "measured": 390,
+    "theme": "light"
+  },
+  {
+    "path": "/library/storage",
+    "heading": "Almacenamiento",
+    "scheme": "light",
+    "width": 430,
+    "measured": 430,
+    "theme": "light"
+  },
+  {
+    "path": "/library/storage",
+    "heading": "Almacenamiento",
+    "scheme": "light",
+    "width": 768,
+    "measured": 768,
+    "theme": "light"
+  },
+  {
+    "path": "/library/storage",
+    "heading": "Almacenamiento",
+    "scheme": "light",
+    "width": 1440,
+    "measured": 1440,
+    "theme": "light"
+  },
+  {
+    "path": "/library/storage",
+    "heading": "Almacenamiento",
+    "scheme": "dark",
+    "width": 320,
+    "measured": 320,
+    "theme": "dark"
+  },
+  {
+    "path": "/library/storage",
+    "heading": "Almacenamiento",
+    "scheme": "dark",
+    "width": 360,
+    "measured": 360,
+    "theme": "dark"
+  },
+  {
+    "path": "/library/storage",
+    "heading": "Almacenamiento",
+    "scheme": "dark",
+    "width": 390,
+    "measured": 390,
+    "theme": "dark"
+  },
+  {
+    "path": "/library/storage",
+    "heading": "Almacenamiento",
+    "scheme": "dark",
+    "width": 430,
+    "measured": 430,
+    "theme": "dark"
+  },
+  {
+    "path": "/library/storage",
+    "heading": "Almacenamiento",
+    "scheme": "dark",
+    "width": 768,
+    "measured": 768,
+    "theme": "dark"
+  },
+  {
+    "path": "/library/storage",
+    "heading": "Almacenamiento",
+    "scheme": "dark",
+    "width": 1440,
+    "measured": 1440,
+    "theme": "dark"
+  },
+  {
+    "path": "/library/manage",
+    "heading": "Administrar biblioteca",
+    "scheme": "light",
+    "width": 320,
+    "measured": 320,
+    "theme": "light"
+  },
+  {
+    "path": "/library/manage",
+    "heading": "Administrar biblioteca",
+    "scheme": "light",
+    "width": 360,
+    "measured": 360,
+    "theme": "light"
+  },
+  {
+    "path": "/library/manage",
+    "heading": "Administrar biblioteca",
+    "scheme": "light",
+    "width": 390,
+    "measured": 390,
+    "theme": "light"
+  },
+  {
+    "path": "/library/manage",
+    "heading": "Administrar biblioteca",
+    "scheme": "light",
+    "width": 430,
+    "measured": 430,
+    "theme": "light"
+  },
+  {
+    "path": "/library/manage",
+    "heading": "Administrar biblioteca",
+    "scheme": "light",
+    "width": 768,
+    "measured": 768,
+    "theme": "light"
+  },
+  {
+    "path": "/library/manage",
+    "heading": "Administrar biblioteca",
+    "scheme": "light",
+    "width": 1440,
+    "measured": 1440,
+    "theme": "light"
+  },
+  {
+    "path": "/library/manage",
+    "heading": "Administrar biblioteca",
+    "scheme": "dark",
+    "width": 320,
+    "measured": 320,
+    "theme": "dark"
+  },
+  {
+    "path": "/library/manage",
+    "heading": "Administrar biblioteca",
+    "scheme": "dark",
+    "width": 360,
+    "measured": 360,
+    "theme": "dark"
+  },
+  {
+    "path": "/library/manage",
+    "heading": "Administrar biblioteca",
+    "scheme": "dark",
+    "width": 390,
+    "measured": 390,
+    "theme": "dark"
+  },
+  {
+    "path": "/library/manage",
+    "heading": "Administrar biblioteca",
+    "scheme": "dark",
+    "width": 430,
+    "measured": 430,
+    "theme": "dark"
+  },
+  {
+    "path": "/library/manage",
+    "heading": "Administrar biblioteca",
+    "scheme": "dark",
+    "width": 768,
+    "measured": 768,
+    "theme": "dark"
+  },
+  {
+    "path": "/library/manage",
+    "heading": "Administrar biblioteca",
+    "scheme": "dark",
+    "width": 1440,
+    "measured": 1440,
+    "theme": "dark"
+  },
+  {
+    "path": "/library/moderation",
+    "heading": "Revisión familiar",
+    "scheme": "light",
+    "width": 320,
+    "measured": 320,
+    "theme": "light"
+  },
+  {
+    "path": "/library/moderation",
+    "heading": "Revisión familiar",
+    "scheme": "light",
+    "width": 360,
+    "measured": 360,
+    "theme": "light"
+  },
+  {
+    "path": "/library/moderation",
+    "heading": "Revisión familiar",
+    "scheme": "light",
+    "width": 390,
+    "measured": 390,
+    "theme": "light"
+  },
+  {
+    "path": "/library/moderation",
+    "heading": "Revisión familiar",
+    "scheme": "light",
+    "width": 430,
+    "measured": 430,
+    "theme": "light"
+  },
+  {
+    "path": "/library/moderation",
+    "heading": "Revisión familiar",
+    "scheme": "light",
+    "width": 768,
+    "measured": 768,
+    "theme": "light"
+  },
+  {
+    "path": "/library/moderation",
+    "heading": "Revisión familiar",
+    "scheme": "light",
+    "width": 1440,
+    "measured": 1440,
+    "theme": "light"
+  },
+  {
+    "path": "/library/moderation",
+    "heading": "Revisión familiar",
+    "scheme": "dark",
+    "width": 320,
+    "measured": 320,
+    "theme": "dark"
+  },
+  {
+    "path": "/library/moderation",
+    "heading": "Revisión familiar",
+    "scheme": "dark",
+    "width": 360,
+    "measured": 360,
+    "theme": "dark"
+  },
+  {
+    "path": "/library/moderation",
+    "heading": "Revisión familiar",
+    "scheme": "dark",
+    "width": 390,
+    "measured": 390,
+    "theme": "dark"
+  },
+  {
+    "path": "/library/moderation",
+    "heading": "Revisión familiar",
+    "scheme": "dark",
+    "width": 430,
+    "measured": 430,
+    "theme": "dark"
+  },
+  {
+    "path": "/library/moderation",
+    "heading": "Revisión familiar",
+    "scheme": "dark",
+    "width": 768,
+    "measured": 768,
+    "theme": "dark"
+  },
+  {
+    "path": "/library/moderation",
+    "heading": "Revisión familiar",
+    "scheme": "dark",
+    "width": 1440,
+    "measured": 1440,
+    "theme": "dark"
+  },
+  {
+    "path": "/library/control",
+    "heading": "Centro de control",
+    "scheme": "light",
+    "width": 320,
+    "measured": 320,
+    "theme": "light"
+  },
+  {
+    "path": "/library/control",
+    "heading": "Centro de control",
+    "scheme": "light",
+    "width": 360,
+    "measured": 360,
+    "theme": "light"
+  },
+  {
+    "path": "/library/control",
+    "heading": "Centro de control",
+    "scheme": "light",
+    "width": 390,
+    "measured": 390,
+    "theme": "light"
+  },
+  {
+    "path": "/library/control",
+    "heading": "Centro de control",
+    "scheme": "light",
+    "width": 430,
+    "measured": 430,
+    "theme": "light"
+  },
+  {
+    "path": "/library/control",
+    "heading": "Centro de control",
+    "scheme": "light",
+    "width": 768,
+    "measured": 768,
+    "theme": "light"
+  },
+  {
+    "path": "/library/control",
+    "heading": "Centro de control",
+    "scheme": "light",
+    "width": 1440,
+    "measured": 1440,
+    "theme": "light"
+  },
+  {
+    "path": "/library/control",
+    "heading": "Centro de control",
+    "scheme": "dark",
+    "width": 320,
+    "measured": 320,
+    "theme": "dark"
+  },
+  {
+    "path": "/library/control",
+    "heading": "Centro de control",
+    "scheme": "dark",
+    "width": 360,
+    "measured": 360,
+    "theme": "dark"
+  },
+  {
+    "path": "/library/control",
+    "heading": "Centro de control",
+    "scheme": "dark",
+    "width": 390,
+    "measured": 390,
+    "theme": "dark"
+  },
+  {
+    "path": "/library/control",
+    "heading": "Centro de control",
+    "scheme": "dark",
+    "width": 430,
+    "measured": 430,
+    "theme": "dark"
+  },
+  {
+    "path": "/library/control",
+    "heading": "Centro de control",
+    "scheme": "dark",
+    "width": 768,
+    "measured": 768,
+    "theme": "dark"
+  },
+  {
+    "path": "/library/control",
+    "heading": "Centro de control",
+    "scheme": "dark",
+    "width": 1440,
+    "measured": 1440,
+    "theme": "dark"
+  }
+]

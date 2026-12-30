@@ -67,6 +67,9 @@ it.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
         'DO $role$ BEGIN CREATE ROLE photos_app; EXCEPTION WHEN duplicate_object THEN NULL; END $role$',
       );
       await migrateTestDatabase(db);
+      await db.query(
+        'UPDATE family_registration SET enabled = true WHERE singleton',
+      );
       const grants = await readFile(
         new URL(
           '../../../infrastructure/postgres/photos-app-grants.sql',
