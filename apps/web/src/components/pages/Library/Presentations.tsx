@@ -294,6 +294,7 @@ function Selection({
           preview={{
             ids: config.normal ? proposed : approved,
             name: config.name,
+            autoplay: config.autoplay,
             seconds: config.seconds,
             transition: config.transition,
           }}
@@ -358,8 +359,27 @@ function Editor({
       return;
     const parsed = presentationSchema.safeParse(config);
     if (!remove && !parsed.success) {
+      const messages: Record<string, string> = {
+        name: 'Escribe un nombre de 1 a 100 caracteres.',
+        zone: 'Indica una zona horaria válida, por ejemplo America/Bogota.',
+        seconds: 'Elige entre 2 y 120 segundos por foto.',
+        priority: 'Indica una prioridad entera de 0 a 100.',
+        count: 'Elige entre 1 y 100 fotos.',
+        start: 'Completa la fecha y hora de inicio.',
+        end: 'Completa la fecha y hora de fin.',
+        approved: 'Selecciona hasta 200 fotos distintas.',
+      };
+      const field = String(parsed.error.issues[0]?.path[0] ?? '');
       setError(
-        'Revisa el nombre, las fechas, la zona horaria y la selección antes de guardar.',
+        messages[field] ??
+          (config.enabled && !config.normal && !config.approved.length
+            ? 'Añade al menos una foto antes de activar la presentación.'
+            : ['album', 'folder'].includes(config.criterion) &&
+                !config.collection
+              ? 'Selecciona un álbum o una carpeta.'
+              : config.criterion === 'range'
+                ? 'Revisa el intervalo de captura. La fecha inicial debe ser anterior o igual a la final.'
+                : 'Revisa la programación. El fin debe ser posterior al inicio y cada celebración anual debe tener una duración definida.'),
       );
       return;
     }
@@ -464,6 +484,14 @@ function Editor({
                 <option key={zone}>{zone}</option>
               ))}
             </datalist>
+          </label>
+          <label>
+            <input
+              type="checkbox"
+              checked={config.autoplay ?? true}
+              onChange={(event) => update({ autoplay: event.target.checked })}
+            />
+            Iniciar automáticamente
           </label>
           <label>
             Segundos por foto

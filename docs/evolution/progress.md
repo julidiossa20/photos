@@ -2,6 +2,8 @@
 
 ## Fase actual
 
+Photos · Rediseño de biblioteca y presentaciones en revisión. Las [evidencias de navegador y pruebas](../evidence/redesign/README.md) detallan la cobertura y las verificaciones pendientes.
+
 Photos · Segunda revisión del [índice global y la programación](../evidence/library-analysis/README.md) sobre la base 8083314. Cambios pendientes de aprobación del usuario.
 
 **Photos · Presentaciones y revisión de fotografías.** En revisión independiente. El [informe de pruebas](../evidence/memories/README.md) enlaza las capturas de la biblioteca, la programación, el centro de organización y la comparación. La aprobación funcional y el despliegue corresponden al responsable del proyecto.

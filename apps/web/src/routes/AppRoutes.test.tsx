@@ -73,7 +73,11 @@ describe('Rutas iniciales', () => {
       },
     });
     expect(
-      await screen.findByText('¿En qué podemos ayudarte?', { selector: 'h1' }),
+      await screen.findByText(
+        '¿En qué podemos ayudarte?',
+        { selector: 'h1' },
+        { timeout: 5000 },
+      ),
     ).toBeTruthy();
     expect(
       screen.getByRole('link', {

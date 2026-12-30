@@ -141,6 +141,7 @@
 
 @media (max-width: 430px) {
   .row {
+    padding-block: 12px;
     gap: var(--space-2);
   }
 
@@ -170,16 +171,22 @@
   }
 }
 @media (max-width: 480px) {
+  .center .categoryIcon {
+    background: transparent;
+    width: 24px;
+  }
+  .center .categoryText > span {
+    font-size: 0.8rem;
+  }
+  .sections .categoryPanel {
+    background: transparent;
+    border: 0;
+    padding-inline: 0;
+  }
   .action > * {
     flex: 1 1 100%;
   }
   .statusLinks {
     gap: 0.15rem;
-  }
-  .row {
-    gap: 0.45rem;
-  }
-  .center {
-    grid-template-columns: minmax(0, 1fr);
   }
 }

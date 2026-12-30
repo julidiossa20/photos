@@ -51,9 +51,14 @@ export function mediaClient({
         method: 'POST',
         body: JSON.stringify({ config, confirm, remove }),
       }),
-    memoryImage: (show: string, id: string, signal: AbortSignal) =>
+    memoryImage: (
+      show: string,
+      id: string,
+      signal: AbortSignal,
+      size: 'preview' | 'thumbnail' = 'preview',
+    ) =>
       authenticated<Blob>(
-        `/media/memories/${encodeURIComponent(show)}/${encodeURIComponent(id)}`,
+        `/media/memories/${encodeURIComponent(show)}/${encodeURIComponent(id)}?size=${size}`,
         {},
         signal,
         undefined,

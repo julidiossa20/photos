@@ -72,7 +72,20 @@ export function SlideImage({ id, next, special, playing }: Props) {
       </p>
     );
   return visible ? (
-    <img src={visible} alt="Recuerdo familiar" />
+    <>
+      <img className="backdrop" src={visible} alt="" aria-hidden="true" />
+      <img
+        key={visible}
+        className="foreground"
+        src={visible}
+        alt="Recuerdo familiar"
+        onLoad={(event) => {
+          const img = event.currentTarget;
+          img.dataset.shape =
+            img.naturalWidth / img.naturalHeight >= 1.15 ? 'wide' : 'tall';
+        }}
+      />
+    </>
   ) : (
     <span role="status">Cargando recuerdo…</span>
   );

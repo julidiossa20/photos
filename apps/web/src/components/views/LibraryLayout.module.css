@@ -16,10 +16,7 @@
   top: 0;
   z-index: 4;
   display: grid;
-  grid-template-columns: minmax(150px, 1fr) minmax(120px, 640px) minmax(
-      150px,
-      1fr
-    );
+  grid-template-columns: auto minmax(120px, 560px) minmax(max-content, 1fr);
   align-items: center;
   gap: 20px;
   min-height: var(--header);
@@ -38,12 +35,21 @@
   justify-content: flex-end;
   gap: 8px;
 }
+.accessMode {
+  min-inline-size: 0;
+  max-inline-size: 14rem;
+  padding-inline: var(--space-2);
+}
+.topEnd > a,
+.topEnd .accessMode {
+  border-radius: 99px;
+}
 .topEnd > :is(a, details) {
   flex-shrink: 0;
 }
 .brand {
   color: var(--text-primary);
-  font-size: 19px;
+  font-size: clamp(20px, 1.8vw, 27px);
   font-weight: 600;
   letter-spacing: -0.025em;
   text-decoration: none;
@@ -61,8 +67,8 @@
   color: var(--text-secondary);
   background: var(--surface-secondary);
   border: 1px solid var(--border);
-  border-radius: 8px;
-  padding-inline: 12px;
+  border-radius: 100px;
+  padding-inline: 16px;
   height: 44px;
 }
 .searchRegion {
@@ -162,7 +168,7 @@
   grid-area: main;
   min-width: 0;
   width: 100%;
-  padding: 20px 24px 32px;
+  padding: var(--photo-padding) var(--photo-padding) 32px;
 }
 .main [id] {
   scroll-margin-block-start: calc(var(--header) + 10px);
@@ -191,7 +197,9 @@
   z-index: 5;
   top: calc(100% + 6px);
   right: 0;
-  min-width: 184px;
+  min-width: min(250px, 88vw);
+  max-height: calc(100dvh - var(--header) - 24px);
+  overflow-y: auto;
   max-inline-size: min(20rem, calc(100vw - 2rem));
   gap: 4px;
   background: var(--surface);
@@ -288,10 +296,17 @@
     height: 44px;
     border-radius: 8px;
   }
+  .menuPanel .accessMode {
+    max-inline-size: 100%;
+    width: 100%;
+  }
   .topEnd {
     gap: 4px;
   }
   .topEnd > a:not(:where(.mobileSearch)) {
+    color: var(--primary);
+    background: transparent;
+    border-color: transparent;
     inline-size: 44px;
     min-block-size: 44px;
     padding-inline: 0;
@@ -321,38 +336,15 @@
     text-decoration: none;
     font-size: 12px;
   }
-  .bottom [aria-current='page'] {
+  .bottom :where([aria-current='page']) {
     color: var(--primary);
     font-weight: 600;
   }
-  .mobileMenu .menuPanel {
+  .bottom .mobileMenu .menuPanel {
     inset: auto 8px calc(100% + 8px) auto;
   }
 }
-.accessMode {
-  min-inline-size: 0;
-  max-inline-size: 14rem;
-  padding-inline: var(--space-2);
-}
-@media (max-width: 430px) {
-  .topbar .brand span {
-    display: none;
-  }
-  .accessMode {
-    max-inline-size: min(10rem, 34vw);
-    font-size: 0.875rem;
-  }
-}
-@media (max-width: 360px) {
-  .topbar {
-    flex-wrap: wrap;
-    row-gap: 0;
-  }
-  .topEnd {
-    flex: 1 1 100%;
-    justify-content: space-between;
-  }
-}
+
 .uploadAssist {
   position: absolute;
   width: 1px;

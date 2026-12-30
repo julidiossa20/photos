@@ -16,7 +16,9 @@ En modo Administrador abre **Organizar → Presentaciones**.
 4. Guarda desactivada para continuar después. Para Navidad, elige **Cada año**, empieza el 24 de diciembre a las 00:00 y termina el 27 a las 00:00. Así cubres todo el día 26. Comprueba la zona horaria. Si coinciden dos eventos con fotos disponibles, gana el de mayor prioridad.
 5. Activa la presentación, lee la advertencia y confirma la selección antes de guardar. Para terminarla antes de tiempo, desmarca la activación y guarda. Al eliminar la presentación se conservan las fotos.
 
-**Antes de publicar**, revisa las miniaturas una por una. Todos los usuarios de Photos podrán ver esas fotos durante la presentación aunque no tengan permiso para sus carpetas. Este acceso temporal solo cubre la vista previa. Los permisos de búsqueda, edición y descarga del original siguen dependiendo de la biblioteca de cada persona.
+Desmarca **Iniciar automáticamente** para comenzar en pausa. Cada persona puede pulsar **Continuar**.
+
+**Antes de publicar**, revisa las miniaturas una por una. Todos los usuarios de Photos podrán ver esas fotos durante la presentación aunque no tengan permiso para sus carpetas. Este acceso temporal solo cubre las miniaturas y la vista previa. Los permisos de búsqueda, edición y descarga del original siguen dependiendo de la biblioteca de cada persona.
 
 ## Comparar sugerencias de limpieza
 

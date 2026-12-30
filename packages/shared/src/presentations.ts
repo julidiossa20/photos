@@ -24,6 +24,7 @@ export const presentationSchema = z
         }
       }),
     priority: z.number().int().min(0).max(100),
+    autoplay: z.boolean().optional(),
     seconds: z.number().int().min(2).max(120),
     transition: z.enum(['fade', 'none']),
     count: z.number().int().min(1).max(100),
@@ -66,7 +67,9 @@ export const presentationSchema = z
 export type Presentation = z.infer<typeof presentationSchema>;
 export type Playback = {
   ids: string[];
+  captures?: Record<string, string>;
   name?: string;
+  autoplay?: boolean | undefined;
   seconds?: number;
   special?: string;
   transition?: Presentation['transition'];

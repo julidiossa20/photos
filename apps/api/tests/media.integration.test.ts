@@ -260,6 +260,12 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
         .get(`${url}/${first.id}`)
         .expect(200)
         .expect('Cache-Control', /no-store/);
+      const thumbnail = (id: string) =>
+        reader.agent.get(`${url}/${id}?size=thumbnail`);
+      await thumbnail(first.id)
+        .expect(200)
+        .expect('Cache-Control', /no-store/);
+      await thumbnail(second.id).expect(404);
       await reader.agent.get(`${url}/${second.id}`).expect(404);
       await reader.agent
         .get(`${route}/${first.id}/derivatives/thumbnail`)
@@ -274,6 +280,7 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
           remove: false,
         })
         .expect(204);
+      await thumbnail(first.id).expect(404);
       await reader.agent.get(`${url}/${first.id}`).expect(404);
       await reader.agent.get(`${url}/${second.id}`).expect(200);
       await admin.agent

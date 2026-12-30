@@ -83,6 +83,7 @@ async function playback(
         special: special.id,
         name: special.name,
         seconds: special.seconds,
+        autoplay: special.autoplay,
         transition: special.transition,
         expires: 60000 - (now.getTime() % 60000),
       };
@@ -94,6 +95,7 @@ async function playback(
         ids,
         name: normal.name,
         seconds: normal.seconds,
+        autoplay: normal.autoplay,
         transition: normal.transition,
       }
     : { ids };
@@ -231,19 +233,54 @@ export function mountPresentations(
   });
   router.get('/memories', async (_req, res) => {
     res.set('Cache-Control', 'private, no-store');
-    res.json(await playback(db, libraryOwner(res.locals), new Date()));
+    const owner = libraryOwner(res.locals);
+    const active = await playback(db, owner, new Date());
+    if (!active.ids.length) {
+      res.json(active);
+      return;
+    }
+    const photos: { id: string; taken: string }[] = await db.query(
+      `SELECT id, left(photos_capture_key(metadata),10) AS taken FROM ${active.special ? 'public.media' : 'media'} WHERE owner_id=$1 AND id=ANY($2::uuid[])`,
+      [owner, active.ids],
+    );
+    const captures = Object.fromEntries(
+      photos
+        .filter((row) => row.taken)
+        .map((row) => {
+          const [year, month, day] = row.taken.split('-').map(Number);
+          const date = new Date(0);
+          date.setUTCFullYear(year ?? 1970, (month ?? 1) - 1, day ?? 1);
+          return [
+            row.id,
+            new Intl.DateTimeFormat('es', {
+              year: 'numeric',
+              month: month ? 'long' : undefined,
+              day: day ? 'numeric' : undefined,
+              timeZone: 'UTC',
+            }).format(date),
+          ];
+        }),
+    );
+    res.json({ ...active, captures });
   });
   router.get('/memories/:show/:id', async (req, res) => {
     const { show, id } = parseInput(
       z.strictObject({ show: z.uuid(), id: z.uuid() }),
       req.params,
     );
+    const { size } = parseInput(
+      z.strictObject({
+        size: z.enum(['thumbnail', 'preview']).default('preview'),
+      }),
+      req.query,
+    );
+    res.set('Cache-Control', 'private, no-store');
     const owner = libraryOwner(res.locals);
     const active = await playback(db, owner, new Date());
     const unavailable = () =>
       new HttpError(404, 'MEMORY_UNAVAILABLE', 'Recuerdo no disponible.');
     if (active.special !== show || !active.ids.includes(id))
       throw unavailable();
-    await sendDerivative(req, res, storage, owner, id, 'preview', unavailable);
+    await sendDerivative(req, res, storage, owner, id, size, unavailable);
   });
 }

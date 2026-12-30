@@ -1,4 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
+import { useSession } from '../../../hooks/useSession';
+import { useFamilyStatus } from './familyState';
+import { MemoryStrip } from './MemoryStrip';
 import { api } from '../../../services/api';
 import type { Playback } from '@photos/shared';
 
@@ -6,13 +9,77 @@ import styles from './Memories.module.css';
 
 import { SlideImage } from './SlideImage';
 export function Memories({ preview }: { preview?: Playback }) {
+  const { session } = useSession();
+  const status = useFamilyStatus();
+  const account =
+    status?.represented?.id ??
+    (session.state === 'authenticated' ? session.user.id : 'preview');
+  return <MemoryPlayer key={account} account={account} preview={preview} />;
+}
+function MemoryPlayer({
+  preview,
+  account,
+}: {
+  preview: Playback | undefined;
+  account: string;
+}) {
+  const storageKey = `photos-memory-strip:${account}`;
+  const [strip, setStrip] = useState(() => {
+    try {
+      return localStorage.getItem(storageKey) === 'true';
+    } catch {
+      return false;
+    }
+  });
+  const [quiet, setQuiet] = useState(false);
+  const [full, setFull] = useState(false);
+  const [expanded, setExpanded] = useState(false);
+  const panel = useRef<HTMLElement>(null);
+  const manual = useRef(false);
+  const idle = useRef<number | undefined>(undefined);
+  function reveal() {
+    setQuiet(false);
+    clearTimeout(idle.current);
+    if (document.fullscreenElement === panel.current || expanded)
+      idle.current = window.setTimeout(() => setQuiet(true), 3400);
+  }
+  useEffect(() => {
+    function sync() {
+      setFull(
+        document.fullscreenElement === panel.current && Boolean(panel.current),
+      );
+      setQuiet(false);
+    }
+    function handleEscape(e: KeyboardEvent) {
+      if (e.key === 'Escape') {
+        setExpanded(false);
+        setQuiet(false);
+      }
+    }
+    document.addEventListener('fullscreenchange', sync);
+    window.addEventListener('keydown', handleEscape);
+    return () => {
+      clearTimeout(idle.current);
+      document.removeEventListener('fullscreenchange', sync);
+      window.removeEventListener('keydown', handleEscape);
+    };
+  }, []);
+
   const [show, setShow] = useState<Playback>(preview ?? { ids: [] });
   const { ids, special, seconds = 6 } = show;
+
   const [index, setIndex] = useState(0);
   const [playing, setPlaying] = useState(
     () => !window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches,
   );
-  const panel = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    if (!manual.current)
+      setPlaying(
+        show.autoplay !== false &&
+          !window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches,
+      );
+  }, [show.autoplay]);
   const start = useRef<number | undefined>(undefined);
   useEffect(() => {
     if (preview) {
@@ -28,6 +95,7 @@ export function Memories({ preview }: { preview?: Playback }) {
       request = active;
       window.clearTimeout(timer);
       if (document.hidden) {
+        setExpanded(false);
         setShow({ ids: [] });
         return;
       }
@@ -73,7 +141,12 @@ export function Memories({ preview }: { preview?: Playback }) {
     return () => clearInterval(timer);
   }, [playing, ids.length, seconds]);
 
-  const id = ids[index];
+  useEffect(() => {
+    if (!full && !expanded) return;
+    idle.current = window.setTimeout(() => setQuiet(true), 3400);
+    return () => clearTimeout(idle.current);
+  }, [full, expanded]);
+  const id = ids[index] ?? ids[0];
   const next = ids[(index + 1) % ids.length];
   if (!id) return null;
   function move(delta: number) {
@@ -82,10 +155,21 @@ export function Memories({ preview }: { preview?: Playback }) {
   return (
     <section
       ref={panel}
+      data-strip={strip}
+      data-expanded={expanded}
+      data-quiet={(full || expanded) && quiet}
+      onPointerMove={reveal}
+      onPointerDown={reveal}
+      onFocus={reveal}
+      onKeyDownCapture={reveal}
       className={styles.banner}
       data-transition={show.transition}
       aria-label="Nuestros recuerdos"
       onTouchStart={(event) => {
+        if (event.target instanceof Element && event.target.closest('nav')) {
+          start.current = undefined;
+          return;
+        }
         start.current = event.touches[0]?.clientX;
       }}
       onTouchEnd={(event) => {
@@ -105,7 +189,11 @@ export function Memories({ preview }: { preview?: Playback }) {
         next={next}
         playing={playing}
       />
-      <strong>{show.name ?? 'Nuestros recuerdos'}</strong>
+      <header>
+        <small>Nuestros recuerdos</small>
+        <strong>{show.name ?? 'Un día para recordar'}</strong>
+        {id && show.captures?.[id] && <time>{show.captures[id]}</time>}
+      </header>
       <fieldset
         onKeyUp={(e) => {
           if (e.key === 'Home') setIndex(0);
@@ -123,10 +211,48 @@ export function Memories({ preview }: { preview?: Playback }) {
         <button
           type="button"
           aria-label={playing ? 'Pausar' : 'Continuar'}
-          onClick={() => setPlaying(!playing)}
+          onClick={() => {
+            manual.current = true;
+            setPlaying(!playing);
+          }}
         >
           {playing ? 'Ⅱ' : '▶'}
         </button>
+        <button
+          type="button"
+          className={styles.toggle}
+          aria-label={strip ? 'Ocultar miniaturas' : 'Mostrar miniaturas'}
+          title={strip ? 'Ocultar miniaturas' : 'Mostrar miniaturas'}
+          aria-pressed={strip}
+          onClick={() => {
+            setStrip(!strip);
+            try {
+              localStorage.setItem(storageKey, String(!strip));
+            } catch {
+              return;
+            }
+          }}
+        >
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+          >
+            <rect x="3" y="4" width="18" height="11" rx="2" />
+            <path d="M3 19h5m2 0h4m2 0h5" />
+          </svg>
+        </button>
+        {!document.fullscreenEnabled && (
+          <button
+            type="button"
+            aria-label="Alternar pantalla completa"
+            onClick={() => setExpanded(!expanded)}
+          >
+            ⛶
+          </button>
+        )}
         {document.fullscreenEnabled && (
           <button
             type="button"
@@ -148,6 +274,15 @@ export function Memories({ preview }: { preview?: Playback }) {
           ›
         </button>
       </fieldset>
+      {strip && (
+        <MemoryStrip
+          key={special ?? 'normal'}
+          ids={ids}
+          current={index}
+          special={special}
+          choose={setIndex}
+        />
+      )}
     </section>
   );
 }

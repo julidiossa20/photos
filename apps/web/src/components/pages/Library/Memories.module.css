@@ -1,93 +1,261 @@
 .banner {
+  --tint: rgb(8 18 12 / 65%);
+  --gap: clamp(1rem, 3vw, 3rem);
+  --thumb: clamp(3rem, 5vw, 4.6rem);
   position: relative;
   isolation: isolate;
-  touch-action: pan-y;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  height: clamp(15rem, 34vw, 28rem);
-  font-variant-numeric: tabular-nums;
   overflow: hidden;
-  background: #071610;
-  color: white;
-  border-radius: 1rem;
-  margin-bottom: 1rem;
+  background: #12271e;
+  color: #fff;
+  border-radius: 1.35rem;
+  display: grid;
+  align-content: end;
+  height: clamp(18rem, 25vw, 31rem);
+  font-variant-numeric: tabular-nums;
+  touch-action: pan-y;
+  margin-bottom: clamp(1rem, 2vw, 2rem);
 }
-.banner img {
+.banner[data-strip='false'] {
+  height: clamp(19rem, 30vw, 37rem);
+}
+.banner > img,
+.banner::before {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
+  pointer-events: none;
+}
+.banner > img {
   object-fit: contain;
+  z-index: -2;
+}
+.banner > img:where([aria-hidden]) {
+  object-fit: cover;
+  filter: blur(32px) brightness(0.66);
+  transform: scale(1.15);
+  z-index: -3;
+}
+.banner > img:where([data-shape='wide']) {
+  object-fit: cover;
+}
+.banner::before {
+  content: '';
+  background:
+    linear-gradient(0deg, #020806b8, transparent 58%),
+    linear-gradient(46deg, #0d180c9c, transparent 48%);
   z-index: -1;
 }
-.banner strong,
-.banner fieldset {
-  padding: 0.75rem;
-  background: linear-gradient(#000e, #0007 65%, transparent);
-  font-size: clamp(1rem, 2vw, 1.6rem);
+.banner > header {
+  display: grid;
+  gap: 0.22rem;
+  position: absolute;
+  left: var(--gap);
+  bottom: 4.7rem;
+  max-width: 85%;
+  text-shadow: 0 2px 6px #000b;
+}
+.banner small {
+  text-transform: uppercase;
+  letter-spacing: 0.18em;
+  font-weight: 650;
+  font-size: 0.81rem;
+}
+.banner strong {
+  font:
+    500 clamp(1.65rem, 3vw, 3.55rem) / 1.07 Georgia,
+    serif;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.banner time {
+  font-size: clamp(0.94rem, 1.3vw, 1.14rem);
 }
 .banner fieldset {
   display: flex;
-  min-width: 0;
-  border: 0;
-  margin: 0;
   align-items: center;
-  gap: 0.3rem;
-  background: linear-gradient(transparent, #0009 30%, #000e);
-  font-size: 1rem;
+  min-width: 0;
+  margin: 0;
+  padding: 0.6rem 1rem 1rem;
+  border: 0;
+  gap: 0.55rem;
+  justify-content: end;
 }
 .banner button {
-  background: #081911dc;
   color: white;
-  border: 1px solid #85e7bf;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  background: var(--tint);
   border-radius: 50%;
+  border: 1px solid #ffffff36;
   min-width: 44px;
   min-height: 44px;
-  width: 44px;
-  height: 44px;
-  font-size: 1.3rem;
+  font-size: 1.25rem;
+}
+.banner button:hover,
+.banner button:focus-visible {
+  background: #123d32;
+  outline: 2px solid #fff;
+}
+.banner button:first-child,
+.banner button:last-child {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: 2rem;
+}
+.banner button:first-child {
+  left: 1rem;
+}
+.banner button:last-child {
+  right: 1rem;
 }
 .banner progress {
-  flex: 1;
+  order: -2;
+  margin-left: auto;
+  max-width: 35%;
+  width: 32%;
   min-width: 0;
-  width: 0;
-  accent-color: #85e7bf;
+  height: 0.5rem;
+  accent-color: white;
 }
-@media (prefers-reduced-motion: no-preference) {
-  .banner:not([data-transition='none']) img {
-    animation: appear 0.5s ease;
-  }
-  @keyframes appear {
-    from {
-      opacity: 0;
-    }
-    to {
-      opacity: 1;
-    }
-  }
+.banner fieldset span {
+  order: -1;
+  margin-right: auto;
+  font-size: 0.95rem;
+  font-weight: 650;
+  white-space: nowrap;
 }
-.banner:fullscreen {
+.toggle svg {
+  width: 21px;
+  height: 21px;
+}
+.strip {
+  position: relative;
+  display: flex;
+  align-items: center;
+  overflow-x: auto;
+  gap: 0.45rem;
+  scrollbar-width: thin;
+  padding: 0.45rem 0.8rem;
+  background: #081410ba;
+  touch-action: pan-x;
+  overscroll-behavior-inline: contain;
+}
+.banner nav.strip button {
+  overflow: hidden;
+  padding: 0;
+  flex: 0 0 calc(var(--thumb) * 1.44);
+  height: var(--thumb);
+  border-radius: 0.5rem;
+  opacity: 0.72;
+}
+.strip button[aria-current='true'] {
+  border: 3px solid #95d6b8;
+  opacity: 1;
+}
+.banner .strip span,
+.banner .strip img {
+  width: 100%;
   height: 100%;
-  margin: 0;
-  border-radius: 0;
+  object-fit: cover;
+  display: block;
 }
+.banner[data-strip='true'] > header {
+  bottom: calc(6rem + var(--thumb));
+}
+.banner[data-strip='true'] > img:not([aria-hidden]) {
+  height: calc(100% - var(--thumb) - 1rem);
+}
+.banner:fullscreen,
+.banner[data-expanded='true'] {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  width: 100%;
+  height: 100dvh;
+  border-radius: 0;
+  margin: 0;
+  padding-bottom: env(safe-area-inset-bottom);
+}
+.banner:fullscreen > img[data-shape],
+.banner[data-expanded='true'] > img[data-shape] {
+  object-fit: contain;
+}
+.banner[data-quiet='true'] :is(header, nav, fieldset) {
+  opacity: 0;
+  pointer-events: none;
+}
+.banner > p,
+.banner[data-strip] > span {
+  position: absolute;
+  top: 25%;
+  width: 100%;
+  text-align: center;
+  padding: 1rem;
+}
+@media (max-width: 767px) {
+  .banner,
+  .banner[data-strip='false'] {
+    height: clamp(17rem, 79vw, 29rem);
+    border-radius: 0;
+    margin-inline: -12px;
+  }
+  .banner[data-strip='true'] {
+    height: clamp(20rem, 88vw, 32rem);
+  }
 
-@media (max-width: 480px) {
-  .banner {
-    height: clamp(13rem, 69vw, 20rem);
+  .banner[data-strip='true'] > header {
+    bottom: calc(5rem + var(--thumb));
+  }
+  .banner[data-strip='false'] > header {
+    bottom: 3.85rem;
+    max-width: 93%;
+  }
+  .banner small {
+    font-size: 0.69rem;
   }
   .banner fieldset {
-    padding: 0.45rem;
-    gap: 0.22rem;
-    font-size: 0.86rem;
+    padding: 0.5rem;
+    gap: 0.25rem;
   }
-  .banner button {
-    width: 40px;
-    height: 44px;
-    min-width: 40px;
+  .banner progress {
+    width: 0;
+    flex: 1;
   }
-  .banner span {
-    white-space: nowrap;
+
+  .banner[data-strip] fieldset button:first-child {
+    top: 38%;
+    left: 0.35rem;
+  }
+  .banner[data-strip] fieldset button:last-child {
+    top: 38%;
+    right: 0.35rem;
+  }
+  .banner:fullscreen,
+  .banner[data-expanded='true'] {
+    margin: 0;
+    height: 100dvh;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .banner:not([data-transition='none']) > img[data-shape] {
+    animation: fadeIn 0.45s ease-out;
+  }
+  .banner :is(header, nav, fieldset) {
+    transition: opacity 0.28s;
+  }
+  @keyframes fadeIn {
+    from {
+      filter: brightness(0.7);
+    }
+    to {
+      filter: brightness(1);
+    }
   }
 }
