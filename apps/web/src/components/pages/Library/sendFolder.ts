@@ -1,3 +1,31 @@
+// Blob retains file slices, so the browser only reads the chunk being sent.
+export async function folderTransfer(body: FormData) {
+  const members: { path: string; file: File }[] = [];
+  for (const [key, file] of body) {
+    if (typeof file === 'string' || !key.startsWith('file:'))
+      throw Error('Ruta de archivo incorrecta.');
+    members.push({ path: decodeURIComponent(key.slice(5)), file });
+  }
+  members.sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));
+  const bytes = new TextEncoder().encode(
+    JSON.stringify(
+      members.map(({ path, file }) => ({ path, size: file.size })),
+    ),
+  );
+  if (bytes.length > 8 * 1024 ** 2)
+    throw Error('Divide la carpeta en grupos con menos rutas.');
+  const length = new ArrayBuffer(4);
+  new DataView(length).setUint32(0, bytes.length, true);
+  const hash = await crypto.subtle.digest('SHA-256', bytes);
+  const label = Array.from(new Uint8Array(hash), (b) =>
+    b.toString(16).padStart(2, '0'),
+  ).join('');
+  return new File(
+    [length, bytes, ...members.map((m) => m.file)],
+    `Carpeta-${label}.zip`,
+  );
+}
+
 import { api } from '../../../services/api';
 
 const target = 256 * 1024 ** 2;

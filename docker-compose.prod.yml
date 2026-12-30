@@ -32,6 +32,7 @@ x-private-server:
     connection: PROD_DATABASE_URL
     permissions: infrastructure/postgres/photos-app-grants.sql
   tasks: [migrate]
+  migrationCheck: { task: migrate, args: [status], storage: stable }
   prepare:
     - service: api
       args: [node, apps/api/dist/modules/storage/cli.js, init]

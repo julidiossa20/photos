@@ -24,9 +24,9 @@ import {
   organizationNeeds,
   organizationSorts,
   photoGroupInputSchema,
-  presentationSchema,
   photoGroupKinds,
   photoRepresentativeSchema,
+  presentationSchema,
   refreshSchema,
   registerSchema,
   reviewStates,
@@ -700,12 +700,23 @@ export const openApi = {
       },
     },
     '/takeout/archive/{id}/analyze': {
+      get: {
+        ...mediaSecurity,
+        summary:
+          'Consultar el análisis en segundo plano de una transferencia propia',
+        parameters: [importId],
+        responses: {
+          '200': response('Fase y vista previa cuando termine'),
+          '404': error,
+        },
+      },
       post: {
         ...mediaSecurity,
         summary: 'Analizar las partes ZIP verificadas',
         parameters: [importId],
         responses: {
           '200': response('Inventario para revisión'),
+          '202': response('Análisis guardado para el procesador'),
           '404': error,
           '409': error,
           '422': error,

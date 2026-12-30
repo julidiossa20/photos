@@ -77,3 +77,11 @@ pg_restore --exit-on-error --no-owner --dbname=service=photos_restore_empty phot
 ```
 
 También puedes ejecutar `pg_dump` y `pg_restore` dentro del servicio `db` con `docker compose exec`. Si transfieres archivos binarios en Windows, crea el dump dentro del contenedor con `--file` y usa `docker compose cp`. Restaura primero en una base vacía y verifica cuentas, recuentos y una sesión de prueba. Evita restaurar con opciones destructivas sobre una base activa.
+
+## Instalación inicial consolidada
+
+En una base de pruebas vacía, configura la conexión del propietario y ejecuta `npx tsx apps/api/src/database/cli.ts status`. La respuesta JSON enumera las migraciones pendientes por nombre. Ejecuta `npm run db:migrate` y vuelve a consultar el estado. Debe devolver `{"pending":[]}`. El servicio de migración de Compose acepta el mismo argumento `status`.
+
+Si aparece un historial incompatible o una base ocupada sin historial, detén la instalación. Comprueba el disco, la base y la versión de origen. Conserva la instalación anterior para abrir sus datos. Borrar el catálogo de migraciones impediría comprobar su procedencia.
+
+Con el rol de aplicación creado, aplica el archivo de permisos de PostgreSQL con el propietario de la base. El worker necesita bloquear filas de la cola de similitud incluso cuando está vacía. La comprobación de disponibilidad multimedia hace un bloqueo con límite cero. Si recibes el código 42501, comprueba los permisos del rol restringido y la revisión del archivo de permisos antes de reintentar.

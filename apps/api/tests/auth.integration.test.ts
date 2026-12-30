@@ -23,6 +23,7 @@ import { resetPassword } from '../src/modules/auth/account-management.js';
 import { bootstrapAdmin } from '../src/modules/auth/bootstrap-admin.js';
 import { refreshTokens, sessions } from '../src/modules/auth/entities.js';
 import { users } from '../src/modules/users/entities.js';
+import { CloseFamilyRegistration1760000046000 } from './fixtures/migrations/1760000046000-close-family-registration.js';
 import { testDatabaseTemplate } from './migrate-test-db.js';
 
 const file = fileURLToPath(new URL('../../../.env', import.meta.url));
@@ -395,6 +396,7 @@ describe.skipIf(!url)('Sesiones con PostgreSQL', () => {
       await clean.db.query(
         "DELETE FROM migrations WHERE name = 'CloseFamilyRegistration1760000046000'",
       );
+      clean.db.migrations.push(new CloseFamilyRegistration1760000046000());
       await clean.db.runMigrations();
       expect(await current()).toBe(false);
     } finally {

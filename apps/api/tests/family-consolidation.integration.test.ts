@@ -9,14 +9,18 @@ import { expect, it, vi } from 'vitest';
 import { createApp } from '../src/app.js';
 import { readConfig } from '../src/config/env.js';
 import { makeDataSource } from '../src/database/data-source.js';
-import { LocalMapRecognition1760000029000 } from '../src/database/migrations/1760000029000-local-map-recognition.js';
 import { lockFamily } from '../src/modules/family/scope.js';
 import { registerOriginal } from '../src/modules/media/catalog.js';
 import { processNextGeocode } from '../src/modules/media/geocoding.js';
 import { reviewGpsBatch } from '../src/modules/media/gps-repair.js';
 import { recoverLegacyCatalog } from '../src/modules/media/recover-legacy.js';
-import { processNext } from '../src/modules/processing/worker.js';
+import {
+  indexSimilarities,
+  processNext,
+} from '../src/modules/processing/worker.js';
 import { initializeVolume } from '../src/modules/storage/volume.js';
+import { historicalMigrations } from './fixtures/history.js';
+import { LocalMapRecognition1760000029000 } from './fixtures/migrations/1760000029000-local-map-recognition.js';
 import { migrateTestDatabase } from './migrate-test-db.js';
 
 const url = process.env.TEST_DATABASE_URL;
@@ -85,6 +89,13 @@ it.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
       expect(await restricted.query('SELECT current_user AS role')).toEqual([
         { role: 'photos_app' },
       ]);
+      expect(await indexSimilarities(restricted)).toBe(0);
+      await db.query(
+        'REVOKE UPDATE (media_id) ON similarity_queue FROM photos_app',
+      );
+      await request(app).get(`${prefix}/ready`).expect(503);
+      await db.query(grants);
+      await request(app).get(`${prefix}/ready`).expect(200);
       await db.query('REVOKE USAGE ON SCHEMA family_scope FROM photos_app');
       await request(app).get(`${prefix}/ready`).expect(503);
       await db.query(grants);
@@ -558,7 +569,7 @@ it.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
       } finally {
         await legacySettings.release();
       }
-      await db.query('DELETE FROM migrations WHERE timestamp=1760000029000');
+      db.migrations.push(new LocalMapRecognition1760000029000());
       await db.query('ALTER TABLE map_preferences DROP COLUMN automatic_since');
       await expect(
         db.query(
@@ -784,7 +795,9 @@ it.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
       ).body;
       expect(relabeled.location).toMatchObject(shifted);
       expect(relabeled.label.source).toBe('natural-earth');
-      expect(await processNext(db, storage)).toBe('ready');
+      expect(await processNext(restricted, storage)).toBe('ready');
+      expect(await indexSimilarities(restricted)).toBe(1);
+      expect(await indexSimilarities(restricted)).toBe(0);
       await first.agent
         .get(`${prefix}/media/${photo}/derivatives/thumbnail`)
         .expect('Cache-Control', 'private, no-store')
@@ -1301,11 +1314,14 @@ it.skipIf(!url)(
       'UploadLimits1760000047000',
     ]);
     const before = makeDataSource(config).setOptions({
-      migrations: db.migrations
+      migrations: historicalMigrations
+        .map((Migration) => new Migration())
         .filter((migration) => !omitted.has(migration.constructor.name))
         .map((migration) => migration.constructor),
     });
-    const after = makeDataSource(config);
+    const after = makeDataSource(config).setOptions({
+      migrations: historicalMigrations,
+    });
     await db.query(`CREATE DATABASE "${database}"`);
     try {
       await before.initialize();

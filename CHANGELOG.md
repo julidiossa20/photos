@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Photos instala el esquema en una sola migración y verifica los permisos de la cola de similitud. El historial anterior requiere revisar el origen de la base antes de aplicar cambios.
+
 - Photos incorpora una cinta opcional de miniaturas por perfil, controles de pantalla completa que se ocultan tras unos segundos de inactividad y reproducción automática configurable. En móvil, abre el avatar para cambiar de aplicación o de modo de administración.
 
 - Photos analiza las incorporaciones y el catálogo anterior en segundo plano, compara grupos completos y registra la revisión por categoría. Los duplicados con varios orígenes conservan su original. Presentaciones distingue el mes en curso de los aniversarios, incorpora pestañas de selección y mantiene visible la foto actual hasta decodificar la siguiente.

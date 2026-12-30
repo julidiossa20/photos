@@ -3,6 +3,10 @@ import { z } from 'zod';
 import { readConfig } from '../../config/env.js';
 import { makeDataSource } from '../../database/data-source.js';
 import { processDocuments } from '../documents/processing.js';
+import {
+  expireStagedArchive,
+  processArchiveAnalysis,
+} from '../imports/archive-analysis.js';
 import { processNextGeocode } from '../media/geocoding.js';
 import { storageSettings } from '../storage/settings.js';
 import { processNext } from './worker.js';
@@ -23,6 +27,8 @@ try {
       console.log(
         (await processNext(db, storage)) ?? 'Sin trabajos pendientes.',
       );
+      await processArchiveAnalysis(db, storage);
+      await expireStagedArchive(db, storage);
       await processNextGeocode(db, config.PHOTOS_PHOTON_URL);
       if (spool) await processDocuments(db, storage, spool);
     } else if (command === 'watch' && args.length <= 1) {
@@ -46,6 +52,23 @@ try {
           while (!controller.signal.aborted) {
             await processNextGeocode(db, config.PHOTOS_PHOTON_URL);
             await delay(4000, undefined, { signal: controller.signal }).catch(
+              () => undefined,
+            );
+          }
+        })(),
+      );
+      workers.push(
+        (async () => {
+          while (!controller.signal.aborted) {
+            try {
+              if (await processArchiveAnalysis(db, storage)) continue;
+              await expireStagedArchive(db, storage);
+            } catch {
+              console.error(
+                'El análisis de importaciones se volverá a intentar.',
+              );
+            }
+            await delay(1500, undefined, { signal: controller.signal }).catch(
               () => undefined,
             );
           }
@@ -105,9 +128,19 @@ try {
     process.off('SIGTERM', stop);
     await db.destroy();
   }
-} catch {
-  console.error(
-    'Comprueba PostgreSQL y el volumen. Usa processing once, watch [1-4], retry <biblioteca> <id> o retry-documents <biblioteca>.',
-  );
+} catch (error) {
+  if (
+    error instanceof Error &&
+    'code' in error &&
+    error.code === '42501' &&
+    error.message.includes('similarity_queue')
+  )
+    console.error(
+      'PostgreSQL 42501: permission denied for table similarity_queue. Revisa los permisos de la cola de similitud.',
+    );
+  else
+    console.error(
+      'Comprueba PostgreSQL y el volumen. Usa processing once, watch [1-4], retry <biblioteca> <id> o retry-documents <biblioteca>.',
+    );
   process.exitCode = 1;
 }

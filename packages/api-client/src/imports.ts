@@ -48,11 +48,40 @@ export function importsClient({
         undefined,
         310_000,
       ),
-    prepareTakeoutArchives: (parts: { name: string; size: number }[]) =>
+    prepareTakeoutArchives: (
+      parts: { name: string; size: number; folder?: true }[],
+    ) =>
       authenticated<{ id: string }>('/takeout/archive/prepare', {
         method: 'POST',
         body: JSON.stringify({ parts }),
       }),
+    takeoutReceipts: (id: string, part: number, signal?: AbortSignal) =>
+      authenticated<{ chunks: string[]; received: boolean }>(
+        `/takeout/archive/${encodeURIComponent(id)}/parts/${part}`,
+        {},
+        signal,
+      ),
+    sendTakeoutChunk: (
+      id: string,
+      part: number,
+      offset: number,
+      body: Blob,
+      digest: string,
+      signal: AbortSignal,
+    ) =>
+      authenticated<void>(
+        `/takeout/archive/${encodeURIComponent(id)}/parts/${part}?offset=${offset}`,
+        {
+          method: 'PUT',
+          body,
+          headers: {
+            'Content-Type': 'application/octet-stream',
+            'X-Photos-SHA256': digest,
+          },
+        },
+        signal,
+        310_000,
+      ),
     uploadTakeoutArchivePart: (id: string, part: number, body: FormData) =>
       authenticated<void>(
         `/takeout/archive/${encodeURIComponent(id)}/parts/${part}`,
@@ -60,6 +89,22 @@ export function importsClient({
         undefined,
         310_000,
       ),
+    discardTakeoutArchives: (id: string) =>
+      authenticated<void>(
+        `/takeout/archive/${encodeURIComponent(id)}/discard`,
+        { method: 'POST' },
+      ),
+    queueArchiveAnalysis: (id: string, signal: AbortSignal) =>
+      authenticated<{ id: string }>(
+        `/takeout/archive/${encodeURIComponent(id)}/analyze`,
+        { method: 'POST', headers: { Prefer: 'respond-async' } },
+        signal,
+      ),
+    archiveAnalysis: (id: string, _signal: AbortSignal) =>
+      authenticated<{
+        phase: 'uploading' | 'queued' | 'checking' | 'ready' | 'failed';
+        preview: TakeoutPreview | null;
+      }>(`/takeout/archive/${encodeURIComponent(id)}/analyze`, {}),
     analyzeTakeoutArchives: (id: string) =>
       authenticated<TakeoutPreview>(
         `/takeout/archive/${encodeURIComponent(id)}/analyze`,

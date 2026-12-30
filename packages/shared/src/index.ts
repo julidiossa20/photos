@@ -193,9 +193,16 @@ export type TakeoutInbox = {
 };
 
 export type TakeoutPreparation = {
+  analysis?: 'queued' | 'checking' | 'ready' | 'failed' | null;
   id: string;
   expiresAt: string;
-  parts: { name: string; size: number; received: boolean }[];
+  parts: {
+    name: string;
+    size: number;
+    folder?: true;
+    uploaded?: number;
+    received: boolean;
+  }[];
 };
 
 export type TakeoutJob = {

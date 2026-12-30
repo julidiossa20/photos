@@ -30,20 +30,16 @@ import {
 import { createApp } from '../src/app.js';
 import { type Config, readConfig } from '../src/config/env.js';
 import { makeDataSource } from '../src/database/data-source.js';
-import { Initial1760000000000 } from '../src/database/migrations/1760000000000-initial.js';
-import { MediaCatalog1760000001000 } from '../src/database/migrations/1760000001000-media-catalog.js';
-import { MediaManagement1760000004000 } from '../src/database/migrations/1760000004000-media-management.js';
-import { Albums1760000005000 } from '../src/database/migrations/1760000005000-albums.js';
-import { AlbumFolders1760000013000 } from '../src/database/migrations/1760000013000-album-folders.js';
-import { MediaOrganization1760000014000 } from '../src/database/migrations/1760000014000-media-organization.js';
-import { MetadataReview1760000015000 } from '../src/database/migrations/1760000015000-metadata-review.js';
-import { MediaReviewQueue1760000016000 } from '../src/database/migrations/1760000016000-media-review-queue.js';
 import { hashPassword } from '../src/modules/auth/password.js';
 import {
   exportLibrary,
   verifyLibraryExport,
 } from '../src/modules/backup/library.js';
 import { restoreLibrary } from '../src/modules/backup/restore.js';
+import {
+  expireStagedArchive,
+  processArchiveAnalysis,
+} from '../src/modules/imports/archive-analysis.js';
 import { importLooseFiles } from '../src/modules/imports/loose-files.js';
 import { importTakeout } from '../src/modules/imports/takeout-import.js';
 import { registerOriginal } from '../src/modules/media/catalog.js';
@@ -60,6 +56,15 @@ import {
   initializeVolume,
   type StorageSettings,
 } from '../src/modules/storage/volume.js';
+import { historicalMigrations } from './fixtures/history.js';
+import { Initial1760000000000 } from './fixtures/migrations/1760000000000-initial.js';
+import { MediaCatalog1760000001000 } from './fixtures/migrations/1760000001000-media-catalog.js';
+import { MediaManagement1760000004000 } from './fixtures/migrations/1760000004000-media-management.js';
+import { Albums1760000005000 } from './fixtures/migrations/1760000005000-albums.js';
+import { AlbumFolders1760000013000 } from './fixtures/migrations/1760000013000-album-folders.js';
+import { MediaOrganization1760000014000 } from './fixtures/migrations/1760000014000-media-organization.js';
+import { MetadataReview1760000015000 } from './fixtures/migrations/1760000015000-metadata-review.js';
+import { MediaReviewQueue1760000016000 } from './fixtures/migrations/1760000016000-media-review-queue.js';
 import { testDatabaseTemplate } from './migrate-test-db.js';
 import { zipFixture } from './zip-fixture.js';
 
@@ -1550,6 +1555,140 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
         .expect(413);
     });
 
+    it('lee los originales de una carpeta fragmentada sin modificar las rutas', async () => {
+      const owner = await account();
+      const path = `${prefix}/takeout/archive`;
+      const manifest = Buffer.from(
+        JSON.stringify([
+          { path: 'Takeout/Google Fotos/Viaje/uno.png', size: image.length },
+          {
+            path: 'Takeout/Google Fotos/Viaje/dos.png',
+            size: alternate.length,
+          },
+        ]),
+      );
+      const prefixBytes = Buffer.alloc(4);
+      prefixBytes.writeUInt32LE(manifest.length);
+      const content = Buffer.concat([prefixBytes, manifest, image, alternate]);
+      const {
+        body: { id },
+      } = await owner.agent
+        .post(`${path}/prepare`)
+        .set(csrf)
+        .send({
+          parts: [{ name: 'carpeta.zip', size: content.length, folder: true }],
+        })
+        .expect(201);
+      await owner.agent
+        .put(`${path}/${id}/parts/0?offset=0`)
+        .set(csrf)
+        .set('Content-Type', 'application/octet-stream')
+        .set(
+          'X-Photos-SHA256',
+          createHash('sha256').update(content).digest('hex'),
+        )
+        .send(content)
+        .expect(204);
+      const analyzed = await owner.agent
+        .post(`${path}/${id}/analyze`)
+        .set(csrf)
+        .expect(200);
+      expect(analyzed.body).toMatchObject({ photos: 2, scanned: 2 });
+      await owner.agent.post(`${path}/${id}/discard`).set(csrf).expect(204);
+    }, 15000);
+
+    it('reanuda una transferencia fragmentada y comprueba el SHA-256 completo', async () => {
+      const owner = await account();
+      const path = `${prefix}/takeout`;
+      const block = Buffer.alloc(16 * 1024 ** 2);
+      const blocks = process.env.PHOTOS_LARGE_TRANSFER_TEST === 'yes' ? 320 : 2;
+      const tail = Buffer.from('final de transferencia');
+      const size = block.length * blocks + tail.length;
+      const {
+        body: { id },
+      } = await owner.agent
+        .post(`${path}/archive/prepare`)
+        .set(csrf)
+        .send({ parts: [{ name: 'sintetico.zip', size }] })
+        .expect(201);
+      const target = `${path}/archive/${id}/parts/0`;
+      await owner.agent
+        .put(`${target}?offset=0`)
+        .set({ Origin: origin })
+        .send(Buffer.from('test'))
+        .expect(403);
+      const full = createHash('sha256');
+      let client = owner.agent;
+      for (let index = 0; index <= blocks; index++) {
+        if (index === blocks / 2) {
+          client = request.agent(createApp(config, db).app);
+          await client
+            .post(`${prefix}/auth/web/login`)
+            .set(csrf)
+            .send(owner.credentials)
+            .expect(204);
+          await client
+            .patch(`${prefix}/family/mode`)
+            .set(csrf)
+            .send({ admin: true })
+            .expect(204);
+          const saved = await client.get(target).expect(200);
+          expect(saved.body.chunks).toHaveLength(index);
+          expect(saved.body.received).toBe(false);
+          await client
+            .post(`${path}/archive/${id}/analyze`)
+            .set(csrf)
+            .expect(409);
+        }
+        block.writeUInt32LE(index, 0);
+        const data = index === blocks ? tail : block;
+        const digest = createHash('sha256').update(data).digest('hex');
+        full.update(data);
+        const send = () =>
+          client
+            .put(`${target}?offset=${index * block.length}`)
+            .set(csrf)
+            .set('Content-Type', 'application/octet-stream')
+            .set('X-Photos-SHA256', digest)
+            .send(data);
+        await send().expect(204);
+        if (!index) await send().expect(204);
+      }
+      const jobPath = `${path}/archive/${id}/analyze`;
+      await client
+        .post(jobPath)
+        .set(csrf)
+        .set('Prefer', 'respond-async')
+        .expect(202);
+      expect((await client.get(jobPath).expect(200)).body.phase).toBe('queued');
+      expect(await processArchiveAnalysis(db, storage)).toBe(true);
+      expect((await client.get(jobPath).expect(200)).body.phase).toBe('failed');
+      const hash = full.digest('hex');
+      const stored = join(
+        storage.root,
+        'imports',
+        id,
+        'archives',
+        '0',
+        `${hash}.zip`,
+      );
+      const check = createHash('sha256');
+      const { createReadStream } = await import('node:fs');
+      for await (const data of createReadStream(stored)) check.update(data);
+      expect(check.digest('hex')).toBe(hash);
+      expect((await client.get(target).expect(200)).body.received).toBe(true);
+      expect(await expireStagedArchive(db, storage)).toBe(false);
+      await db.query(
+        "UPDATE import_jobs SET preparation_expires_at=now()-interval '1 minute' WHERE id=$1",
+        [id],
+      );
+      expect(await expireStagedArchive(db, storage)).toBe(true);
+      expect(await expireStagedArchive(db, storage)).toBe(false);
+      await expect(
+        (await import('node:fs/promises')).stat(stored),
+      ).rejects.toMatchObject({ code: 'ENOENT' });
+    }, 900000);
+
     it('retoma únicamente la parte ZIP pendiente en otra sesión y conserva los originales tras confirmar', async () => {
       const owner = await account();
       const other = await account();
@@ -1608,12 +1747,43 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
       expect(
         (await fresh.get(`${prefix}/media`).expect(200)).body.items,
       ).toEqual([]);
-      await upload(fresh, 1, last).expect(204);
-      const analysis = await fresh
-        .post(`${path}/archive/${id}/analyze`)
+      const endpoint = `${path}/archive/${id}/parts/1`;
+      const digest = createHash('sha256').update(last).digest('hex');
+      const chunk = (checksum: string) =>
+        fresh
+          .put(`${endpoint}?offset=0`)
+          .set(csrf)
+          .set('Content-Type', 'application/octet-stream')
+          .set('X-Photos-SHA256', checksum)
+          .send(last);
+      await chunk('0'.repeat(64)).expect(409);
+      await chunk(digest).expect(204);
+      await chunk(digest).expect(204);
+      expect((await fresh.get(endpoint).expect(200)).body).toEqual({
+        received: true,
+        chunks: [digest],
+      });
+      const endpointAnalysis = `${path}/archive/${id}/analyze`;
+      await fresh
+        .post(endpointAnalysis)
         .set(csrf)
-        .expect(200);
-      expect(analysis.body).toMatchObject({ photos: 2, scanned: 3 });
+        .set('Prefer', 'respond-async')
+        .expect(202);
+      await other.agent.get(endpointAnalysis).expect(403);
+      expect((await fresh.get(endpointAnalysis).expect(200)).body.phase).toBe(
+        'queued',
+      );
+      await db.query(
+        "UPDATE import_jobs SET web_source=jsonb_set(web_source,'{analysis}', '\"checking\"'),web_worker_pid=NULL WHERE id=$1",
+        [id],
+      );
+      expect(await processArchiveAnalysis(db, storage)).toBe(true);
+      const analysis = await fresh.get(endpointAnalysis).expect(200);
+      expect(analysis.body).toMatchObject({
+        phase: 'ready',
+        preview: { photos: 2, scanned: 3 },
+      });
+      expect(await processArchiveAnalysis(db, storage)).toBe(false);
       await fresh
         .post(`${path}/archive/${id}/confirm`)
         .set(csrf)
@@ -2047,7 +2217,8 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
       databaseUrl.pathname = `/${database}`;
       const settings = { ...config, DATABASE_URL: databaseUrl.href };
       const old = makeDataSource(settings).setOptions({
-        migrations: db.migrations
+        migrations: historicalMigrations
+          .map((Migration) => new Migration())
           .filter(
             (migration) =>
               Number(migration.constructor.name.slice(-13)) < 1760000022000,
@@ -2055,7 +2226,8 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
           .map((migration) => migration.constructor),
       });
       const next = makeDataSource(settings).setOptions({
-        migrations: db.migrations
+        migrations: historicalMigrations
+          .map((Migration) => new Migration())
           .filter(
             (migration) =>
               Number(migration.constructor.name.slice(-13)) <= 1760000022000,

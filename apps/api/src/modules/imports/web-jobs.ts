@@ -54,13 +54,13 @@ const sources = z.discriminatedUnion('kind', [
 ]);
 type Source = z.infer<typeof sources>;
 
-const running = `EXISTS (SELECT 1 FROM pg_locks WHERE locktype = 'advisory'
+export const hasImportLock = `EXISTS (SELECT 1 FROM pg_locks WHERE locktype = 'advisory'
   AND classid = ${lockClass}::oid AND objid = 1::oid AND objsubid = 2 AND granted
   AND database = (SELECT oid FROM pg_database WHERE datname = current_database())
   AND pid = job.web_worker_pid)`;
 
 export const importJobStatusSql = `CASE
-  WHEN job.web_source IS NOT NULL AND job.status = 'running' AND NOT ${running} THEN 'interrupted'
+  WHEN job.web_source IS NOT NULL AND job.status = 'running' AND NOT ${hasImportLock} THEN 'interrupted'
   ELSE job.status END`;
 
 export async function acquireWebImport(db: DataSource) {
@@ -194,7 +194,7 @@ export async function cancelWebImport(
   const [job] = await db.query(
     `WITH cancelled AS (
       UPDATE import_jobs job SET cancel_requested = true,
-        status = CASE WHEN ${running} THEN 'running' ELSE 'cancelled' END,
+        status = CASE WHEN ${hasImportLock} THEN 'running' ELSE 'cancelled' END,
         updated_at = now()
       WHERE owner_id = $1 AND id = $2 AND web_source IS NOT NULL AND status = 'running'
       RETURNING id
@@ -272,20 +272,31 @@ export function runWebImport(
   kind: Source['kind'],
   options: Pick<Source, 'albumIds' | 'tagIds' | 'groupAlbums' | 'revision'>,
 ) {
-  void importTakeout(db, storage, {
-    ownerId,
-    jobId,
-    parts,
-    runner,
-    ...options,
-    async shouldCancel() {
-      const [job] = await runner.query(
-        'SELECT cancel_requested FROM import_jobs WHERE owner_id = $1 AND id = $2',
-        [ownerId, jobId],
-      );
-      return job?.cancel_requested === true;
-    },
-  })
+  async function processSource() {
+    const inputs =
+      kind === 'archive' && !parts.length
+        ? await webSourceParts(
+            storage,
+            jobId,
+            await retryWebSource(runner, ownerId, jobId),
+          )
+        : parts;
+    return importTakeout(db, storage, {
+      ownerId,
+      jobId,
+      parts: inputs,
+      runner,
+      ...options,
+      async shouldCancel() {
+        const [job] = await runner.query(
+          'SELECT cancel_requested FROM import_jobs WHERE owner_id = $1 AND id = $2',
+          [ownerId, jobId],
+        );
+        return job?.cancel_requested === true;
+      },
+    });
+  }
+  void processSource()
     .then(async ({ status }) => {
       if (kind === 'inbox' || status !== 'finished') return;
       const [report]: { safe: boolean }[] = await runner.query(

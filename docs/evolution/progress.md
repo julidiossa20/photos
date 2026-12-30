@@ -2,6 +2,8 @@
 
 ## Fase actual
 
+En revisión: instalación consolidada y bloqueo de la cola de similitud. Consulta la [guía de PostgreSQL](../database.md) antes de utilizar una base existente.
+
 Photos · Rediseño de biblioteca y presentaciones en revisión. Las [evidencias de navegador y pruebas](../evidence/redesign/README.md) detallan la cobertura y las verificaciones pendientes.
 
 Photos · Segunda revisión del [índice global y la programación](../evidence/library-analysis/README.md) sobre la base 8083314. Cambios pendientes de aprobación del usuario.

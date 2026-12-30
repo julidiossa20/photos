@@ -4,19 +4,21 @@ import type { QueryRunner } from 'typeorm';
 import { z } from 'zod';
 import { HttpError } from '../../common/errors.js';
 import type { StorageSettings } from '../storage/volume.js';
+import { folderSlices } from './folder-slices.js';
 import {
   receiveTakeoutArchives,
   stagedTakeoutArchives,
 } from './folder-upload.js';
-import { takeoutLimits } from './takeout-input.js';
+import { type TakeoutPart, takeoutLimits } from './takeout-input.js';
 
 const hash = z.string().regex(/^[0-9a-f]{64}$/);
 const part = z.strictObject({
+  folder: z.literal(true).optional(),
   name: z
     .string()
     .max(255)
     .regex(/^[^/\\\p{Cc}]+\.zip$/iu),
-  size: z.number().int().min(1).max(takeoutLimits.entryBytes),
+  size: z.number().int().min(1).max(takeoutLimits.totalBytes),
 });
 export const archiveManifest = z
   .array(part)
@@ -31,7 +33,12 @@ export const archiveManifest = z
 export const archivePreparation = z.object({
   phase: z.enum(['preparing', 'confirmed']),
   reserved: z.number().int().nonnegative(),
-  parts: z.array(part.extend({ hash: hash.nullable() })),
+  parts: z.array(
+    part.extend({
+      hash: hash.nullable(),
+      chunks: z.array(hash).max(8192).optional(),
+    }),
+  ),
   revision: hash.optional(),
 });
 type Preparation = z.infer<typeof archivePreparation>;
@@ -106,7 +113,7 @@ export async function pendingArchive(
 ) {
   const [row]: { plan: unknown }[] = await runner.query(
     `SELECT web_source->'preparation' AS plan FROM import_jobs
-     WHERE owner_id = $1 AND id = $2 AND web_source->'preparation'->>'phase' = 'preparing'`,
+     WHERE owner_id = $1 AND id = $2 AND preparation_expires_at > now() AND web_source->'preparation'->>'phase' = 'preparing'`,
     [owner, id],
   );
   if (!row) throw preparationNotFound();
@@ -121,7 +128,7 @@ export async function saveArchivePreparation(
 ) {
   await runner.query(
     `UPDATE import_jobs SET web_source = jsonb_set(web_source, '{preparation}', $3),
-      updated_at = now() WHERE owner_id = $1 AND id = $2`,
+      preparation_expires_at = now() + interval '48 hours', updated_at = now() WHERE owner_id = $1 AND id = $2`,
     [owner, id, JSON.stringify(preparation)],
   );
 }
@@ -138,6 +145,7 @@ export async function receivePreparedPart(
   const part = preparation.parts[index];
   if (!part) throw preparationNotFound();
   if (part.hash) return;
+  if (part.chunks?.length) throw preparationRequired();
   const [received] = await receiveTakeoutArchives(req, storage, id, {
     index,
     size: part.size,
@@ -151,8 +159,9 @@ export async function preparedArchivePaths(
   storage: StorageSettings,
   id: string,
   preparation: Preparation,
+  maxFileSize = storage.maxBytes,
 ) {
-  const paths: string[] = [];
+  const paths: TakeoutPart[] = [];
   for (const [index, { hash, size }] of preparation.parts.entries()) {
     if (!hash) throw preparationRequired();
     const [path] = await stagedTakeoutArchives(storage, id, {
@@ -161,7 +170,11 @@ export async function preparedArchivePaths(
       size,
     });
     if (!path) throw preparationRequired();
-    paths.push(path);
+    paths.push(
+      preparation.parts[index]?.folder
+        ? await folderSlices(storage, path, size, maxFileSize)
+        : path,
+    );
   }
   return paths;
 }

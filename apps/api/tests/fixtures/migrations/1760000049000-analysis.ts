@@ -22,6 +22,7 @@ export class Analysis1760000049000 implements MigrationInterface {
  INSERT INTO similarity_queue SELECT media_id FROM processing_jobs WHERE status='ready' AND photo_hash IS NOT NULL;
  DO $$ BEGIN IF EXISTS(SELECT FROM pg_roles WHERE rolname='photos_app') THEN
  GRANT SELECT,INSERT,DELETE ON similarity_queue,similarity_links TO photos_app;
+ GRANT UPDATE (media_id) ON similarity_queue TO photos_app;
  GRANT SELECT,INSERT ON library_decisions TO photos_app;
  END IF;END $$;`);
     for (let i = 0; i < 7; i++)

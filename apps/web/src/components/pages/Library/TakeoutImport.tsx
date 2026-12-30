@@ -12,9 +12,10 @@ import { Button } from '../../core/Button';
 import { Feedback } from '../../core/Feedback';
 import { Icon, type IconName } from '../../core/Icon';
 import { Panel } from '../../core/Panel';
+import { ArchiveTransfer } from './ArchiveTransfer';
 import { ImportProgress, jobStatus, sourceNames } from './ImportProgress';
 import styles from './LibraryUpload.module.css';
-import { sendFolder } from './sendFolder';
+import { folderTransfer, sendFolder } from './sendFolder';
 import { TakeoutDestination } from './TakeoutDestination';
 import { TakeoutFolderPicker } from './TakeoutFolderPicker';
 
@@ -34,6 +35,13 @@ const importSources = [
     title: 'Google Fotos — Carpeta exportada',
     description:
       'Exportación descomprimida. Conserva los archivos JSON junto a las fotografías.',
+  },
+  {
+    id: 'zip',
+    icon: 'folder',
+    title: 'Google Takeout comprimido',
+    description:
+      'Selecciona una o varias partes de la exportaci?n para enviarlas sin descomprimir.',
   },
 ] as const satisfies readonly {
   id: string;
@@ -64,6 +72,8 @@ export function TakeoutImport({
   const [linkedJob, setLinkedJob] = useState<TakeoutJob>();
   const [olderJobs, setOlderJobs] = useState<TakeoutJob[]>([]);
   const [historyOffset, setHistoryOffset] = useState<number | null>(20);
+  const [bundle, setBundle] = useState<File>();
+  const [archiveId, setArchiveId] = useState('');
   const [folderId, setFolderId] = useState('');
   const [error, setError] = useState('');
   const [cancelRequestedFor, setCancelRequestedFor] = useState<string>();
@@ -165,12 +175,15 @@ export function TakeoutImport({
           newAlbumName: destination === 'new' ? newAlbumName.trim() : undefined,
           preserveFolders: destination === 'folders' ? true : undefined,
         };
-        const { id } = folderId
-          ? await api.confirmTakeoutFolder(folderId, options)
-          : await api.startTakeout(selected, {
-              ...options,
-              revision: preview?.revision,
-            });
+        const { id } = archiveId
+          ? await api.confirmTakeoutArchives(archiveId, options)
+          : folderId
+            ? await api.confirmTakeoutFolder(folderId, options)
+            : await api.startTakeout(selected, {
+                ...options,
+                revision: preview?.revision,
+              });
+        setArchiveId('');
         setFolderId('');
         setHistoryId(id);
         setPreview(undefined);
@@ -188,6 +201,7 @@ export function TakeoutImport({
     setUploading(true);
     setProgress(0);
     setHistoryId('');
+    setArchiveId('');
     setFolderId('');
     setPreview(undefined);
     setDestination('photos');
@@ -195,6 +209,15 @@ export function TakeoutImport({
     setTags([]);
     setError('');
     try {
+      let total = 0;
+      for (const value of body.values())
+        if (typeof value !== 'string') total += value.size;
+      if (total > 16 * 1024 ** 2) {
+        setBundle(await folderTransfer(body));
+        await readInbox();
+        return true;
+      }
+      setBundle(undefined);
       const { id, preview } = await sendFolder(body, setProgress);
       setFolderId(id);
       setPreview(preview);
@@ -393,8 +416,10 @@ export function TakeoutImport({
                     value={id}
                     checked={source === id}
                     onChange={() => {
+                      setBundle(undefined);
                       setSource(id);
                       setLocalFiles([]);
+                      setArchiveId('');
                       setFolderId('');
                       setError('');
                     }}
@@ -418,6 +443,7 @@ export function TakeoutImport({
                       const folder = inbox.folders?.find(
                         ({ id }) => id === event.currentTarget.value,
                       );
+                      setArchiveId('');
                       setFolderId(folder?.id ?? '');
                       setPreview(folder?.preview ?? undefined);
                       setDestination('photos');
@@ -449,6 +475,40 @@ export function TakeoutImport({
                     origen y vuelve a seleccionar la carpeta.
                   </Feedback>
                 )}
+              {(source === 'zip' ||
+                bundle ||
+                (source === 'takeout' &&
+                  inbox.preparations?.some((p) => p.parts[0]?.folder))) && (
+                <ArchiveTransfer
+                  bundle={bundle}
+                  clearBundle={() => setBundle(undefined)}
+                  pending={(inbox.preparations ?? []).filter(
+                    (p) =>
+                      Boolean(p.parts[0]?.folder) ===
+                      (!!bundle || source === 'takeout'),
+                  )}
+                  disabled={busy || uploading || running}
+                  refresh={readInbox}
+                  onBusy={(value) => {
+                    setUploading(value);
+                    if (value) {
+                      setPreview(undefined);
+                      setFolderId('');
+                      setArchiveId('');
+                      setSelected([]);
+                      setHistoryId('');
+                      setDestination('photos');
+                      setAlbumIds([]);
+                      setTags([]);
+                    }
+                  }}
+                  onReady={(id, report) => {
+                    setBundle(undefined);
+                    setArchiveId(id);
+                    setPreview(report);
+                  }}
+                />
+              )}
               {source === 'takeout' && (
                 <TakeoutFolderPicker
                   disabled={busy || uploading || running}
@@ -526,6 +586,7 @@ export function TakeoutImport({
             onClick={() => {
               setPreview(undefined);
               setSelected([]);
+              setArchiveId('');
               setFolderId('');
             }}
           >
@@ -618,6 +679,7 @@ export function TakeoutImport({
                           const checked = event.currentTarget.checked;
                           setPreview(undefined);
                           setHistoryId('');
+                          setArchiveId('');
                           setFolderId('');
                           setSelected((ids) =>
                             checked

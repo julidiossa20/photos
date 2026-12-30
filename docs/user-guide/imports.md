@@ -10,6 +10,17 @@ Guarda recuerdos desde tu equipo o desde una exportación de Google Fotos. En **
 
 La barra muestra los lotes enviados y se mantiene activa durante el análisis. Mantén la pestaña abierta hasta ver el resumen.
 
+## Reanudar una carpeta o un ZIP grande
+
+Abre Photos por HTTPS. En **Importaciones** elige **Google Takeout comprimido** para los ZIP o el origen de carpeta para los archivos sueltos. Elige los ZIP originales o prepara la carpeta. Por encima de 16 MiB, la carpeta pasa a la transferencia por fragmentos. Pulsa **Enviar y analizar**. La barra avanza cuando el servidor confirma cada fragmento.
+
+1. Pulsa **Pausar transferencia** para interrumpir el env?o. Tambi?n puedes salir de la pantalla.
+2. Al volver, selecciona **Continuar una transferencia**. Para una carpeta, vuelve a elegir la misma carpeta completa. Para los ZIP selecciona las partes pendientes. Conserva los nombres, rutas y contenidos.
+3. Pulsa **Continuar y analizar**. Photos compara los fragmentos guardados con los originales. Esta comprobaci?n lee datos del equipo y puede tardar aunque la barra no avance.
+4. Revisa la vista previa y confirma el destino. El procesamiento de la biblioteca se muestra aparte.
+
+La preparaci?n se conserva durante 48 horas desde la ?ltima confirmaci?n de progreso. **Cancelar transferencia** descarta los fragmentos temporales de esa preparaci?n. Guarda los originales hasta comprobar el resultado.
+
 ## Subir archivos sueltos
 
 1. Pulsa **Subir** o abre **Importaciones → Archivos individuales**.
