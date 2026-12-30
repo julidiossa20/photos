@@ -73,11 +73,7 @@ describe('Rutas iniciales', () => {
       },
     });
     expect(
-      await screen.findByRole(
-        'heading',
-        { name: '¿En qué podemos ayudarte?' },
-        { timeout: 5000 },
-      ),
+      await screen.findByText('¿En qué podemos ayudarte?', { selector: 'h1' }),
     ).toBeTruthy();
     expect(
       screen.getByRole('link', {
@@ -96,10 +92,13 @@ describe('Rutas iniciales', () => {
     );
     fireEvent.click(result);
     expect(
-      await screen.findByRole('heading', { name: 'Primeros pasos y cuenta' }),
+      await screen.findByText('Primeros pasos y cuenta', { selector: 'h1' }),
     ).toBeTruthy();
     expect(
-      screen.getByRole('heading', { name: 'Perfil, contraseña y sesiones' }),
+      screen.getByRole('heading', {
+        level: 2,
+        name: 'Perfil, contraseña y sesiones',
+      }),
     ).toBeTruthy();
     expect(
       screen
@@ -109,6 +108,17 @@ describe('Rutas iniciales', () => {
   });
 
   it('abre la ayuda contextual de Organizar y permite consultar sus atajos', async () => {
+    vi.spyOn(api, 'listPhotoGroups').mockResolvedValue({
+      items: [],
+      nextCursor: null,
+    });
+    vi.spyOn(api, 'suggestions').mockResolvedValue({
+      counts: {},
+      groups: [],
+      photos: 0,
+      measured: 0,
+      delayed: 0,
+    });
     vi.spyOn(api, 'reviewSummary').mockResolvedValue({
       states: { pending: 0, reviewed: 0, deferred: 0 },
       needs: { album: 0, tags: 0, capture: 0, location: 0 },
@@ -124,6 +134,8 @@ describe('Rutas iniciales', () => {
       },
     };
     const library = show('/library/organize', session);
+    await screen.findByText('Tu biblioteca está vacía.');
+    await screen.findByText('Aún no has guardado grupos.');
     const destination = (
       await screen.findByRole(
         'link',
