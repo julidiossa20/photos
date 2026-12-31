@@ -17,24 +17,23 @@ import {
   today,
   withLists,
 } from '../client';
-import { Dashboard } from '../Dashboard';
-import { FinancialPrivacy, usePrivacyPreference } from '../FinancialPrivacy';
-import { type Group, labels } from '../RecordForm';
-
+import { BillFilters } from '../components/pages/bills/BillFilters';
 import { Calendar } from '../components/pages/calendar/Calendar';
-import { TransactionsOverview } from '../components/pages/transactions/TransactionsOverview';
+import { DebtsSearch } from '../components/pages/debts/DebtsSearch';
 import { Settings } from '../components/pages/settings/Settings';
+import { TransactionsOverview } from '../components/pages/transactions/TransactionsOverview';
 import { ContextFilters } from '../components/views/ContextFilters';
+import type { DialogState } from '../components/views/dialogState';
 import { HomeNavigation } from '../components/views/HomeNavigation';
 import { RecordCollection } from '../components/views/RecordCollection';
 import { RecordDialogs } from '../components/views/RecordDialogs';
-import type { DialogState } from '../components/views/dialogState';
-import { sections, groups } from './navigation';
-import { offset, monthLength, weekStart } from '../utils/homePresentation';
+import { Dashboard } from '../Dashboard';
+import { FinancialPrivacy, usePrivacyPreference } from '../FinancialPrivacy';
 import { useHomeSession } from '../hooks/useHomeSession';
+import { type Group, labels } from '../RecordForm';
+import { monthLength, offset, weekStart } from '../utils/homePresentation';
 import { selectHomeRecords } from '../utils/selectHomeRecords';
-import { DebtsSearch } from '../components/pages/debts/DebtsSearch';
-import { BillFilters } from '../components/pages/bills/BillFilters';
+import { groups, sections } from './navigation';
 export function HomeWorkspace() {
   const [params, setParams] = useSearchParams();
   const requested = params.get('view');
@@ -71,7 +70,16 @@ export function HomeWorkspace() {
   const [category, setCategory] = useState('');
   const billState =
     params.get('bill') &&
-    ['pending', 'overdue', 'paid', 'all'].includes(params.get('bill') ?? '')
+    [
+      'pending',
+      'scheduled',
+      'received',
+      'upcoming',
+      'cancelled',
+      'overdue',
+      'paid',
+      'all',
+    ].includes(params.get('bill') ?? '')
       ? String(params.get('bill'))
       : 'pending';
   const {

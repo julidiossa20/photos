@@ -1,11 +1,13 @@
 import { Router } from 'express';
+import { registerDelivery } from './delivery.js';
+import { registerFolders } from './folders.js';
+import { registerLinks } from './links.js';
+import { registerRecords } from './records.js';
+import { registerSearch } from './search.js';
 import { createDocumentServices } from './service.js';
 import type { DocumentsDependencies } from './types.js';
-import { registerFolders } from './folders.js';
-import { registerSearch } from './search.js';
 import { registerUpload } from './upload.js';
-import { registerRecords } from './records.js';
-import { registerDelivery } from './delivery.js';
+
 export { detectDocument, documentExtensions } from './formats.js';
 export type { DocumentsDependencies } from './types.js';
 export function documentsRoutes(dependencies: DocumentsDependencies) {
@@ -21,6 +23,7 @@ export function documentsRoutes(dependencies: DocumentsDependencies) {
   registerFolders(router, services);
   registerSearch(router, services);
   registerUpload(router, services, dependencies);
+  registerLinks(router, services);
   registerRecords(router, services);
   registerDelivery(router, services, dependencies);
   return router;

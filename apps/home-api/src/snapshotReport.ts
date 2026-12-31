@@ -1,6 +1,5 @@
-import { householdBalances, remainingSql } from './finance.js';
-
 import type { EntityManager } from 'typeorm';
+import { householdBalances, remainingSql } from './finance.js';
 import type { SnapshotQuery } from './snapshotQuery.js';
 export async function readSnapshotReport(
   manager: EntityManager,
@@ -69,9 +68,9 @@ export async function readSnapshotReport(
     !selected.group && selected.view === 'start'
       ? await manager.query(
           `SELECT
-          (SELECT count(*)::int FROM home.bills WHERE owner_id=$1 AND paid IS NULL AND deleted_at IS NULL) AS pending,
-          (SELECT count(*)::int FROM home.bills WHERE owner_id=$1 AND paid IS NULL AND deleted_at IS NULL AND due<$2::date) AS overdue,
-          (SELECT count(*)::int FROM home.bills WHERE owner_id=$1 AND paid IS NULL AND deleted_at IS NULL AND due BETWEEN $2::date AND $2::date+7) AS upcoming,
+          (SELECT count(*)::int FROM home.bills WHERE owner_id=$1 AND NOT cancelled AND paid IS NULL AND deleted_at IS NULL) AS pending,
+          (SELECT count(*)::int FROM home.bills WHERE owner_id=$1 AND NOT cancelled AND paid IS NULL AND deleted_at IS NULL AND due<$2::date) AS overdue,
+          (SELECT count(*)::int FROM home.bills WHERE owner_id=$1 AND NOT cancelled AND paid IS NULL AND deleted_at IS NULL AND due BETWEEN $2::date AND $2::date+7) AS upcoming,
           (SELECT count(*)::int FROM home.debts item WHERE owner_id=$1 AND deleted_at IS NULL
             AND ($3::text IS NULL OR country=$3) AND ($4::text IS NULL OR currency=$4)
             AND (${remainingSql})>0) AS open_debts,

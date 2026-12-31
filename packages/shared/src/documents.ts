@@ -38,3 +38,21 @@ export type DocumentHistory = {
   effective: string | null;
   createdAt: string;
 };
+
+export const relationLabels = {
+  related: 'Relacionado',
+  apostille: 'Apostilla',
+  annex: 'Anexo',
+  translation: 'Traducción',
+  certificate: 'Certificación',
+  complement: 'Documento complementario',
+  other: 'Otra relación',
+} as const;
+export type DocumentRelation = {
+  id: string;
+  name: string;
+  mime: string;
+  kind: keyof typeof relationLabels;
+  note: string;
+  editable: boolean;
+};

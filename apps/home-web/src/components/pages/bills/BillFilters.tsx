@@ -21,9 +21,13 @@ export function BillFilters({
           })
         }
       >
-        <option value="pending">Por pagar</option>
+        <option value="pending">Sin pagar del mes</option>
+        <option value="upcoming">Próximos vencimientos</option>
+        <option value="scheduled">Pendientes de recibir</option>
+        <option value="received">Pendientes de pago</option>
+        <option value="cancelled">Canceladas</option>
         <option value="overdue">Vencidas</option>
-        <option value="paid">Pagadas</option>
+        <option value="paid">Historial de pagos</option>
         <option value="all">Todas</option>
       </select>
     </label>

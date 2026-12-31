@@ -15,7 +15,7 @@ import {
 } from '../../FinancialPrivacy';
 import { type Group, recordName } from '../../RecordForm';
 
-import { slot, text, smallDate } from '../../utils/homePresentation';
+import { slot, smallDate, text } from '../../utils/homePresentation';
 import { Ingredients } from '../pages/recipes/RecipeIngredients';
 export function Details({
   group,
@@ -27,7 +27,7 @@ export function Details({
   snapshot: Snapshot;
 }) {
   const hidden = useContext(FinancialPrivacy);
-  const value = cents(item.amount);
+  const value = item.amount == null ? 0n : cents(item.amount);
   const { data, byCategory, goalTotals } = snapshot;
   const currency = itemCurrency(
     group === 'contributions'
@@ -198,19 +198,76 @@ export function Details({
         )}
       </>
     );
-  if (group === 'bills')
+  if (group === 'bills') {
+    const payment = item.payment as {
+      id: string;
+      method: string;
+      account: string | null;
+      amount: string;
+    } | null;
+    const overdue = smallDate(item.due) < today();
+    const days =
+      (Date.parse(smallDate(item.due)) - Date.parse(today())) / 86400000;
     return (
-      <p>
-        <strong>
-          <Amount value={value} currency={currency} />
-        </strong>{' '}
-        ·{' '}
-        {item.paid
-          ? `Pagada el ${item.paid}`
-          : `${smallDate(item.due) < today() ? 'Vencida' : 'Pendiente'} · ${item.due}`}
-        {item.provider ? ` · ${item.provider}` : ''}
-      </p>
+      <div>
+        <p>
+          <strong>
+            {item.cancelled
+              ? 'Cancelada'
+              : item.paid
+                ? 'Pagada'
+                : overdue
+                  ? 'Vencida'
+                  : item.received || item.amount
+                    ? 'Pendiente de pago'
+                    : 'Programada'}
+          </strong>{' '}
+          · {smallDate(item.due)}
+        </p>
+        {Boolean(item.provider) && <p>{String(item.provider)}</p>}
+        <p>
+          {item.amount ? (
+            <>
+              Facturado: <Amount value={value} currency={currency} />
+            </>
+          ) : (
+            'Importe por confirmar'
+          )}
+        </p>
+        {!!item.expected_amount && (
+          <p>
+            {item.amount_type === 'fixed' ? 'Habitual' : 'Estimado'}:{' '}
+            <Amount value={cents(item.expected_amount)} currency={currency} />
+          </p>
+        )}
+        {!!item.period && <p>Periodo facturado: {String(item.period)}</p>}
+        {!!item.issued && <p>Emisión: {String(item.issued)}</p>}
+        {!!item.received && <p>Recibida el {String(item.received)}</p>}
+        {!!item.paid && (
+          <p>
+            Pagada el {String(item.paid)}{' '}
+            {payment && (
+              <>
+                · <Amount value={cents(payment.amount)} currency={currency} /> ·{' '}
+                {payment.method} {payment.account} ·{' '}
+                <span>Movimiento {payment.id.slice(0, 8)}</span>
+              </>
+            )}
+          </p>
+        )}
+        {!item.cancelled &&
+          !item.paid &&
+          item.reminder_days != null &&
+          days >= 0 &&
+          days <= Number(item.reminder_days) && (
+            <p role="status">
+              {days === 0 ? 'Vence hoy' : `Vence en ${days} días`}
+            </p>
+          )}
+        {!!item.notes && <p>{String(item.notes)}</p>}
+      </div>
     );
+  }
   if (group === 'budgets')
     return (
       <>

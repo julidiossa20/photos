@@ -1,11 +1,10 @@
+import type { Playback } from '@photos/shared';
 import { useEffect, useRef, useState } from 'react';
 import { useSession } from '../../../hooks/useSession';
-import { useFamilyStatus } from './familyState';
-import { MemoryStrip } from './MemoryStrip';
 import { api } from '../../../services/api';
-import type { Playback } from '@photos/shared';
-
+import { useFamilyStatus } from './familyState';
 import styles from './Memories.module.css';
+import { MemoryStrip } from './MemoryStrip';
 
 import { SlideImage } from './SlideImage';
 export function Memories({ preview }: { preview?: Playback }) {
@@ -68,6 +67,10 @@ function MemoryPlayer({
   const [show, setShow] = useState<Playback>(preview ?? { ids: [] });
   const { ids, special, seconds = 6 } = show;
 
+  const idsRef = useRef<string[]>([]);
+  const [unavailable, setUnavailable] = useState<Set<string>>(() => new Set());
+  const exhausted =
+    ids.length > 0 && ids.every((value) => unavailable.has(value));
   const [index, setIndex] = useState(0);
   const [playing, setPlaying] = useState(
     () => !window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches,
@@ -83,6 +86,7 @@ function MemoryPlayer({
   const start = useRef<number | undefined>(undefined);
   useEffect(() => {
     if (preview) {
+      setUnavailable(new Set());
       setShow(preview);
       setIndex(0);
       return;
@@ -104,6 +108,10 @@ function MemoryPlayer({
         .memories(active.signal)
         .then((result) => {
           if (active.signal.aborted) return;
+          if (JSON.stringify(idsRef.current) !== JSON.stringify(result.ids)) {
+            setUnavailable(new Set());
+            idsRef.current = result.ids;
+          }
           setShow((previous) =>
             JSON.stringify(previous) === JSON.stringify(result)
               ? previous
@@ -111,7 +119,11 @@ function MemoryPlayer({
           );
           setIndex((previous) => previous % Math.max(1, result.ids.length));
           timer = window.setTimeout(
-            refresh,
+            () => {
+              if (result.expires !== undefined && result.expires <= 15000)
+                setShow({ ids: [] });
+              refresh();
+            },
             Math.min(result.expires ?? 30000, 15000),
           );
         })
@@ -133,13 +145,13 @@ function MemoryPlayer({
     };
   }, [preview]);
   useEffect(() => {
-    if (!playing || ids.length < 2) return;
+    if (exhausted || !playing || ids.length < 2) return;
     const timer = setInterval(
       () => setIndex((previous) => (previous + 1) % ids.length),
       seconds * 1000,
     );
     return () => clearInterval(timer);
-  }, [playing, ids.length, seconds]);
+  }, [playing, ids.length, seconds, exhausted]);
 
   useEffect(() => {
     if (!full && !expanded) return;
@@ -149,6 +161,16 @@ function MemoryPlayer({
   const id = ids[index] ?? ids[0];
   const next = ids[(index + 1) % ids.length];
   if (!id) return null;
+  if (exhausted)
+    return (
+      <div role="status">
+        No hay recuerdos disponibles en este momento.{' '}
+        <button type="button" onClick={() => setUnavailable(new Set())}>
+          Volver a intentar
+        </button>
+      </div>
+    );
+  const scopeKey = JSON.stringify([special, ids]);
   function move(delta: number) {
     setIndex((previous) => (previous + delta + ids.length) % ids.length);
   }
@@ -183,11 +205,20 @@ function MemoryPlayer({
       }}
     >
       <SlideImage
-        key={special ?? 'normal'}
+        key={scopeKey}
         special={special}
         id={id}
         next={next}
         playing={playing}
+        onResult={(candidate, ok) =>
+          setUnavailable((previous) => {
+            if (previous.has(candidate) !== ok) return previous;
+            const changed = new Set(previous);
+            if (ok) changed.delete(candidate);
+            else changed.add(candidate);
+            return changed;
+          })
+        }
       />
       <header>
         <small>Nuestros recuerdos</small>
@@ -276,7 +307,7 @@ function MemoryPlayer({
       </fieldset>
       {strip && (
         <MemoryStrip
-          key={special ?? 'normal'}
+          key={scopeKey}
           ids={ids}
           current={index}
           special={special}

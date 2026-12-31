@@ -1,6 +1,6 @@
 import { ApiError } from '@photos/api-client';
 import type { MediaItem, MediaTag, MediaUpdate } from '@photos/shared';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api, canManageLibrary, errorMessage } from '../../../services/api';
 import { Button } from '../../core/Button';
@@ -23,13 +23,41 @@ export function MediaActions({
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [editing, setEditing] = useState<MediaItem>();
+  const [loading, setLoading] = useState(false);
+  const [editing, setEditing] = useState<
+    MediaItem & { tags: MediaTag[]; albums: { id: string; name: string }[] }
+  >();
   const [conflict, setConflict] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const navigate = useNavigate();
   const account = useDestinationAccount();
   const manage = canManageLibrary();
 
+  useEffect(() => {
+    if (!loading) return;
+    const controller = new AbortController();
+    const signal = controller.signal;
+    void Promise.all([
+      api.getMedia(item.id, signal),
+      api.editingTags(item.id, signal),
+      api.mediaAlbumDetails(item.id, signal),
+    ])
+      .then(([fresh, organization, albums]) => {
+        if (!signal.aborted)
+          setEditing({
+            ...fresh,
+            tags: organization.tags.map((tag) => ({ ...tag, count: 0 })),
+            albums,
+          });
+      })
+      .catch((reason) => {
+        if (!signal.aborted) setError(errorMessage(reason));
+      })
+      .finally(() => {
+        if (!signal.aborted) setLoading(false);
+      });
+    return () => controller.abort();
+  }, [loading, item.id]);
   async function change(changes: MediaUpdate, tags: MediaTag[] = []) {
     setBusy(true);
     setConflict(false);
@@ -185,7 +213,8 @@ export function MediaActions({
               onClick={() => {
                 setConflict(false);
                 setError('');
-                setEditing(editing ? undefined : item);
+                if (editing) setEditing(undefined);
+                else setLoading(true);
               }}
             >
               Editar información
@@ -223,9 +252,13 @@ export function MediaActions({
           </div>
         </div>
       )}
-      {editing && (
+      {loading && <p role="status">Cargando datos actuales…</p>}
+      {editing && editing.id === item.id && (
         <MetadataEditor
+          key={editing.id}
           item={editing}
+          currentTags={editing.tags}
+          albums={editing.albums}
           busy={busy}
           blocked={conflict}
           onCancel={() => {

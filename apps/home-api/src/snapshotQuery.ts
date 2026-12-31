@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { countryCode, currencyCode } from './finance.js';
 
-import { uuid, day, month, collection, views } from './schemas.js';
+import { collection, day, month, uuid, views } from './schemas.js';
 import { windowStart } from './service.js';
 export const snapshotQuery = z.strictObject({
   month: month.default(windowStart),
@@ -14,7 +14,18 @@ export const snapshotQuery = z.strictObject({
   list: uuid.optional(),
   kind: z.enum(['income', 'expense']).optional(),
   category: uuid.optional(),
-  billState: z.enum(['pending', 'overdue', 'paid', 'all']).optional(),
+  billState: z
+    .enum([
+      'pending',
+      'scheduled',
+      'received',
+      'upcoming',
+      'cancelled',
+      'overdue',
+      'paid',
+      'all',
+    ])
+    .optional(),
   today: day.optional(),
   from: day.optional(),
   to: day.optional(),

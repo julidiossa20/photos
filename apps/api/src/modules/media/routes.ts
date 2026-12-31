@@ -549,7 +549,7 @@ export function mediaRoutes(
         'La vista previa todavía no está disponible.',
       );
     if (media.processing_status !== 'ready') throw unavailable();
-    await sendDerivative(req, res, storage, owner, id, kind, unavailable);
+    await sendDerivative(req, res, storage, owner, id, kind, unavailable, db);
   });
 
   router.get('/:id/original', async (req, res) => {

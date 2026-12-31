@@ -5,10 +5,10 @@ import { Panel } from '@photos/ui/Panel';
 import { type Item, json, type Snapshot, today } from '../../client';
 import { DebtPayments } from '../../Finance';
 import { type Group, labels, recordName } from '../../RecordForm';
-
+import { text } from '../../utils/homePresentation';
+import { BillSeries } from '../pages/bills/BillSeries';
 import type { DialogState } from './dialogState';
 import { Details } from './RecordDetails';
-import { text } from '../../utils/homePresentation';
 export function RecordCollection({
   group,
   records,
@@ -138,6 +138,13 @@ export function RecordCollection({
               <p className="home-muted">{text(item.category)}</p>
             )}
             <Details group={group} item={item} snapshot={snapshot} />
+            {group === 'bills' && (
+              <BillSeries
+                item={item}
+                changed={changed}
+                edit={(value) => edit(group, value)}
+              />
+            )}
             {typeof item.document_id === 'string' && (
               <a href={`/documents/view/${item.document_id}`}>
                 Abrir documento
@@ -163,11 +170,22 @@ export function RecordCollection({
                   </Button>
                 </>
               )}
-              {group === 'bills' && !item.paid && (
-                <Button onClick={() => setDialog({ kind: 'pay', item })}>
-                  Registrar pago
-                </Button>
-              )}
+              {group === 'bills' &&
+                !item.paid &&
+                !item.cancelled &&
+                !!item.amount && (
+                  <Button onClick={() => setDialog({ kind: 'pay', item })}>
+                    Registrar pago
+                  </Button>
+                )}
+              {group === 'bills' &&
+                !item.paid &&
+                !item.cancelled &&
+                !item.amount && (
+                  <Button variant="subtle" onClick={() => edit(group, item)}>
+                    Modificar vencimiento
+                  </Button>
+                )}
               {group === 'bills' && !!item.paid && (
                 <Button
                   variant="secondary"
@@ -238,25 +256,41 @@ export function RecordCollection({
                 </Button>
               )}
               {!(
-                (group === 'bills' && item.paid) ||
+                (group === 'bills' && (item.paid || item.cancelled)) ||
                 group === 'transfers' ||
                 (group === 'movements' &&
                   (item.bill_id || item.debt_payment_id))
               ) && (
                 <>
-                  <Button variant="subtle" onClick={() => edit(group, item)}>
-                    Editar
-                  </Button>
                   <Button
                     variant="subtle"
-                    onClick={() => setDialog({ kind: 'remove', group, item })}
+                    onClick={() =>
+                      edit(
+                        group,
+                        group === 'bills' && !item.amount
+                          ? { ...item, markReceived: true }
+                          : item,
+                      )
+                    }
                   >
-                    {group === 'movements'
-                      ? 'Anular'
-                      : group === 'contributions'
-                        ? 'Corregir registro'
-                        : 'Retirar'}
+                    {group === 'bills'
+                      ? item.amount
+                        ? 'Editar factura'
+                        : 'Registrar recepción'
+                      : 'Editar'}
                   </Button>
+                  {group !== 'bills' && (
+                    <Button
+                      variant="subtle"
+                      onClick={() => setDialog({ kind: 'remove', group, item })}
+                    >
+                      {group === 'movements'
+                        ? 'Anular'
+                        : group === 'contributions'
+                          ? 'Corregir registro'
+                          : 'Retirar'}
+                    </Button>
+                  )}
                 </>
               )}
             </div>

@@ -1,6 +1,7 @@
 import type { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import type { Request, Response } from 'express';
+import type { DataSource } from 'typeorm';
 import { HttpError } from '../../common/errors.js';
 import {
   type DerivativeKind,
@@ -31,6 +32,7 @@ export async function sendDerivative(
   id: string,
   kind: DerivativeKind,
   unavailable: () => HttpError,
+  db?: DataSource,
 ) {
   const header =
     kind === 'video' && !req.get('if-range') ? req.get('range') : undefined;
@@ -45,7 +47,20 @@ export async function sendDerivative(
       );
     }
     return range;
-  }).catch((error: unknown) => {
+  }).catch(async (error: unknown) => {
+    if (
+      db &&
+      kind === 'preview' &&
+      error instanceof Error &&
+      'code' in error &&
+      error.code === 'ENOENT'
+    ) {
+      await db.query(
+        `UPDATE processing_jobs SET status='pending',attempts=0,available_at=now()
+      WHERE owner_id=$1 AND media_id=$2 AND status='ready'`,
+        [owner, id],
+      );
+    }
     throw error instanceof HttpError ? error : unavailable();
   });
   const { range, size } = derivative;

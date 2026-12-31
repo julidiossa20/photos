@@ -1,12 +1,13 @@
 import type { Router } from 'express';
 import { balanceSql, remainingSql } from './finance.js';
+import { expandBills } from './schedules.js';
 
-import { views, contextGroups, type Screen } from './schemas.js';
+import { contextGroups, type Screen, views } from './schemas.js';
 import {
   type HomeServices,
-  windowStart,
   shiftDay,
   shiftMonth,
+  windowStart,
 } from './service.js';
 import { snapshotQuery } from './snapshotQuery.js';
 import { readSnapshotReport } from './snapshotReport.js';
@@ -16,6 +17,15 @@ export function registerSnapshot(
 ) {
   router.get('/', async (req, res) => {
     const selected = parse(snapshotQuery, req.query);
+    if (['bills', 'start', 'calendar'].includes(selected.view))
+      await db.transaction(async (manager) => {
+        const { owner } = scope();
+        await manager.query(
+          'SELECT pg_advisory_xact_lock(hashtextextended($1,37))',
+          [owner],
+        );
+        await expandBills(manager, owner);
+      });
     const data = await db.transaction('REPEATABLE READ', async (manager) => {
       const { owner, applications } = scope();
       const documents = applications.includes('documents');
@@ -132,6 +142,9 @@ export function registerSnapshot(
           attribution +
           ((
             {
+              bills: ` || jsonb_build_object('expected_amount', item.expected_amount::text,
+              'schedule',(SELECT root.schedule FROM home.bills root WHERE root.id=item.series_id AND root.owner_id=item.owner_id),
+              'payment',(SELECT jsonb_build_object('id',m.id,'day',m.day,'amount',m.amount::text,'method',m.method,'account_id',m.account_id,'account',a.name) FROM home.movements m LEFT JOIN home.accounts a ON a.id=m.account_id AND a.owner_id=m.owner_id WHERE m.owner_id=item.owner_id AND m.bill_id=item.id AND m.deleted_at IS NULL))`,
               movements:
                 " || jsonb_build_object('debt_principal', item.debt_principal::text)",
               accounts: ` || jsonb_build_object('opening_balance', item.opening_balance::text, 'balance', (${balanceSql})::text)`,
@@ -152,6 +165,13 @@ export function registerSnapshot(
           matching = `AND (${filter}::text IS NULL OR strpos(lower(concat_ws(' ',description,method,notes)),lower(${filter}))>0)`;
         }
         const filters: string[] = [];
+        if (
+          group === 'bills' &&
+          (selected.view !== 'bills' ||
+            (selected.billState !== 'cancelled' &&
+              selected.billState !== 'all'))
+        )
+          filters.push('NOT item.cancelled');
         if (contextGroups.includes(group)) {
           const dashboardBills =
             selected.view === 'start' && !selected.group && group === 'bills';
@@ -213,13 +233,28 @@ export function registerSnapshot(
             selected.view === 'start'
               ? 'pending'
               : (selected.billState ?? 'pending');
+          if (state === 'cancelled') filters.push('item.cancelled');
+          if (state === 'scheduled')
+            filters.push('item.received IS NULL AND item.amount IS NULL');
+          if (state === 'received')
+            filters.push(
+              '(item.received IS NOT NULL OR item.amount IS NOT NULL)',
+            );
+          if (state === 'upcoming')
+            filters.push(
+              `item.due>=${bind(selected.today ?? new Date().toISOString().slice(0, 10))}::date`,
+            );
           if (state === 'paid') filters.push('item.paid IS NOT NULL');
           else if (state !== 'all') filters.push('item.paid IS NULL');
           if (state === 'overdue')
             filters.push(
               `item.due<${bind(selected.today ?? new Date().toISOString().slice(0, 10))}::date`,
             );
-          if (selected.view === 'bills')
+          if (
+            selected.view === 'bills' &&
+            state !== 'overdue' &&
+            state !== 'upcoming'
+          )
             filters.push(
               `item.due>=${bind(selected.month)}::date AND item.due<${bind(selected.month)}::date+interval '1 month'`,
             );

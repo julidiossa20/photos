@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { Router } from 'express';
 import { z } from 'zod';
 
-import { uuid, screens } from './schemas.js';
+import { screens, uuid } from './schemas.js';
 import type { HomeServices } from './service.js';
 export function registerRecords(
   router: Router,
@@ -103,7 +103,7 @@ export function registerRecords(
         group === 'movements'
           ? 'AND bill_id IS NULL AND debt_payment_id IS NULL'
           : group === 'bills'
-            ? 'AND paid IS NULL'
+            ? 'AND paid IS NULL AND recurrence IS NULL'
             : '';
       const [changed] = await manager.query(
         `WITH updated AS (UPDATE home.${group} SET deleted_at=now() WHERE owner_id=$1 AND id=$2 AND deleted_at IS NULL ${extra}

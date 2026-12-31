@@ -149,7 +149,11 @@ export function Calendar({
               .filter((item) => smallDate(item.due) === date)
               .map((item) => ({
                 label: recordName(item),
-                kind: 'Factura',
+                kind: item.paid
+                  ? 'Factura pagada'
+                  : item.amount
+                    ? 'Factura recibida'
+                    : 'Factura programada',
                 item,
                 group: 'bills' as const,
               })),

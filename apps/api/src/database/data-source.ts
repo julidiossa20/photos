@@ -1,4 +1,6 @@
 import { Baseline1760000050000 } from './baseline.js';
+import { BillSchedules1760000052000 } from './bill-schedules.js';
+import { RelationsAndBills1760000051000 } from './relations-and-bills.js';
 import 'reflect-metadata';
 import { DataSource } from 'typeorm';
 import type { Config } from '../config/env.js';
@@ -17,6 +19,10 @@ export function makeDataSource(
     synchronize: false,
     migrationsRun: false,
     entities: [users, sessions, refreshTokens],
-    migrations: [Baseline1760000050000],
+    migrations: [
+      Baseline1760000050000,
+      RelationsAndBills1760000051000,
+      BillSchedules1760000052000,
+    ],
   });
 }

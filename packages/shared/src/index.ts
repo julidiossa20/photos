@@ -283,6 +283,7 @@ export {
   shoppingUnits,
 } from './home-ingredients.js';
 export { recipeImageMaxBytes, recipeImageSchema } from './home-recipe-image.js';
+export * from './home-recurrence.js';
 export * from './media-organization.js';
 export * from './media-review.js';
 export * from './presentations.js';

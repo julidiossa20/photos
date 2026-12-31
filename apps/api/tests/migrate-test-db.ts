@@ -37,7 +37,15 @@ export async function testDatabaseTemplate(url: string, before?: string) {
     DB_POOL_MAX: 2,
   }).initialize();
   try {
-    if (before) {
+    if (
+      before &&
+      model.migrations.some((entry) => entry.constructor.name === before)
+    ) {
+      const until = model.migrations.findIndex(
+        (entry) => entry.constructor.name === before,
+      );
+      model.migrations.splice(until);
+    } else if (before) {
       model.migrations.splice(
         0,
         model.migrations.length,
@@ -62,7 +70,10 @@ export async function testDatabaseTemplate(url: string, before?: string) {
         DATABASE_URL: url,
         DB_POOL_MAX: 12,
       }).initialize();
-      if (before)
+      if (
+        before &&
+        !db.migrations.some((entry) => entry.constructor.name === before)
+      )
         db.migrations.splice(
           0,
           db.migrations.length,

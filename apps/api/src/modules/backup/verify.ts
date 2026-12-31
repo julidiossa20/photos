@@ -146,6 +146,14 @@ async function verifyCatalog(library: PortableLibrary, index: DatabaseSync) {
         requireReference(has('document', row.document_id));
         remember(row.kind, `${row.document_id}:${row.user_id}`);
         break;
+      case 'document_link':
+        requireReference(
+          row.first_id.toLowerCase() < row.second_id.toLowerCase() &&
+            has('document', row.first_id) &&
+            has('document', row.second_id),
+        );
+        remember(row.kind, `${row.first_id}:${row.second_id}`);
+        break;
       case 'document_history':
         requireReference(has('document', row.document_id));
         break;

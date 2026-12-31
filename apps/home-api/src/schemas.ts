@@ -1,4 +1,4 @@
-import { recipeImageSchema } from '@photos/shared';
+import { billMonths, recipeImageSchema } from '@photos/shared';
 import { z } from 'zod';
 import { financeRecords, moneyContext } from './finance.js';
 
@@ -71,16 +71,18 @@ export const screens = {
     name: title,
     category_id: parent,
     provider: word,
-    amount,
+    amount: amount.nullable().default(null),
+    expected_amount: amount.nullable().default(null),
+    amount_type: z.enum(['fixed', 'variable']).default('variable'),
+    reminder_days: z.number().int().min(0).max(365).nullable().default(null),
+    received: dateOrNone,
+
     period: word,
     issued: dateOrNone,
     due: day,
     notes,
     document_id: link,
-    recurrence: z
-      .union([z.literal(1), z.literal(3), z.literal(12)])
-      .nullable()
-      .default(null),
+    recurrence: z.literal(billMonths).nullable().default(null),
   }),
   budgets: z.strictObject({
     month,

@@ -156,11 +156,12 @@ export async function readMediaOrganization(
   db: DataSource,
   owner: string,
   id: string,
+  edit = false,
 ): Promise<MediaOrganization> {
   await findMedia(db, owner, id);
   const [tags, history] = await Promise.all([
     db.query(
-      `SELECT tag.id, tag.name FROM media_tag_memberships member
+      `SELECT tag.id, tag.name${edit ? ', tag.revision' : ''} FROM media_tag_memberships member
       JOIN media_tags tag ON (tag.owner_id, tag.id) = (member.owner_id, member.tag_id)
       WHERE member.owner_id = $1 AND member.media_id = $2 ORDER BY tag.normalized_name, tag.id`,
       [owner, id],

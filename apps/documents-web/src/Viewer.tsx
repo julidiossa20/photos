@@ -14,11 +14,15 @@ import { Panel } from '@photos/ui/Panel';
 import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
 import { api, json, message } from './api';
-import { format, sizeLabel } from './documentLabels';
-
 import { DocumentActions } from './components/pages/viewer/DocumentActions';
 import { DocumentPreview } from './components/pages/viewer/DocumentPreview';
+import { format, sizeLabel } from './documentLabels';
+import { RelatedDocuments } from './RelatedDocuments';
+
 const events: Record<string, string> = {
+  link_add: 'Relación añadida',
+  link_edit: 'Relación actualizada',
+  link_remove: 'Relación retirada',
   uploaded: 'Documento incorporado',
   contributed: 'Aportación enviada',
   edited: 'Datos editados',
@@ -73,10 +77,11 @@ function DocumentView({ id, admin }: { id: string; admin: boolean }) {
     return () => active.abort();
   }, [id, revision]);
   useEffect(() => {
+    if (edit) return;
     if (item?.processing !== 'pending' && item?.processing !== 'queued') return;
     const timer = setInterval(() => reload((value) => value + 1), 4000);
     return () => clearInterval(timer);
-  }, [item?.processing]);
+  }, [item?.processing, edit]);
   useEffect(() => {
     if (
       item?.processing !== 'ready' ||
@@ -99,15 +104,24 @@ function DocumentView({ id, admin }: { id: string; admin: boolean }) {
       );
     return () => request.abort();
   }, [admin, id, item]);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: History follows document mutations.
   useEffect(() => {
     if (!edit && !seeHistory) return;
     const active = new AbortController();
     const tasks = [
-      edit
-        ? api
-            .documents<DocumentFolder[]>('/folders', {}, active.signal)
-            .then(setFolders)
+      edit && !folders.length
+        ? Promise.all([
+            api.documents<DocumentFolder[]>('/folders', {}, active.signal),
+            api.documents<DocumentItem>(`/${id}`, {}, active.signal),
+          ]).then(([available, fresh]) => {
+            if (active.signal.aborted) return;
+            if (!fresh.canOrganize || fresh.trashed) {
+              setEdit(false);
+              setError('Ya no puedes editar este documento.');
+              return;
+            }
+            setItem(fresh);
+            setFolders(available);
+          })
         : Promise.resolve(),
       seeHistory
         ? api
@@ -119,7 +133,7 @@ function DocumentView({ id, admin }: { id: string; admin: boolean }) {
       if (!active.signal.aborted) setError(message(failure));
     });
     return () => active.abort();
-  }, [id, edit, seeHistory, revision]);
+  }, [id, edit, seeHistory, folders.length]);
   const pages =
     item &&
     !item.trashed &&
@@ -150,19 +164,29 @@ function DocumentView({ id, admin }: { id: string; admin: boolean }) {
     setFieldErrors({});
     const form = new FormData(event.currentTarget);
     const folderId = form.get('folderId');
-    void change(
-      {
-        name: form.get('name'),
-        description: form.get('description'),
-        documentDate: form.get('documentDate') || null,
-        tags: String(form.get('tags') ?? '')
-          .split(',')
-          .map((tag) => tag.trim())
-          .filter(Boolean),
-        ...(folderId && folderId !== item?.folderId ? { folderId } : {}),
-      },
-      event.currentTarget,
-    );
+    const updates = {
+      ...(form.get('name') !== item?.name ? { name: form.get('name') } : {}),
+      ...(form.get('description') !== item?.description
+        ? { description: form.get('description') }
+        : {}),
+      ...(form.get('documentDate') !== (item?.documentDate ?? '')
+        ? { documentDate: form.get('documentDate') || null }
+        : {}),
+      ...(form.get('tags') !== item?.tags.join(', ')
+        ? {
+            tags: String(form.get('tags') ?? '')
+              .split(',')
+              .map((tag) => tag.trim())
+              .filter(Boolean),
+          }
+        : {}),
+      ...(folderId && folderId !== item?.folderId ? { folderId } : {}),
+    };
+    if (!Object.keys(updates).length) {
+      setEdit(false);
+      return;
+    }
+    void change(updates, event.currentTarget);
   }
   if (!item)
     return (
@@ -291,13 +315,19 @@ function DocumentView({ id, admin }: { id: string; admin: boolean }) {
               ))}
             </ul>
           )}
+          {original && <RelatedDocuments id={id} canEdit={item.canOrganize} />}
           <DocumentActions
             item={item}
             admin={admin}
             original={original}
             busy={busy}
             change={change}
-            setEdit={setEdit}
+            setEdit={(value) => {
+              setFolders([]);
+              setError('');
+              setFieldErrors({});
+              setEdit(value);
+            }}
             setConfirm={setConfirm}
             from={from}
             seeHistory={seeHistory}
@@ -331,56 +361,63 @@ function DocumentView({ id, admin }: { id: string; admin: boolean }) {
           onClose={() => setEdit(false)}
           confirmUnsaved
         >
-          <form className="documents-form" onSubmit={save}>
-            <InputField
-              name="name"
-              label="Nombre"
-              error={fieldErrors.name}
-              required
-              maxLength={255}
-              defaultValue={item.name}
-            />
-            <InputField
-              name="description"
-              label="Descripción"
-              error={fieldErrors.description}
-              maxLength={2048}
-              defaultValue={item.description}
-            />
-            <InputField
-              name="tags"
-              label="Etiquetas separadas por comas"
-              error={fieldErrors.tags}
-              help="Usa palabras que ayuden a encontrar el documento, como vivienda, electricidad o garantía."
-              defaultValue={item.tags.join(', ')}
-            />
-            <InputField
-              name="documentDate"
-              type="date"
-              label="Fecha documental"
-              error={fieldErrors.documentDate}
-              help="Usa la fecha que figura en el documento, por ejemplo, la de emisión de una factura. Puedes dejarla vacía si no la conoces."
-              defaultValue={item.documentDate ?? ''}
-            />
-            <label>
-              Carpeta{' '}
-              <select
-                name="folderId"
-                defaultValue={item.folderId}
-                key={folders.length}
-              >
-                {folders
-                  .filter((folder) => folder.canOrganize)
-                  .map((folder) => (
-                    <option key={folder.id} value={folder.id}>
-                      {folder.name}
-                    </option>
-                  ))}
-              </select>
-            </label>
-            {error && <Feedback error>{error}</Feedback>}
-            <Button disabled={busy}>Guardar</Button>
-          </form>
+          {!folders.some((folder) => folder.id === item.folderId) ? (
+            <p role="status">{error || 'Cargando datos y carpeta…'}</p>
+          ) : (
+            <form className="documents-form" onSubmit={save}>
+              <InputField
+                name="name"
+                label="Nombre"
+                error={fieldErrors.name}
+                required
+                maxLength={255}
+                defaultValue={item.name}
+              />
+              <InputField
+                name="description"
+                label="Descripción"
+                error={fieldErrors.description}
+                maxLength={2048}
+                defaultValue={item.description}
+              />
+              <InputField
+                name="tags"
+                label="Etiquetas separadas por comas"
+                error={fieldErrors.tags}
+                help="Usa palabras que ayuden a encontrar el documento, como vivienda, electricidad o garantía."
+                defaultValue={item.tags.join(', ')}
+              />
+              <InputField
+                name="documentDate"
+                type="date"
+                label="Fecha documental"
+                error={fieldErrors.documentDate}
+                help="Usa la fecha que figura en el documento, por ejemplo, la de emisión de una factura. Puedes dejarla vacía si no la conoces."
+                defaultValue={item.documentDate ?? ''}
+              />
+              <label>
+                Carpeta{' '}
+                <select
+                  name="folderId"
+                  defaultValue={item.folderId}
+                  key={folders.length}
+                >
+                  {folders
+                    .filter(
+                      (folder) =>
+                        folder.canOrganize || folder.id === item.folderId,
+                    )
+                    .map((folder) => (
+                      <option key={folder.id} value={folder.id}>
+                        {folder.name}
+                      </option>
+                    ))}
+                </select>
+              </label>
+              {error && <Feedback error>{error}</Feedback>}
+              <Button disabled={busy}>Guardar</Button>
+            </form>
+          )}
         </Dialog>
       )}
       {confirm && (

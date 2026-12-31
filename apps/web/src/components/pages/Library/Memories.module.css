@@ -9,10 +9,11 @@
   color: #fff;
   border-radius: 1.35rem;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   align-content: end;
   height: clamp(18rem, 25vw, 31rem);
   font-variant-numeric: tabular-nums;
-  touch-action: pan-y;
+  touch-action: auto;
   margin-bottom: clamp(1rem, 2vw, 2rem);
 }
 .banner[data-strip='false'] {
@@ -97,26 +98,20 @@
   min-height: 44px;
   font-size: 1.25rem;
 }
-.banner button:hover,
-.banner button:focus-visible {
+.banner > fieldset > button:hover,
+.banner > fieldset > button:focus-visible {
   background: #123d32;
   outline: 2px solid #fff;
 }
-.banner button:first-child,
-.banner button:last-child {
-  position: absolute;
-  top: 50%;
-  transform: translateY(-50%);
-  font-size: 2rem;
+.banner > fieldset > button:first-child,
+.banner > fieldset > button:last-child {
+  font-size: 1.55rem;
 }
-.banner button:first-child {
-  left: 1rem;
-}
-.banner button:last-child {
-  right: 1rem;
+.banner fieldset {
+  justify-content: center;
 }
 .banner progress {
-  order: -2;
+  order: 0;
   margin-left: auto;
   max-width: 35%;
   width: 32%;
@@ -125,8 +120,8 @@
   accent-color: white;
 }
 .banner fieldset span {
-  order: -1;
-  margin-right: auto;
+  order: 0;
+  margin-right: 0;
   font-size: 0.95rem;
   font-weight: 650;
   white-space: nowrap;
@@ -140,7 +135,7 @@
   display: flex;
   align-items: center;
   overflow-x: auto;
-  gap: 0.45rem;
+  gap: 8px;
   scrollbar-width: thin;
   padding: 0.45rem 0.8rem;
   background: #081410ba;
@@ -148,14 +143,19 @@
   overscroll-behavior-inline: contain;
 }
 .banner nav.strip button {
+  width: calc(var(--thumb) * 1.5);
+  min-width: 0;
+  min-height: 0;
   overflow: hidden;
   padding: 0;
-  flex: 0 0 calc(var(--thumb) * 1.44);
+  box-sizing: border-box;
+  border: 3px solid transparent;
+  flex: 0 0 calc(var(--thumb) * 1.5);
   height: var(--thumb);
   border-radius: 0.5rem;
   opacity: 0.72;
 }
-.strip button[aria-current='true'] {
+.banner nav.strip button[aria-current='true'] {
   border: 3px solid #95d6b8;
   opacity: 1;
 }
@@ -200,6 +200,9 @@
   padding: 1rem;
 }
 @media (max-width: 767px) {
+  .banner {
+    --thumb: 2.8rem;
+  }
   .banner,
   .banner[data-strip='false'] {
     height: clamp(17rem, 79vw, 29rem);
@@ -221,22 +224,16 @@
     font-size: 0.69rem;
   }
   .banner fieldset {
+    flex-wrap: wrap;
     padding: 0.5rem;
     gap: 0.25rem;
   }
   .banner progress {
+    max-width: 100%;
     width: 0;
     flex: 1;
   }
 
-  .banner[data-strip] fieldset button:first-child {
-    top: 38%;
-    left: 0.35rem;
-  }
-  .banner[data-strip] fieldset button:last-child {
-    top: 38%;
-    right: 0.35rem;
-  }
   .banner:fullscreen,
   .banner[data-expanded='true'] {
     margin: 0;

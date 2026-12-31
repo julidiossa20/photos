@@ -250,10 +250,14 @@ export function Dashboard({
                         {shortDate(bill.due)}
                       </small>
                     </div>
-                    <Amount
-                      value={cents(bill.amount)}
-                      currency={itemCurrency(bill, snapshot.currency)}
-                    />
+                    {bill.amount == null ? (
+                      <small>Importe por confirmar</small>
+                    ) : (
+                      <Amount
+                        value={cents(bill.amount)}
+                        currency={itemCurrency(bill, snapshot.currency)}
+                      />
+                    )}
                   </li>
                 ))}
               </ul>

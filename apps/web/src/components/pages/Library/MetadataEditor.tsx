@@ -27,12 +27,25 @@ export const metadataLabels: Record<string, string> = {
 
 type Mode = 'keep' | 'set' | 'clear';
 
-function EditField({ name, children }: { name: string; children: ReactNode }) {
+function EditField({
+  name,
+  children,
+  current,
+}: {
+  name: string;
+  children: ReactNode;
+  current?: string | null;
+}) {
   const [mode, setMode] = useState<Mode>('keep');
   return (
     <div>
       <label>
         {metadataLabels[name]}
+        {current && (
+          <small style={{ overflowWrap: 'anywhere', whiteSpace: 'pre-wrap' }}>
+            Actual: {current}
+          </small>
+        )}
         <select
           name={`${name}Mode`}
           value={mode}
@@ -76,6 +89,7 @@ function LocationInputs({ item }: { item?: MediaItem }) {
           coordenadas.
         </Feedback>
       )}
+      <input type="hidden" name="altitude" value={location?.altitude ?? ''} />
       <label>
         Latitud
         <input
@@ -120,6 +134,8 @@ export function MetadataEditor({
   item,
   busy,
   blocked = false,
+  currentTags = [],
+  albums = [],
   tagsOnly = false,
   onCancel,
   onSubmit,
@@ -127,6 +143,8 @@ export function MetadataEditor({
   item?: MediaItem;
   busy: boolean;
   blocked?: boolean;
+  currentTags?: MediaTag[];
+  albums?: { id: string; name: string }[];
   tagsOnly?: boolean;
   onCancel(): void;
   onSubmit(draft: MetadataDraft): void;
@@ -162,6 +180,16 @@ export function MetadataEditor({
     const parsedDate = partialCaptureSchema.safeParse(date);
     set('title', title, String(title));
     set('description', description, String(description));
+    if (
+      !restore &&
+      item &&
+      data.get('captureDateMode') === 'set' &&
+      !item.partialCapture &&
+      (item.localTime ?? item.capturedAt)?.slice(0, 10) === date.value &&
+      precision === 'day'
+    ) {
+      data.set('captureDateMode', 'keep');
+    }
     set(
       'captureDate',
       restore ? { precision: 'original' } : date,
@@ -178,7 +206,7 @@ export function MetadataEditor({
       {
         latitude: latitude ? Number(latitude) : Number.NaN,
         longitude: longitude ? Number(longitude) : Number.NaN,
-        altitude: null,
+        altitude: data.get('altitude') ? Number(data.get('altitude')) : null,
       },
       `${latitude}, ${longitude}`,
     );
@@ -233,7 +261,7 @@ export function MetadataEditor({
     <form className={styles.edit} data-metadata-editor onSubmit={submit}>
       {!tagsOnly && (
         <>
-          <EditField name="title">
+          <EditField name="title" current={item?.title}>
             <label>
               Nuevo título
               <input
@@ -248,7 +276,7 @@ export function MetadataEditor({
               <Feedback error>{fieldErrors.title}</Feedback>
             )}
           </EditField>
-          <EditField name="description">
+          <EditField name="description" current={item?.description}>
             <label>
               Nueva descripción
               <textarea
@@ -264,7 +292,14 @@ export function MetadataEditor({
               <Feedback error>{fieldErrors.description}</Feedback>
             )}
           </EditField>
-          <EditField name="captureDate">
+          <EditField
+            name="captureDate"
+            current={
+              item?.partialCapture?.value ??
+              item?.localTime?.replace('T', ' ') ??
+              item?.capturedAt
+            }
+          >
             <FieldHelp
               label="precisión de la fecha"
               text="Si solo recuerdas el año o el mes, elige esa precisión para guardar lo que sabes. Fecha original recupera la fecha del archivo."
@@ -317,7 +352,9 @@ export function MetadataEditor({
                   defaultValue={
                     item?.partialCapture?.precision === precision
                       ? item.partialCapture.value
-                      : undefined
+                      : !item?.partialCapture && precision === 'day'
+                        ? (item?.localTime ?? item?.capturedAt)?.slice(0, 10)
+                        : undefined
                   }
                 />
               </label>
@@ -334,13 +371,26 @@ export function MetadataEditor({
           </EditField>
         </>
       )}
+      {item && (
+        <div>
+          {currentTags.length > 0 && (
+            <p>
+              Etiquetas actuales:{' '}
+              {currentTags.map((tag) => tag.name).join(', ')}
+            </p>
+          )}
+          {albums.length > 0 && (
+            <p>Álbumes: {albums.map((album) => album.name).join(', ')}</p>
+          )}
+        </div>
+      )}
       <label>
         Etiquetas
         <select
           value={tagAction}
           onChange={(event) => {
             setTagAction(event.target.value as typeof tagAction);
-            setSelected([]);
+            setSelected(event.target.value === 'replace' ? currentTags : []);
           }}
         >
           <option value="">Sin cambios</option>

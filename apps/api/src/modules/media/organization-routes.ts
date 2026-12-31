@@ -1,7 +1,6 @@
-import { libraryVisibility } from './timeline.js';
 import {
-  mediaTagInputSchema,
   mediaSearchSchema,
+  mediaTagInputSchema,
   metadataBatchSchema,
   metadataReviewSchema,
   tagRemovalSchema,
@@ -9,9 +8,9 @@ import {
 import type { Router } from 'express';
 import type { DataSource } from 'typeorm';
 import { z } from 'zod';
+import { HttpError } from '../../common/errors.js';
 import { createRateLimiter } from '../../middlewares/rate-limit.js';
 import { parseInput } from '../../middlewares/validation.js';
-import { HttpError } from '../../common/errors.js';
 import { currentUser } from '../auth/session-middleware.js';
 import {
   currentFamily,
@@ -19,17 +18,18 @@ import {
   requireFamilyAdministrator,
 } from '../family/scope.js';
 import type { StorageSettings } from '../storage/volume.js';
-import { findMedia } from './catalog.js';
 import { recordMediaActivity } from './activity.js';
-import { mediaSearchConditions } from './search.js';
-import { mountPresentations } from './presentations.js';
-import { reviewSuggestions } from './review-suggestions.js';
+import { findMedia } from './catalog.js';
 import {
   applyMetadataBatch,
   readMediaOrganization,
   reviewMetadata,
 } from './metadata-batch.js';
+import { mountPresentations } from './presentations.js';
+import { reviewSuggestions } from './review-suggestions.js';
+import { mediaSearchConditions } from './search.js';
 import { deleteTag, listTags, previewTagRemoval, saveTag } from './tags.js';
+import { libraryVisibility } from './timeline.js';
 
 const params = z.strictObject({ id: z.uuid() });
 const empty = z.strictObject({});
@@ -376,7 +376,17 @@ export function mountMediaOrganization(
   });
   router.get('/:id/metadata', async (req, res) => {
     const { id } = parseInput(params, req.params);
-    parseInput(empty, req.query);
-    res.json(await readMediaOrganization(db, libraryOwner(res.locals), id));
+    const { edit } = parseInput(
+      z.strictObject({ edit: z.literal('1').optional() }),
+      req.query,
+    );
+    res.json(
+      await readMediaOrganization(
+        db,
+        libraryOwner(res.locals),
+        id,
+        Boolean(edit),
+      ),
+    );
   });
 }

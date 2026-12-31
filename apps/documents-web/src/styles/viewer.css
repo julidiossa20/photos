@@ -87,3 +87,40 @@
   background: var(--surface);
   padding: var(--space-3);
 }
+
+.document-relations {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+  border-block-start: 1px solid var(--border);
+  padding-block: var(--space-3);
+}
+.document-relations article {
+  display: grid;
+  gap: var(--space-1);
+  margin-block: var(--space-3);
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-secondary);
+}
+.document-relations p {
+  margin: 0;
+  white-space: pre-wrap;
+}
+.document-relations summary {
+  cursor: pointer;
+  padding-block: var(--space-2);
+}
+.document-relations details[open] {
+  display: grid;
+  gap: var(--space-2);
+}
+.documents-form label:has(input[type='checkbox']) {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.documents-form :is(select, textarea, input) {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}

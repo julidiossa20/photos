@@ -307,6 +307,27 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
       await save(false, false).expect(204);
       await reader.agent.get(`${url}/${first.id}`).expect(404);
       await reader.agent.get(`${route}/memories`).expect(200, { ids: [] });
+
+      await unlink(
+        join(storage.root, 'derivatives', admin.id, first.id, 'preview.jpg'),
+      );
+      await admin.agent
+        .get(`${route}/${first.id}/derivatives/thumbnail`)
+        .expect('Content-Type', /image\/jpeg/)
+        .expect(200);
+      await admin.agent
+        .get(`${route}/${first.id}/derivatives/preview`)
+        .expect(404);
+      expect(
+        await db.query('SELECT status FROM processing_jobs WHERE media_id=$1', [
+          first.id,
+        ]),
+      ).toEqual([{ status: 'pending' }]);
+      expect(await processNext(db, storage)).toBe('ready');
+      await admin.agent
+        .get(`${route}/${first.id}/derivatives/preview`)
+        .expect('Content-Type', /image\/jpeg/)
+        .expect(200);
       await admin.agent
         .post(`${route}/suggestions/review`)
         .set(csrf)

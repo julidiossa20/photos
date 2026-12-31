@@ -1,9 +1,16 @@
-import { type ApplicationId, type FormIssue, formIssues } from '@photos/shared';
+import {
+  type ApplicationId,
+  type FormIssue,
+  formIssues,
+  ingredientUnits,
+} from '@photos/shared';
 import type { DataSource, EntityManager } from 'typeorm';
 import type { z } from 'zod';
 import { accountFor, applyMoneyContext } from './finance.js';
+import { expandBills } from './schedules.js';
 
 import { contextualFinance, type Screen, screens } from './schemas.js';
+
 type Scope = {
   owner: string;
   actor: string;
@@ -114,6 +121,27 @@ export function createHomeServices({ db, scope, error }: Options) {
     creating: boolean,
   ) {
     const { owner, actor, authenticated } = scope();
+    if (group === 'bills') {
+      await manager.query(
+        'SELECT pg_advisory_xact_lock(hashtextextended($1,37))',
+        [owner],
+      );
+      if (
+        !creating &&
+        (
+          await manager.query(
+            'SELECT 1 FROM home.bills WHERE owner_id=$1 AND id=$2 AND deleted_at IS NULL AND NOT cancelled AND paid IS NULL FOR UPDATE',
+            [owner, id],
+          )
+        ).length === 0
+      )
+        throw conflict('La factura ya no se puede editar.');
+      if (!change.amount && change.received)
+        throw conflict('Falta el importe real de la factura.');
+      if (change.amount && !change.received)
+        change.received =
+          change.issued ?? new Date().toISOString().slice(0, 10);
+    }
     if (group === 'transfers' || group === 'debt_payments') throw missing();
     if (contextualFinance.includes(group)) {
       const [previous] = creating
@@ -246,16 +274,69 @@ export function createHomeServices({ db, scope, error }: Options) {
     }
     if ((group === 'bills' || group === 'movements') && !creating) {
       const [current] = await manager.query(
-        `SELECT ${group === 'bills' ? 'paid IS NOT NULL AS locked' : '(bill_id IS NOT NULL OR debt_payment_id IS NOT NULL) AS locked'} FROM home.${group} WHERE owner_id=$1 AND id=$2 AND deleted_at IS NULL`,
+        `SELECT ${group === 'bills' ? 'paid IS NOT NULL OR cancelled AS locked, due::text AS previous_due' : '(bill_id IS NOT NULL OR debt_payment_id IS NOT NULL) AS locked'} FROM home.${group} WHERE owner_id=$1 AND id=$2 AND deleted_at IS NULL FOR UPDATE`,
         [owner, id],
       );
+      if (
+        group === 'bills' &&
+        current?.previous_due !== change.due &&
+        change.due
+      )
+        change.repeat_day = Number(String(change.due).slice(-2));
       if (current?.locked)
         throw conflict(
           'Este registro corresponde a un pago. Corrígelo desde el registro original.',
         );
     }
+    if (
+      group === 'shopping_items' &&
+      change.unit &&
+      !ingredientUnits.some((unit) => unit === change.unit)
+    ) {
+      if (creating) throw conflict('Selecciona una unidad de la lista.');
+      const [legacy] = await manager.query(
+        'SELECT unit FROM home.shopping_items WHERE owner_id=$1 AND id=$2 AND deleted_at IS NULL',
+        [owner, id],
+      );
+      if (legacy?.unit !== change.unit)
+        throw conflict('Selecciona una unidad de la lista.');
+    }
     if (group === 'bills') {
-      if (creating) change.series_id = id;
+      if (creating) {
+        change.scheduled_due = change.due;
+        if (change.amount_type === 'fixed' && !change.expected_amount)
+          change.expected_amount = change.amount;
+        if (
+          change.amount_type === 'fixed' &&
+          change.recurrence &&
+          !change.expected_amount
+        )
+          throw conflict(
+            'Introduce un importe habitual o utiliza la opción variable.',
+          );
+        if (change.recurrence)
+          change.schedule = {
+            name: change.name,
+            provider: change.provider,
+            currency: change.currency,
+            country: change.country,
+            category_id: change.category_id ?? null,
+            frequency: change.recurrence,
+            anchor: change.due,
+            reference: Number(String(change.due).slice(-2)),
+            type: change.amount_type,
+            estimate: change.expected_amount,
+            notes: change.notes,
+            reminder: change.reminder_days,
+            state: 'active',
+          };
+      } else {
+        change.customized = true;
+        delete change.recurrence;
+      }
+    }
+    if (group === 'bills' && creating) {
+      change.series_id = id;
       change.repeat_day = Number(String(change.due).slice(-2));
     }
     if (creating && (group === 'movements' || group === 'contributions')) {
@@ -278,6 +359,8 @@ export function createHomeServices({ db, scope, error }: Options) {
       if (creating) throw conflict('Ya existe un registro equivalente.');
       throw missing();
     }
+    if (group === 'bills' && creating && change.recurrence)
+      await expandBills(manager, owner, id);
     if (recipeImage !== undefined)
       await manager.query(
         `INSERT INTO home.recipe_images(owner_id,recipe_id,image) VALUES($1,$2,$3)

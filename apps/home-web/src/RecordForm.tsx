@@ -1,12 +1,5 @@
-import {
-  readRecordPayload,
-  recordFieldErrors,
-} from './components/views/recordPayload';
-import { IngredientEditor } from './components/pages/recipes/IngredientEditor';
-import { ServingsPreview } from './components/pages/recipes/ServingsPreview';
-import type { Ingredient } from './components/pages/recipes/ingredients';
 import type { ApplicationId } from '@photos/shared';
-import { homeCountryFor } from '@photos/shared';
+import { homeCountryFor, nextBillDates } from '@photos/shared';
 import { Button } from '@photos/ui/Button';
 import { Feedback } from '@photos/ui/Feedback';
 import { revealField } from '@photos/ui/formFeedback';
@@ -14,18 +7,26 @@ import { InputField } from '@photos/ui/InputField';
 import { SelectField } from '@photos/ui/SelectField';
 import { type FormEvent, useState } from 'react';
 import { api, type Data, decimal, type Item, message, today } from './client';
-import { AccountField } from './Finance';
-
+import { IngredientEditor } from './components/pages/recipes/IngredientEditor';
+import type { Ingredient } from './components/pages/recipes/ingredients';
+import { ServingsPreview } from './components/pages/recipes/ServingsPreview';
+import { LinkField } from './components/views/ReferenceField';
 import {
   type Field,
-  type Group,
   fieldHelp,
   fields,
-} from './components/views/recordFields';
-import { LinkField } from './components/views/ReferenceField';
-export {
   type Group,
+  storeSections,
+} from './components/views/recordFields';
+import {
+  readRecordPayload,
+  recordFieldErrors,
+} from './components/views/recordPayload';
+import { AccountField } from './Finance';
+
+export {
   fields,
+  type Group,
   labels,
   mealSlots,
 } from './components/views/recordFields';
@@ -69,6 +70,24 @@ export function RecordForm({
     String(item?.servings ?? 4),
   );
   const [previewServings, setPreviewServings] = useState('2');
+  const [due, setDue] = useState(String(item?.due ?? today()));
+  const [fixed, setFixed] = useState(item?.amount_type === 'fixed');
+  const [received, setReceived] = useState(
+    Boolean(
+      item?.markReceived ||
+        item?.amount ||
+        item?.received ||
+        item?.issued ||
+        item?.document_id ||
+        item?.period,
+    ),
+  );
+  const [months, setMonths] = useState(Number(item?.recurrence ?? 0));
+  const dates = nextBillDates(
+    due,
+    months,
+    due === item?.due ? Number(item.repeat_day) : undefined,
+  );
   const [dirty, setDirty] = useState(false);
   const [selectedCurrency, setCurrency] = useState(
     String(item?.currency ?? currency),
@@ -103,8 +122,25 @@ export function RecordForm({
     }
   }
   function renderField(spec: Field) {
+    if (group === 'bills') {
+      if (spec.key === 'recurrence' && item?.id) return null;
+      if (
+        ['amount', 'received', 'issued', 'period', 'document_id'].includes(
+          spec.key,
+        ) &&
+        !received
+      )
+        return null;
+    }
+
     const value =
       item?.[spec.key] ??
+      (group === 'bills' && spec.key === 'amount' && fixed
+        ? item?.expected_amount
+        : undefined) ??
+      (group === 'bills' && spec.key === 'received' && received && !item?.amount
+        ? today()
+        : undefined) ??
       (spec.key === 'currency'
         ? currency
         : spec.key === 'country'
@@ -158,6 +194,62 @@ export function RecordForm({
           }}
         />
       );
+    if (spec.key === 'method')
+      return (
+        <label key={spec.key}>
+          {spec.label}
+          <input
+            name="method"
+            maxLength={160}
+            list="payment-methods"
+            defaultValue={String(value ?? '')}
+          />
+          <datalist id="payment-methods">
+            {Array.from(
+              new Set([
+                'Efectivo',
+                'Tarjeta',
+                'Transferencia',
+                'Domiciliación',
+                ...data.movements
+                  .map((entry) => String(entry.method ?? ''))
+                  .filter(Boolean),
+              ]),
+              (method) => (
+                <option key={method} value={method} />
+              ),
+            )}
+          </datalist>
+        </label>
+      );
+    if (group === 'shopping_items' && spec.key === 'category') {
+      const sections = new Set([
+        ...storeSections,
+        ...data.shopping_items
+          .map((row) => String(row.category ?? ''))
+          .filter(Boolean),
+      ]);
+      return (
+        <label key={spec.key}>
+          Sección
+          <input
+            name="category"
+            list="shopping-sections"
+            defaultValue={String(value ?? '')}
+            maxLength={160}
+          />
+          <datalist id="shopping-sections">
+            {Array.from(sections, (section) => (
+              <option key={section} value={section} />
+            ))}
+          </datalist>
+          <small>
+            Elige una sección o escribe una nueva, por ejemplo, Productos
+            locales.
+          </small>
+        </label>
+      );
+    }
     if (spec.type === 'notes')
       return (
         <label key={spec.key}>
@@ -186,6 +278,12 @@ export function RecordForm({
         : spec.group
           ? data[spec.group].map((row) => [row.id, recordName(row)])
           : [];
+      if (
+        spec.key === 'unit' &&
+        value &&
+        !Object.hasOwn(spec.choices ?? {}, String(value))
+      )
+        options.push([String(value), `${String(value)} (anterior)`]);
       const initial = spec.key === 'recurrence' ? '' : options[0]?.[0];
       return (
         <SelectField
@@ -231,7 +329,15 @@ export function RecordForm({
           }
           defaultValue={String(value ?? (spec.optional ? '' : (initial ?? '')))}
         >
-          {spec.optional && <option value="">Ninguna</option>}
+          {spec.optional && (
+            <option value="">
+              {spec.key === 'unit'
+                ? 'Sin unidad'
+                : spec.key === 'recurrence'
+                  ? 'Sin repetición'
+                  : 'Ninguna'}
+            </option>
+          )}
           {options.map(([id, text]) => (
             <option key={id} value={id}>
               {text}
@@ -260,18 +366,29 @@ export function RecordForm({
       <InputField
         key={spec.key}
         name={spec.key}
-        label={spec.label}
+        label={
+          group === 'bills' && spec.key === 'expected_amount' && fixed
+            ? 'Importe habitual'
+            : group === 'bills' && spec.key === 'due' && months && !item?.id
+              ? 'Primer vencimiento'
+              : spec.label
+        }
         help={fieldHelp[spec.key]}
         error={fieldErrors[spec.key]}
         type={type}
-        required={!spec.optional}
+        required={
+          !spec.optional ||
+          (group === 'bills' && spec.key === 'amount' && received)
+        }
         min={spec.key === 'servings' ? 1 : type === 'number' ? 0 : undefined}
         max={
-          spec.key === 'servings'
-            ? 1000
-            : spec.key === 'minutes'
-              ? 1440
-              : undefined
+          spec.key === 'reminder_days'
+            ? 365
+            : spec.key === 'servings'
+              ? 1000
+              : spec.key === 'minutes'
+                ? 1440
+                : undefined
         }
         inputMode={
           ['amount', 'opening', 'quantity'].includes(spec.type ?? '')
@@ -308,6 +425,24 @@ export function RecordForm({
           )
         )
           setDirty(true);
+        if (
+          group === 'bills' &&
+          event.target instanceof HTMLSelectElement &&
+          event.target.name === 'amount_type'
+        )
+          setFixed(event.target.value === 'fixed');
+        if (
+          group === 'bills' &&
+          event.target instanceof HTMLInputElement &&
+          event.target.name === 'due'
+        )
+          setDue(event.target.value);
+        if (
+          group === 'bills' &&
+          event.target instanceof HTMLSelectElement &&
+          event.target.name === 'recurrence'
+        )
+          setMonths(Number(event.target.value));
       }}
       onInvalid={(event) => {
         if (event.target instanceof HTMLElement)
@@ -320,7 +455,54 @@ export function RecordForm({
       }}
       onSubmit={(event) => void submit(event)}
     >
-      {group === 'recipes' ? (
+      {group === 'bills' ? (
+        <>
+          {item?.id && (
+            <p>
+              Estos cambios solo afectan a esta factura. Para otros periodos
+              abre la programación.
+            </p>
+          )}
+          {fields.bills
+            .filter(
+              (spec) =>
+                ![
+                  'amount',
+                  'issued',
+                  'received',
+                  'document_id',
+                  'period',
+                  'notes',
+                ].includes(spec.key),
+            )
+            .map(renderField)}
+          <label className="home-check">
+            <input
+              type="checkbox"
+              checked={received}
+              name="billReceived"
+              onChange={(event) => setReceived(event.target.checked)}
+            />{' '}
+            Ya recibí la factura
+          </label>
+          {received && (
+            <div className="home-fields" key="received-bill">
+              {fields.bills
+                .filter((spec) =>
+                  [
+                    'amount',
+                    'issued',
+                    'received',
+                    'period',
+                    'document_id',
+                  ].includes(spec.key),
+                )
+                .map(renderField)}
+            </div>
+          )}
+          {fields.bills.filter((spec) => spec.key === 'notes').map(renderField)}
+        </>
+      ) : group === 'recipes' ? (
         <>
           {fields.recipes
             .filter(({ key }) => recipeBasics.includes(key))
@@ -423,6 +605,9 @@ export function RecordForm({
         </>
       ) : (
         fields[group].map(renderField)
+      )}
+      {group === 'bills' && !item?.id && dates.length > 0 && (
+        <p role="status">Próximos vencimientos al pagar: {dates.join(' · ')}</p>
       )}
       {error && <Feedback error>{error}</Feedback>}
       <div className="home-form-save">

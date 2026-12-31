@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { api } from '../../../services/api';
 
 type Resource = { url: string; image: HTMLImageElement };
@@ -6,11 +6,16 @@ type Props = {
   id: string;
   next: string | undefined;
   special: string | undefined;
+  onResult?(id: string, ok: boolean): void;
   playing: boolean;
 };
-export function SlideImage({ id, next, special, playing }: Props) {
+export function SlideImage({ id, next, special, playing, onResult }: Props) {
+  const report = useEffectEvent((key: string, ok: boolean) =>
+    onResult?.(key, ok),
+  );
+  const [ready, setReady] = useState('');
   const [visible, setVisible] = useState<string>();
-  const [failed, setFailed] = useState(false);
+  const [failure, setFailure] = useState<string>();
   const cache = useRef(new Map<string, Resource>());
   useEffect(() => {
     const entries = cache.current;
@@ -23,13 +28,18 @@ export function SlideImage({ id, next, special, playing }: Props) {
     const request = new AbortController();
     const signal = request.signal;
     const entries = cache.current;
-    async function decode(candidate: string) {
+    async function decode(
+      candidate: string,
+      size: 'preview' | 'thumbnail' = 'preview',
+    ) {
       const known = entries.get(candidate);
       if (known) return known;
       const blob = special
-        ? await api.memoryImage(special, candidate, signal)
-        : await api.getDerivative(candidate, 'preview', signal);
+        ? await api.memoryImage(special, candidate, signal, size)
+        : await api.getDerivative(candidate, size, signal);
       signal.throwIfAborted();
+      if (blob.type && !blob.type.startsWith('image/'))
+        throw new Error('Tipo de imagen inesperado');
       const url = URL.createObjectURL(blob);
       const image = new Image();
       image.src = url;
@@ -45,11 +55,31 @@ export function SlideImage({ id, next, special, playing }: Props) {
       }
     }
     async function load() {
+      setFailure(undefined);
       try {
-        const active = await decode(id);
+        const active = await decode(id).catch(async (error) => {
+          signal.throwIfAborted();
+          const status = (error as { status?: number } | null)?.status;
+          if (status === 401 || status === 403) throw error;
+          if (!status || status >= 500 || status === 429) {
+            await new Promise((resolve) => setTimeout(resolve, 450));
+            signal.throwIfAborted();
+            try {
+              return await decode(id);
+            } catch (retryError) {
+              signal.throwIfAborted();
+              const retryStatus = (retryError as { status?: number } | null)
+                ?.status;
+              if (retryStatus === 401 || retryStatus === 403) throw retryError;
+            }
+          }
+          return decode(id, 'thumbnail');
+        });
         if (signal.aborted) return;
         setVisible(active.url);
-        setFailed(false);
+        setReady(id);
+        report(id, true);
+        setFailure(undefined);
         for (const [key, asset] of entries) {
           if (key !== id && key !== next) {
             entries.delete(key);
@@ -59,13 +89,16 @@ export function SlideImage({ id, next, special, playing }: Props) {
         if (playing && next && next !== id)
           await decode(next).catch(() => undefined);
       } catch {
-        if (!signal.aborted) setFailed(true);
+        if (!signal.aborted) {
+          setFailure(id);
+          report(id, false);
+        }
       }
     }
     void load();
     return () => request.abort();
   }, [id, special, next, playing]);
-  if (failed)
+  if (failure === id)
     return (
       <p role="status">
         No se pudo cargar el recuerdo. Avanza a la siguiente foto.
@@ -73,6 +106,7 @@ export function SlideImage({ id, next, special, playing }: Props) {
     );
   return visible ? (
     <>
+      {ready !== id && <span role="status">Cargando…</span>}
       <img className="backdrop" src={visible} alt="" aria-hidden="true" />
       <img
         key={visible}

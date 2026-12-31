@@ -628,6 +628,138 @@ it.skipIf(!url)(
         .set(headers)
         .send({ application: 'documents', enabled: true })
         .expect(204);
+      for (const months of [2, 3, 4, 6, 12]) {
+        const original = (
+          await admin.agent
+            .post(`${home}/bills`)
+            .set(headers)
+            .send({
+              name: `Prueba periódica ${months}`,
+              amount: '550',
+              amount_type: 'fixed',
+              expected_amount: '550',
+              due: '2026-12-31',
+              recurrence: months,
+            })
+            .expect(201)
+        ).body.id;
+        let current = original;
+        for (const targetDate of months === 2
+          ? ['2027-02-28', '2027-04-30', '2027-06-30', '2027-08-31']
+          : [
+              (
+                {
+                  3: '2027-03-31',
+                  4: '2027-04-30',
+                  6: '2027-06-30',
+                  12: '2027-12-31',
+                } as Record<number, string>
+              )[months],
+            ]) {
+          if (current !== original) {
+            const [instance] = await db.query(
+              'SELECT name, due::text AS due,recurrence FROM home.bills WHERE id=$1',
+              [current],
+            );
+            await admin.agent
+              .patch(`${home}/bills/${current}`)
+              .set(headers)
+              .send({
+                name: instance.name,
+                due: instance.due,
+                amount: '550',
+                received: instance.due,
+                recurrence: months,
+              })
+              .expect(204);
+          }
+          await admin.agent
+            .post(`${home}/bills/${current}/pay`)
+            .set(headers)
+            .send({ day: '2026-12-31', method: 'Prueba' })
+            .expect(204);
+          const generated = await db.query(
+            'SELECT id,due::text AS due,repeat_day,paid,amount::text AS amount,expected_amount::text AS expected_amount FROM home.bills WHERE generated_from=$1 AND deleted_at IS NULL',
+            [current],
+          );
+          expect(generated).toMatchObject([
+            {
+              due: targetDate,
+              repeat_day: 31,
+              paid: null,
+              amount: null,
+              expected_amount: '550',
+            },
+          ]);
+          current = generated[0].id;
+        }
+      }
+      const planned = await createHome('bills', {
+        name: 'Gas de prueba',
+        due: '2028-01-31',
+        recurrence: 1,
+        expected_amount: '3200',
+        reminder_days: 4,
+      });
+      const billPath = `${home}/bills/${planned}`;
+      const history = async () =>
+        (await admin.agent.get(`${billPath}/history`).expect(200)).body;
+      const series = await history();
+      expect(
+        series.filter((row: { due: string }) => row.due === '2028-02-29'),
+      ).toMatchObject([
+        { amount: null, expected_amount: '3200', paid: null, received: null },
+      ]);
+      expect(series).toHaveLength(13);
+      await admin.agent
+        .get(home)
+        .query({ view: 'bills', month: '2028-02-01', billState: 'scheduled' })
+        .expect(200);
+      expect(await history()).toEqual(series);
+      await admin.agent
+        .post(`${billPath}/pay`)
+        .set(headers)
+        .send({ day: '2028-01-31' })
+        .expect(409);
+      const schedule = {
+        name: 'Gas natural',
+        provider: 'Proveedor de prueba',
+        anchor: '2028-02-29',
+        type: 'fixed',
+        frequency: 2,
+        estimate: '4100',
+        reminder: 3,
+        notes: 'Revisión',
+      };
+      const scheduleChange = (state: string) =>
+        admin.agent
+          .post(`${billPath}/schedule`)
+          .set(headers)
+          .send({ ...schedule, state });
+      await scheduleChange('paused').expect(204);
+      expect(
+        (await history()).filter(
+          (row: { due: string }) => row.due > '2028-01-31',
+        ),
+      ).toHaveLength(0);
+      await scheduleChange('active').expect(204);
+      const periods = await history();
+      expect(
+        periods.find((row: { due: string }) => row.due === '2028-02-29'),
+      ).toMatchObject({
+        amount: null,
+        expected_amount: '4100',
+        amount_type: 'fixed',
+      });
+      await admin.agent
+        .post(`${billPath}/cancel`)
+        .set(headers)
+        .send({})
+        .expect(204);
+      await scheduleChange('ended').expect(204);
+      expect(
+        (await history()).find((row: { id: string }) => row.id === planned),
+      ).toMatchObject({ cancelled: true });
       const rootId: string = (
         await admin.agent
           .post(`${documents}/folders`)
@@ -721,6 +853,73 @@ it.skipIf(!url)(
           Buffer.from('Otro contenido'),
         ).expect(201)
       ).body.id;
+      const restrictedFolder = (
+        await admin.agent
+          .post(`${documents}/folders`)
+          .set(headers)
+          .send({ name: 'Solo administración' })
+          .expect(201)
+      ).body.id;
+      const outside = (
+        await upload(
+          admin.agent,
+          'externo.txt',
+          bytes,
+          randomUUID(),
+          restrictedFolder,
+        ).expect(201)
+      ).body.id;
+      await member.agent.get(`${documents}/${outside}`).expect(404);
+      const links = `${documents}/${document}/links`;
+      const reverse = `${documents}/${second}/links`;
+      const add = {
+        action: 'add',
+        target: second,
+        kind: 'annex',
+        note: 'Ejemplo de prueba',
+      };
+      await admin.agent
+        .post(links)
+        .set(headers)
+        .send({ ...add, target: document })
+        .expect(422);
+      await admin.agent.post(links).set(headers).send(add).expect(204);
+      await admin.agent
+        .post(links)
+        .set(headers)
+        .send({ ...add, target: outside })
+        .expect(204);
+
+      await admin.agent
+        .post(reverse)
+        .set(headers)
+        .send({ ...add, target: document })
+        .expect(409);
+      expect((await admin.agent.get(reverse).expect(200)).body).toMatchObject([
+        { id: document, note: add.note },
+      ]);
+      await admin.agent
+        .post(reverse)
+        .set(headers)
+        .send({ ...add, target: document, action: 'edit', note: 'Revisado' })
+        .expect(204);
+      expect((await member.agent.get(links).expect(200)).body).toHaveLength(1);
+      expect((await member.agent.get(links).expect(200)).body).toMatchObject([
+        { id: second, note: 'Revisado', editable: false },
+      ]);
+      await member.agent
+        .post(links)
+        .set(headers)
+        .send({ action: 'remove', target: second })
+        .expect(403);
+      await admin.agent
+        .post(links)
+        .set(headers)
+        .send({ action: 'remove', target: second })
+        .expect(204);
+      expect((await admin.agent.get(reverse).expect(200)).body).toEqual([]);
+      await admin.agent.get(reverse.slice(0, -6)).expect(200);
+
       await admin.agent
         .patch(`${prefix}/auth/applications/accounts/${member.id}`)
         .set(headers)
@@ -757,6 +956,12 @@ it.skipIf(!url)(
           ?.document_id;
       expect(await related(admin.agent)).toBe(document);
       expect(await related(member.agent)).toBeNull();
+      await member.agent.get(links).expect(404);
+      await admin.agent
+        .post(links)
+        .set(headers)
+        .send({ action: 'remove', target: outside })
+        .expect(204);
       await setAccess('view');
       expect(await related(member.agent)).toBe(document);
       expect(second).not.toBe(document);
@@ -986,6 +1191,7 @@ it.skipIf(!url)(
       const [{ id: owner }] = await db.query(
         'SELECT id FROM libraries WHERE personal_owner IS NULL',
       );
+      await admin.agent.post(links).set(headers).send(add).expect(204);
       const backup = await mkdtemp(join(tmpdir(), 'photos-ecosystem-'));
       try {
         const portable = join(backup, 'family');
@@ -1032,6 +1238,12 @@ it.skipIf(!url)(
           await mkdir(restored.root);
           await initializeVolume(restored);
           await restoreLibrary(destination.db, restored, library, portable);
+          expect(
+            await destination.db.query(
+              'SELECT note FROM public.document_links WHERE first_id=$1 OR second_id=$1',
+              [document],
+            ),
+          ).toEqual([{ note: add.note }]);
           expect(
             await destination.db.query(
               'SELECT image FROM home.recipe_images WHERE recipe_id=$1',

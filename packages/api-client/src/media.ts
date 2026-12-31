@@ -1,4 +1,3 @@
-import type { Presentation, Playback } from '@photos/shared';
 import type {
   FileIntegrity,
   MediaCursor,
@@ -20,6 +19,8 @@ import type {
   PhotoGroupInput,
   PhotoGroupPage,
   PhotoMatches,
+  Playback,
+  Presentation,
   ReviewResult,
   ReviewSummary,
   ReviewUpdate,
@@ -259,6 +260,12 @@ export function mediaClient({
           folders: { id: string; name: string; level: 'view' | 'organize' }[];
         }[]
       >(`/media/${encodeURIComponent(id)}/access`, {}, signal),
+    editingTags: (id: string, signal: AbortSignal) =>
+      authenticated<{ tags: Omit<MediaTag, 'count'>[] }>(
+        `/media/${encodeURIComponent(id)}/metadata?edit=1`,
+        {},
+        signal,
+      ),
     mediaOrganization: (id: string, signal?: AbortSignal) =>
       authenticated<MediaOrganization>(
         `/media/${encodeURIComponent(id)}/metadata`,

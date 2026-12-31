@@ -1,0 +1,38 @@
+.bill-series {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-3);
+  overflow-wrap: anywhere;
+}
+.bill-series :is(summary, p) {
+  margin: 0;
+  padding-block: var(--space-2);
+}
+.bill-series summary {
+  cursor: pointer;
+  font-weight: 650;
+}
+.bill-series article {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  border-block-start: 1px solid var(--border);
+  padding-block: var(--space-2);
+}
+.bill-series article strong {
+  flex: 1 1 11rem;
+}
+.bill-series fieldset {
+  margin: 0;
+  border: 0;
+  padding: 0;
+  min-inline-size: 0;
+}
+.bill-series [hidden] {
+  display: none;
+}
+.bill-series input {
+  min-width: 0;
+  max-width: 100%;
+}

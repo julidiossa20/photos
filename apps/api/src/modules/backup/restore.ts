@@ -36,6 +36,7 @@ const tables = {
   document: 'documents',
   document_favorite: 'document_favorites',
   document_removal: 'document_removals',
+  document_link: 'document_links',
   document_history: 'document_history',
   document_folder_retirement: 'document_folder_retirements',
   home_category: 'home.categories',
@@ -58,6 +59,7 @@ const ownerless = new Set([
   'document_processing',
   'document_favorite',
   'document_removal',
+  'document_link',
   'document_history',
 ]);
 
@@ -424,6 +426,17 @@ export async function restoreLibrary(
               `INSERT INTO application_access(user_id,application,enabled) VALUES($1,$2,$3)
                 ON CONFLICT DO NOTHING`,
               [row.user_id, row.application, row.enabled],
+            );
+            break;
+          }
+          case 'document_link': {
+            const { kind, relation, ...fields } = row;
+            await insert(
+              manager,
+              owner,
+              tables[kind],
+              { ...fields, kind: relation },
+              kind,
             );
             break;
           }

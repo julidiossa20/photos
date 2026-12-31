@@ -3,8 +3,8 @@ import {
   type Presentation,
   presentationSchema,
 } from '@photos/shared';
-import type { DataSource } from 'typeorm';
 import type { Router } from 'express';
+import type { DataSource } from 'typeorm';
 import { z } from 'zod';
 import { HttpError } from '../../common/errors.js';
 import { parseInput } from '../../middlewares/validation.js';
@@ -15,8 +15,8 @@ import {
 } from '../family/scope.js';
 import type { StorageSettings } from '../storage/volume.js';
 import { sendDerivative } from './delivery.js';
-import { libraryVisibility } from './timeline.js';
 import { mediaSearchConditions } from './search.js';
+import { libraryVisibility } from './timeline.js';
 
 function localMinute(now: Date, zone: string) {
   const parts = new Intl.DateTimeFormat('sv-SE', {
@@ -281,6 +281,6 @@ export function mountPresentations(
       new HttpError(404, 'MEMORY_UNAVAILABLE', 'Recuerdo no disponible.');
     if (active.special !== show || !active.ids.includes(id))
       throw unavailable();
-    await sendDerivative(req, res, storage, owner, id, size, unavailable);
+    await sendDerivative(req, res, storage, owner, id, size, unavailable, db);
   });
 }

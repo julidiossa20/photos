@@ -1,16 +1,14 @@
+import type { ApplicationId } from '@photos/shared';
 import { Button } from '@photos/ui/Button';
-import { CheckboxField } from '@photos/ui/CheckboxField';
 import { ConfirmDialog } from '@photos/ui/ConfirmDialog';
 import { Dialog } from '@photos/ui/Dialog';
 import { Feedback } from '@photos/ui/Feedback';
 import { api, type Item, json, message, type Snapshot } from '../../client';
 import { TransferForm } from '../../Finance';
 import { type Group, RecordForm } from '../../RecordForm';
-
-import type { ApplicationId } from '@photos/shared';
 import { ActionForm } from './ActionForm';
-import { History } from './RecordHistory';
 import type { DialogState } from './dialogState';
+import { History } from './RecordHistory';
 
 export function RecordDialogs({
   dialog,
@@ -129,9 +127,7 @@ export function RecordDialogs({
                 className="home-fields"
                 onSubmit={(event) => {
                   event.preventDefault();
-                  const keepNext = new FormData(event.currentTarget).has(
-                    'keepNext',
-                  );
+                  const keepNext = true;
                   if (locked) return;
                   setLocked(true);
                   setError('');
@@ -144,9 +140,11 @@ export function RecordDialogs({
                       (result) => {
                         changed();
                         setNotice(
-                          result.next === 'kept'
-                            ? 'Pago corregido y siguiente factura conservada.'
-                            : 'Pago corregido. El gasto se anuló.',
+                          dialog.item.external_payment
+                            ? 'Pago desvinculado. Se conservó el movimiento.'
+                            : result.next === 'kept'
+                              ? 'Pago corregido y siguiente factura conservada.'
+                              : 'Pago corregido. El gasto se anuló.',
                         );
                       },
                       (failure) => setError(message(failure)),
@@ -155,13 +153,13 @@ export function RecordDialogs({
                 }}
               >
                 <p>
-                  La factura volverá a estar pendiente y el gasto asociado se
-                  anulará. El historial conservará ambos registros.
+                  {dialog.item.external_payment
+                    ? 'Se desvinculará el gasto existente y se conservará en la cuenta.'
+                    : 'Se anulará el gasto creado con el pago.'}{' '}
+                  La factura volverá a estar pendiente y se conservarán los
+                  siguientes vencimientos.
                 </p>
-                <CheckboxField
-                  label="Conservar la factura recurrente siguiente"
-                  name="keepNext"
-                />
+
                 {error && <Feedback error>{error}</Feedback>}
                 <Button disabled={locked} variant="danger">
                   Confirmar corrección
@@ -183,6 +181,7 @@ export function RecordDialogs({
                         ? {
                             ...values,
                             account_id: values.account_id || null,
+                            movement_id: values.movement_id || null,
                           }
                         : values,
                     ),

@@ -1,6 +1,28 @@
-import { homeCurrencies } from '@photos/shared';
+import {
+  billFrequencies,
+  homeCurrencies,
+  ingredientUnits,
+} from '@photos/shared';
 import { countryNames } from '../../client';
 
+const unitNames: Record<string, string> = {
+  g: 'Gramos (g)',
+  kg: 'Kilogramos (kg)',
+  ml: 'Mililitros (ml)',
+  l: 'Litros (l)',
+};
+export const storeSections = [
+  'Frutas y verduras',
+  'Carnes y pescados',
+  'Huevos y lácteos',
+  'Despensa',
+  'Panadería',
+  'Bebidas',
+  'Congelados',
+  'Limpieza',
+  'Higiene personal',
+  'Otros',
+];
 type FieldType =
   | 'text'
   | 'notes'
@@ -138,7 +160,17 @@ export const fields: Record<Group, Field[]> = {
     relation('list_id', 'Lista', 'shopping_lists'),
     field('name', 'Producto'),
     field('quantity', 'Cantidad', 'quantity', true),
-    field('unit', 'Unidad', 'text', true),
+    choice(
+      'unit',
+      'Unidad',
+      Object.fromEntries(
+        ingredientUnits.map((unit) => [
+          unit,
+          unitNames[unit] ?? unit.charAt(0).toUpperCase() + unit.slice(1),
+        ]),
+      ),
+      true,
+    ),
     field('category', 'Sección', 'text', true),
     field('bought', 'Comprado', 'check'),
   ],
@@ -159,17 +191,19 @@ export const fields: Record<Group, Field[]> = {
     field('name', 'Nombre'),
     field('provider', 'Proveedor', 'text', true),
     category(),
-    amount(),
+    choice('amount_type', 'Tipo de importe', {
+      variable: 'Variable',
+      fixed: 'Fijo',
+    }),
+    field('expected_amount', 'Estimación para previsiones', 'amount', true),
+    field('amount', 'Importe real facturado', 'amount', true),
+    field('received', 'Fecha de recepción', 'date', true),
+    field('reminder_days', 'Aviso previo (días)', 'number', true),
     ...context,
-    field('period', 'Periodo', 'text', true),
+    field('period', 'Periodo facturado', 'text', true),
     field('issued', 'Emisión', 'date', true),
     field('due', 'Vencimiento', 'date'),
-    choice(
-      'recurrence',
-      'Repetición',
-      { '1': 'Mensual', '3': 'Trimestral', '12': 'Anual' },
-      true,
-    ),
+    choice('recurrence', 'Repetición', billFrequencies, true),
     notes(),
     docs(),
   ],
@@ -233,6 +267,8 @@ export const fields: Record<Group, Field[]> = {
 };
 
 export const fieldHelp: Record<string, string> = {
+  unit: 'Por ejemplo, usa 0,5 kg o 500 g. Solo se suman medidas compatibles.',
+  due: 'Fecha límite para pagar. El periodo facturado puede ser diferente.',
   country:
     'Elige el país al que corresponde la operación para encontrarla luego con el filtro.',
   currency:
@@ -247,6 +283,12 @@ export const fieldHelp: Record<string, string> = {
     'Elige una receta guardada en Home. Sus ingredientes se pueden añadir a la lista de compras desde el menú.',
   category_id:
     'Elige una categoría creada en Gastos e ingresos para agrupar operaciones del mismo tipo.',
+  method: 'Selecciona el medio utilizado para el pago.',
+  expected_amount:
+    'Solo sirve para prever gastos. El pago requiere confirmar el importe real.',
+  amount_type:
+    'En el importe fijo se propone la misma cantidad cada vez. En el variable puedes dejarla sin definir.',
+  reminder_days: 'Entre 0 y 365 días. Verás el aviso al consultar Home.',
   recurrence:
     'Al registrar el pago, Home crea el próximo vencimiento según la frecuencia elegida.',
   opening_balance:

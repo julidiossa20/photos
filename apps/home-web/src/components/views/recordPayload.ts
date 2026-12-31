@@ -2,9 +2,9 @@ import { ApiError } from '@photos/api-client';
 import { ingredientQuantity } from '@photos/shared';
 import { FieldError } from '@photos/ui/formFeedback';
 import { message, minorUnits } from '../../client';
+import { prepareRecipeImage } from '../../RecipeImage';
 import type { IngredientDraft } from '../pages/recipes/ingredients';
 import { fields, type Group } from './recordFields';
-import { prepareRecipeImage } from '../../RecipeImage';
 export async function readRecordPayload(
   form: FormData,
   group: Group,
@@ -81,6 +81,13 @@ export async function readRecordPayload(
       typeof change.picture_id === 'string'
     )
       change.image = null;
+  }
+  if (group === 'bills' && !form.has('billReceived')) {
+    change.amount = null;
+    change.received = null;
+    change.issued = null;
+    change.period = '';
+    if (form.has('previous-document')) change.document_id = null;
   }
   return change;
 }

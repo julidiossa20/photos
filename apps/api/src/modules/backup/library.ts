@@ -139,6 +139,12 @@ const householdRows = [
       ORDER BY request.document_id, request.user_id`,
   ],
   [
+    'document_link',
+    `SELECT link.first_id,link.second_id,link.kind AS relation,link.note FROM public.document_links link
+      JOIN public.documents a ON a.id=link.first_id AND a.owner_id=$1
+      JOIN public.documents b ON b.id=link.second_id AND b.owner_id=$1 ORDER BY link.first_id,link.second_id`,
+  ],
+  [
     'document_history',
     `SELECT event.document_id, event.actor_id, event.effective_id, event.action, event.created_at
       FROM document_history event JOIN documents item ON item.id=event.document_id AND item.owner_id=$1
@@ -203,6 +209,7 @@ const householdRows = [
   [
     'home_bill',
     `SELECT id, series_id, name, category_id, provider, amount::text AS amount, period,
+        expected_amount::text AS expected_amount,amount_type,reminder_days,received::text AS received,cancelled,customized,external_payment,scheduled_due::text AS scheduled_due,schedule,
       to_char(issued, 'YYYY-MM-DD') AS issued, to_char(due, 'YYYY-MM-DD') AS due, to_char(paid, 'YYYY-MM-DD') AS paid,
       notes, document_id, recurrence, repeat_day, generated_from,${deletedAt},country,currency FROM home.bills
       WHERE owner_id = $1 ORDER BY due, id`,
