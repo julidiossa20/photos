@@ -285,6 +285,7 @@ export type TakeoutDestinations = {
   newAlbumName?: string;
   preserveFolders?: true;
 };
+export * from './auth-return.js';
 export * from './documents.js';
 export * from './ecosystem.js';
 export {

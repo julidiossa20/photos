@@ -23,6 +23,10 @@ import type {
   PhotoMatches,
   Playback,
   Presentation,
+  PresentationAllMatches,
+  PresentationMatch,
+  PresentationMatchPage,
+  PresentationMatchQuery,
   ReviewResult,
   ReviewSummary,
   ReviewUpdate,
@@ -45,6 +49,30 @@ export function mediaClient({
       ),
     presentations: (signal: AbortSignal) =>
       authenticated<Presentation[]>('/media/presentations', {}, signal),
+    presentationMatches: (query: PresentationMatchQuery, signal: AbortSignal) =>
+      authenticated<PresentationMatchPage>(
+        '/media/presentations/matches',
+        { method: 'POST', body: JSON.stringify(query) },
+        signal,
+      ),
+    allPresentationMatches: (
+      query: Omit<PresentationMatchQuery, 'offset' | 'limit'>,
+      signal?: AbortSignal,
+    ) =>
+      authenticated<PresentationAllMatches>(
+        '/media/presentations/matches/all',
+        { method: 'POST', body: JSON.stringify(query) },
+        signal,
+      ),
+    sortPresentationPhotos: (
+      query: { ids: string[]; order: Presentation['order']; seed?: string },
+      signal?: AbortSignal,
+    ) =>
+      authenticated<{ items: PresentationMatch[] }>(
+        '/media/presentations/sort',
+        { method: 'POST', body: JSON.stringify(query) },
+        signal,
+      ),
     savePresentation: (
       config: Presentation,
       confirm: boolean,

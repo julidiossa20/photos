@@ -370,7 +370,9 @@ export function HomeWorkspace() {
                       ? 'error'
                       : 'loading'
                 }
+                locked={locked}
                 edit={edit}
+                quick={quick}
                 onToggle={privacy.toggle}
                 sectionUrl={sectionUrl}
               />

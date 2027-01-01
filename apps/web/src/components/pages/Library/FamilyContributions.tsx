@@ -1,3 +1,4 @@
+import { EmptyState } from '@photos/ui/EmptyState';
 import { useEffect, useState } from 'react';
 import { api, errorMessage } from '../../../services/api';
 import { Button } from '../../core/Button';
@@ -93,7 +94,9 @@ export function FamilyContributions({
       <h3>Aportaciones pendientes</h3>
       {error && <Feedback error>{error}</Feedback>}
       {!page && !error && <Feedback>Buscando aportaciones…</Feedback>}
-      {page?.items.length === 0 && <p>No hay aportaciones por revisar.</p>}
+      {page?.items.length === 0 && (
+        <EmptyState title="No hay aportaciones por revisar." />
+      )}
       <form
         className={styles.moderationFilters}
         onSubmit={(event) => {

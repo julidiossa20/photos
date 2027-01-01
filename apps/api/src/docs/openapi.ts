@@ -26,7 +26,10 @@ import {
   photoGroupInputSchema,
   photoGroupKinds,
   photoRepresentativeSchema,
+  presentationAllMatchesSchema,
+  presentationMatchQuerySchema,
   presentationSchema,
+  presentationSortSchema,
   refreshSchema,
   registerSchema,
   reviewStates,
@@ -362,7 +365,7 @@ export const openApi = {
         ...documentSecurity,
         summary: 'Incorpora un original o presenta una aportación',
         description:
-          'Envía bytes de aplicación octet-stream con X-Photos-Filename y un UUID X-Photos-Upload-Id para reintentos. La consulta requiere folder y permite sourcePath y preserveFolders=1.',
+          'Envía bytes de aplicación octet-stream con X-Photos-Filename y un UUID X-Photos-Upload-Id para reintentos. La consulta admite folder (sin él, mode=inbox usa la carpeta «Bandeja de entrada»), mode, batch, batchLabel, sourcePath y preserveFolders=1.',
         requestBody: {
           required: true,
           content: {
@@ -374,6 +377,7 @@ export const openApi = {
         responses: {
           '201': response('Original incorporado'),
           '202': response('Aportación pendiente'),
+          '409': error,
           '422': error,
         },
       },
@@ -1535,6 +1539,30 @@ export const openApi = {
         presentationSchema,
         200,
         response('Fotos candidatas según el criterio'),
+      ),
+    },
+    '/media/presentations/matches': {
+      post: mediaMutation(
+        'Buscar fotos para el asistente de presentaciones, por páginas',
+        presentationMatchQuerySchema,
+        200,
+        response('Página de coincidencias y total'),
+      ),
+    },
+    '/media/presentations/matches/all': {
+      post: mediaMutation(
+        'Resolver todas las coincidencias de un criterio',
+        presentationAllMatchesSchema,
+        200,
+        response('Identificadores hasta el límite de la presentación'),
+      ),
+    },
+    '/media/presentations/sort': {
+      post: mediaMutation(
+        'Ordenar una selección y descartar fotos no disponibles',
+        presentationSortSchema,
+        200,
+        response('Selección ordenada con su fecha de captura'),
       ),
     },
     '/media/memories': protectedEndpoint(

@@ -3,12 +3,11 @@
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
   gap: 0.6rem;
 }
-.grid button,
-.pair button {
+.grid button {
   color: inherit;
   background: transparent;
   border: 1px solid var(--border);
-  border-radius: 0.75rem;
+  border-radius: var(--radius);
   padding: 1rem;
   text-align: left;
   cursor: pointer;
@@ -35,7 +34,7 @@
 .pair img {
   width: 100%;
   height: auto;
-  border-radius: 0.6rem;
+  border-radius: var(--radius-control);
 }
 .decision {
   flex-basis: 100%;
@@ -62,13 +61,13 @@
   height: 1.25rem;
   width: 1.25rem;
   flex-shrink: 0;
-  accent-color: #72d9ab;
+  accent-color: var(--primary);
 }
 .pair {
-  border: 1px solid #79988b88;
+  border: 1px solid var(--border);
   padding: 0.8rem;
-  border-radius: 0.9rem;
-  background: #6297770a;
+  border-radius: var(--radius);
+  background: var(--surface-secondary);
 }
 .pair img {
   object-fit: contain;
@@ -183,24 +182,13 @@
   background: var(--primary);
   color: var(--on-primary);
   padding: 0.55rem;
-  border-radius: 0.65rem;
+  border-radius: var(--radius-control);
 }
 .decision {
   display: flex;
   flex-wrap: wrap;
   gap: 0.7rem;
   align-items: center;
-}
-.decision :where(button) {
-  background: var(--surface);
-  color: inherit;
-  border: 1px solid var(--border);
-  border-radius: 0.5rem;
-  padding: 0.65rem;
-  cursor: pointer;
-}
-.decision :where(button:disabled) {
-  opacity: 0.55;
 }
 .controls {
   display: flex;

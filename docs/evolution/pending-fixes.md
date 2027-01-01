@@ -69,3 +69,21 @@ Registro único de correcciones y validaciones. Las evidencias y límites consta
 - **Importación local · desconexión.** Retirar el disco con un trabajo activo deja lecturas fallidas. Private Server no sabe si Photos está leyendo el disco; solo lo detecta cuando `umount` indica que está ocupado. Evaluar una consulta interna de trabajos activos antes de desmontar.
 - **Importación local · propagación.** El montaje `rslave` requiere que `/` tenga propagación compartida (predeterminado con systemd). Verificarlo en el Samsung.
 - **Mapa unificado (MAP-1).** Pendiente de aprobación: uso de la instancia pública de Photon para búsquedas manuales, alojamiento de Photon privado y OpenFreeMap como opción predeterminada. [ADR 025](../adr/025-cartografia-y-geocodificacion.md#propuesta--mapa-unificado-pendiente-de-aprobación)
+
+## Mapas: mejoras posibles (solo plan)
+
+Sobre la tecnología actual (MapLibre GL, marcadores HTML agrupados por `place-marker.ts`, estilo local o OpenFreeMap con consentimiento y geocodificación opcional). No hay código asociado; cada punto requiere aprobación.
+
+- Agrupar en el servidor o con una capa GeoJSON con `cluster: true` en lugar de marcadores DOM cuando haya miles de lugares, para reducir el coste de pintar y mover el mapa en móviles modestos.
+- Cargar los lugares por ventana visible (límites y zoom) con caché por teselas en lugar de la lista completa.
+- Aplicar al estilo local y a los controles los tokens del sistema de diseño (ADR 032), incluido el color de los iconos de zoom en modo oscuro, sin cambiar la lógica del mapa.
+- Mostrar en el panel lateral una tira de miniaturas del grupo elegido y abrir el visor en la misma posición al volver.
+- Filtrar por periodo con la misma cronología de la biblioteca y recordar el último encuadre por persona.
+- Revisar accesibilidad: navegación por teclado entre grupos, anuncio del número de fotos y alternativa en lista para lectores de pantalla.
+- Medir el primer uso del fragmento del mapa cargado a demanda (F05-004) antes y después de estas mejoras.
+
+## Asistente de presentaciones y sistema de diseño
+
+- Ejecutar la integración con PostgreSQL de `POST /presentations/matches`, `/matches/all` y `/sort` con datos representativos, incluido el límite de 1000 coincidencias y fotos con fecha parcial. [ADR 032](../adr/032-sistema-de-diseno-y-criterios-de-presentacion.md)
+- Recorrer en Chromium el asistente, la edición individual y la presentación en claro y oscuro a 320, 360, 768, 1280 y 1600 px, con teclado y lector de pantalla, y comprobar que no hay desplazamiento horizontal.
+- Aplicar las primitivas compartidas a Documents y Home (los tokens ya se heredan) (los módulos de `apps/web` ya usan tokens de radio, color, sombra y capa). Quedan sin unificar en primitivas los botones con estilo de lista de algunas vistas, como la rejilla de grupos de Sugerencias y los segmentos de la cronología.

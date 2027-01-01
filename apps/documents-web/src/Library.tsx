@@ -5,6 +5,7 @@ import type {
   DocumentItem,
 } from '@photos/shared';
 import { Button, ButtonLink } from '@photos/ui/Button';
+import { ContextMenu } from '@photos/ui/ContextMenu';
 import { Dialog } from '@photos/ui/Dialog';
 import { EmptyState } from '@photos/ui/EmptyState';
 import { Feedback } from '@photos/ui/Feedback';
@@ -422,39 +423,52 @@ export function Library({
                 Ver por fechas
               </ButtonLink>
             )}
-            {(admin || active?.canOrganize) && (
-              <Button
-                variant="secondary"
-                onClick={() => setFolderDialog('new')}
-              >
-                <Icon name="plus" />
-                Carpeta
-              </Button>
-            )}
-            {active?.canOrganize && (admin || active.parentId) && (
-              <Button
-                variant="secondary"
-                onClick={() => setFolderDialog('edit')}
-              >
-                Editar carpeta
-              </Button>
-            )}
-            {admin && active && (
-              <Button
-                variant="subtle"
-                disabled={busy}
-                onClick={() => {
-                  void api
-                    .documents<{ folders: number; documents: number }>(
-                      `/folders/${active.id}/impact`,
-                    )
-                    .then(setImpact, (failure) => setError(message(failure)));
-                }}
-              >
-                Retirar carpeta
-              </Button>
-            )}
-            <Button disabled={!folders.length} onClick={() => setUpload(true)}>
+            <ContextMenu
+              label={active ? 'Acciones de la carpeta' : 'Más acciones'}
+              actions={[
+                ...(admin || active?.canOrganize
+                  ? [
+                      {
+                        label: 'Nueva carpeta',
+                        icon: 'plus' as const,
+                        onSelect: () => setFolderDialog('new'),
+                      },
+                    ]
+                  : []),
+                ...(active?.canOrganize && (admin || active.parentId)
+                  ? [
+                      {
+                        label: 'Editar carpeta',
+                        icon: 'edit' as const,
+                        onSelect: () => setFolderDialog('edit'),
+                      },
+                    ]
+                  : []),
+                ...(admin && active
+                  ? [
+                      {
+                        label: 'Retirar carpeta',
+                        icon: 'trash' as const,
+                        danger: true,
+                        disabled: busy,
+                        onSelect: () => {
+                          void api
+                            .documents<{ folders: number; documents: number }>(
+                              `/folders/${active.id}/impact`,
+                            )
+                            .then(setImpact, (failure) =>
+                              setError(message(failure)),
+                            );
+                        },
+                      },
+                    ]
+                  : []),
+              ]}
+            />
+            <Button
+              disabled={!admin && !folders.length}
+              onClick={() => setUpload(true)}
+            >
               <Icon name="upload" />
               Subir
             </Button>
@@ -676,6 +690,7 @@ export function Library({
           context={context}
           folders={folders}
           selected={current}
+          admin={admin}
           close={() => setUpload(false)}
           changed={() => reload((value) => value + 1)}
           organize={(importBatch) =>

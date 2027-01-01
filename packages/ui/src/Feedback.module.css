@@ -1,7 +1,15 @@
 .feedback {
   padding: var(--space-3) var(--space-4);
   border: 1px solid var(--border);
-  border-radius: var(--radius-small);
-  background: var(--surface-tint);
+  border-inline-start: 3px solid var(--info);
+  border-radius: var(--radius-control);
+  background: var(--surface-secondary);
+  color: var(--text-primary);
   overflow-wrap: anywhere;
+}
+.feedback[role='alert'] {
+  border-color: var(--danger);
+  border-inline-start-width: 3px;
+  background: var(--danger-subtle);
+  color: var(--danger);
 }

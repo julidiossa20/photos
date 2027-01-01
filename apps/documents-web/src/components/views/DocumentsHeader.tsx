@@ -1,6 +1,7 @@
 import {
   applicationDetails,
   type FamilyStatus,
+  signInUrl,
   type UserProfile,
 } from '@photos/shared';
 import { AppSwitcher } from '@photos/ui/AppSwitcher';
@@ -79,7 +80,7 @@ export function DocumentsHeader({
     try {
       await api.logout();
       localStorage.setItem(contextEvent, String(Date.now()));
-      window.location.replace('/auth/');
+      window.location.replace(signInUrl('/documents/'));
     } catch (failure) {
       setError(message(failure));
     }

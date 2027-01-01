@@ -13,7 +13,7 @@
   .documents-account > select {
     max-inline-size: min(34vw, 10rem);
     padding-inline: var(--space-2);
-    font-size: 0.9rem;
+    font-size: var(--font-small);
   }
   .documents-layout,
   .documents-reader {

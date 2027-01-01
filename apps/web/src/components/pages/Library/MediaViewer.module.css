@@ -17,7 +17,7 @@
   padding: env(safe-area-inset-top) max(16px, env(safe-area-inset-right)) 0
     max(16px, env(safe-area-inset-left));
   background: var(--viewer-background);
-  border-bottom: 1px solid var(--border-strong);
+  border-bottom: 1px solid var(--viewer-line);
 }
 .viewerBar h1 {
   font-size: 16px;
@@ -50,7 +50,7 @@
   height: 44px;
   flex: 0 0 44px;
   color: var(--viewer-controls);
-  border-radius: 8px;
+  border-radius: var(--radius-small);
   text-decoration: none;
 }
 .iconLink:hover {
@@ -128,7 +128,7 @@
   position: absolute;
   bottom: max(12px, env(safe-area-inset-bottom));
   right: 52px;
-  border-radius: 8px;
+  border-radius: var(--radius-small);
   background: var(--viewer-overlay);
 }
 .secondary {
@@ -188,14 +188,6 @@
 }
 .edit > div > label + label {
   margin-block-start: var(--space-2);
-}
-.edit .editRow {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
-  gap: var(--space-2);
-}
-.edit .editRow label {
-  margin-block: 0;
 }
 .metadata {
   display: grid;

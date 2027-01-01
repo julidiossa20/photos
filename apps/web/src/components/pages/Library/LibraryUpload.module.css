@@ -412,7 +412,7 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--space-3);
   padding: clamp(0.75rem, 2vw, 1.35rem);
-  border-radius: 1rem;
+  border-radius: var(--radius-large);
   border: 1px solid var(--border);
   min-inline-size: 0;
   overflow-wrap: anywhere;
@@ -438,9 +438,9 @@
 }
 .archiveStats {
   border: 1px solid var(--border);
-  border-radius: 0.85rem;
+  border-radius: var(--radius);
   padding: 1rem;
-  background: color-mix(in srgb, var(--primary) 7%, transparent);
+  background: var(--surface-secondary);
   font-variant-numeric: tabular-nums;
 }
 .archiveStats p {
@@ -491,4 +491,7 @@
   .archiveFiles > li progress {
     grid-column: 1 / -1;
   }
+}
+.progressFull {
+  inline-size: 100%;
 }

@@ -98,13 +98,15 @@ export function RelatedDocuments({
       setBusy(false);
     }
   }
+  const candidates =
+    page?.items.filter((item) => linkable(item, id, links)) ?? [];
   return (
     <section className="document-relations">
       <div className="document-relations-title">
         <h3>Documentos relacionados</h3>
         <FieldHelp
           label="Documentos relacionados"
-          text="Vincula otros documentos existentes en tu biblioteca sin duplicar sus archivos."
+          text="Vincula documentos independientes de tu biblioteca sin duplicar sus archivos; el vínculo se ve desde ambos. Para un justificante o una página que forma parte de este documento, usa «Añadir anexo»."
           inline
         />
       </div>
@@ -161,7 +163,7 @@ export function RelatedDocuments({
           }}
         >
           <form
-            className="documents-form"
+            className="documents-relation-form"
             onSubmit={(event) => {
               event.preventDefault();
               const form = new FormData(event.currentTarget);
@@ -173,6 +175,19 @@ export function RelatedDocuments({
               });
             }}
           >
+            <div className="documents-relation-help">
+              <p>
+                <strong>Relacionar documento</strong> vincula dos documentos
+                independientes, como un contrato y su renovación. Cada uno
+                conserva su carpeta, sus fechas y sus permisos, y el vínculo se
+                ve desde los dos.
+              </p>
+              <p>
+                Si el archivo forma parte de este documento, como un
+                justificante o una página extra, usa{' '}
+                <strong>Añadir anexo</strong>.
+              </p>
+            </div>
             {editor ? (
               <strong>{editor.name}</strong>
             ) : (
@@ -202,56 +217,63 @@ export function RelatedDocuments({
                   />{' '}
                   Buscar en archivados
                 </label>
-                <label>
-                  Documento
-                  <select
-                    style={{ maxWidth: '100%', minWidth: 0 }}
-                    required
-                    name="target"
-                    defaultValue=""
-                    key={`${archived}:${query}:${offset}`}
-                    disabled={!page}
-                  >
-                    <option value="">
-                      {page ? 'Selecciona un documento' : 'Buscando…'}
-                    </option>
-                    {page?.items
-                      .filter((item) => linkable(item, id, links))
-                      .map((item) => (
-                        <option key={item.id} value={item.id}>
-                          {item.name} · {item.originalName}
-                        </option>
-                      ))}
-                  </select>
-                </label>
-                {page &&
-                  !page.items.some((item) => linkable(item, id, links)) && (
+                <fieldset
+                  className="documents-choice-group documents-relation-results"
+                  key={`${archived}:${query}:${offset}`}
+                  aria-busy={!page}
+                >
+                  <legend>Documento que quieres relacionar</legend>
+                  {!page ? (
+                    <p role="status">Buscando…</p>
+                  ) : candidates.length === 0 ? (
                     <p role="status">
                       No hay documentos disponibles en esta página. Prueba otra
                       búsqueda o sección.
                     </p>
+                  ) : (
+                    candidates.map((item) => (
+                      <label key={item.id} className="documents-choice-card">
+                        <input
+                          type="radio"
+                          name="target"
+                          value={item.id}
+                          required
+                        />
+                        <span>
+                          <strong>{item.name}</strong>
+                          <small>{item.originalName}</small>
+                        </span>
+                      </label>
+                    ))
                   )}
-                {offset > 0 && (
-                  <Button
-                    type="button"
-                    onClick={() => {
-                      setPage(undefined);
-                      setOffset(offset - 30);
-                    }}
-                  >
-                    Anterior
-                  </Button>
-                )}
-                {page?.nextOffset != null && (
-                  <Button
-                    type="button"
-                    onClick={() => {
-                      setPage(undefined);
-                      setOffset(page.nextOffset ?? offset);
-                    }}
-                  >
-                    Siguiente
-                  </Button>
+                </fieldset>
+                {(offset > 0 || page?.nextOffset != null) && (
+                  <div className="documents-relation-pager">
+                    {offset > 0 && (
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        onClick={() => {
+                          setPage(undefined);
+                          setOffset(Math.max(0, offset - 30));
+                        }}
+                      >
+                        Anterior
+                      </Button>
+                    )}
+                    {page?.nextOffset != null && (
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        onClick={() => {
+                          setPage(undefined);
+                          setOffset(page.nextOffset ?? offset);
+                        }}
+                      >
+                        Siguiente
+                      </Button>
+                    )}
+                  </div>
                 )}
               </>
             )}
@@ -274,9 +296,19 @@ export function RelatedDocuments({
               />
             </label>
             {error && <Feedback error>{error}</Feedback>}
-            <Button disabled={busy || (!editor && !page)}>
-              Guardar relación
-            </Button>
+            <footer className="documents-wizard-actions">
+              <Button
+                type="button"
+                variant="secondary"
+                disabled={busy}
+                onClick={() => open(undefined)}
+              >
+                Cancelar
+              </Button>
+              <Button disabled={busy || (!editor && !candidates.length)}>
+                Guardar relación
+              </Button>
+            </footer>
           </form>
         </Dialog>
       )}

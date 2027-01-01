@@ -1,20 +1,28 @@
 .iconButton {
-  color: inherit;
-  background: transparent;
-  border: 0;
-  border-radius: 8px;
-  width: 44px;
-  height: 44px;
-  flex: 0 0 44px;
   display: inline-grid;
+  flex: 0 0 auto;
   place-items: center;
+  inline-size: var(--control-height);
+  block-size: var(--control-height);
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: transparent;
+  color: inherit;
   cursor: pointer;
 }
-.iconButton:hover,
-.iconButton[aria-pressed='true'] {
-  background: var(--surface-hover);
+.iconButton svg {
+  inline-size: var(--icon-size);
+  block-size: var(--icon-size);
 }
 .iconButton:disabled {
   opacity: 0.5;
-  cursor: default;
+  cursor: not-allowed;
+}
+.iconButton:hover:not(:disabled) {
+  background: var(--surface-hover);
+}
+.iconButton[aria-pressed='true'] {
+  background: var(--primary-subtle);
+  color: var(--on-primary-subtle);
 }

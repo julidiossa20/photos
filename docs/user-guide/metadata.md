@@ -14,7 +14,7 @@ Quitar una etiqueta de un archivo elimina solo esa asociación. **Eliminar** en 
 
 ## Corregir información de un archivo
 
-En **Más acciones → Editar información** verás los datos actuales de la foto: título, descripción, fecha, ubicación, etiquetas y álbumes. Cambia lo que necesites y pulsa **Guardar cambios**. Solo se guardan los campos que modificaste.
+En **Más acciones → Editar información** verás los datos actuales de la foto o el vídeo: título, descripción, favorita, fecha, ubicación, etiquetas y álbumes. En el móvil los apartados se muestran en una columna y en pantallas amplias en dos. Cambia lo que necesites y pulsa **Guardar cambios**. Solo se guardan los campos que modificaste; **Cancelar** cierra sin cambios. Las acciones de varios archivos, como agregar o reemplazar etiquetas en lote, están en [Editar varios archivos](#editar-varios-archivos).
 
 ### Cambiar la fecha de una foto
 

@@ -1,3 +1,4 @@
+import { EmptyState } from '@photos/ui/EmptyState';
 import { ApiError } from '@photos/api-client';
 import {
   type MediaTag,
@@ -107,7 +108,7 @@ export function TagsPage() {
         )}
         {pending && <p role="status">Cargando etiquetas…</p>}
         {!pending && !error && !tags.length && (
-          <p>No se encontraron etiquetas.</p>
+          <EmptyState title="No se encontraron etiquetas." />
         )}
         {tags.length > 0 && (
           <ul className={tagStyles.list}>

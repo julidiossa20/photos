@@ -1,6 +1,8 @@
 import { familyRoleSchema, historyLabel } from '@photos/shared';
 import { type ReactNode, useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
+import { ConfirmDialog } from '@photos/ui/ConfirmDialog';
+import { EmptyState } from '@photos/ui/EmptyState';
 import { api, errorMessage } from '../../services/api';
 import { Button } from '../core/Button';
 import { Feedback } from '../core/Feedback';
@@ -32,6 +34,27 @@ const sections = [
 ] as const;
 const accountTabs = ['General', 'Permisos', 'Seguridad'] as const;
 
+/** Asks before leaving unsaved permission changes. */
+function useUnsavedGuard(dirty: boolean) {
+  const [pending, setPending] = useState<{ message: string; run(): void }>();
+  function guard(message: string, run: () => void) {
+    if (dirty) setPending({ message, run });
+    else run();
+  }
+  const dialog = pending && (
+    <ConfirmDialog
+      title="Permisos sin guardar"
+      message={pending.message}
+      confirmLabel="Salir sin guardar"
+      cancelLabel="Seguir editando"
+      danger
+      onConfirm={pending.run}
+      onClose={() => setPending(undefined)}
+    />
+  );
+  return { guard, dialog };
+}
+
 import {
   AccountGeneral,
   AccountSecurity,
@@ -60,6 +83,7 @@ function AccountsSection({
     (entry) => entry.state !== 'pending' && matchesFamilyUser(entry, name),
   );
   const selected = accounts.find(({ id }) => id === params.get('member'));
+  const { guard, dialog } = useUnsavedGuard(dirty);
   let panel: ReactNode;
   if (selected) {
     if (tab === 'General')
@@ -109,25 +133,24 @@ function AccountsSection({
         search={name}
         onSearch={setName}
         selected={selected?.id ?? ''}
-        onSelect={(id) => {
-          if (
-            dirty &&
-            !window.confirm(
-              'Tienes permisos sin guardar. ¿Quieres cambiar de usuario?',
-            )
+        onSelect={(id) =>
+          guard(
+            'Tienes permisos sin guardar. ¿Quieres cambiar de usuario?',
+            () =>
+              setParams(
+                (previous) => {
+                  if (id) previous.set('member', id);
+                  else previous.delete('member');
+                  return previous;
+                },
+                { replace: true },
+              ),
           )
-            return;
-          setParams(
-            (previous) => {
-              if (id) previous.set('member', id);
-              else previous.delete('member');
-              return previous;
-            },
-            { replace: true },
-          );
-        }}
+        }
       />
-      {filtered.length === 0 && <p>No hay usuarios que coincidan.</p>}
+      {filtered.length === 0 && (
+        <EmptyState title="No hay usuarios que coincidan." />
+      )}
       {selected && (
         <>
           <h3>{selected.name}</h3>
@@ -135,14 +158,11 @@ function AccountsSection({
             items={accountTabs}
             selected={tab}
             onChange={(value) => {
-              if (
-                !dirty ||
-                value === tab ||
-                window.confirm(
-                  'Tienes permisos sin guardar. ¿Quieres cambiar de sección?',
-                )
-              )
-                setTab(value);
+              if (value === tab) return;
+              guard(
+                'Tienes permisos sin guardar. ¿Quieres cambiar de sección?',
+                () => setTab(value),
+              );
             }}
             id="account"
             label="Usuario seleccionado"
@@ -156,6 +176,7 @@ function AccountsSection({
           </div>
         </>
       )}
+      {dialog}
     </Panel>
   );
 }
@@ -252,7 +273,9 @@ function Requests({
         Aceptar solicitudes nuevas
       </label>
 
-      {pending.length === 0 && <p>No hay solicitudes pendientes.</p>}
+      {pending.length === 0 && (
+        <EmptyState title="No hay solicitudes pendientes." />
+      )}
       <ul className={styles.requests}>
         {pending.map((account) => (
           <li key={account.id}>
@@ -386,6 +409,7 @@ export function FamilyAccounts({
   const [busy, setBusy] = useState(false);
   const [query, setQuery] = useSearchParams();
   const [dirty, setDirty] = useState(false);
+  const { guard, dialog } = useUnsavedGuard(dirty);
   const sectionKeys: readonly string[] = [
     'usuarios',
     'solicitudes',
@@ -405,11 +429,10 @@ export function FamilyAccounts({
         : 'Usuarios';
   function setSection(value: (typeof sections)[number]) {
     const key = sectionKeys[sections.indexOf(value)];
-    if (
-      key &&
-      (!dirty || window.confirm('Tienes permisos sin guardar. ¿Quieres salir?'))
-    )
-      setQuery({ tarea: key });
+    if (key)
+      guard('Tienes permisos sin guardar. ¿Quieres salir?', () =>
+        setQuery({ tarea: key }),
+      );
   }
   async function reload() {
     if (moderationOnly) return;
@@ -541,7 +564,7 @@ export function FamilyAccounts({
               <Panel>
                 <h3>Historial administrativo</h3>
                 {data.history.length === 0 && (
-                  <p>Aún no hay acciones registradas.</p>
+                  <EmptyState title="Aún no hay acciones registradas." />
                 )}
                 <ul className={styles.requests}>
                   {data.history.map((entry) => (
@@ -561,6 +584,7 @@ export function FamilyAccounts({
           </div>
         </>
       )}
+      {dialog}
     </section>
   );
 }

@@ -27,7 +27,7 @@ La migración `1760000031000` separa los árboles mediante `album_folders.applic
 | ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
 | `GET /`                                                          | Lista de 30 elementos con siguiente desplazamiento. Filtra por vista, destino, texto, formato, etiqueta, fechas y tamaño. |
 | `GET /folders`, `POST /folders`, `PATCH /folders/{id}`           | Árbol autorizado, alta, cambio de nombre, descripción o padre.                                                            |
-| `POST /upload`                                                   | Cuerpo binario con destino y recorrido opcional. El identificador de carga permite repetir el mismo archivo.              |
+| `POST /upload`                                                   | Cuerpo binario con destino opcional y recorrido opcional. Sin destino usa la bandeja.                                     |
 | `GET /{id}`, `PATCH /{id}`, `PATCH /batch`                       | Ficha, edición y acciones individuales o atómicas sobre una selección.                                                    |
 | `GET /{id}/history`, `GET /{id}/original`, `GET /{id}/pages/{n}` | Historial, descarga y página autorizada con caché privada desactivada.                                                    |
 | `GET /periods`                                                   | Recuento mensual del criterio cronológico con los mismos filtros que la lista.                                            |
@@ -35,8 +35,11 @@ La migración `1760000031000` separa los árboles mediante `album_folders.applic
 | `PATCH /{id}/annexes/{annex}`                                    | Tipo y etiqueta de un anexo.                                                                                              |
 | `POST /{id}/annexes/{annex}/detach`                              | Desvinculación a la bandeja de entrada o conversión en documento independiente.                                           |
 | `GET /{id}/bundle.zip`                                           | Documento principal y anexos descargables en un ZIP generado en streaming.                                                |
+| `GET /{id}/links`, `POST /{id}/links`                            | Relaciones bidireccionales con tipo y nota; alta, edición y retirada.                                                     |
 
 Con `order=date` y `criterion`, `GET /` devuelve páginas de 60 elementos con cursor opaco (`nextCursor`) y el periodo de cada documento; `from=AAAA-MM` o `from=none` fija el punto de partida. `POST /upload` acepta `annexOf` y `annexKind` para crear anexos, y `PATCH /batch` admite `addTags`. [ADR 029](../adr/029-anexos-y-cronologia-documental.md)
+
+Sin `folder`, `POST /upload` guarda el documento en la carpeta principal «Bandeja de entrada» con `mode=inbox`; la primera carga de una cuenta administradora la crea y una cuenta sin acceso recibe `409 DOCUMENT_INBOX_UNAVAILABLE`. `mode=folder` sigue exigiendo destino. `batchLabel` es texto libre de hasta 255 caracteres sin controles, por lo que admite fechas con barras. `POST /{id}/links` recibe `action` (`add`, `edit` o `remove`), `target`, `kind` y `note` de hasta 1000 caracteres, y exige poder organizar ambos documentos; los anexos no se relacionan. [ADR 030](../adr/030-subida-sin-destino-y-relaciones.md)
 
 Las operaciones de escritura usan CSRF y vuelven a comprobar la vigencia del contexto dentro de la transacción. Las vistas previas y búsquedas se limitan a recursos visibles. Las descargas de originales se envían como adjuntos. El catálogo conserva los originales durante ediciones, Archivo y Papelera.
 

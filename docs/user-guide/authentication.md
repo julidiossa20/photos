@@ -6,13 +6,16 @@ Abre el portal **Mi espacio familiar** en `/auth/` para entrar y ver las aplicac
 
 ## Entrar y elegir una aplicación
 
-1. Escribe tu correo y contraseña en **Iniciar sesión** y pulsa **Entrar**.
-2. En **Aplicaciones**, elige Photos, Documents o Home entre las opciones disponibles.
-3. Usa **Cambiar aplicación** para volver al selector sin iniciar sesión otra vez.
+1. Abre Photos, Documents, Home o el portal. Si no has iniciado sesión, aparece directamente **Iniciar sesión** con el nombre de la aplicación que abriste.
+2. Escribe tu correo y contraseña y pulsa **Iniciar sesión**. Usa el botón del ojo para mostrar u ocultar la contraseña.
+3. Se abre la página que pediste. Si entraste desde el portal, elige Photos, Documents o Home en **Aplicaciones**.
+4. Usa **Cambiar aplicación** para volver al selector sin iniciar sesión otra vez.
 
-**Resultado.** Si tu cuenta tiene Photos y Home, puedes pasar de tus fotografías al menú de la semana con la misma sesión.
+**Resultado.** Si abres el enlace de un documento sin sesión, entras y el documento se abre a continuación. Si tu cuenta no tiene esa aplicación, verás el portal con tus aplicaciones disponibles.
 
-Si todavía no tienes cuenta, usa **Solicitar acceso**. La persona administradora revisará la solicitud. Si recibes una contraseña temporal, cámbiala antes de abrir una aplicación.
+Si tu sesión caduca o la cierras, vuelves a **Iniciar sesión**. Los enlaces de retorno solo abren páginas de Photos, Documents, Home o el portal; cualquier otra dirección se ignora.
+
+Si todavía no tienes cuenta, usa **Solicitar acceso** debajo del formulario. La persona administradora revisará la solicitud. Si olvidaste la contraseña, abre **¿Olvidaste tu contraseña?**: la persona administradora puede asignarte una temporal. Si recibes una contraseña temporal, cámbiala antes de abrir una aplicación.
 
 ## Asignar aplicaciones
 

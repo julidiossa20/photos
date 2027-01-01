@@ -1,6 +1,7 @@
 import { homeCurrencies } from '@photos/shared';
 import { Button } from '@photos/ui/Button';
 import { Panel } from '@photos/ui/Panel';
+import { SelectField } from '@photos/ui/SelectField';
 import { json, type Snapshot } from '../../../client';
 
 export function Settings({
@@ -20,7 +21,7 @@ export function Settings({
         moneda.
       </p>
       <form
-        className="home-actions"
+        className="home-actions home-settings-form"
         onSubmit={(event) => {
           event.preventDefault();
           void quick(
@@ -31,14 +32,15 @@ export function Settings({
           );
         }}
       >
-        <label>
-          Moneda{' '}
-          <select name="currency" defaultValue={snapshot.currency}>
-            {homeCurrencies.map((code) => (
-              <option key={code}>{code}</option>
-            ))}
-          </select>
-        </label>
+        <SelectField
+          label="Moneda"
+          name="currency"
+          defaultValue={snapshot.currency}
+        >
+          {homeCurrencies.map((code) => (
+            <option key={code}>{code}</option>
+          ))}
+        </SelectField>
         <Button disabled={locked}>Guardar</Button>
       </form>
     </Panel>

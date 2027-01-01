@@ -4,20 +4,23 @@
 
 ## Preparar una presentación
 
-Para recordar viajes de diciembre elige **Mismo mes de todos los años**. **Mes actual de este año** limita la selección a diciembre del año actual. Una fecha parcial como diciembre de 2021 permite filtrar por mes, pero no por día. La fecha de importación no sustituye a la de captura.
+En modo Administrador abre **Organizar → Presentaciones**. La lista de la izquierda (arriba en el móvil) muestra la presentación de días normales y las especiales con su estado. **En espera** indica que el evento está vigente pero no se está mostrando.
 
-En **Sugeridas**, pulsa **Añadir** o **Excluir**. En **Biblioteca** puedes buscar una foto que falte. Abre **Seleccionadas** para cambiar el orden y comprobar qué vas a publicar. Si cambia la selección, vuelve a aprobarla. La prioridad más alta se reproduce primero. **En espera** indica que el evento está vigente pero no se está mostrando.
+### Días normales
 
-En modo Administrador abre **Organizar → Presentaciones**.
+Elige el criterio, el número de fotos, el orden y los segundos por imagen. Si eliges favoritas, cada persona verá las suyas. Para recordar viajes de diciembre elige **Mismo mes de todos los años**; **Mes actual de este año** limita la selección a diciembre del año actual. Guarda para aplicar los cambios.
 
-1. En **Días normales**, elige el criterio, el número de fotos, el orden y los segundos por imagen. Si eliges favoritas, cada persona verá las suyas. Prueba el criterio con **Buscar sugeridas** y guarda.
-2. Para una celebración, pulsa **Nueva presentación**. Por ejemplo, para un cumpleaños el 12 de febrero elige el mismo día y mes de todos los años y usa esa fecha como referencia.
-3. Pulsa **Buscar sugeridas**. Añade solo las fotos que quieras publicar. Puedes buscar por nombre en la biblioteca, cambiar el orden con las flechas, quitar una foto y abrir **Vista previa**. Las nuevas coincidencias quedan fuera hasta que tú las añadas.
-4. Guarda desactivada para continuar después. Para Navidad, elige **Cada año**, empieza el 24 de diciembre a las 00:00 y termina el 27 a las 00:00. Así cubres todo el día 26. Comprueba la zona horaria. Si coinciden dos eventos con fotos disponibles, gana el de mayor prioridad.
-5. Activa la presentación, lee la advertencia y confirma la selección antes de guardar. Para terminarla antes de tiempo, desmarca la activación y guarda. Al eliminar la presentación se conservan las fotos.
+### Nueva presentación especial en tres pasos
+
+Pulsa **Nueva presentación**. Un indicador numerado muestra en qué paso estás y puedes volver a uno anterior con **Atrás**.
+
+1. **Elegir fotos.** Elige cómo buscar: **Entre dos fechas**, **Las mismas fechas cada año** (por ejemplo del 15 de diciembre al 10 de enero, aunque cruce el fin de año), **Un mes de todos los años**, **Un día de todos los años** (ideal para un cumpleaños), **Una carpeta**, **Un álbum**, **Etiquetas**, **Favoritas** o **Elegir una a una** buscando por nombre. Marca las fotos en la rejilla; la marca verde de la esquina indica que están elegidas. **Seleccionar todas las coincidencias** añade todas las fotos que cumplen el criterio, no solo las de la página visible (hasta 1000 de una vez). **Seleccionar esta página** y **Vaciar selección** ayudan a ajustar. El contador indica cuántas llevas.
+2. **Revisar selección.** Comprueba las fotos una por una, cámbialas de orden con las flechas o quítalas. **Ordenar por** reordena toda la selección por fecha o al azar. Si alguna foto ya no está disponible, Photos te avisa y la retira.
+3. **Programar.** Escribe el nombre y la prioridad (si coinciden dos eventos, gana la mayor). En **¿Cuándo se muestra?** elige **Siempre**, **Entre dos fechas** con día y hora, o **Cada año**: para Navidad, desde el 24 de diciembre a las 00:00 hasta el 27 a las 00:00, así cubres todo el día 26. Comprueba la zona horaria, los segundos por foto y la transición. El resumen lateral (debajo en el móvil) repasa fotos, criterio, fechas, prioridad y estado.
+
+Guarda desactivada para continuar después. Para publicarla, activa **Activar presentación**, lee la advertencia y confirma la selección antes de pulsar **Guardar**. Al reabrir una presentación guardada empiezas en **Revisar selección**. Las fotos nuevas que cumplan el criterio no se añaden solas: vuelve al primer paso para incluirlas. Para terminarla antes de tiempo, desactívala y guarda. Al eliminarla se conservan las fotos.
 
 Desmarca **Iniciar automáticamente** para comenzar en pausa. Cada persona puede pulsar **Continuar**.
-
 **Antes de publicar**, revisa las miniaturas una por una. Todos los usuarios de Photos podrán ver esas fotos durante la presentación aunque no tengan permiso para sus carpetas. Este acceso temporal solo cubre las miniaturas y la vista previa. Los permisos de búsqueda, edición y descarga del original siguen dependiendo de la biblioteca de cada persona.
 
 ## Comparar sugerencias de limpieza

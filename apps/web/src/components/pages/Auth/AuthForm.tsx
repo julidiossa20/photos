@@ -1,8 +1,19 @@
 import { ApiError } from '@photos/api-client';
-import { loginSchema, registerSchema } from '@photos/shared';
+import {
+  loginSchema,
+  registerSchema,
+  returnApplication,
+  safeReturnPath,
+} from '@photos/shared';
 import type { FormEvent } from 'react';
 import { useEffect, useRef, useState } from 'react';
-import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
+import {
+  Link,
+  Navigate,
+  useLocation,
+  useNavigate,
+  useSearchParams,
+} from 'react-router-dom';
 import { useSession } from '../../../hooks/useSession';
 import { api, errorMessage } from '../../../services/api';
 import { Button } from '../../core/Button';
@@ -25,6 +36,10 @@ export function AuthForm({
   const navigate = useNavigate();
   const [query] = useSearchParams();
   const documents = query.get('app') === 'documents';
+  const { state } = useLocation();
+  const from = safeReturnPath(state?.from);
+  const destination =
+    from && returnApplication(from) === 'photos' ? from : '/library';
   useEffect(() => {
     if (
       documents &&
@@ -71,7 +86,7 @@ export function AuthForm({
           throw problem;
         }
         await reload();
-        if (!documents) navigate('/library', { replace: true });
+        if (!documents) navigate(destination, { replace: true });
       } else {
         const parsed = loginSchema.safeParse(values);
         if (!parsed.success) {
@@ -80,7 +95,7 @@ export function AuthForm({
         }
         await api.login(parsed.data);
         await reload();
-        if (!documents) navigate('/library', { replace: true });
+        if (!documents) navigate(destination, { replace: true });
       }
     } catch (problem) {
       setError(errorMessage(problem));
@@ -94,7 +109,7 @@ export function AuthForm({
     return documents && !session.user.passwordTemporary ? (
       <p role="status">Abriendo Documents…</p>
     ) : (
-      <Navigate to="/library" replace />
+      <Navigate to={destination} replace />
     );
   return (
     <Panel className={styles.card}>
@@ -125,7 +140,10 @@ export function AuthForm({
           label="Correo electrónico"
           name="email"
           type="email"
+          inputMode="email"
           autoComplete="username"
+          autoCapitalize="none"
+          spellCheck={false}
           required
           maxLength={254}
         />
@@ -143,14 +161,14 @@ export function AuthForm({
               : undefined
           }
         />
-        <label className={styles.togglePassword}>
-          <input
-            type="checkbox"
-            checked={showPassword}
-            onChange={(event) => setShowPassword(event.currentTarget.checked)}
-          />
+        <button
+          type="button"
+          className={styles.togglePassword}
+          aria-pressed={showPassword}
+          onClick={() => setShowPassword(!showPassword)}
+        >
           Mostrar contraseña
-        </label>
+        </button>
         {error && <p role="alert">{error}</p>}
         <Button disabled={sending} aria-busy={sending}>
           {sending ? 'Procesando…' : registering ? 'Crear cuenta' : 'Entrar'}

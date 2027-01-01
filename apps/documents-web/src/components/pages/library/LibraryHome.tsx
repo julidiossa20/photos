@@ -5,12 +5,14 @@ import type {
   DocumentPage,
 } from '@photos/shared';
 import { ButtonLink } from '@photos/ui/Button';
+import { type ContextAction, ContextMenu } from '@photos/ui/ContextMenu';
 import { Icon } from '@photos/ui/Icon';
 import { ProgressBar } from '@photos/ui/ProgressBar';
 import { Skeleton } from '@photos/ui/Skeleton';
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../../../api';
+import { format, sizeLabel } from '../../../documentLabels';
 import { ExpiryBadge, expiryDate } from './ExpiryBadge';
 
 type Home = {
@@ -24,6 +26,72 @@ const shortcuts = [
   ['recent', 'Recientes', 'clock'],
   ['expiring', 'Vencimientos', 'calendar'],
 ] as const;
+
+/** "Enero de 2027" for the month in which the document was added. */
+export function monthLabel(date: string) {
+  const label = new Date(date).toLocaleDateString('es', {
+    month: 'long',
+    year: 'numeric',
+  });
+  return label.charAt(0).toUpperCase() + label.slice(1);
+}
+
+/** Consecutive documents grouped by the month they were added, newest first. */
+export function groupByMonth(items: DocumentItem[]) {
+  const groups: { label: string; items: DocumentItem[] }[] = [];
+  for (const item of items) {
+    const label = monthLabel(item.createdAt);
+    const last = groups.at(-1);
+    if (last?.label === label) last.items.push(item);
+    else groups.push({ label, items: [item] });
+  }
+  return groups;
+}
+
+function RecentRow({ item }: { item: DocumentItem }) {
+  const navigate = useNavigate();
+  const kind = format(item);
+  const actions: ContextAction[] = [
+    {
+      label: 'Abrir',
+      icon: 'eye',
+      onSelect: () => navigate(`/view/${item.id}`, { state: { from: '/' } }),
+    },
+    {
+      label: 'Abrir su carpeta',
+      icon: 'folder',
+      onSelect: () => navigate(`/?folder=${item.folderId}`),
+    },
+  ];
+  if (item.state === 'published' && !item.trashed)
+    actions.push({
+      label: 'Descargar original',
+      icon: 'download',
+      onSelect: () => {
+        const link = document.createElement('a');
+        link.href = api.documentUrl(item.id, 'original');
+        link.download = '';
+        link.click();
+      },
+    });
+  return (
+    <li className="documents-recent-row">
+      <span
+        className={`documents-recent-icon format-${kind.toLowerCase()}`}
+        aria-hidden="true"
+      >
+        <Icon name={item.mime.startsWith('image/') ? 'photos' : 'document'} />
+      </span>
+      <Link to={`/view/${item.id}`} state={{ from: '/' }} title={item.name}>
+        <strong>{item.name}</strong>
+        <small>
+          {kind} · {sizeLabel(item.size)}
+        </small>
+      </Link>
+      <ContextMenu label={`Más acciones para ${item.name}`} actions={actions} />
+    </li>
+  );
+}
 
 /** Start page of Documents: what needs attention first, then the main folders. */
 export function LibraryHome({
@@ -49,7 +117,7 @@ export function LibraryHome({
         .catch(() => []),
       api
         .documents<DocumentPage>('?view=recent', {}, signal)
-        .then((page) => page.items.slice(0, 6))
+        .then((page) => page.items.slice(0, 12))
         .catch(() => []),
     ]).then(([summary, expiring, recent]) => {
       if (!signal.aborted) setHome({ summary, expiring, recent });
@@ -118,7 +186,9 @@ export function LibraryHome({
                   <small>
                     {folder.documentCount === undefined
                       ? folder.description
-                      : `${folder.documentCount} documentos`}
+                      : folder.documentCount === 1
+                        ? '1 documento'
+                        : `${folder.documentCount} documentos`}
                   </small>
                 </span>
               </Link>
@@ -127,7 +197,39 @@ export function LibraryHome({
         </section>
       )}
       <div className="documents-home-columns">
-        <section aria-labelledby="documents-home-expiring">
+        <section
+          className="documents-home-recent"
+          aria-labelledby="documents-home-recent"
+        >
+          <div className="documents-section-title">
+            <h2 id="documents-home-recent">Subidos recientemente</h2>
+            <Link to="/?view=recent">Ver todos</Link>
+          </div>
+          {!home ? (
+            <Skeleton lines={4} />
+          ) : home.recent.length ? (
+            groupByMonth(home.recent).map((group) => (
+              <section
+                key={group.label}
+                className="documents-recent-month"
+                aria-label={group.label}
+              >
+                <h3>{group.label}</h3>
+                <ul className="documents-recent-list">
+                  {group.items.map((item) => (
+                    <RecentRow key={item.id} item={item} />
+                  ))}
+                </ul>
+              </section>
+            ))
+          ) : (
+            <p className="documents-muted">Todavía no hay documentos.</p>
+          )}
+        </section>
+        <section
+          className="documents-home-expiring"
+          aria-labelledby="documents-home-expiring"
+        >
           <div className="documents-section-title">
             <h2 id="documents-home-expiring">Próximos vencimientos</h2>
             <Link to="/?view=expiring">Ver todos</Link>
@@ -138,7 +240,9 @@ export function LibraryHome({
             <ul className="documents-home-list">
               {home.expiring.map((item) => (
                 <li key={item.id}>
-                  <Link to={`/view/${item.id}`}>{item.name}</Link>
+                  <Link to={`/view/${item.id}`} state={{ from: '/' }}>
+                    {item.name}
+                  </Link>
                   {item.expiresOn && (
                     <small>
                       {expiryDate(item.expiresOn)}{' '}
@@ -152,28 +256,6 @@ export function LibraryHome({
             <p className="documents-muted">
               Ningún documento tiene fecha de vencimiento.
             </p>
-          )}
-        </section>
-        <section aria-labelledby="documents-home-recent">
-          <div className="documents-section-title">
-            <h2 id="documents-home-recent">Subidos recientemente</h2>
-            <Link to="/?view=recent">Ver todos</Link>
-          </div>
-          {!home ? (
-            <Skeleton lines={3} />
-          ) : home.recent.length ? (
-            <ul className="documents-home-list">
-              {home.recent.map((item) => (
-                <li key={item.id}>
-                  <Link to={`/view/${item.id}`}>{item.name}</Link>
-                  <small>
-                    {new Date(item.createdAt).toLocaleDateString('es')}
-                  </small>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="documents-muted">Todavía no hay documentos.</p>
           )}
         </section>
       </div>

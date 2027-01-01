@@ -1,7 +1,10 @@
 import {
   type Playback,
   type Presentation,
+  presentationAllMatchesSchema,
+  presentationMatchQuerySchema,
   presentationSchema,
+  presentationSortSchema,
 } from '@photos/shared';
 import type { Router } from 'express';
 import type { DataSource } from 'typeorm';
@@ -15,6 +18,12 @@ import {
 } from '../family/scope.js';
 import type { StorageSettings } from '../storage/volume.js';
 import { sendDerivative } from './delivery.js';
+import {
+  allPresentationMatches,
+  favoritesSql,
+  presentationMatches,
+  sortPresentationPhotos,
+} from './presentation-search.js';
 import { mediaSearchConditions } from './search.js';
 import { libraryVisibility } from './timeline.js';
 
@@ -120,9 +129,7 @@ async function candidates(
     year: "left(taken,4)=($4->>'year')",
     range:
       "length(taken)>=10 AND left(taken,10) BETWEEN ($4->>'from') AND ($4->>'to')",
-    favorites: currentFamily()
-      ? 'EXISTS (SELECT FROM public.family_favorites f WHERE f.owner_id=item.owner_id AND f.media_id=item.id AND f.user_id=family_scope.actor())'
-      : 'item.favorite',
+    favorites: favoritesSql(),
     album:
       "EXISTS (SELECT FROM album_media a WHERE a.owner_id=item.owner_id AND a.media_id=item.id AND a.album_id=($4->>'collection')::uuid)",
     folder:
@@ -184,6 +191,21 @@ export function mountPresentations(
     requireFamilyAdministrator();
     const draft = parseInput(presentationSchema, req.body);
     res.json(await candidates(db, libraryOwner(res.locals), new Date(), draft));
+  });
+  router.post('/presentations/matches', async (req, res) => {
+    requireFamilyAdministrator();
+    const query = parseInput(presentationMatchQuerySchema, req.body);
+    res.json(await presentationMatches(db, libraryOwner(res.locals), query));
+  });
+  router.post('/presentations/matches/all', async (req, res) => {
+    requireFamilyAdministrator();
+    const query = parseInput(presentationAllMatchesSchema, req.body);
+    res.json(await allPresentationMatches(db, libraryOwner(res.locals), query));
+  });
+  router.post('/presentations/sort', async (req, res) => {
+    requireFamilyAdministrator();
+    const query = parseInput(presentationSortSchema, req.body);
+    res.json(await sortPresentationPhotos(db, libraryOwner(res.locals), query));
   });
   router.post('/presentations', async (req, res) => {
     requireFamilyAdministrator();

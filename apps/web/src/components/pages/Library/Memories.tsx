@@ -5,8 +5,28 @@ import { api } from '../../../services/api';
 import { useFamilyStatus } from './familyState';
 import styles from './Memories.module.css';
 import { MemoryStrip } from './MemoryStrip';
-
 import { SlideImage } from './SlideImage';
+
+/** Reuses the previous playback, and its `ids` array, when only `expires` changed. */
+export function samePlayback(previous: Playback, next: Playback): Playback {
+  const stable = (value: Playback) =>
+    JSON.stringify({ ...value, expires: undefined });
+  if (stable(previous) === stable(next)) return previous;
+  return JSON.stringify(previous.ids) === JSON.stringify(next.ids)
+    ? { ...next, ids: previous.ids }
+    : next;
+}
+
+/** Next photo that has not failed; automatic playback skips broken ones. */
+function nextPlayable(ids: string[], skipped: Set<string>, previous: number) {
+  for (let step = 1; step <= ids.length; step++) {
+    const candidate = (previous + step) % ids.length;
+    const value = ids[candidate];
+    if (value && !skipped.has(value)) return candidate;
+  }
+  return previous;
+}
+
 export function Memories({ preview }: { preview?: Playback }) {
   const { session } = useSession();
   const status = useFamilyStatus();
@@ -15,7 +35,7 @@ export function Memories({ preview }: { preview?: Playback }) {
     (session.state === 'authenticated' ? session.user.id : 'preview');
   return <MemoryPlayer key={account} account={account} preview={preview} />;
 }
-function MemoryPlayer({
+export function MemoryPlayer({
   preview,
   account,
 }: {
@@ -112,26 +132,23 @@ function MemoryPlayer({
             setUnavailable(new Set());
             idsRef.current = result.ids;
           }
-          setShow((previous) =>
-            JSON.stringify(previous) === JSON.stringify(result)
-              ? previous
-              : result,
-          );
+          // `expires` changes on every poll; keeping the previous object when
+          // nothing else changed avoids restarting autoplay and the images.
+          setShow((previous) => samePlayback(previous, result));
           setIndex((previous) => previous % Math.max(1, result.ids.length));
           timer = window.setTimeout(
-            () => {
-              if (result.expires !== undefined && result.expires <= 15000)
-                setShow({ ids: [] });
-              refresh();
-            },
-            Math.min(result.expires ?? 30000, 15000),
+            refresh,
+            result.expires !== undefined && result.expires <= 15000
+              ? result.expires + 250
+              : 15000,
           );
         })
-        .catch(() => {
-          if (!active.signal.aborted) {
-            setShow({ ids: [] });
-            timer = window.setTimeout(refresh, 30000);
-          }
+        .catch((error: unknown) => {
+          if (active.signal.aborted) return;
+          // A passing network failure keeps the current photos on screen.
+          const status = (error as { status?: number } | null)?.status;
+          if (status === 401 || status === 403) setShow({ ids: [] });
+          timer = window.setTimeout(refresh, 30000);
         });
     }
     refresh();
@@ -154,18 +171,24 @@ function MemoryPlayer({
     // can still reach them and retry.
     const timer = setInterval(
       () =>
-        setIndex((previous) => {
-          for (let step = 1; step <= ids.length; step++) {
-            const candidate = (previous + step) % ids.length;
-            const value = ids[candidate];
-            if (value && !skipped.current.has(value)) return candidate;
-          }
-          return previous;
-        }),
+        setIndex((previous) => nextPlayable(ids, skipped.current, previous)),
       seconds * 1000,
     );
     return () => clearInterval(timer);
   }, [playing, ids, seconds, exhausted]);
+
+  // An unrecoverable photo is skipped shortly instead of waiting a full turn.
+  const current = ids[index];
+  const currentFailed = current !== undefined && unavailable.has(current);
+  useEffect(() => {
+    if (!currentFailed || exhausted || !playing || ids.length < 2) return;
+    const timer = setTimeout(
+      () =>
+        setIndex((previous) => nextPlayable(ids, skipped.current, previous)),
+      1200,
+    );
+    return () => clearTimeout(timer);
+  }, [currentFailed, exhausted, playing, ids]);
 
   useEffect(() => {
     if (!full && !expanded) return;
@@ -221,7 +244,7 @@ function MemoryPlayer({
       }}
     >
       <SlideImage
-        key={scopeKey}
+        key={special ?? 'library'}
         special={special}
         id={id}
         next={next}

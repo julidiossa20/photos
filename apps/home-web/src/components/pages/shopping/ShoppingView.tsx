@@ -14,6 +14,7 @@ import {
   mergeAmounts,
   quantityInput,
   sameProduct,
+  shoppingItemBody,
 } from '../../../utils/shoppingMerge';
 import type { DialogState } from '../../views/dialogState';
 import { storeSections } from '../../views/recordFields';
@@ -36,15 +37,7 @@ const amount = (item: Item) =>
   ]
     .filter(Boolean)
     .join(' ');
-const body = (item: Item, changes: Partial<Item>) => ({
-  list_id: item.list_id,
-  name: item.name,
-  quantity: item.quantity === null ? null : String(item.quantity),
-  unit: item.unit ?? '',
-  category: item.category ?? '',
-  bought: Boolean(item.bought),
-  ...changes,
-});
+const body = shoppingItemBody;
 
 /** Shopping lists with quick capture, grouped aisles and safe merging of repeated products. */
 export function ShoppingView({
@@ -131,6 +124,7 @@ export function ShoppingView({
         <label>
           <input
             type="checkbox"
+            className="home-round-check"
             checked={Boolean(item.bought)}
             disabled={locked}
             onChange={() => toggle(item)}

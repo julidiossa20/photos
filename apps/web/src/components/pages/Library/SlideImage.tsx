@@ -67,10 +67,14 @@ export function SlideImage({ id, next, special, playing, onResult }: Props) {
   );
   const [shown, setShown] = useState<{ id: string; url: string }>();
   const [failure, setFailure] = useState<{ id: string; reason: string }>();
-  // Downloads share one lifetime so preloading and slide changes never abort
-  // the image that is about to be displayed.
-  const lifetime = useRef<AbortController>(undefined);
-  const assets = useRef(new Map<string, Promise<string>>());
+  // Each download has its own controller: slide changes never abort the image
+  // about to be displayed, and pruning cancels only the photos left behind.
+  const assets = useRef(
+    new Map<
+      string,
+      { promise: Promise<string>; controller: AbortController }
+    >(),
+  );
   const urls = useRef(new Map<string, string>());
   const upcoming = useRef(next);
   useEffect(() => {
@@ -78,12 +82,10 @@ export function SlideImage({ id, next, special, playing, onResult }: Props) {
   }, [next]);
 
   useEffect(() => {
-    const active = new AbortController();
     const pending = assets.current;
     const created = urls.current;
-    lifetime.current = active;
     return () => {
-      active.abort();
+      for (const { controller } of pending.values()) controller.abort();
       for (const url of created.values()) URL.revokeObjectURL(url);
       created.clear();
       pending.clear();
@@ -94,8 +96,9 @@ export function SlideImage({ id, next, special, playing, onResult }: Props) {
     const key = `${size}:${candidate}`;
     const pending = assets.current;
     const known = pending.get(key);
-    if (known) return known;
-    const signal = lifetime.current?.signal ?? AbortSignal.abort();
+    if (known) return known.promise;
+    const controller = new AbortController();
+    const signal = controller.signal;
     const created = urls.current;
     const download = special
       ? api.memoryImage(special, candidate, signal, size, deadline)
@@ -114,19 +117,26 @@ export function SlideImage({ id, next, special, playing, onResult }: Props) {
       created.set(key, url);
       return url;
     });
-    pending.set(key, promise);
+    pending.set(key, { promise, controller });
     promise.catch(() => {
-      if (pending.get(key) === promise) pending.delete(key);
+      if (pending.get(key)?.promise === promise) pending.delete(key);
     });
     return promise;
   }
 
+  /** Cancels downloads and releases object URLs of photos no longer needed. */
   function prune(keep: (string | undefined)[]) {
+    const kept = (key: string) =>
+      keep.includes(key.slice(key.indexOf(':') + 1));
+    for (const [key, { controller }] of assets.current) {
+      if (kept(key)) continue;
+      controller.abort();
+      assets.current.delete(key);
+    }
     for (const [key, url] of urls.current) {
-      if (keep.includes(key.slice(key.indexOf(':') + 1))) continue;
+      if (kept(key)) continue;
       URL.revokeObjectURL(url);
       urls.current.delete(key);
-      assets.current.delete(key);
     }
   }
 
@@ -159,20 +169,19 @@ export function SlideImage({ id, next, special, playing, onResult }: Props) {
         if (signal.aborted) return;
         if (denied(error)) return fail(error);
       }
-      let fallback = false;
       try {
         await show('thumbnail');
-        fallback = true;
       } catch (error) {
-        if (signal.aborted) return;
-        if (denied(error)) return fail(error);
+        if (!signal.aborted) fail(error);
+        return;
       }
-      // One delayed attempt only: the server requeues missing previews.
+      // One delayed upgrade only: the server requeues missing previews while
+      // the thumbnail stays on screen.
       try {
-        await wait(fallback ? 6000 : 2500, signal);
+        await wait(6000, signal);
         await show('preview');
       } catch (error) {
-        if (!signal.aborted && (!fallback || denied(error))) fail(error);
+        if (!signal.aborted && denied(error)) fail(error);
       }
     }
     void load();

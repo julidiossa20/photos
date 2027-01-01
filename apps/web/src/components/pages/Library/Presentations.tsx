@@ -1,18 +1,21 @@
-import {
-  type Presentation,
-  presentationSchema,
-  type MediaItem,
-  type MediaCursor,
-} from '@photos/shared';
+import { type Presentation, presentationSchema } from '@photos/shared';
+import { ActionBar } from '@photos/ui/ActionBar';
+import { Card } from '@photos/ui/Card';
+import { ConfirmDialog } from '@photos/ui/ConfirmDialog';
+import { EmptyState } from '@photos/ui/EmptyState';
+import { FormField, FormGrid } from '@photos/ui/FormField';
+import { Switch } from '@photos/ui/Switch';
 import { useEffect, useState } from 'react';
 import { api, canManageLibrary, errorMessage } from '../../../services/api';
 import { Button } from '../../core/Button';
-import { PageHeading } from '../../core/PageHeading';
 import { Feedback } from '../../core/Feedback';
+import { PageHeading } from '../../core/PageHeading';
+import { HelpLink } from '../Help/HelpLink';
 import { MediaImage } from './MediaImage';
 import { Memories } from './Memories';
-import { HelpLink } from '../Help/HelpLink';
+import { PresentationWizard } from './PresentationWizard';
 import styles from './Presentations.module.css';
+import { describeSchedule } from './presentationDraft';
 
 function createShow(normal: boolean): Presentation {
   const now = new Date();
@@ -42,268 +45,6 @@ function createShow(normal: boolean): Presentation {
   };
 }
 
-function Selection({
-  config,
-  change,
-}: {
-  config: Presentation;
-  change: (approved: string[]) => void;
-}) {
-  const [tab, setTab] = useState('Seleccionadas');
-  const [query, setQuery] = useState('');
-  const [photos, setPhotos] = useState<MediaItem[]>([]);
-  const [cursor, setCursor] = useState<MediaCursor | null>();
-  const [proposed, setProposed] = useState<string[]>([]);
-  const [error, setError] = useState('');
-  const [preview, setPreview] = useState(false);
-  const { approved } = config;
-  const [hidden, setHidden] = useState<string[]>([]);
-  const [searched, setSearched] = useState(false);
-  useEffect(() => {
-    if (config.normal) return;
-    const request = new AbortController();
-    const timer = setTimeout(() => {
-      void api
-        .listMedia(
-          undefined,
-          request.signal,
-          'library',
-          undefined,
-          query.trim() ? { q: query.trim() } : {},
-        )
-        .then(
-          (page) => {
-            if (request.signal.aborted) return;
-            setPhotos(page.items);
-            setCursor(page.nextCursor);
-          },
-          (failure) => {
-            if (!request.signal.aborted) setError(errorMessage(failure));
-          },
-        );
-    }, 250);
-    return () => {
-      clearTimeout(timer);
-      request.abort();
-    };
-  }, [query, config.normal]);
-  function shift(index: number, delta: number) {
-    const next = approved.slice();
-    next.splice(index, 1);
-    next.splice(index + delta, 0, approved[index] as string);
-    change(next);
-  }
-  const draft = presentationSchema.safeParse({ ...config, enabled: false });
-  return (
-    <>
-      <Button
-        type="button"
-        disabled={!draft.success}
-        onClick={async () => {
-          if (!draft.success) return;
-          try {
-            setProposed(
-              await api.candidates(draft.data, new AbortController().signal),
-            );
-            setSearched(true);
-            setTab('Sugeridas');
-            setHidden([]);
-          } catch (failure) {
-            setError(errorMessage(failure));
-          }
-        }}
-      >
-        Buscar sugeridas
-      </Button>
-      {searched && !proposed.length && (
-        <p role="status">No se encontraron fotos para este criterio.</p>
-      )}
-      {error && <Feedback error>{error}</Feedback>}
-      {!config.normal && (
-        <nav aria-label="Selección de fotos" className={styles.tabs}>
-          {['Seleccionadas', 'Sugeridas', 'Biblioteca'].map((title) => (
-            <button
-              type="button"
-              key={title}
-              aria-pressed={tab === title}
-              onClick={() => setTab(title)}
-            >
-              {title}
-              {title === 'Seleccionadas' ? ` (${approved.length})` : ''}
-            </button>
-          ))}
-        </nav>
-      )}
-      {!config.normal && tab === 'Seleccionadas' && (
-        <>
-          <h3>Seleccionadas ({approved.length})</h3>
-          <p>
-            Solo se publican las fotos que añadas aquí. Puedes incluir hasta
-            200.
-          </p>
-          <div className={styles.photos}>
-            {approved.map((id, index) => (
-              <div key={id}>
-                <MediaImage
-                  id={id}
-                  kind="thumbnail"
-                  alt={`Foto ${index + 1}`}
-                  lazy
-                />
-                <button
-                  type="button"
-                  aria-label="Mover antes"
-                  disabled={index === 0}
-                  onClick={() => shift(index, -1)}
-                >
-                  ←
-                </button>
-                <button
-                  type="button"
-                  aria-label="Mover después"
-                  disabled={index === approved.length - 1}
-                  onClick={() => shift(index, 1)}
-                >
-                  →
-                </button>
-                <button
-                  type="button"
-                  onClick={() =>
-                    change(approved.filter((value) => value !== id))
-                  }
-                >
-                  Quitar
-                </button>
-              </div>
-            ))}
-          </div>
-        </>
-      )}
-      {!config.normal && tab === 'Biblioteca' && (
-        <>
-          {' '}
-          <label>
-            Buscar en la biblioteca
-            <input
-              type="search"
-              maxLength={120}
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-            />
-          </label>
-        </>
-      )}
-      {(
-        [
-          ['Sugeridas', proposed.filter((id) => !hidden.includes(id))],
-          [
-            'Biblioteca',
-            config.normal
-              ? []
-              : photos
-                  .filter(
-                    (photo) =>
-                      photo.kind === 'photo' &&
-                      photo.processingStatus === 'ready',
-                  )
-                  .map((photo) => photo.id),
-          ],
-        ] as const
-      ).map(
-        ([label, ids]) =>
-          (config.normal || tab === label) &&
-          ids.length > 0 && (
-            <section key={label}>
-              <h3>
-                {label} ({ids.length})
-              </h3>
-              <div className={styles.photos}>
-                {ids.map((id) => (
-                  <div key={id}>
-                    <button
-                      type="button"
-                      disabled={
-                        config.normal ||
-                        approved.includes(id) ||
-                        approved.length >= 200
-                      }
-                      onClick={() => change([...approved, id])}
-                    >
-                      <MediaImage
-                        id={id}
-                        kind="thumbnail"
-                        alt={
-                          photos.find((photo) => photo.id === id)
-                            ?.originalName ?? 'Foto sugerida'
-                        }
-                        lazy
-                      />
-                      {config.normal
-                        ? 'Vista previa'
-                        : approved.includes(id)
-                          ? 'Seleccionada'
-                          : 'Añadir'}
-                    </button>
-                    {!config.normal &&
-                      label === 'Sugeridas' &&
-                      !approved.includes(id) && (
-                        <button
-                          type="button"
-                          onClick={() => setHidden([...hidden, id])}
-                        >
-                          Excluir
-                        </button>
-                      )}
-                  </div>
-                ))}
-              </div>
-            </section>
-          ),
-      )}
-      {!config.normal && tab === 'Biblioteca' && cursor && (
-        <Button
-          type="button"
-          onClick={async () => {
-            try {
-              const page = await api.listMedia(
-                cursor,
-                undefined,
-                'library',
-                undefined,
-                query.trim() ? { q: query.trim() } : {},
-              );
-              setPhotos([...photos, ...page.items]);
-              setCursor(page.nextCursor);
-            } catch (failure) {
-              setError(errorMessage(failure));
-            }
-          }}
-        >
-          Más archivos
-        </Button>
-      )}
-      <Button
-        type="button"
-        disabled={!(config.normal ? proposed : approved).length}
-        onClick={() => setPreview(!preview)}
-      >
-        {preview ? 'Cerrar vista previa' : 'Vista previa'}
-      </Button>
-      {preview && (
-        <Memories
-          preview={{
-            ids: config.normal ? proposed : approved,
-            name: config.name,
-            autoplay: config.autoplay,
-            seconds: config.seconds,
-            transition: config.transition,
-          }}
-        />
-      )}
-    </>
-  );
-}
-
 const criteria = {
   all: 'Todas',
   month: 'Mes actual de este año',
@@ -318,17 +59,96 @@ const criteria = {
   random: 'Aleatoria',
 };
 
-function Editor({
+/** Preview of the photos that the everyday presentation would suggest now. */
+function Suggestions({ config }: { config: Presentation }) {
+  const [proposed, setProposed] = useState<string[]>();
+  const [error, setError] = useState('');
+  const [preview, setPreview] = useState(false);
+  const draft = presentationSchema.safeParse({ ...config, enabled: false });
+  return (
+    <Card
+      title="Fotos sugeridas"
+      description="Comprueba qué fotos elegiría hoy este criterio."
+      level={3}
+      actions={
+        <Button
+          type="button"
+          variant="secondary"
+          disabled={!draft.success}
+          onClick={async () => {
+            if (!draft.success) return;
+            setError('');
+            try {
+              setProposed(
+                await api.candidates(draft.data, new AbortController().signal),
+              );
+            } catch (failure) {
+              setError(errorMessage(failure));
+            }
+          }}
+        >
+          Buscar sugeridas
+        </Button>
+      }
+    >
+      {error && <Feedback error>{error}</Feedback>}
+      {proposed && !proposed.length && (
+        <p role="status" className={styles.muted}>
+          No se encontraron fotos para este criterio.
+        </p>
+      )}
+      {proposed && proposed.length > 0 && (
+        <>
+          <ul className={styles.photos} aria-label="Fotos sugeridas">
+            {proposed.map((id, index) => (
+              <li key={id}>
+                <MediaImage
+                  id={id}
+                  kind="thumbnail"
+                  alt={`Sugerencia ${index + 1}`}
+                  lazy
+                />
+              </li>
+            ))}
+          </ul>
+          <Button
+            type="button"
+            variant="secondary"
+            onClick={() => setPreview(!preview)}
+          >
+            {preview ? 'Cerrar vista previa' : 'Vista previa'}
+          </Button>
+          {preview && (
+            <Memories
+              preview={{
+                ids: proposed,
+                name: config.name,
+                autoplay: config.autoplay,
+                seconds: config.seconds,
+                transition: config.transition,
+              }}
+            />
+          )}
+        </>
+      )}
+    </Card>
+  );
+}
+
+/** Editor of the everyday presentation, chosen by criterion on each visit. */
+function NormalEditor({
   initial,
+  saved,
   reload,
 }: {
   initial: Presentation;
+  saved: boolean;
   reload: (id?: string) => void;
 }) {
   const [config, setConfig] = useState(initial);
-  const [confirmed, setConfirmed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [removing, setRemoving] = useState(false);
   const [collections, setCollections] = useState<
     { id: string; name: string }[]
   >([]);
@@ -348,46 +168,32 @@ function Editor({
     return () => request.abort();
   }, [config.criterion, filter]);
   function update(patch: Partial<Presentation>) {
-    setConfirmed(false);
     setConfig({ ...config, ...patch });
   }
-  async function save(remove = false) {
-    if (
-      remove &&
-      !window.confirm('¿Eliminar esta presentación? Se conservarán las fotos.')
-    )
-      return;
+  async function save() {
     const parsed = presentationSchema.safeParse(config);
-    if (!remove && !parsed.success) {
+    if (!parsed.success) {
       const messages: Record<string, string> = {
         name: 'Escribe un nombre de 1 a 100 caracteres.',
         zone: 'Indica una zona horaria válida, por ejemplo America/Bogota.',
         seconds: 'Elige entre 2 y 120 segundos por foto.',
-        priority: 'Indica una prioridad entera de 0 a 100.',
         count: 'Elige entre 1 y 100 fotos.',
-        start: 'Completa la fecha y hora de inicio.',
-        end: 'Completa la fecha y hora de fin.',
-        approved: 'Selecciona hasta 200 fotos distintas.',
+        year: 'Indica un año válido.',
       };
       const field = String(parsed.error.issues[0]?.path[0] ?? '');
       setError(
         messages[field] ??
-          (config.enabled && !config.normal && !config.approved.length
-            ? 'Añade al menos una foto antes de activar la presentación.'
-            : ['album', 'folder'].includes(config.criterion) &&
-                !config.collection
-              ? 'Selecciona un álbum o una carpeta.'
-              : config.criterion === 'range'
-                ? 'Revisa el intervalo de captura. La fecha inicial debe ser anterior o igual a la final.'
-                : 'Revisa la programación. El fin debe ser posterior al inicio y cada celebración anual debe tener una duración definida.'),
+          (['album', 'folder'].includes(config.criterion) && !config.collection
+            ? 'Selecciona un álbum o una carpeta.'
+            : 'Revisa el intervalo de captura. La fecha inicial debe ser anterior o igual a la final.'),
       );
       return;
     }
     setBusy(true);
     setError('');
     try {
-      await api.savePresentation(remove ? initial : config, confirmed, remove);
-      reload(remove ? undefined : config.id);
+      await api.savePresentation(parsed.data, false);
+      reload(config.id);
     } catch (failure) {
       setError(errorMessage(failure));
     } finally {
@@ -396,242 +202,243 @@ function Editor({
   }
   return (
     <form
+      className={styles.editor}
       onSubmit={(event) => {
         event.preventDefault();
         void save();
       }}
     >
-      <fieldset disabled={busy}>
-        <legend>
-          {config.normal ? 'En días normales' : 'Presentación especial'}
-        </legend>
-        <label>
-          Nombre
-          <input
-            required
-            maxLength={100}
-            value={config.name}
-            onChange={(e) => update({ name: e.target.value })}
-          />
-        </label>
-        <label>
-          Descripción
-          <textarea
-            maxLength={400}
-            value={config.description}
-            onChange={(e) => update({ description: e.target.value })}
-          />
-        </label>
-        <div className={styles.fields}>
-          {!config.normal && (
-            <>
-              <label>
-                Programación
+      <fieldset disabled={busy} className={styles.body}>
+        <legend className={styles.legend}>En días normales</legend>
+        <p className={styles.muted}>
+          Cuando no hay una presentación especial activa, la biblioteca elige
+          fotos con este criterio cada vez que se abre.
+        </p>
+        <Card title="Datos" level={3}>
+          <FormGrid>
+            <FormField label="Nombre">
+              {(control) => (
+                <input
+                  {...control}
+                  required
+                  maxLength={100}
+                  value={config.name}
+                  onChange={(event) => update({ name: event.target.value })}
+                />
+              )}
+            </FormField>
+            <FormField label="Zona horaria">
+              {(control) => (
+                <>
+                  <input
+                    {...control}
+                    list="zones"
+                    value={config.zone}
+                    onChange={(event) => update({ zone: event.target.value })}
+                  />
+                  <datalist id="zones">
+                    {Intl.supportedValuesOf('timeZone').map((zone) => (
+                      <option key={zone}>{zone}</option>
+                    ))}
+                  </datalist>
+                </>
+              )}
+            </FormField>
+            <FormField label="Descripción" wide>
+              {(control) => (
+                <textarea
+                  {...control}
+                  maxLength={400}
+                  value={config.description}
+                  onChange={(event) =>
+                    update({ description: event.target.value })
+                  }
+                />
+              )}
+            </FormField>
+          </FormGrid>
+        </Card>
+        <Card title="Qué fotos se eligen" level={3}>
+          <FormGrid>
+            <FormField label="Criterio de selección">
+              {(control) => (
                 <select
-                  value={config.schedule}
-                  onChange={(e) =>
+                  {...control}
+                  value={config.criterion}
+                  onChange={(event) =>
                     update({
-                      schedule: e.target.value as Presentation['schedule'],
+                      criterion: event.target
+                        .value as Presentation['criterion'],
+                      collection: null,
                     })
                   }
                 >
-                  <option value="now">Desde ahora hasta desactivar</option>
-                  <option value="once">Una vez</option>
-                  <option value="annual">Cada año</option>
-                </select>
-              </label>
-              {config.schedule !== 'now' && (
-                <>
-                  <label>
-                    Inicio
-                    <input
-                      type="datetime-local"
-                      value={config.start}
-                      onChange={(e) => update({ start: e.target.value })}
-                    />
-                  </label>
-                  <label>
-                    Fin
-                    <input
-                      type="datetime-local"
-                      value={config.end}
-                      onChange={(e) => update({ end: e.target.value })}
-                    />
-                  </label>
-                </>
-              )}
-              <label>
-                Prioridad (gana la mayor)
-                <input
-                  type="number"
-                  min={0}
-                  max={100}
-                  value={config.priority}
-                  onChange={(e) => update({ priority: e.target.valueAsNumber })}
-                />
-              </label>
-            </>
-          )}
-          <label>
-            Zona horaria
-            <input
-              list="zones"
-              value={config.zone}
-              onChange={(e) => update({ zone: e.target.value })}
-            />
-            <datalist id="zones">
-              {Intl.supportedValuesOf('timeZone').map((zone) => (
-                <option key={zone}>{zone}</option>
-              ))}
-            </datalist>
-          </label>
-          <label>
-            <input
-              type="checkbox"
-              checked={config.autoplay ?? true}
-              onChange={(event) => update({ autoplay: event.target.checked })}
-            />
-            Iniciar automáticamente
-          </label>
-          <label>
-            Segundos por foto
-            <input
-              type="number"
-              min={2}
-              max={120}
-              value={config.seconds}
-              onChange={(e) => update({ seconds: e.target.valueAsNumber })}
-            />
-          </label>
-          <label>
-            Transición
-            <select
-              value={config.transition}
-              onChange={(e) =>
-                update({
-                  transition: e.target.value as Presentation['transition'],
-                })
-              }
-            >
-              <option value="fade">Fundido</option>
-              <option value="none">Directa</option>
-            </select>
-          </label>
-          <label>
-            Criterio de selección
-            <select
-              value={config.criterion}
-              onChange={(e) =>
-                update({
-                  criterion: e.target.value as Presentation['criterion'],
-                  collection: null,
-                })
-              }
-            >
-              {Object.entries(criteria).map(([key, title]) => (
-                <option key={key} value={key}>
-                  {title}
-                </option>
-              ))}
-            </select>
-          </label>
-          {config.criterion === 'today' &&
-            (config.normal ? (
-              <p>Se usa el día de hoy en la zona elegida.</p>
-            ) : (
-              <label>
-                Día de referencia (se ignora el año)
-                <input
-                  type="date"
-                  value={config.from}
-                  onChange={(event) => update({ from: event.target.value })}
-                />
-              </label>
-            ))}
-          {config.criterion === 'year' && (
-            <label>
-              Año
-              <input
-                type="number"
-                min={1}
-                max={9999}
-                value={config.year}
-                onChange={(e) => update({ year: e.target.valueAsNumber })}
-              />
-            </label>
-          )}
-          {config.criterion === 'range' && (
-            <>
-              <label>
-                Desde
-                <input
-                  type="date"
-                  value={config.from}
-                  onChange={(e) => update({ from: e.target.value })}
-                />
-              </label>
-              <label>
-                Hasta
-                <input
-                  type="date"
-                  value={config.to}
-                  onChange={(e) => update({ to: e.target.value })}
-                />
-              </label>
-            </>
-          )}
-          {['folder', 'album'].includes(config.criterion) && (
-            <>
-              <label>
-                Buscar por nombre
-                <input
-                  value={filter}
-                  onChange={(e) => setFilter(e.target.value)}
-                />
-              </label>
-              <label>
-                {criteria[config.criterion]}
-                <select
-                  value={config.collection ?? ''}
-                  onChange={(e) =>
-                    update({ collection: e.target.value || null })
-                  }
-                >
-                  <option value="">Elige una opción</option>
-                  {collections.map((item) => (
-                    <option key={item.id} value={item.id}>
-                      {item.name}
+                  {Object.entries(criteria).map(([key, title]) => (
+                    <option key={key} value={key}>
+                      {title}
                     </option>
                   ))}
                 </select>
-              </label>
-            </>
+              )}
+            </FormField>
+            {config.criterion === 'year' && (
+              <FormField label="Año">
+                {(control) => (
+                  <input
+                    {...control}
+                    type="number"
+                    min={1}
+                    max={9999}
+                    value={Number.isNaN(config.year) ? '' : config.year}
+                    onChange={(event) =>
+                      update({ year: event.target.valueAsNumber })
+                    }
+                  />
+                )}
+              </FormField>
+            )}
+            {config.criterion === 'range' && (
+              <>
+                <FormField label="Desde">
+                  {(control) => (
+                    <input
+                      {...control}
+                      type="date"
+                      value={config.from}
+                      onChange={(event) => update({ from: event.target.value })}
+                    />
+                  )}
+                </FormField>
+                <FormField label="Hasta">
+                  {(control) => (
+                    <input
+                      {...control}
+                      type="date"
+                      value={config.to}
+                      onChange={(event) => update({ to: event.target.value })}
+                    />
+                  )}
+                </FormField>
+              </>
+            )}
+            {(config.criterion === 'folder' ||
+              config.criterion === 'album') && (
+              <>
+                <FormField label="Buscar por nombre">
+                  {(control) => (
+                    <input
+                      {...control}
+                      type="search"
+                      maxLength={120}
+                      value={filter}
+                      onChange={(event) => setFilter(event.target.value)}
+                    />
+                  )}
+                </FormField>
+                <FormField label={criteria[config.criterion]}>
+                  {(control) => (
+                    <select
+                      {...control}
+                      value={config.collection ?? ''}
+                      onChange={(event) =>
+                        update({ collection: event.target.value || null })
+                      }
+                    >
+                      <option value="">Elige una opción</option>
+                      {collections.map((item) => (
+                        <option key={item.id} value={item.id}>
+                          {item.name}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                </FormField>
+              </>
+            )}
+            <FormField label="Cantidad de fotos">
+              {(control) => (
+                <input
+                  {...control}
+                  type="number"
+                  min={1}
+                  max={100}
+                  value={Number.isNaN(config.count) ? '' : config.count}
+                  onChange={(event) =>
+                    update({ count: event.target.valueAsNumber })
+                  }
+                />
+              )}
+            </FormField>
+            <FormField label="Orden">
+              {(control) => (
+                <select
+                  {...control}
+                  value={config.order}
+                  onChange={(event) =>
+                    update({
+                      order: event.target.value as Presentation['order'],
+                    })
+                  }
+                >
+                  <option value="recent">Más recientes</option>
+                  <option value="oldest">Más antiguas</option>
+                  <option value="random">Aleatorio</option>
+                </select>
+              )}
+            </FormField>
+          </FormGrid>
+          {config.criterion === 'today' && (
+            <p className={styles.muted}>
+              Se usa el día de hoy en la zona elegida.
+            </p>
           )}
-          <label>
-            Cantidad de sugerencias
-            <input
-              type="number"
-              min={1}
-              max={100}
-              value={config.count}
-              onChange={(e) => update({ count: e.target.valueAsNumber })}
-            />
-          </label>
-          <label>
-            Orden
-            <select
-              value={config.order}
-              onChange={(e) =>
-                update({ order: e.target.value as Presentation['order'] })
-              }
-            >
-              <option value="recent">Más recientes</option>
-              <option value="oldest">Más antiguas</option>
-              <option value="random">Aleatorio</option>
-            </select>
-          </label>
-        </div>
-        <Selection
+        </Card>
+        <Card title="Reproducción" level={3}>
+          <FormGrid>
+            <FormField label="Segundos por foto">
+              {(control) => (
+                <input
+                  {...control}
+                  type="number"
+                  min={2}
+                  max={120}
+                  value={Number.isNaN(config.seconds) ? '' : config.seconds}
+                  onChange={(event) =>
+                    update({ seconds: event.target.valueAsNumber })
+                  }
+                />
+              )}
+            </FormField>
+            <FormField label="Transición">
+              {(control) => (
+                <select
+                  {...control}
+                  value={config.transition}
+                  onChange={(event) =>
+                    update({
+                      transition: event.target
+                        .value as Presentation['transition'],
+                    })
+                  }
+                >
+                  <option value="fade">Fundido</option>
+                  <option value="none">Directa</option>
+                </select>
+              )}
+            </FormField>
+          </FormGrid>
+          <Switch
+            label="Iniciar automáticamente"
+            checked={config.autoplay ?? true}
+            onChange={(event) => update({ autoplay: event.target.checked })}
+          />
+          <Switch
+            label="Activar presentación"
+            checked={config.enabled}
+            onChange={(event) => update({ enabled: event.target.checked })}
+          />
+        </Card>
+        <Suggestions
           key={[
             config.criterion,
             config.year,
@@ -643,52 +450,52 @@ function Editor({
             config.zone,
           ].join(':')}
           config={config}
-          change={(approved) => update({ approved })}
         />
-        <label>
-          <input
-            type="checkbox"
-            checked={config.enabled}
-            onChange={(e) => update({ enabled: e.target.checked })}
-          />
-          Activar presentación
-        </label>
-        {!config.normal && config.enabled && (
-          <label className={styles.notice}>
-            <input
-              type="checkbox"
-              required
-              checked={confirmed}
-              onChange={(e) => setConfirmed(e.target.checked)}
-            />
-            Las fotografías seleccionadas serán visibles para todos los usuarios
-            de Photos durante esta presentación, aunque no tengan acceso a sus
-            carpetas originales.
-          </label>
-        )}
         {error && <Feedback error>{error}</Feedback>}
-        <footer>
+        <ActionBar
+          start={
+            saved ? (
+              <Button
+                type="button"
+                variant="danger"
+                onClick={() => setRemoving(true)}
+              >
+                Eliminar
+              </Button>
+            ) : undefined
+          }
+        >
           <Button type="submit">
-            {config.enabled ? 'Guardar programación' : 'Guardar desactivada'}
+            {config.enabled ? 'Guardar' : 'Guardar desactivada'}
           </Button>
-          <Button
-            type="button"
-            variant="secondary"
-            onClick={() => void save(true)}
-          >
-            Eliminar presentación
-          </Button>
-        </footer>
+        </ActionBar>
       </fieldset>
+      {removing && (
+        <ConfirmDialog
+          title="Eliminar presentación"
+          message="Se eliminará la presentación. Las fotos se conservan en la biblioteca."
+          confirmLabel="Eliminar"
+          danger
+          onConfirm={async () => {
+            await api.savePresentation(initial, false, true);
+            reload();
+          }}
+          onClose={() => setRemoving(false)}
+        />
+      )}
     </form>
   );
+}
+
+function stateLabel(item: Presentation) {
+  if ('state' in item && typeof item.state === 'string') return item.state;
+  return item.enabled ? 'Activa' : 'Desactivada';
 }
 
 export function Presentations() {
   const [list, setList] = useState<Presentation[]>([]);
   const [draft, setDraft] = useState<Presentation>();
   const [error, setError] = useState('');
-
   const [refresh, setRefresh] = useState<{ target?: string | undefined }>({});
   useEffect(() => {
     const request = new AbortController();
@@ -698,7 +505,7 @@ export function Presentations() {
         setList(result);
         setDraft(
           result.find((item) => item.id === refresh.target) ??
-            result[0] ??
+            result.find((item) => item.normal) ??
             createShow(true),
         );
       },
@@ -721,6 +528,12 @@ export function Presentations() {
     };
   }, []);
   if (!canManageLibrary()) return null;
+  const specials = list.filter((item) => !item.normal);
+  const normal = list.find((item) => item.normal);
+  const reload = (id?: string) => {
+    setDraft(undefined);
+    setRefresh({ target: id });
+  };
   return (
     <div className={styles.page}>
       <PageHeading
@@ -737,59 +550,67 @@ export function Presentations() {
       </div>
       {error && <Feedback error>{error}</Feedback>}
       <div className={styles.layout}>
-        <aside>
-          <Button
-            variant="secondary"
-            onClick={() =>
-              setDraft(list.find((item) => item.normal) ?? createShow(true))
-            }
+        <nav className={styles.list} aria-label="Presentaciones guardadas">
+          <button
+            type="button"
+            className={styles.option}
+            aria-pressed={draft?.normal === true}
+            onClick={() => setDraft(normal ?? createShow(true))}
           >
-            En días normales
-          </Button>
-          <h2>Especiales</h2>
-          {list
-            .filter((item) => !item.normal)
-            .map((item) => (
-              <button
-                type="button"
-                key={item.id}
-                className={styles.showOption}
-                aria-pressed={draft?.id === item.id}
-                onClick={() => setDraft(item)}
-              >
-                {item.approved[0] && (
-                  <MediaImage
-                    id={item.approved[0]}
-                    kind="thumbnail"
-                    alt=""
-                    lazy
-                  />
-                )}
-                <strong>{item.name}</strong>
-                {item.schedule !== 'now' && (
-                  <small>
-                    {item.schedule === 'annual' ? 'Cada año · ' : ''}
-                    {item.start.replace('T', ' ')} –{' '}
-                    {item.end.replace('T', ' ')} · {item.zone}
-                  </small>
-                )}
-                <span>
-                  {'state' in item ? String(item.state) : 'Guardada'} ·{' '}
-                  {item.approved.length} fotos · Prioridad {item.priority}
-                </span>
-              </button>
-            ))}
-        </aside>
-        {draft && (
-          <Editor
-            key={draft.id}
-            initial={draft}
-            reload={(id) => {
-              setDraft(undefined);
-              setRefresh({ target: id });
-            }}
-          />
-        )}
+            <strong>En días normales</strong>
+            <small>
+              {normal ? criteria[normal.criterion] : 'Sin configurar'}
+            </small>
+          </button>
+          <h2 className={styles.listTitle}>Especiales</h2>
+          {specials.length === 0 && (
+            <EmptyState
+              title="Sin presentaciones especiales"
+              description="Crea una para celebrar fechas como Navidad o un cumpleaños."
+            />
+          )}
+          {specials.map((item) => (
+            <button
+              type="button"
+              key={item.id}
+              className={styles.option}
+              aria-pressed={draft?.id === item.id}
+              onClick={() => setDraft(item)}
+            >
+              {item.approved[0] && (
+                <MediaImage
+                  id={item.approved[0]}
+                  kind="thumbnail"
+                  alt=""
+                  lazy
+                />
+              )}
+              <strong>{item.name}</strong>
+              <small>{describeSchedule(item)}</small>
+              <small>
+                {stateLabel(item)} · {item.approved.length} fotos · Prioridad{' '}
+                {item.priority}
+              </small>
+            </button>
+          ))}
+        </nav>
+        {draft &&
+          (draft.normal ? (
+            <NormalEditor
+              key={draft.id}
+              initial={draft}
+              saved={list.some((item) => item.id === draft.id)}
+              reload={reload}
+            />
+          ) : (
+            <PresentationWizard
+              key={draft.id}
+              initial={draft}
+              saved={list.some((item) => item.id === draft.id)}
+              onClose={() => setDraft(normal ?? createShow(true))}
+              onSaved={reload}
+            />
+          ))}
       </div>
     </div>
   );

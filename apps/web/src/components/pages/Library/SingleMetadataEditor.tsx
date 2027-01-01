@@ -6,15 +6,17 @@ import {
   mediaUpdateSchema,
   partialCaptureSchema,
 } from '@photos/shared';
+import { ActionBar } from '@photos/ui/ActionBar';
 import { FieldHelp } from '@photos/ui/FieldHelp';
 import { showFieldErrors } from '@photos/ui/formFeedback';
+import { Switch } from '@photos/ui/Switch';
 import { type FormEvent, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../../../services/api';
 import { Button } from '../../core/Button';
 import { Feedback } from '../../core/Feedback';
 import { formatPartialCapture } from './captureDate';
-import styles from './MediaViewer.module.css';
+import styles from './SingleMetadataEditor.module.css';
 import { TagPicker } from './TagPicker';
 
 type Precision = 'year' | 'month' | 'day' | 'datetime' | 'original';
@@ -111,6 +113,7 @@ export function SingleMetadataEditor({
 }) {
   const [title, setTitle] = useState(item.title ?? '');
   const [description, setDescription] = useState(item.description ?? '');
+  const [favorite, setFavorite] = useState(Boolean(item.favorite));
   const [start] = useState(() => initialCapture(item));
   const [capture, setCapture] = useState(start);
   const [place, setPlace] = useState<{
@@ -167,6 +170,7 @@ export function SingleMetadataEditor({
     if (text(title) !== text(item.title)) changes.title = text(title);
     if (text(description) !== text(item.description))
       changes.description = text(description);
+    if (favorite !== Boolean(item.favorite)) changes.favorite = favorite;
 
     const { precision, date, time } = capture;
     const captureChanged =
@@ -250,208 +254,221 @@ export function SingleMetadataEditor({
   const preview = capturePreview(item, capture);
   return (
     <form
-      className={styles.edit}
+      className={styles.form}
       data-metadata-editor
       noValidate
       onSubmit={submit}
     >
-      <label>
-        Título
-        <input
-          name="title"
-          aria-invalid={Boolean(fieldErrors.title)}
-          maxLength={255}
-          placeholder={item.originalName}
-          value={title}
-          onChange={(event) => setTitle(event.target.value)}
-        />
-      </label>
-      {fieldErrors.title && <Feedback error>{fieldErrors.title}</Feedback>}
-      <label>
-        Descripción
-        <textarea
-          name="description"
-          aria-invalid={Boolean(fieldErrors.description)}
-          maxLength={2048}
-          rows={3}
-          value={description}
-          onChange={(event) => setDescription(event.target.value)}
-        />
-      </label>
-      {fieldErrors.description && (
-        <Feedback error>{fieldErrors.description}</Feedback>
-      )}
-      <fieldset>
-        <legend>Fecha de captura</legend>
-        <FieldHelp
-          label="precisión de la fecha"
-          text="Si solo recuerdas el año o el mes, elige esa precisión para guardar lo que sabes. Fecha original recupera la fecha del archivo. Deja la fecha vacía para quitarla."
-        />
-        <div className={styles.editRow}>
+      <div className={styles.sections}>
+        <fieldset>
+          <legend>Información</legend>
           <label>
-            Precisión
-            <select
-              value={capture.precision}
-              onChange={(event) => {
-                const precision = event.target.value as Precision;
-                const date =
-                  precision === 'year'
-                    ? capture.date.slice(0, 4)
-                    : precision === 'month'
-                      ? capture.date.slice(0, 7)
-                      : /^\d{4}-\d{2}-\d{2}$/.test(capture.date)
-                        ? capture.date
-                        : '';
-                setCapture({ ...capture, precision, date });
-              }}
-            >
-              <option value="year">Año</option>
-              <option value="month">Mes</option>
-              <option value="day">Día</option>
-              <option value="datetime">Día y hora</option>
-              <option value="original">Fecha original del archivo</option>
-            </select>
+            Título
+            <input
+              name="title"
+              aria-invalid={Boolean(fieldErrors.title)}
+              maxLength={255}
+              placeholder={item.originalName}
+              value={title}
+              onChange={(event) => setTitle(event.target.value)}
+            />
           </label>
-          {capture.precision !== 'original' && (
-            <label>
-              {capture.precision === 'year'
-                ? 'Año'
-                : capture.precision === 'month'
-                  ? 'Mes'
-                  : 'Fecha'}
-              <input
-                name="date"
-                aria-invalid={Boolean(fieldErrors.date)}
-                key={capture.precision}
-                type={
-                  capture.precision === 'year'
-                    ? 'text'
-                    : capture.precision === 'month'
-                      ? 'month'
-                      : 'date'
-                }
-                inputMode={capture.precision === 'year' ? 'numeric' : undefined}
-                maxLength={capture.precision === 'year' ? 4 : undefined}
-                placeholder={
-                  capture.precision === 'year'
-                    ? '1998'
-                    : capture.precision === 'month'
-                      ? '2005-08'
-                      : undefined
-                }
-                value={capture.date}
-                onChange={(event) =>
-                  setCapture({ ...capture, date: event.target.value })
-                }
-              />
-            </label>
+          {fieldErrors.title && <Feedback error>{fieldErrors.title}</Feedback>}
+          <label>
+            Descripción
+            <textarea
+              name="description"
+              aria-invalid={Boolean(fieldErrors.description)}
+              maxLength={2048}
+              rows={3}
+              value={description}
+              onChange={(event) => setDescription(event.target.value)}
+            />
+          </label>
+          {fieldErrors.description && (
+            <Feedback error>{fieldErrors.description}</Feedback>
           )}
-          {capture.precision === 'datetime' && (
+          <Switch
+            label="Favorita"
+            checked={favorite}
+            onChange={(event) => setFavorite(event.target.checked)}
+          />
+        </fieldset>
+        <fieldset>
+          <legend>Fecha de captura</legend>
+          <FieldHelp
+            label="precisión de la fecha"
+            text="Si solo recuerdas el año o el mes, elige esa precisión para guardar lo que sabes. Fecha original recupera la fecha del archivo. Deja la fecha vacía para quitarla."
+          />
+          <div className={styles.row}>
             <label>
-              Hora
-              <input
-                name="time"
-                type="time"
-                aria-invalid={Boolean(fieldErrors.time)}
-                value={capture.time}
-                onChange={(event) =>
-                  setCapture({ ...capture, time: event.target.value })
-                }
-              />
-            </label>
-          )}
-        </div>
-        {preview && <small>{preview}</small>}
-        {(fieldErrors.date || fieldErrors.time) && (
-          <Feedback error>{fieldErrors.date ?? fieldErrors.time}</Feedback>
-        )}
-      </fieldset>
-      <fieldset>
-        <legend>Ubicación</legend>
-        {!place ? (
-          <Feedback>Cargando coordenadas…</Feedback>
-        ) : (
-          <>
-            {placeFailed && (
-              <Feedback error>
-                No se pudo leer la ubicación actual. Puedes introducir las
-                coordenadas.
-              </Feedback>
-            )}
-            <div className={styles.editRow}>
-              <label>
-                Latitud
-                <input
-                  name="latitude"
-                  type="number"
-                  aria-invalid={Boolean(fieldErrors.latitude)}
-                  min={-90}
-                  max={90}
-                  step="any"
-                  value={coordinates.latitude}
-                  onChange={(event) =>
-                    setCoordinates({
-                      ...coordinates,
-                      latitude: event.target.value,
-                    })
-                  }
-                />
-              </label>
-              <label>
-                Longitud
-                <input
-                  name="longitude"
-                  type="number"
-                  aria-invalid={Boolean(fieldErrors.longitude)}
-                  min={-180}
-                  max={180}
-                  step="any"
-                  value={coordinates.longitude}
-                  onChange={(event) =>
-                    setCoordinates({
-                      ...coordinates,
-                      longitude: event.target.value,
-                    })
-                  }
-                />
-              </label>
-            </div>
-            {(coordinates.latitude || coordinates.longitude) && (
-              <Button
-                type="button"
-                variant="secondary"
-                onClick={() => setCoordinates({ latitude: '', longitude: '' })}
+              Precisión
+              <select
+                value={capture.precision}
+                onChange={(event) => {
+                  const precision = event.target.value as Precision;
+                  const date =
+                    precision === 'year'
+                      ? capture.date.slice(0, 4)
+                      : precision === 'month'
+                        ? capture.date.slice(0, 7)
+                        : /^\d{4}-\d{2}-\d{2}$/.test(capture.date)
+                          ? capture.date
+                          : '';
+                  setCapture({ ...capture, precision, date });
+                }}
               >
-                Quitar ubicación
-              </Button>
+                <option value="year">Año</option>
+                <option value="month">Mes</option>
+                <option value="day">Día</option>
+                <option value="datetime">Día y hora</option>
+                <option value="original">Fecha original del archivo</option>
+              </select>
+            </label>
+            {capture.precision !== 'original' && (
+              <label>
+                {capture.precision === 'year'
+                  ? 'Año'
+                  : capture.precision === 'month'
+                    ? 'Mes'
+                    : 'Fecha'}
+                <input
+                  name="date"
+                  aria-invalid={Boolean(fieldErrors.date)}
+                  key={capture.precision}
+                  type={
+                    capture.precision === 'year'
+                      ? 'text'
+                      : capture.precision === 'month'
+                        ? 'month'
+                        : 'date'
+                  }
+                  inputMode={
+                    capture.precision === 'year' ? 'numeric' : undefined
+                  }
+                  maxLength={capture.precision === 'year' ? 4 : undefined}
+                  placeholder={
+                    capture.precision === 'year'
+                      ? '1998'
+                      : capture.precision === 'month'
+                        ? '2005-08'
+                        : undefined
+                  }
+                  value={capture.date}
+                  onChange={(event) =>
+                    setCapture({ ...capture, date: event.target.value })
+                  }
+                />
+              </label>
             )}
-            {(fieldErrors.latitude || fieldErrors.longitude) && (
-              <Feedback error>
-                {fieldErrors.latitude ?? fieldErrors.longitude}
-              </Feedback>
+            {capture.precision === 'datetime' && (
+              <label>
+                Hora
+                <input
+                  name="time"
+                  type="time"
+                  aria-invalid={Boolean(fieldErrors.time)}
+                  value={capture.time}
+                  onChange={(event) =>
+                    setCapture({ ...capture, time: event.target.value })
+                  }
+                />
+              </label>
             )}
-          </>
+          </div>
+          {preview && <small className={styles.hint}>{preview}</small>}
+          {(fieldErrors.date || fieldErrors.time) && (
+            <Feedback error>{fieldErrors.date ?? fieldErrors.time}</Feedback>
+          )}
+        </fieldset>
+        <fieldset>
+          <legend>Ubicación</legend>
+          {!place ? (
+            <Feedback>Cargando coordenadas…</Feedback>
+          ) : (
+            <>
+              {placeFailed && (
+                <Feedback error>
+                  No se pudo leer la ubicación actual. Puedes introducir las
+                  coordenadas.
+                </Feedback>
+              )}
+              <div className={styles.row}>
+                <label>
+                  Latitud
+                  <input
+                    name="latitude"
+                    type="number"
+                    aria-invalid={Boolean(fieldErrors.latitude)}
+                    min={-90}
+                    max={90}
+                    step="any"
+                    value={coordinates.latitude}
+                    onChange={(event) =>
+                      setCoordinates({
+                        ...coordinates,
+                        latitude: event.target.value,
+                      })
+                    }
+                  />
+                </label>
+                <label>
+                  Longitud
+                  <input
+                    name="longitude"
+                    type="number"
+                    aria-invalid={Boolean(fieldErrors.longitude)}
+                    min={-180}
+                    max={180}
+                    step="any"
+                    value={coordinates.longitude}
+                    onChange={(event) =>
+                      setCoordinates({
+                        ...coordinates,
+                        longitude: event.target.value,
+                      })
+                    }
+                  />
+                </label>
+              </div>
+              {(coordinates.latitude || coordinates.longitude) && (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  onClick={() =>
+                    setCoordinates({ latitude: '', longitude: '' })
+                  }
+                >
+                  Quitar ubicación
+                </Button>
+              )}
+              {(fieldErrors.latitude || fieldErrors.longitude) && (
+                <Feedback error>
+                  {fieldErrors.latitude ?? fieldErrors.longitude}
+                </Feedback>
+              )}
+            </>
+          )}
+        </fieldset>
+        <TagPicker selected={tags} onChange={setTags} />
+        {albums.length > 0 && (
+          <div>
+            <strong>Álbumes</strong>
+            <ul>
+              {albums.map(({ id, name }) => (
+                <li key={id}>
+                  <Link to={`/library?album=${id}`}>{name}</Link>
+                </li>
+              ))}
+            </ul>
+            <small className={styles.hint}>
+              Añade el archivo a otros álbumes desde Organización.
+            </small>
+          </div>
         )}
-      </fieldset>
-      <TagPicker selected={tags} onChange={setTags} />
-      {albums.length > 0 && (
-        <div>
-          <strong>Álbumes</strong>
-          <ul>
-            {albums.map(({ id, name }) => (
-              <li key={id}>
-                <Link to={`/library?album=${id}`}>{name}</Link>
-              </li>
-            ))}
-          </ul>
-          <small>Añade el archivo a otros álbumes desde Organización.</small>
-        </div>
-      )}
+      </div>
       {error && <Feedback error>{error}</Feedback>}
-      <div className={styles.controls}>
-        <Button type="submit" disabled={busy || blocked || !place}>
-          Guardar cambios
-        </Button>
+      <ActionBar>
         <Button
           type="button"
           variant="secondary"
@@ -460,7 +477,10 @@ export function SingleMetadataEditor({
         >
           Cancelar
         </Button>
-      </div>
+        <Button type="submit" disabled={busy || blocked || !place}>
+          Guardar cambios
+        </Button>
+      </ActionBar>
     </form>
   );
 }

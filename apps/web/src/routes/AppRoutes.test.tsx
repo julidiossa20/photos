@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { ApiError } from '@photos/api-client';
+import { signInUrl } from '@photos/shared';
 import type { MediaItem, MediaPage, ReviewResult } from '@photos/shared';
 import {
   act,
@@ -9,12 +10,15 @@ import {
   screen,
   waitFor,
 } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { AuthForm } from '../components/pages/Auth/AuthForm';
+import { LoginPage } from '../components/pages/Auth/LoginPage';
 import { api } from '../services/api';
 import type { Session } from '../store/session-context';
 import { SessionContext } from '../store/session-context';
 import { AppRoutes } from './AppRoutes';
+import { browserNavigation } from './CentralSignIn';
 
 afterEach(() => {
   cleanup();
@@ -49,16 +53,75 @@ function deferred<T>() {
   return { promise, resolve };
 }
 
+/** The Android build keeps its own form; the web build uses /auth/. */
+function showAndroidForm(path: string) {
+  return render(
+    <MemoryRouter initialEntries={[path]}>
+      <SessionContext.Provider
+        value={{
+          session: { state: 'anonymous' },
+          reload: vi.fn(),
+          clear: vi.fn(),
+        }}
+      >
+        <Routes>
+          <Route path="login" element={<LoginPage />} />
+          <Route path="register" element={<AuthForm registering />} />
+        </Routes>
+      </SessionContext.Provider>
+    </MemoryRouter>,
+  );
+}
+
 describe('Rutas iniciales', () => {
   it('reserva el centro de ayuda y los artículos para una sesión activa', async () => {
+    const leave = vi
+      .spyOn(browserNavigation, 'replace')
+      .mockImplementation(() => undefined);
     show('/help/organize#revisión-rápida', { state: 'anonymous' });
-    expect(
-      await screen.findByRole('heading', { name: 'Inicia sesión' }),
-    ).toBeTruthy();
+    await waitFor(() =>
+      expect(leave).toHaveBeenCalledWith(
+        signInUrl('/help/organize#revisión-rápida'),
+      ),
+    );
+    expect(String(leave.mock.calls[0]?.[0])).toMatch(
+      /^\/auth\/\?return=%2Fhelp%2Forganize%23/,
+    );
     expect(
       screen.queryByRole('heading', { name: 'Organizar tu biblioteca' }),
     ).toBeNull();
     expect(screen.queryByRole('link', { name: 'Ayuda' })).toBeNull();
+  });
+
+  it('abre la biblioteca desde la raíz con sesión y sin página intermedia', async () => {
+    const leave = vi.spyOn(browserNavigation, 'replace');
+    vi.spyOn(api, 'familyStatus').mockReturnValue(new Promise(() => {}));
+    show('/', {
+      state: 'authenticated',
+      user: {
+        id: 'root-test',
+        name: 'Ada',
+        email: 'ada@example.test',
+        role: 'USER',
+        createdAt: '2025-01-01T00:00:00Z',
+      },
+    });
+    expect(
+      await screen.findByText('Consultando el acceso familiar…'),
+    ).toBeTruthy();
+    expect(screen.queryByText(/Tu espacio/)).toBeNull();
+    expect(leave).not.toHaveBeenCalled();
+  });
+
+  it('envía la raíz sin sesión al inicio de sesión central de Photos', async () => {
+    const leave = vi
+      .spyOn(browserNavigation, 'replace')
+      .mockImplementation(() => undefined);
+    show('/', { state: 'anonymous' });
+    await waitFor(() =>
+      expect(leave).toHaveBeenCalledWith('/auth/?return=%2Flibrary'),
+    );
+    expect(screen.queryByRole('button', { name: 'Crear cuenta' })).toBeNull();
   });
 
   it('busca artículos locales sin tildes y abre sus secciones y enlaces relacionados', async () => {
@@ -714,7 +777,7 @@ describe('Rutas iniciales', () => {
       .mockRejectedValue(
         new ApiError(401, 'UNAUTHORIZED', 'Credenciales inválidas.'),
       );
-    show('/register', { state: 'anonymous' });
+    showAndroidForm('/register');
     const name = await screen.findByLabelText('Nombre');
     fireEvent.change(name, { target: { value: 'Ada' } });
     fireEvent.change(screen.getByLabelText('Correo electrónico'), {
@@ -734,14 +797,34 @@ describe('Rutas iniciales', () => {
     });
   });
   it('envía a inicio de sesión desde una ruta privada sin sesión', async () => {
-    show('/profile', { state: 'anonymous' });
+    const leave = vi
+      .spyOn(browserNavigation, 'replace')
+      .mockImplementation(() => undefined);
+    show('/library/albums?x=1', { state: 'anonymous' });
+    await waitFor(() =>
+      expect(leave).toHaveBeenCalledWith(
+        '/auth/?return=%2Flibrary%2Falbums%3Fx%3D1',
+      ),
+    );
+    expect(screen.getByRole('status').textContent).toContain(
+      'inicio de sesión',
+    );
+  });
+
+  it('conserva en Android el formulario propio con el destino de retorno', async () => {
+    showAndroidForm('/login');
     expect(
       await screen.findByRole('heading', { name: 'Inicia sesión' }),
     ).toBeTruthy();
-    expect(screen.getByLabelText('Correo electrónico')).toBeTruthy();
+    const email = screen.getByLabelText('Correo electrónico');
+    expect(email.getAttribute('autocapitalize')).toBe('none');
     const password = screen.getByLabelText('Contraseña');
     expect(password.getAttribute('autocomplete')).toBe('current-password');
     expect(password.hasAttribute('aria-describedby')).toBe(false);
+    const toggle = screen.getByRole('button', { name: 'Mostrar contraseña' });
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute('aria-pressed')).toBe('true');
+    expect(password.getAttribute('type')).toBe('text');
   });
 
   it('confirma una solicitud de cuenta pendiente sin mostrarla como error', async () => {
@@ -749,7 +832,7 @@ describe('Rutas iniciales', () => {
     vi.spyOn(api, 'login').mockRejectedValue(
       new ApiError(403, 'ACCOUNT_INACTIVE', 'Aprobación pendiente.'),
     );
-    show('/register', { state: 'anonymous' });
+    showAndroidForm('/register');
     fireEvent.change(await screen.findByLabelText('Nombre'), {
       target: { value: 'Ada' },
     });
@@ -770,7 +853,7 @@ describe('Rutas iniciales', () => {
   });
 
   it('muestra el formulario de registro al navegar desde inicio de sesión', async () => {
-    show('/login', { state: 'anonymous' });
+    showAndroidForm('/login');
     fireEvent.click(screen.getByRole('link', { name: 'Crea una cuenta' }));
 
     expect(

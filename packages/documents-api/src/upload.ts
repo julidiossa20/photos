@@ -1,11 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import type { Router } from 'express';
+import type { EntityManager } from 'typeorm';
 import { z } from 'zod';
 
 import { maxAnnexes } from './annexes.js';
 import {
   annexKind,
   annexLabel,
+  batchLabel,
   description,
   folderName,
   name,
@@ -14,6 +16,10 @@ import {
 } from './schemas.js';
 import type { DocumentsDependencies } from './types.js';
 import type { DocumentServices } from './service.js';
+
+/** Root folder that receives uploads sent without a destination. */
+export const inboxFolderName = 'Bandeja de entrada';
+
 export function registerUpload(
   router: Router,
   {
@@ -31,6 +37,36 @@ export function registerUpload(
   dependencies: DocumentsDependencies,
 ) {
   let uploads = 0;
+  async function inboxFolder(manager: Pick<EntityManager, 'query'>) {
+    const find = async () => {
+      const [row]: { id: string }[] = await manager.query(
+        'SELECT id FROM family_scope.document_folders WHERE parent_id IS NULL AND lower(name)=lower($1) ORDER BY id LIMIT 1',
+        [inboxFolderName],
+      );
+      return row?.id;
+    };
+    let id = await find();
+    if (!id && administrator()) {
+      await manager.query(
+        `INSERT INTO public.album_folders(id,owner_id,parent_id,application,name,description)
+         VALUES ($1,$2,NULL,'documents',$3,$4) ON CONFLICT DO NOTHING`,
+        [
+          randomUUID(),
+          scope().owner,
+          inboxFolderName,
+          'Documentos subidos sin carpeta, pendientes de organizar.',
+        ],
+      );
+      id = await find();
+    }
+    if (!id)
+      throw error(
+        409,
+        'DOCUMENT_INBOX_UNAVAILABLE',
+        'Elige una carpeta de destino para tus documentos.',
+      );
+    return folder(manager, id);
+  }
   router.post('/upload', async (req, res) => {
     if (
       !req.is('application/octet-stream') ||
@@ -40,13 +76,14 @@ export function registerUpload(
       throw error(415, 'INVALID_CONTENT_TYPE', 'Envía el archivo original.');
     const input = parse(
       z.strictObject({
-        folder: uuid,
+        // Without a folder the document goes to the shared inbox folder.
+        folder: uuid.optional(),
         sourcePath: sourcePath.optional(),
         preserveFolders: z.enum(['1']).optional(),
         // Inbox is the default: the document keeps its folder but waits to be organized.
         mode: z.enum(['inbox', 'folder']).default('inbox'),
         batch: uuid.optional(),
-        batchLabel: name.optional(),
+        batchLabel: batchLabel.optional(),
         annexOf: uuid.optional(),
         annexKind: annexKind.optional(),
         annexLabel: annexLabel.optional(),
@@ -81,7 +118,9 @@ export function registerUpload(
         'UPLOAD_BUSY',
         'Hay dos cargas en curso. Reintenta más tarde.',
       );
-    await folder(db, input.folder);
+    if (input.folder) await folder(db, input.folder);
+    else if (input.mode !== 'inbox' && !input.annexOf)
+      throw error(400, 'INVALID_INPUT', 'Elige una carpeta de destino.');
     const controller = new AbortController();
     const abort = () => controller.abort();
     res.once('close', abort);
@@ -97,7 +136,6 @@ export function registerUpload(
         (file, publish) =>
           db.transaction(async (manager) => {
             const actor = scope().actor;
-            let target = await folder(manager, input.folder);
             const [existing] = await manager.query(
               'SELECT id,sha256 FROM public.documents WHERE owner_id=$1 AND submitted_by=$2 AND upload_id=$3',
               [owner, actor, uploadId],
@@ -111,6 +149,14 @@ export function registerUpload(
                 );
               return { id: existing.id, pending: !administrator() };
             }
+            let target = input.folder
+              ? await folder(manager, input.folder)
+              : input.annexOf
+                ? await folder(
+                    manager,
+                    (await document(manager, input.annexOf)).folderId,
+                  )
+                : await inboxFolder(manager);
             let position: number | null = null;
             if (input.annexOf) {
               // Lock the main document so concurrent uploads keep positions and limits consistent.

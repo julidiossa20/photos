@@ -155,12 +155,13 @@
   }
   .segment {
     grid-column: 1 / -1;
-    border-radius: 99px;
+    border-radius: var(--radius-pill);
     background: var(--surface-secondary);
   }
   .segment button {
     flex: 1;
-    border-radius: 99px;
+    min-height: var(--control-height-touch);
+    border-radius: var(--radius-pill);
   }
   .density span {
     position: absolute;

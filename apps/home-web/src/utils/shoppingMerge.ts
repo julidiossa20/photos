@@ -1,4 +1,5 @@
 import { shoppingUnits } from '@photos/shared';
+import type { Item } from '../client';
 
 // Home records are loose `Item`s, so only the quantity and unit keys are read.
 type Amount = Record<string, unknown>;
@@ -63,3 +64,14 @@ export function mergeAmounts(
   const quantity = total.toFixed(3).replace(/\.?0+$/, '');
   return pattern.test(quantity) ? { quantity, unit: leftUnit } : undefined;
 }
+
+/** Full PATCH body for a shopping item, keeping its stored values. */
+export const shoppingItemBody = (item: Item, changes: Partial<Item>) => ({
+  list_id: item.list_id,
+  name: item.name,
+  quantity: item.quantity === null ? null : String(item.quantity),
+  unit: item.unit ?? '',
+  category: item.category ?? '',
+  bought: Boolean(item.bought),
+  ...changes,
+});

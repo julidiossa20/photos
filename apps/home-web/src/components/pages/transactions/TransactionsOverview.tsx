@@ -1,6 +1,8 @@
 import { Button } from '@photos/ui/Button';
+import { Icon } from '@photos/ui/Icon';
 import { Panel } from '@photos/ui/Panel';
 import { SearchField } from '@photos/ui/SearchField';
+import { SelectField } from '@photos/ui/SelectField';
 import { cents, countryNames, type Snapshot } from '../../../client';
 import { Amount } from '../../../FinancialPrivacy';
 import { recordName } from '../../../RecordForm';
@@ -51,37 +53,37 @@ export function TransactionsOverview({
           />
           <Button variant="secondary">Buscar</Button>
         </form>
-        <label>
-          Tipo{' '}
-          <select
-            value={moneyType}
-            onChange={(event) => setMoneyType(event.currentTarget.value)}
-          >
-            <option value="">Todos</option>
-            <option value="expense">Gastos</option>
-            <option value="income">Ingresos</option>
-          </select>
-        </label>
-        <label>
-          Categoría{' '}
-          <select
-            value={category}
-            onChange={(event) => setCategory(event.currentTarget.value)}
-          >
-            <option value="">Todas</option>
-            {snapshot.data.categories.map((row) => (
-              <option key={row.id} value={row.id}>
-                {recordName(row)}
-              </option>
-            ))}
-          </select>
-        </label>
+        <SelectField
+          label="Tipo"
+          value={moneyType}
+          onChange={(event) => setMoneyType(event.currentTarget.value)}
+        >
+          <option value="">Todos</option>
+          <option value="expense">Gastos</option>
+          <option value="income">Ingresos</option>
+        </SelectField>
+        <SelectField
+          label="Categoría"
+          value={category}
+          onChange={(event) => setCategory(event.currentTarget.value)}
+        >
+          <option value="">Todas</option>
+          {snapshot.data.categories.map((row) => (
+            <option key={row.id} value={row.id}>
+              {recordName(row)}
+            </option>
+          ))}
+        </SelectField>
         {hidden ? (
-          <Button variant="secondary" onClick={openExport}>
+          <Button variant="subtle" onClick={openExport}>
+            <Icon name="download" />
             Exportar mes en CSV
           </Button>
         ) : (
-          <a href={ledgerUrl}>Exportar mes en CSV</a>
+          <a className="home-export-link" href={ledgerUrl}>
+            <Icon name="download" />
+            Exportar mes en CSV
+          </a>
         )}
       </div>
       <div className="home-panels">

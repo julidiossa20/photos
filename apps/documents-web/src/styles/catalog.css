@@ -163,10 +163,10 @@ button.documents-tree-toggle:hover {
   block-size: 1.35rem;
   margin-inline-start: var(--space-1);
   padding-inline: var(--space-1);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--primary);
   color: var(--on-primary);
-  font-size: 0.75rem;
+  font-size: var(--font-caption);
   font-weight: 700;
 }
 form.documents-filters {
@@ -207,7 +207,7 @@ form.documents-filters .documents-actions {
   align-items: center;
   gap: var(--space-1);
   padding: 0.15rem 0.2rem 0.15rem 0.75rem;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--primary-subtle);
   color: var(--on-primary-subtle);
   font-size: var(--font-small);
@@ -239,7 +239,7 @@ form.documents-filters .documents-actions {
 .documents-selection {
   position: sticky;
   inset-block-start: 4.75rem;
-  z-index: 3;
+  z-index: calc(var(--z-sticky) + 1);
   display: grid;
   gap: var(--space-2);
   box-shadow: var(--shadow-card);
@@ -270,7 +270,7 @@ form.documents-filters .documents-actions {
 .documents-group-header {
   position: sticky;
   inset-block-start: 4.5rem;
-  z-index: 2;
+  z-index: var(--z-sticky);
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
@@ -325,9 +325,9 @@ form.documents-filters .documents-actions {
 }
 .documents-rail-button {
   position: fixed;
-  inset-block-end: var(--space-4);
-  inset-inline-end: var(--space-4);
-  z-index: 5;
+  inset-block-end: max(var(--space-4), env(safe-area-inset-bottom));
+  inset-inline-end: max(var(--space-4), env(safe-area-inset-right));
+  z-index: calc(var(--z-sticky) + 2);
   box-shadow: var(--shadow-card);
   border-radius: var(--radius);
 }
@@ -456,7 +456,7 @@ form.documents-filters .documents-actions {
   font-weight: 500;
 }
 .documents-item[data-checked='true'] {
-  outline: 2px solid var(--primary);
+  outline: 2px solid var(--focus);
   outline-offset: -2px;
 }
 .documents-item-name {
@@ -485,7 +485,7 @@ form.documents-filters .documents-actions {
 }
 .documents-grid.density-compact .documents-item-text {
   padding: var(--space-2);
-  font-size: 0.9rem;
+  font-size: var(--font-small);
 }
 .documents-grid.density-compact .documents-snippet {
   display: none;
@@ -506,7 +506,7 @@ form.documents-filters .documents-actions {
 .documents-table {
   inline-size: 100%;
   border-collapse: collapse;
-  font-size: 0.95rem;
+  font-size: var(--font-base);
 }
 .documents-table :is(th, td) {
   padding: var(--space-2) var(--space-3);

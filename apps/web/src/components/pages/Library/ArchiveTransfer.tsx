@@ -1,5 +1,6 @@
 import type { TakeoutPreparation, TakeoutPreview } from '@photos/shared';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
+import { ConfirmDialog } from '@photos/ui/ConfirmDialog';
 import { api, errorMessage } from '../../../services/api';
 import { Button } from '../../core/Button';
 import { Feedback } from '../../core/Feedback';
@@ -123,6 +124,7 @@ export function ArchiveTransfer({
   }>();
   const request = useRef<AbortController | null>(null);
   const [sending, setSending] = useState(false);
+  const [confirming, setConfirming] = useState(false);
   const saved = pending.find((p) => p.id === id);
   const directory = Boolean(
     bundle || saved?.parts[0]?.folder || pending[0]?.parts[0]?.folder,
@@ -172,17 +174,7 @@ export function ArchiveTransfer({
     return () => control.abort();
   }, [saved, sending]);
   async function discard() {
-    if (
-      !saved ||
-      disabled ||
-      request.current ||
-      !window.confirm(
-        'Se borrarán los datos temporales de ' +
-          saved.parts[0]?.name +
-          '. Para continuar tendrás que enviarlos de nuevo. ¿Cancelar la transferencia?',
-      )
-    )
-      return;
+    if (!saved || disabled || request.current) return;
     onBusy(true);
     try {
       await api.discardTakeoutArchives(saved.id);
@@ -446,9 +438,24 @@ export function ArchiveTransfer({
         <p>Guardado hasta {new Date(saved.expiresAt).toLocaleString('es')}.</p>
       )}
       {saved && !sending && (
-        <Button disabled={disabled} onClick={() => void discard()}>
+        <Button
+          variant="secondary"
+          disabled={disabled}
+          onClick={() => setConfirming(true)}
+        >
           Cancelar transferencia
         </Button>
+      )}
+      {confirming && saved && (
+        <ConfirmDialog
+          title="Cancelar la transferencia"
+          message={`Se borrarán los datos temporales de ${saved.parts[0]?.name ?? 'la carpeta'}. Para continuar tendrás que enviarlos de nuevo.`}
+          confirmLabel="Cancelar transferencia"
+          cancelLabel="Conservar"
+          danger
+          onConfirm={discard}
+          onClose={() => setConfirming(false)}
+        />
       )}
       {issue && <Feedback>{issue}</Feedback>}
       {sending ? (

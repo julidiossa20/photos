@@ -82,9 +82,9 @@ it('precarga la siguiente foto sin cancelar la actual y usa la ruta autorizada d
   );
   rerender(<SlideImage id="b" next="a" special="show" playing={false} />);
   await waitFor(() =>
-    expect(
-      screen.getByAltText('Recuerdo familiar').getAttribute('src'),
-    ).toBe('blob:slide-2'),
+    expect(screen.getByAltText('Recuerdo familiar').getAttribute('src')).toBe(
+      'blob:slide-2',
+    ),
   );
   expect(memory).toHaveBeenCalledTimes(2);
   expect(signals.every((signal) => !signal.aborted)).toBe(true);

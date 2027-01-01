@@ -34,6 +34,17 @@
     "./ContextMenu": "./src/ContextMenu.tsx",
     "./Skeleton": "./src/Skeleton.tsx",
     "./StatusBadge": "./src/StatusBadge.tsx",
+    "./Stepper": "./src/Stepper.tsx",
+    "./ChoiceCard": "./src/ChoiceCard.tsx",
+    "./SelectableTile": "./src/SelectableTile.tsx",
+    "./Card": "./src/Card.tsx",
+    "./FormField": "./src/FormField.tsx",
+    "./ActionBar": "./src/ActionBar.tsx",
+    "./SummaryLayout": "./src/SummaryLayout.tsx",
+    "./Breadcrumbs": "./src/Breadcrumbs.tsx",
+    "./Switch": "./src/Switch.tsx",
+    "./Tooltip": "./src/Tooltip.tsx",
+    "./FilePicker": "./src/FilePicker.tsx",
     "./theme.css": "./src/theme.css"
   },
   "dependencies": {

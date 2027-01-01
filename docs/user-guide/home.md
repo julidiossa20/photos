@@ -2,12 +2,13 @@
 
 [Volver a la guía](README.md)
 
-Home reúne el menú, las compras y las cuentas del hogar. Abre la aplicación desde **Mi espacio familiar** o desde el selector de aplicaciones. Consulta **Mi hogar**, **Finanzas** y **Organización** en escritorio. En móvil, **Más** reúne las opciones que no aparecen en la barra inferior.
+Home reúne el menú, las compras y las cuentas del hogar. Abre la aplicación desde **Mi espacio familiar** o desde el selector de aplicaciones. Consulta **Mi hogar**, **Finanzas** y **Organización** en escritorio. En móvil, **Más** reúne las opciones que no aparecen en la barra inferior. Cada tarjeta deja a la vista su acción principal; el resto, como **Historial** o **Anular**, está en el menú **⋯** de la tarjeta.
 
 ## Consultar el inicio y ocultar importes
 
-- En **Hoy en casa** puedes consultar el menú, las compras pendientes, las facturas por pagar y la agenda. Los filtros de **Mis finanzas** mantienen a la vista esas tareas.
-- En **Mis finanzas**, cambia **País**, **Moneda** y **Periodo** para consultar los saldos y el resultado del mes. El saldo acumulado incluye los movimientos anteriores al cierre del periodo. Si tienes euros en Colombia y en España, verás ambos grupos por separado.
+- En **Hoy en casa** puedes consultar el menú de hoy con la foto de la receta, marcar los productos de la compra, ver el próximo pago y la agenda. Los filtros de **Mis finanzas** mantienen a la vista esas tareas.
+- Pulsa **Registrar movimiento** o **Planificar comida** junto al saludo. El menú **Más acciones** reúne **Añadir a la compra**, **Nueva factura** y **Nuevo evento**.
+- En **Mis finanzas**, cambia **País**, **Moneda** y **Periodo** para consultar los saldos y el resultado del mes. El **Saldo disponible** incluye los movimientos anteriores al cierre del periodo. Si tienes euros en Colombia y en España, verás ambos grupos por separado.
 - Pulsa **Ocultar importes** en la cabecera o junto a **Mis finanzas**. Home muestra seis puntos y conserva las monedas, fechas, estados y cantidades de compra. Pulsa **Mostrar importes** para recuperar las cifras. La preferencia se guarda en este navegador para tu cuenta. Cada representación tiene una preferencia independiente de la tuya y de la sesión personal de la otra persona.
 - Puedes escribir y revisar importes al crear o editar un registro. Si usas **Exportar mes en CSV** con los importes ocultos, Home avisa antes de descargar el archivo con los valores reales.
 
@@ -16,7 +17,7 @@ La privacidad protege lo que se ve en pantalla. El acceso a los datos sigue suje
 ## Guardar una receta y su foto
 
 1. En **Recetas**, pulsa **Añadir**. En el paso **Información básica**, escribe el nombre y para cuántas personas es la receta.
-2. Pulsa **Continuar** o el paso **Ingredientes** y consulta el ejemplo de arroz con huevo. Añade una fila por ingrediente y pulsa **ⓘ** junto al título de cada campo si tienes dudas. Para cuatro personas, puedes escribir **Arroz** como ingrediente, **320** como cantidad, **g** como unidad y **Despensa** como sección de la lista de compras. Usa las flechas para cambiar el orden. En el paso **Preparación**, escribe un paso por línea.
+2. Pulsa **Continuar** o el paso **Ingredientes** y consulta el ejemplo de arroz con huevo. Añade una fila por ingrediente y pulsa **ⓘ** junto al título de cada campo si tienes dudas. Para cuatro personas, puedes escribir **Arroz** como ingrediente, **320** como cantidad, **g** como unidad y **Despensa** como sección de la lista de compras. Usa las flechas de cada fila para cambiar el orden y la papelera para retirar un ingrediente. En el paso **Preparación**, escribe un paso por línea.
 3. En el paso **Foto de la receta**, elige **Subir una foto a Home** y guarda. Por ejemplo, selecciona una foto de tu plato de arroz con huevo. El paso **Detalles opcionales** reúne el tiempo, la categoría y las etiquetas.
 
 **Resultado.** La tarjeta de la receta muestra la foto del plato. Home guarda una copia reducida con la receta. Al consultarla, los ingredientes muestran primero la cantidad y la preparación aparece como pasos numerados.
@@ -55,7 +56,7 @@ Los productos pendientes se agrupan por sección y los comprados pasan a **Compr
 2. Selecciona el tipo, el país y la moneda. Escribe el concepto, la fecha y el importe. Puedes añadir una cuenta, categoría, método y notas.
 3. En el filtro de periodo, haz clic en el año para cambiarlo. Sal del campo para aplicar el periodo y pulsa **Exportar mes en CSV** para guardar los movimientos del mes.
 
-Puedes anular un movimiento manual con confirmación. Consulta **Presupuestos** para reunir el gasto y el saldo disponible de cada categoría en su moneda y país.
+Para anular un movimiento manual, abre el menú **⋯** de su tarjeta y elige **Anular**. Home pide confirmación. Consulta **Presupuestos** para reunir el gasto y el saldo disponible de cada categoría en su moneda y país.
 
 ## Organizar monedas
 
@@ -75,7 +76,7 @@ El cambio de moneda predeterminada en **Configuración** se aplica a los nuevos 
 
 **Resultado.** Al enviar 400.000 COP y recibir 90 EUR con una tasa de 0,000225 EUR por COP y una comisión de 2.000 COP, salen 402.000 COP del saldo de origen y entran 90 EUR al saldo de destino. Solo la comisión se incluye en el gasto.
 
-Para una transferencia en la misma moneda, introduce el mismo importe en ambos lados. Si necesitas corregir una transferencia, anula la anterior y registra la correcta. El historial conserva la anulación.
+Para una transferencia en la misma moneda, introduce el mismo importe en ambos lados. Si necesitas corregir una transferencia, elige **Anular transferencia** en su menú **⋯** y registra la correcta. El historial conserva la anulación.
 
 ## Registrar y corregir pagos de deuda
 
@@ -91,7 +92,7 @@ Si corriges un pago, el historial conserva el registro anterior y muestra el pag
 
 1. En **Facturas**, pulsa **Añadir**. El formulario se organiza en secciones: en **Servicio**, completa el nombre, proveedor, categoría, moneda y país; en **Vencimiento y repetición**, indica el primer vencimiento y elige una frecuencia o **Sin repetición** para una factura puntual.
 2. En **Importe**, para electricidad, gas o agua, elige **Variable**. Puedes dejar vacía la previsión; no hace falta conocer el importe para programar el servicio. Para un importe habitual, elige **Fijo** e indica ese valor estimado.
-3. Cuando llegue una factura, abre su vencimiento y marca **Ya recibí la factura** en la sección **Factura recibida**. Registra la fecha de recepción; puedes guardarla aunque todavía no conozcas el importe real. Completa el importe cuando tengas la factura y vincula su documento si lo necesitas.
+3. Cuando llegue una factura, pulsa **Registrar recepción** en su vencimiento y marca **Ya recibí la factura** en la sección **Factura recibida**. Registra la fecha de recepción; puedes guardarla aunque todavía no conozcas el importe real. Completa el importe cuando tengas la factura y vincula su documento si lo necesitas.
 4. Para pagar, usa **Registrar pago** cuando el gasto aún no esté registrado. Selecciona la fecha, el método y, si corresponde, una cuenta. Si ya registraste el gasto en **Gastos e ingresos**, relaciónalo en vez de crear otro.
 5. Abre **Servicio e historial** para revisar los periodos, cambiar la programación, pausarla o finalizarla. La edición afecta a vencimientos futuros que todavía no se hayan recibido ni personalizado.
 
@@ -101,13 +102,13 @@ Elige entre repetición mensual, bimestral, trimestral, cuatrimestral, semestral
 
 Home crea un solo gasto por pago. Una previsión no se registra como gasto real y un importe desconocido no equivale a cero. Los resúmenes del historial separan país y moneda; no suman, por ejemplo, euros y pesos colombianos. El total pagado usa el mes seleccionado y la evolución refleja importes de facturas pagadas.
 
-Si te equivocaste, pulsa **Corregir pago**: la factura vuelve a estar pendiente, el gasto asociado se anula (o se desvincula, si elegiste un gasto que ya existía) y el historial conserva ambas marcas. Los vencimientos siguientes de una factura programada no cambian: dependen de la programación, no de los pagos anteriores.
+Si te equivocaste, abre el menú **⋯** de la factura pagada y elige **Corregir pago**: la factura vuelve a estar pendiente, el gasto asociado se anula (o se desvincula, si elegiste un gasto que ya existía) y el historial conserva ambas marcas. Los vencimientos siguientes de una factura programada no cambian: dependen de la programación, no de los pagos anteriores.
 
 Las demás personas solo pueden abrir los documentos si tienen acceso a Documents y a su carpeta. Home registra pagos que ya hiciste por otros medios.
 
 ## Organizar metas y eventos
 
-En **Metas**, guarda un objetivo y registra sus aportaciones o retiros reales; también puedes corregir una aportación registrada por error sin que el ahorro quede en negativo. Por ejemplo, puedes seguir el ahorro para las vacaciones. Las aportaciones alimentan el progreso de la meta y el saldo mensual se calcula con los movimientos. En **Calendario**, consulta comidas, vencimientos de facturas y deudas, fechas de metas y eventos del hogar. Los listados largos ofrecen **Cargar más**, incluido el historial de cada elemento.
+En **Metas**, guarda un objetivo y pulsa **Añadir aportación**; **Registrar retiro**, **Editar** e **Historial** están en el menú **⋯** de la meta. Puedes registrar aportaciones o retiros reales; también puedes corregir una aportación registrada por error sin que el ahorro quede en negativo. Por ejemplo, puedes seguir el ahorro para las vacaciones. Las aportaciones alimentan el progreso de la meta y el saldo mensual se calcula con los movimientos. En **Calendario**, elige **Día**, **Semana** o **Mes**, desplázate con las flechas o pulsa **Hoy**, y consulta comidas, vencimientos de facturas y deudas, fechas de metas y eventos del hogar. En el móvil, el mes se muestra como una lista de días. Los listados largos ofrecen **Cargar más**, incluido el historial de cada elemento.
 
 ## Organizar presupuestos
 

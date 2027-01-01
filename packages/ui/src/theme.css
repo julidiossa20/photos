@@ -1,39 +1,77 @@
+/*
+ * Photos design tokens. Existing names stay stable because every app consumes
+ * them; new names are added as aliases. See docs/design-system.md.
+ */
 :root {
   color-scheme: light;
-  --background: #f5f7f5;
+  /* Neutral surfaces */
+  --background: #f6f8f7;
   --surface: #fff;
-  --surface-secondary: #eef2ef;
-  --surface-hover: #e4ebe6;
-  --text-primary: #192923;
-  --text-secondary: #65756d;
-  --text-disabled: #89968f;
-  --border: #dbe3de;
-  --border-strong: #c3cfc8;
-  --primary: #287a62;
-  --primary-hover: #216852;
-  --primary-active: #1a5543;
+  --surface-secondary: #eaf0ec;
+  --surface-elevated: #fff;
+  --surface-hover: #e1e8e3;
+  --text-primary: #18221c;
+  --text-secondary: #58685e;
+  --text-disabled: #87938b;
+  --border: #dce4de;
+  --border-strong: #c2cec6;
+  --control-border: #7b8a81;
+  /* Green is reserved for identity, main actions, active navigation and selection */
+  --primary: #237c58;
+  --primary-hover: #1d6a4b;
+  --primary-active: #17583e;
   --on-primary: #fff;
-  --primary-subtle: #e1eee8;
-  --on-primary-subtle: #1f604c;
-  --focus: #287a62;
-  --success: #237a4b;
-  --warning: #986414;
-  --danger: #b42332;
-  --danger-subtle: #fcebed;
-  --warning-subtle: #fbf0dc;
-  --success-subtle: #e2f1e7;
+  --primary-subtle: #ddf0e5;
+  --on-primary-subtle: #17583e;
+  --active: #237c58;
+  --on-active: #fff;
+  --selection: var(--primary-subtle);
+  --focus: #237c58;
+  /* Functional colours, darkened in light mode for AA text contrast */
+  --success: #1c7a4d;
+  --warning: #8a5a00;
+  --danger: #b3353b;
+  --info: #2c68b0;
+  --success-subtle: #e2f4ea;
+  --warning-subtle: #fbf1dc;
+  --danger-subtle: #fcebec;
+  --info-subtle: #e6effb;
   --overlay: rgb(0 0 0 / 48%);
-  --viewer-background: #0b0f0d;
-  --viewer-controls: #f5f7f6;
+  --viewer-background: #0b0d0c;
+  --viewer-controls: #f4f6f5;
   --viewer-overlay: rgb(0 0 0 / 55%);
+  /* The viewer is always dark, so its accent and hairlines do not follow the theme. */
+  --viewer-accent: #86d4ad;
+  --viewer-line: rgb(255 255 255 / 22%);
+  --viewer-surface: rgb(255 255 255 / 8%);
   --frame-ink: #fff;
-  --radius: 16px;
-  --radius-small: 8px;
-  --control-height: 40px;
+  --switch-knob: #fff;
+  /* Typography */
+  --font-family:
+    Inter, 'Inter Variable', system-ui, -apple-system, BlinkMacSystemFont,
+    'Segoe UI', Roboto, sans-serif;
+  --font-caption: 12px;
   --font-small: 13px;
+  --font-base: 14px;
   --font-body: 15px;
   --font-section: 20px;
-  --control-border: #7a8c82;
+  --font-title: clamp(1.5rem, 1.2rem + 1vw, 2rem);
+  --line-height: 1.5;
+  /* Radii: cards 10–14px */
+  --radius-xsmall: 4px;
+  --radius-small: 8px;
+  --radius-control: 10px;
+  --radius: 12px;
+  --radius-large: 14px;
+  --radius-pill: 999px;
+  /* Sizes */
+  --control-height: 40px;
+  --control-height-compact: 34px;
+  --control-height-touch: 44px;
+  --icon-size: 20px;
+  --content-width: 69rem;
+  --form-width: 44rem;
+  /* Spacing scale 4/8/12/16/24/32 (20, 40 and 48 kept for compatibility) */
   --space-1: 4px;
   --space-2: 8px;
   --space-3: 12px;
@@ -43,9 +81,32 @@
   --space-8: 32px;
   --space-10: 40px;
   --space-12: 48px;
-  --shadow: 0 8px 26px rgb(0 0 0 / 8%);
-  --shadow-card: 0 8px 24px rgb(21 54 34 / 6%);
-  --ease-ui: 160ms ease;
+  /* Elevation */
+  --shadow-card: 0 1px 2px rgb(16 24 20 / 5%), 0 6px 18px rgb(16 24 20 / 4%);
+  --shadow: 0 10px 30px rgb(16 24 20 / 10%);
+  --shadow-raised: 0 18px 48px rgb(16 24 20 / 16%);
+  --shadow-bar: 0 -6px 16px rgb(16 24 20 / 8%);
+  /* Motion */
+  --duration-fast: 120ms;
+  --duration-base: 200ms;
+  --duration-slow: 420ms;
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --ease-ui: var(--duration-fast) ease;
+  /* Layers */
+  --z-sticky: 10;
+  --z-header: 20;
+  --z-drawer: 40;
+  --z-dialog: 50;
+  --z-toast: 60;
+  --z-tooltip: 70;
+  /* Breakpoints for documentation and JS: 360, 600, 768, 960, 1280, 1600 */
+  --bp-phone: 360px;
+  --bp-small: 600px;
+  --bp-tablet: 768px;
+  --bp-laptop: 960px;
+  --bp-desktop: 1280px;
+  --bp-wide: 1600px;
+  /* Legacy aliases */
   --ink: var(--text-primary);
   --muted: var(--text-secondary);
   --accent: var(--primary);
@@ -53,52 +114,69 @@
   --button-hover: var(--primary-hover);
   --on-button: var(--on-primary);
   --surface-tint: var(--surface-secondary);
-  font:
-    14px / 1.5 system-ui,
-    -apple-system,
-    BlinkMacSystemFont,
-    'Segoe UI',
-    sans-serif;
+  font: var(--font-base) / var(--line-height) var(--font-family);
   background: var(--background);
   color: var(--text-primary);
 }
 :root[data-theme='dark'] {
   color-scheme: dark;
-  --background: #101b16;
-  --surface: #182a21;
-  --surface-secondary: #263d31;
-  --surface-hover: #2d4639;
-  --text-primary: #ecf3ef;
-  --text-secondary: #a9bdb2;
-  --text-disabled: #788a80;
-  --border: #2f4639;
-  --border-strong: #45584f;
-  --control-border: #71867a;
-  --primary: #96d7bb;
-  --primary-hover: #aae2c9;
-  --primary-active: #7cc6a4;
-  --on-primary: #10251c;
-  --primary-subtle: #263d31;
-  --on-primary-subtle: var(--primary);
-  --focus: #96d7bb;
-  --success: #82d3a0;
-  --warning: #e3b66f;
-  --danger: #e48c88;
-  --danger-subtle: #3f2527;
-  --warning-subtle: #3d3322;
-  --success-subtle: #1f3a2c;
+  --background: #101211;
+  --surface: #191c1a;
+  --surface-secondary: #222723;
+  --surface-elevated: #222723;
+  --surface-hover: #2a302c;
+  --text-primary: #eef2ef;
+  --text-secondary: #a4afa8;
+  --text-disabled: #717b75;
+  --border: #343b36;
+  --border-strong: #4a534d;
+  --control-border: #69746d;
+  --primary: #86d4ad;
+  --primary-hover: #9ddfbd;
+  --primary-active: #70c79c;
+  --on-primary: #0c1f15;
+  --primary-subtle: #1c3328;
+  --on-primary-subtle: #a6e2c3;
+  --active: #247b55;
+  --on-active: #f3fbf6;
+  --focus: #86d4ad;
+  --success: #34b77a;
+  --warning: #eab65d;
+  --danger: #e36c70;
+  --info: #639fe5;
+  --success-subtle: #15291f;
+  --warning-subtle: #2e2718;
+  --danger-subtle: #321d1f;
+  --info-subtle: #17243a;
   --overlay: rgb(0 0 0 / 68%);
-  --shadow: 0 8px 26px rgb(0 0 0 / 25%);
-  --shadow-card: 0 8px 24px rgb(0 0 0 / 13%);
+  --shadow-card: 0 1px 2px rgb(0 0 0 / 30%);
+  --shadow: 0 10px 30px rgb(0 0 0 / 35%);
+  --shadow-raised: 0 18px 48px rgb(0 0 0 / 45%);
+  --shadow-bar: 0 -6px 16px rgb(0 0 0 / 30%);
+}
+:root[data-density='compact'] {
+  --control-height: 36px;
+  --control-height-compact: 32px;
 }
 *,
 *::before,
 *::after {
   box-sizing: border-box;
 }
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
 body {
   margin: 0;
-  min-width: 16rem;
+  min-width: 20rem;
+  overflow-x: clip;
+  -webkit-font-smoothing: antialiased;
+}
+img,
+video,
+svg {
+  max-inline-size: 100%;
 }
 #root {
   display: flex;
@@ -112,14 +190,17 @@ h3 {
   line-height: 1.25;
 }
 h1 {
-  font-size: clamp(1.5rem, 2.4vw, 2rem);
-  letter-spacing: -0.035em;
+  font-size: var(--font-title);
+  letter-spacing: -0.025em;
 }
 h2 {
   font-size: var(--font-section);
 }
 h3 {
   font-size: 16px;
+}
+:where(small) {
+  font-size: var(--font-small);
 }
 p {
   color: var(--text-secondary);
@@ -134,10 +215,20 @@ a {
     border-color var(--ease-ui),
     color var(--ease-ui);
 }
+/* Components animate with the duration tokens, so this disables their motion. */
 @media (prefers-reduced-motion: reduce) {
+  :root {
+    --duration-fast: 0ms;
+    --duration-base: 0ms;
+    --duration-slow: 0ms;
+  }
   :where(button, a, input, select, textarea) {
     transition: none;
   }
+}
+::selection {
+  background: var(--primary-subtle);
+  color: var(--text-primary);
 }
 :focus-visible {
   outline: 2px solid var(--focus);
@@ -165,7 +256,7 @@ main:focus {
   min-block-size: var(--control-height);
   padding: var(--space-2) var(--space-3);
   border: 1px solid var(--control-border);
-  border-radius: var(--radius-small);
+  border-radius: var(--radius-control);
   background: var(--background);
   color: var(--text-primary);
   font: inherit;
@@ -213,7 +304,7 @@ main:focus {
   margin-inline-end: var(--space-2);
   padding-inline: var(--space-3);
   border: 1px solid var(--control-border);
-  border-radius: var(--radius-small);
+  border-radius: var(--radius-control);
   background: var(--surface);
   color: var(--text-primary);
   font: inherit;
@@ -222,8 +313,58 @@ main:focus {
 :where(input[type='file']:not(:disabled))::file-selector-button:hover {
   background: var(--surface-hover);
 }
+/* Native switch look for checkboxes marked role="switch" */
+:where(input[type='checkbox'][role='switch']) {
+  appearance: none;
+  position: relative;
+  flex: none;
+  inline-size: 2.25rem;
+  block-size: 1.25rem;
+  margin: 0;
+  border-radius: var(--radius-pill);
+  background: var(--border-strong);
+  cursor: pointer;
+  transition: background-color var(--ease-ui);
+}
+:where(input[type='checkbox'][role='switch'])::after {
+  content: '';
+  position: absolute;
+  inset-block-start: 2px;
+  inset-inline-start: 2px;
+  inline-size: calc(1.25rem - 4px);
+  block-size: calc(1.25rem - 4px);
+  border-radius: 50%;
+  background: var(--switch-knob);
+  box-shadow: var(--shadow-card);
+  transition: transform var(--ease-ui);
+}
+:where(input[type='checkbox'][role='switch']:checked) {
+  background: var(--primary);
+}
+:where(input[type='checkbox'][role='switch']:checked)::after {
+  transform: translateX(1rem);
+}
+:where(input[type='checkbox'][role='switch']:disabled) {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+:where(table) {
+  border-collapse: collapse;
+  inline-size: 100%;
+}
+:where(th, td) {
+  padding: var(--space-2) var(--space-3);
+  border-block-end: 1px solid var(--border);
+  text-align: start;
+  vertical-align: top;
+}
+:where(th) {
+  color: var(--text-secondary);
+  font-size: var(--font-small);
+  font-weight: 600;
+}
 .shell {
-  width: min(calc(100% - 2rem), 69rem);
+  width: min(calc(100% - 2rem), var(--content-width));
   margin-inline: auto;
 }
 .sr-only {
@@ -238,8 +379,9 @@ main:focus {
   border: 0;
 }
 @media (max-width: 767px), (pointer: coarse) {
-  :root {
-    --control-height: 44px;
+  :root,
+  :root[data-density] {
+    --control-height: var(--control-height-touch);
   }
 }
 @media (max-width: 767px) {
@@ -247,6 +389,6 @@ main:focus {
     font-size: 16px;
   }
   h1 {
-    font-size: clamp(1.4rem, 5vw, 1.8rem);
+    font-size: clamp(1.375rem, 1.1rem + 2vw, 1.75rem);
   }
 }

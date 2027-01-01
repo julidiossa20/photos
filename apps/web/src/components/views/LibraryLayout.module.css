@@ -14,7 +14,7 @@
   grid-area: header;
   position: sticky;
   top: 0;
-  z-index: 4;
+  z-index: var(--z-header);
   display: grid;
   grid-template-columns: auto minmax(120px, 560px) minmax(max-content, 1fr);
   align-items: center;
@@ -42,7 +42,7 @@
 }
 .topEnd > a,
 .topEnd .accessMode {
-  border-radius: 99px;
+  border-radius: var(--radius-pill);
 }
 .topEnd > :is(a, details) {
   flex-shrink: 0;
@@ -67,7 +67,7 @@
   color: var(--text-secondary);
   background: var(--surface-secondary);
   border: 1px solid var(--border);
-  border-radius: 100px;
+  border-radius: var(--radius-pill);
   padding-inline: 16px;
   height: 44px;
 }
@@ -136,7 +136,7 @@
   padding-inline: 12px;
   color: var(--text-primary);
   text-decoration: none;
-  border-radius: 8px;
+  border-radius: var(--radius-small);
 }
 .navItem svg,
 .storage svg {
@@ -194,7 +194,7 @@
 .menuPanel {
   display: grid;
   position: absolute;
-  z-index: 5;
+  z-index: var(--z-drawer);
   top: calc(100% + 6px);
   right: 0;
   min-width: min(250px, 88vw);
@@ -206,7 +206,7 @@
   border: 1px solid var(--border-strong);
   box-shadow: var(--shadow);
   padding: 8px;
-  border-radius: 12px;
+  border-radius: var(--radius);
 }
 .menuPanel > a {
   display: flex;
@@ -215,7 +215,7 @@
   padding: 8px;
   color: var(--text-primary);
   text-decoration: none;
-  border-radius: 8px;
+  border-radius: var(--radius-small);
 }
 .menuPanel > a:hover {
   background: var(--surface-hover);
@@ -273,6 +273,7 @@
   .layout,
   .layout[data-collapsed='true'] {
     --header: 56px;
+    --app-bottom-inset: calc(64px + env(safe-area-inset-bottom));
     display: block;
   }
   .topbar {
@@ -294,7 +295,7 @@
     color: var(--text-primary);
     width: 44px;
     height: 44px;
-    border-radius: 8px;
+    border-radius: var(--radius-small);
   }
   .menuPanel .accessMode {
     max-inline-size: 100%;
@@ -316,7 +317,7 @@
   }
   .bottom {
     position: fixed;
-    z-index: 3;
+    z-index: var(--z-header);
     inset: auto 0 0;
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -404,13 +405,6 @@
       calc(96px + env(safe-area-inset-bottom));
   }
   .layout :where(dialog, [role='dialog']) {
-    max-inline-size: calc(100dvw - 1rem);
-    max-block-size: calc(
-      100dvh -
-      env(safe-area-inset-top) -
-      env(safe-area-inset-bottom) -
-      1rem
-    );
     overflow-y: auto;
     overscroll-behavior: contain;
   }

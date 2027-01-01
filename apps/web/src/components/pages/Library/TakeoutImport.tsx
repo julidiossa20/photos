@@ -568,7 +568,7 @@ export function TakeoutImport({
               : 'Analizando archivos y metadatos…'}
           </label>
           <progress
-            style={{ width: '100%' }}
+            className={styles.progressFull}
             id="folder-analysis"
             max={100}
             value={uploading && progress > 0 ? progress : undefined}

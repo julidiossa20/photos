@@ -1,16 +1,36 @@
 import { lazy, Suspense } from 'react';
-import { Navigate, Outlet, Route, Routes } from 'react-router-dom';
+import {
+  Navigate,
+  Outlet,
+  Route,
+  Routes,
+  useSearchParams,
+} from 'react-router-dom';
 import { Feedback } from '../components/core/Feedback';
 import { LoginPage } from '../components/pages/Auth/LoginPage';
 import { RegisterPage } from '../components/pages/Auth/RegisterPage';
-import { HomePage } from '../components/pages/HomePage';
 import { LibraryPage } from '../components/pages/Library/LibraryPage';
 import { NotFoundPage } from '../components/pages/NotFoundPage';
 import { AuthLayout } from '../components/views/AuthLayout';
 import { LibraryLayout } from '../components/views/LibraryLayout';
 import { SiteLayout } from '../components/views/SiteLayout';
+import { android } from '../services/api';
+import { CentralSignIn } from './CentralSignIn';
 import { LibraryAccess } from './LibraryAccess';
 import { RequireSession } from './RequireSession';
+
+function WebSignIn({ register = false }: { register?: boolean }) {
+  const [query] = useSearchParams();
+  return (
+    <CentralSignIn
+      register={register}
+      returnTo={
+        query.get('return') ??
+        (query.get('app') === 'documents' ? '/documents/' : '/library')
+      }
+    />
+  );
+}
 
 const LibraryManagement = lazy(() =>
   import('../components/pages/Library/LibraryManagement').then((module) => ({
@@ -67,14 +87,17 @@ export function AppRoutes() {
   return (
     <Routes>
       <Route element={<SiteLayout />}>
-        <Route index element={<HomePage />} />
         <Route path="*" element={<NotFoundPage />} />
       </Route>
       <Route element={<AuthLayout />}>
-        <Route path="login" element={<LoginPage />} />
-        <Route path="register" element={<RegisterPage />} />
+        <Route path="login" element={android ? <LoginPage /> : <WebSignIn />} />
+        <Route
+          path="register"
+          element={android ? <RegisterPage /> : <WebSignIn register />}
+        />
       </Route>
       <Route element={<RequireSession />}>
+        <Route index element={<Navigate to="/library" replace />} />
         <Route element={<LibraryAccess />}>
           <Route element={<LibraryLayout />}>
             <Route

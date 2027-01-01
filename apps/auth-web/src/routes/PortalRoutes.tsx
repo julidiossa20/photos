@@ -1,4 +1,9 @@
-import { applicationIds } from '@photos/shared';
+import {
+  applicationIds,
+  type FamilyStatus,
+  returnApplication,
+  safeReturnPath,
+} from '@photos/shared';
 import { Avatar } from '@photos/ui/Avatar';
 import { Button } from '@photos/ui/Button';
 import { Feedback } from '@photos/ui/Feedback';
@@ -7,7 +12,7 @@ import { Panel } from '@photos/ui/Panel';
 import { RepresentationBanner } from '@photos/ui/RepresentationBanner';
 import { useAppearance } from '@photos/ui/useAppearance';
 import { NavigationGroup, WorkspaceRail } from '@photos/ui/WorkspaceNav';
-import { lazy, Suspense, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import {
   Link,
   Route,
@@ -19,11 +24,19 @@ import { ControlCenter } from '../ControlCenter';
 import { api, errorMessage } from '../client';
 
 import { AccessForm } from '../components/pages/access/AccessForm';
+import { accessIdentities } from '../components/pages/access/accessIdentity';
 import { AccountProfile } from '../components/pages/profile/AccountProfile';
 import { ApplicationPortal } from '../components/pages/portal/ApplicationPortal';
 import { RepresentationChooser } from '../components/pages/portal/RepresentationChooser';
 import { usePortalSession } from '../hooks/usePortalSession';
+import { browser, claimReturn } from '../navigation';
 const HelpPage = lazy(() => import('../help/HelpPage'));
+
+function mayOpen(path: string, family: FamilyStatus) {
+  const application = returnApplication(path);
+  if (!application) return true;
+  return family.applications?.includes(application) ?? application === 'photos';
+}
 
 export function PortalRoutes() {
   const [theme, setTheme] = useAppearance();
@@ -42,13 +55,60 @@ export function PortalRoutes() {
     ['control', 'accounts', 'storage', 'activity', 'backups'].includes(view)
       ? view
       : undefined;
-  const returnApp = applicationIds.find(
-    (id) => id === params.get('return') && family?.applications?.includes(id),
+  const returnPath = safeReturnPath(
+    params.get('return'),
+    window.location.origin,
   );
+  const returnTarget = returnApplication(returnPath);
+  const returnApp = applicationIds.find(
+    (id) =>
+      (id === params.get('return') || id === returnTarget) &&
+      family?.applications?.includes(id),
+  );
+  const following =
+    signedIn &&
+    !!family &&
+    !!returnPath &&
+    !view &&
+    !showingHelp &&
+    mayOpen(returnPath, family);
+  const [returnBlocked, setReturnBlocked] = useState(false);
+  useEffect(() => {
+    if (!following || !returnPath) return;
+    if (claimReturn(returnPath)) browser.replace(returnPath);
+    else setReturnBlocked(true);
+  }, [following, returnPath]);
   const active = (value: string) =>
     value === (showingHelp ? 'help' : (view ?? 'applications'))
       ? ('page' as const)
       : undefined;
+  if (loading || (following && !returnBlocked))
+    return (
+      <main className="auth-checking">
+        <p role="status">
+          {loading ? 'Comprobando la sesión…' : 'Abriendo la aplicación…'}
+        </p>
+      </main>
+    );
+  if (!user)
+    return (
+      <AccessForm
+        key={view}
+        register={view === 'register'}
+        identity={accessIdentities[returnTarget ?? 'portal']}
+        returnPath={returnPath}
+        problem={error}
+        complete={() => {
+          const next = new URLSearchParams();
+          if (returnPath) next.set('return', returnPath);
+          browser.replace(
+            showingHelp
+              ? window.location.href
+              : `/auth/${next.size ? `?${next}` : ''}`,
+          );
+        }}
+      />
+    );
   return (
     <>
       <header className="auth-top">
@@ -158,20 +218,8 @@ export function PortalRoutes() {
         )}
         <main className="auth-main">
           {error && <Feedback error>{error}</Feedback>}
-          {loading ? (
-            <Feedback>Cargando sesión…</Feedback>
-          ) : !user ? (
-            <AccessForm
-              key={view}
-              register={view === 'register'}
-              complete={() =>
-                window.location.replace(
-                  showingHelp ? window.location.href : '/auth/',
-                )
-              }
-            />
-          ) : user.passwordTemporary ||
-            (view === 'profile' && !family?.represented) ? (
+          {user.passwordTemporary ||
+          (view === 'profile' && !family?.represented) ? (
             <AccountProfile user={user} returnApp={returnApp} />
           ) : showingHelp ? (
             <Routes>

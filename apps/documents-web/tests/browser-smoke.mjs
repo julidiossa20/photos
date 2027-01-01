@@ -196,7 +196,8 @@ try {
     .getByRole('heading', { name: 'Documentos', exact: true })
     .waitFor();
   const title = `Facturas sintéticas ${randomUUID().slice(-5)}`;
-  await page.getByRole('button', { name: 'Carpeta', exact: true }).click();
+  await page.getByRole('button', { name: 'Más acciones', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Nueva carpeta' }).click();
   await page.getByRole('dialog').getByLabel('Nombre').fill(title);
   await page.getByRole('button', { name: 'Guardar', exact: true }).click();
   await page
@@ -205,7 +206,7 @@ try {
     .click();
   await page.waitForURL(/folder=/);
   await page.getByRole('button', { name: 'Subir', exact: true }).click();
-  await page.getByLabel('Elegir archivos').setInputFiles([
+  await page.getByLabel('Seleccionar archivos').setInputFiles([
     {
       name: 'Factura de electricidad.txt',
       mimeType: 'text/plain',
@@ -218,7 +219,7 @@ try {
     },
   ]);
   await page
-    .getByRole('button', { name: 'Subir archivos', exact: true })
+    .getByRole('button', { name: 'Subir 2 archivos', exact: true })
     .click();
   await page.getByText('Guardados 2 de 2').waitFor({ timeout: 15000 });
   await page.getByRole('button', { name: 'Cerrar', exact: true }).click();
@@ -585,11 +586,13 @@ try {
     `/home/?view=money&month=2026-12&q=${encodeURIComponent(movement)}`,
   );
   const movementCard = financialCard(movement);
-  const voidButton = movementCard.getByRole('button', {
-    name: 'Anular',
-    exact: true,
-  });
-  await voidButton.click();
+  const voidMovement = async () => {
+    await movementCard
+      .getByRole('button', { name: `Más acciones de ${movement}` })
+      .click();
+    await page.getByRole('menuitem', { name: 'Anular', exact: true }).click();
+  };
+  await voidMovement();
   const confirmation = page.getByRole('dialog', { name: 'Anular movimiento' });
   assert.equal(await page.locator('dialog[open]').count(), 1);
   await confirmation
@@ -597,7 +600,7 @@ try {
     .click();
   await confirmation.waitFor({ state: 'hidden' });
   await movementCard.waitFor();
-  await voidButton.click();
+  await voidMovement();
   await confirmation
     .getByRole('button', { name: 'Confirmar anulación', exact: true })
     .click();

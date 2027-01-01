@@ -35,11 +35,12 @@ export function store(checkpoint?: Checkpoint) {
   }
 }
 
-export async function fileKey(file: File, ordinal: number) {
+export async function fileKey(file: File, path: string, ordinal: number) {
   const identifier = new TextEncoder().encode(
     JSON.stringify([
       file.name,
-      file.webkitRelativePath,
+      // Older checkpoints stored `webkitRelativePath`, which is empty for loose files.
+      path === file.name ? '' : path,
       file.lastModified,
       file.size,
       ordinal,

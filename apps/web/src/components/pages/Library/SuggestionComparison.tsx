@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { ConfirmDialog } from '@photos/ui/ConfirmDialog';
 import { api, errorMessage } from '../../../services/api';
+import { Button } from '../../core/Button';
 import { MediaImage } from './MediaImage';
 import styles from './Suggestions.module.css';
 
@@ -115,6 +117,7 @@ export function Comparison({
 }) {
   const [selected, setSelected] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
+  const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState('');
   const best = members.reduce((first, next) =>
     rating(next) > rating(first) ? next : first,
@@ -140,14 +143,7 @@ export function Comparison({
   if (best.taken && members.some((row) => !row.taken))
     reasons.push('conserva la fecha');
   async function finish(trash: boolean) {
-    if (
-      trash &&
-      (!selected.length ||
-        !window.confirm(
-          `Se enviarán ${selected.length} archivos a Papelera. Dejarán de verse en álbumes, carpetas y presentaciones. Quienes los comparten perderán el acceso. Puedes restaurarlos desde Papelera.`,
-        ))
-    )
-      return;
+    if (trash && !selected.length) return;
     setBusy(true);
     try {
       if (trash) {
@@ -202,25 +198,35 @@ export function Comparison({
       ))}
       <div className={styles.decision}>
         {error && <p role="alert">{error}</p>}
-        <button
-          type="button"
+        <Button
+          variant="secondary"
           disabled={busy || selected.length > 0}
           onClick={() => void finish(false)}
         >
           {members.length > 1
             ? 'Conservar todas y marcar como revisado'
             : 'Marcar como revisado'}
-        </button>
+        </Button>
         {category !== 'duplicate' && (
-          <button
-            type="button"
+          <Button
+            variant="danger"
             disabled={busy || !selected.length}
-            onClick={() => void finish(true)}
+            onClick={() => setConfirming(true)}
           >
             Enviar a Papelera ({selected.length})…
-          </button>
+          </Button>
         )}
       </div>
+      {confirming && (
+        <ConfirmDialog
+          title="Enviar a Papelera"
+          message={`Se enviarán ${selected.length} archivos a Papelera. Dejarán de verse en álbumes, carpetas y presentaciones. Quienes los comparten perderán el acceso. Puedes restaurarlos desde Papelera.`}
+          confirmLabel="Enviar a Papelera"
+          danger
+          onConfirm={() => finish(true)}
+          onClose={() => setConfirming(false)}
+        />
+      )}
     </article>
   );
 }

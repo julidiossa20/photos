@@ -12,6 +12,12 @@ export const name = z
     (value) => !/[\\/\p{Cc}]/u.test(value) && value !== '.' && value !== '..',
   );
 export const folderName = name.pipe(z.string().max(120));
+/** Free text shown to people, so dates such as `1/1/2027` are valid. */
+export const batchLabel = z
+  .string()
+  .trim()
+  .max(255)
+  .refine((value) => !/\p{Cc}/u.test(value));
 export const description = z
   .string()
   .trim()

@@ -230,9 +230,9 @@ function DocumentView({ id, admin }: { id: string; admin: boolean }) {
     original || (admin && item.state === 'pending' && !item.trashed);
   return (
     <main className="documents-viewer" id="documents-main">
-      <div className="documents-heading">
+      <div className="documents-heading documents-viewer-heading">
         <div>
-          <Link to={from}>
+          <Link className="documents-back" to={from}>
             <Icon name="back" /> Biblioteca
           </Link>
           <h1>{item.name}</h1>
@@ -240,20 +240,44 @@ function DocumentView({ id, admin }: { id: string; admin: boolean }) {
             {format(item)} · {sizeLabel(item.size)}
           </p>
         </div>
-        <div className="documents-actions">
-          <a href="/auth/help/documents#leer-y-descargar">
-            <Icon name="help" /> Ayuda del visor
+        <div className="documents-actions documents-viewer-tools">
+          {(siblings.previous || siblings.next) && (
+            <nav
+              className="documents-viewer-siblings"
+              aria-label="Documentos cercanos"
+            >
+              {siblings.previous && (
+                <Link
+                  to={`/view/${siblings.previous}`}
+                  state={{ from, next: id }}
+                  aria-label="Documento anterior"
+                  title="Documento anterior"
+                >
+                  <Icon name="previous" />
+                  <span>Anterior</span>
+                </Link>
+              )}
+              {siblings.next && (
+                <Link
+                  to={`/view/${siblings.next}`}
+                  state={{ from, previous: id }}
+                  aria-label="Documento siguiente"
+                  title="Documento siguiente"
+                >
+                  <span>Siguiente</span>
+                  <Icon name="next" />
+                </Link>
+              )}
+            </nav>
+          )}
+          <a
+            className="documents-viewer-help"
+            href="/auth/help/documents#leer-y-descargar"
+            aria-label="Ayuda del visor"
+            title="Ayuda del visor"
+          >
+            <Icon name="help" />
           </a>
-          {siblings.previous && (
-            <Link to={`/view/${siblings.previous}`} state={{ from, next: id }}>
-              <Icon name="previous" /> Documento anterior
-            </Link>
-          )}
-          {siblings.next && (
-            <Link to={`/view/${siblings.next}`} state={{ from, previous: id }}>
-              Documento siguiente <Icon name="next" />
-            </Link>
-          )}
           {canDownload && (
             <a
               className="documents-download"
@@ -513,7 +537,16 @@ function DocumentView({ id, admin }: { id: string; admin: boolean }) {
                 </label>
               )}
               {error && <Feedback error>{error}</Feedback>}
-              <Button disabled={busy}>Guardar</Button>
+              <div className="documents-form-actions">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  onClick={() => setEdit(false)}
+                >
+                  Cancelar
+                </Button>
+                <Button disabled={busy}>Guardar</Button>
+              </div>
             </form>
           )}
         </Dialog>
@@ -524,13 +557,27 @@ function DocumentView({ id, admin }: { id: string; admin: boolean }) {
             Confirma el cambio para <strong>{item.name}</strong>.
           </p>
           {error && <Feedback error>{error}</Feedback>}
-          <Button
-            type="button"
-            disabled={busy}
-            onClick={() => void change({ action: confirm.action })}
-          >
-            Confirmar
-          </Button>
+          <div className="documents-form-actions">
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => setConfirm(undefined)}
+            >
+              Cancelar
+            </Button>
+            <Button
+              type="button"
+              variant={
+                ['trash', 'approve-removal', 'reject'].includes(confirm.action)
+                  ? 'danger'
+                  : undefined
+              }
+              disabled={busy}
+              onClick={() => void change({ action: confirm.action })}
+            >
+              {confirm.title}
+            </Button>
+          </div>
         </Dialog>
       )}
     </main>

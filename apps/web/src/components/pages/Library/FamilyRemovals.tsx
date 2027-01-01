@@ -1,3 +1,4 @@
+import { EmptyState } from '@photos/ui/EmptyState';
 import { useEffect, useState } from 'react';
 import { api, errorMessage } from '../../../services/api';
 import { Button } from '../../core/Button';
@@ -75,7 +76,9 @@ export function FamilyRemovals({
       <h3>Eliminaciones pendientes</h3>
       {error && <Feedback error>{error}</Feedback>}
       {!items && !error && <Feedback>Buscando solicitudes…</Feedback>}
-      {items?.length === 0 && <p>No hay eliminaciones pendientes.</p>}
+      {items?.length === 0 && (
+        <EmptyState title="No hay eliminaciones pendientes." />
+      )}
       <ul className={styles.photoCards}>
         {items?.map((item) => (
           <li key={item.id}>

@@ -1,6 +1,7 @@
 import { Button } from '@photos/ui/Button';
-import { Icon } from '@photos/ui/Icon';
+import { IconButton } from '@photos/ui/IconButton';
 import { SelectField } from '@photos/ui/SelectField';
+import type { CSSProperties } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { cents, type Item, type Snapshot, today } from '../../../client';
 import { type Group, recordName } from '../../../RecordForm';
@@ -63,52 +64,90 @@ export function Calendar({
     });
   }
   const { data } = snapshot;
+  const current = today();
+  const at = (date: string) => new Date(`${date}T12:00:00Z`);
   const dateLabel = (date: string) =>
     new Intl.DateTimeFormat('es', {
       weekday: 'short',
       day: 'numeric',
       timeZone: 'UTC',
-    }).format(new Date(`${date}T12:00:00Z`));
+    }).format(at(date));
+  const title =
+    range === 'month'
+      ? new Intl.DateTimeFormat('es', {
+          month: 'long',
+          year: 'numeric',
+          timeZone: 'UTC',
+        }).format(at(`${month}-01`))
+      : range === 'week'
+        ? `${dateLabel(days[0] ?? anchor)} – ${dateLabel(days[6] ?? anchor)}`
+        : new Intl.DateTimeFormat('es', {
+            dateStyle: 'full',
+            timeZone: 'UTC',
+          }).format(at(anchor));
+  const unit = { day: 'Día', week: 'Semana', month: 'Mes' }[range] ?? 'Mes';
+  // Monday-first column of the first day so the month grid lines up with weekdays.
+  const firstColumn = ((at(days[0] ?? `${month}-01`).getUTCDay() + 6) % 7) + 1;
+  function show(date: string) {
+    setParams({
+      ...Object.fromEntries(params),
+      date,
+      month: date.slice(0, 7),
+    });
+  }
   return (
     <>
-      <div className="home-actions">
-        <SelectField
-          label="Vista"
-          value={range}
-          onChange={(event) =>
-            setParams({
-              ...Object.fromEntries(params),
-              range: event.currentTarget.value,
-            })
-          }
-        >
-          <option value="day">Día</option>
-          <option value="week">Semana</option>
-          <option value="month">Mes</option>
-        </SelectField>
-        <Button variant="secondary" onClick={() => move(-1)}>
-          <Icon name="previous" /> Anterior
-        </Button>
-        <Button variant="secondary" onClick={() => move(1)}>
-          Siguiente <Icon name="next" />
-        </Button>
-        <label>
-          Fecha{' '}
-          <input
-            type="date"
-            value={anchor}
-            onChange={(event) => {
-              const value = event.currentTarget.value;
-              if (value)
-                setParams({
-                  ...Object.fromEntries(params),
-                  date: value,
-                  month: value.slice(0, 7),
-                });
-            }}
+      <header className="home-planner-bar">
+        <div className="home-planner-nav">
+          <IconButton
+            icon="previous"
+            label={`${unit} anterior`}
+            onClick={() => move(-1)}
           />
-        </label>
-      </div>
+          <Button variant="secondary" onClick={() => show(current)}>
+            Hoy
+          </Button>
+          <IconButton
+            icon="next"
+            label={`${unit} siguiente`}
+            onClick={() => move(1)}
+          />
+          <h2>{title}</h2>
+        </div>
+        <div className="home-planner-tools">
+          <fieldset className="home-segmented">
+            <legend className="sr-only">Vista</legend>
+            {(
+              [
+                ['day', 'Día'],
+                ['week', 'Semana'],
+                ['month', 'Mes'],
+              ] as const
+            ).map(([value, label]) => (
+              <button
+                key={value}
+                type="button"
+                aria-pressed={range === value}
+                onClick={() =>
+                  setParams({ ...Object.fromEntries(params), range: value })
+                }
+              >
+                {label}
+              </button>
+            ))}
+          </fieldset>
+          <label className="home-planner-date">
+            <span className="sr-only">Ir a la fecha</span>
+            <input
+              type="date"
+              value={anchor}
+              onChange={(event) => {
+                if (event.currentTarget.value) show(event.currentTarget.value);
+              }}
+            />
+          </label>
+        </div>
+      </header>{' '}
       {range === 'week' && (
         <div className="home-week-picker">
           <SelectField
@@ -181,14 +220,14 @@ export function Calendar({
             <article
               key={date}
               data-home-selected-day={date === anchor || undefined}
+              data-today={date === current || undefined}
+              style={
+                range === 'month' && date === days[0]
+                  ? ({ '--home-first-day': firstColumn } as CSSProperties)
+                  : undefined
+              }
             >
-              <h3>
-                {new Intl.DateTimeFormat('es', {
-                  weekday: 'short',
-                  day: 'numeric',
-                  timeZone: 'UTC',
-                }).format(new Date(`${date}T12:00:00Z`))}
-              </h3>
+              <h3>{dateLabel(date)}</h3>
               <ShortList
                 empty="Sin comidas"
                 items={meals.map(
@@ -205,13 +244,15 @@ export function Calendar({
                           className="home-text-button"
                           onClick={() => edit(group, item)}
                         >
-                          {kind} · {label}
+                          <span className="home-event-kind">{kind}</span>{' '}
+                          {label}
                         </button>
                       ) : (
                         <Link
                           to={`/?view=${group}&month=${date.slice(0, 7)}${group === 'bills' ? '&bill=all' : ''}`}
                         >
-                          {kind} · {label}
+                          <span className="home-event-kind">{kind}</span>{' '}
+                          {label}
                         </Link>
                       )}
                     </li>

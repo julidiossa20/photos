@@ -1,8 +1,13 @@
 import { ApiError } from '@photos/api-client';
-import type { FamilyStatus } from '@photos/shared';
+import { type FamilyStatus, signInUrl } from '@photos/shared';
 import { useEffect, useState } from 'react';
 import { api, message } from '../client';
 import { contextEvent } from '../utils/homePresentation';
+
+function currentPath() {
+  const { pathname, search, hash } = window.location;
+  return pathname + search + hash;
+}
 export function useHomeSession(
   setSnapshot: (snapshot: undefined) => void,
   setError: (message: string) => void,
@@ -44,7 +49,7 @@ export function useHomeSession(
       (failure) => {
         if (request.signal.aborted) return;
         if (failure instanceof ApiError && failure.status === 401)
-          window.location.replace('/auth/');
+          window.location.replace(signInUrl(currentPath()));
         else {
           setError(message(failure));
           setSessionReady(true);
@@ -82,7 +87,9 @@ export function useHomeSession(
             [401, 403, 409].includes(failure.status)
           ) {
             setSnapshot(undefined);
-            window.location.replace('/auth/');
+            window.location.replace(
+              failure.status === 401 ? signInUrl(currentPath()) : '/auth/',
+            );
           }
         });
     };

@@ -4,7 +4,6 @@ import { Icon } from '@photos/ui/Icon';
 import { useSearchParams } from 'react-router-dom';
 import './meals.css';
 import { type Item, today } from '../../../client';
-import { RecipeImage } from '../../../Dashboard';
 import { type Group, mealSlots } from '../../../RecordForm';
 import {
   offset,
@@ -12,6 +11,7 @@ import {
   text,
   weekStart,
 } from '../../../utils/homePresentation';
+import { RecipeImage } from '../../views/RecipePhoto';
 
 const slotOrder = Object.keys(mealSlots) as (keyof typeof mealSlots)[];
 const weekday = new Intl.DateTimeFormat('es', {
@@ -83,7 +83,7 @@ export function MealPlanner({
           className="home-meal-open"
           onClick={() => edit('meals', meal)}
         >
-          {recipe && range === 'day' && (
+          {recipe && (
             <RecipeImage recipe={recipe} className="home-meal-thumb" />
           )}
           <span>

@@ -1,3 +1,4 @@
+import { Icon } from '@photos/ui/Icon';
 import { StatusBadge } from '@photos/ui/StatusBadge';
 import { useContext } from 'react';
 import {
@@ -7,7 +8,6 @@ import {
   type Snapshot,
   today,
 } from '../../client';
-import { RecipeImage } from '../../Dashboard';
 import {
   Amount,
   FinancialPrivacy,
@@ -58,11 +58,18 @@ export function Details({
   if (group === 'recipes')
     return (
       <>
-        <RecipeImage recipe={item} />
-        <p>{item.description as string}</p>
-        <p>
+        {text(item.description) && (
+          <p className="home-recipe-summary">{text(item.description)}</p>
+        )}
+        <p className="home-recipe-meta">
+          <Icon name="person" />
           {String(item.servings)} raciones
-          {item.minutes ? ` · ${item.minutes} minutos` : ''}
+          {item.minutes ? (
+            <>
+              <Icon name="clock" />
+              {String(item.minutes)} min
+            </>
+          ) : null}
         </p>
         <Ingredients recipe={item} />
       </>
@@ -70,7 +77,7 @@ export function Details({
   if (group === 'accounts')
     return (
       <>
-        <p>
+        <p className="home-muted">
           {
             (
               { bank: 'Banco', cash: 'Efectivo', card: 'Tarjeta' } as Record<
@@ -80,13 +87,13 @@ export function Details({
             )[text(item.account_kind)]
           }
         </p>
-        <p>
-          Saldo{' '}
+        <p className="home-figure">
+          <small>Saldo</small>
           <strong>
             <Amount value={cents(item.balance)} currency={currency} />
           </strong>
         </p>
-        <p>
+        <p className="home-muted">
           Saldo inicial{' '}
           <Amount value={cents(item.opening_balance)} currency={currency} />
         </p>
@@ -136,19 +143,31 @@ export function Details({
     return (
       <>
         <p>
-          {text(item.creditor)} ·{' '}
-          {item.status === 'paid'
-            ? 'Pagada'
-            : item.status === 'overdue'
-              ? 'Vencida'
-              : 'Pendiente'}
+          <StatusBadge
+            tone={
+              item.status === 'paid'
+                ? 'success'
+                : item.status === 'overdue'
+                  ? 'danger'
+                  : 'neutral'
+            }
+          >
+            {item.status === 'paid'
+              ? 'Pagada'
+              : item.status === 'overdue'
+                ? 'Vencida'
+                : 'Pendiente'}
+          </StatusBadge>{' '}
+          {text(item.creditor)}
         </p>
-        <p>
-          Capital pendiente{' '}
+        <p className="home-figure">
+          <small>Capital pendiente</small>
           <strong>
             <Amount value={cents(item.remaining)} currency={currency} />
-          </strong>{' '}
-          de <Amount value={cents(item.principal)} currency={currency} />
+          </strong>
+          <small>
+            de <Amount value={cents(item.principal)} currency={currency} />
+          </small>
         </p>
         {item.due ? <p>Próximo vencimiento {smallDate(item.due)}</p> : null}
         {item.installment ? (
@@ -287,15 +306,25 @@ export function Details({
           Disponible <Amount value={value - used} currency={currency} />
         </p>
         {!hidden && (
-          <strong>
-            {used > value
-              ? 'Presupuesto superado'
-              : used === value
-                ? 'Presupuesto agotado'
-                : used * 100n >= value * 80n
-                  ? 'Cerca del límite'
-                  : 'Dentro del presupuesto'}
-          </strong>
+          <p>
+            <StatusBadge
+              tone={
+                used >= value
+                  ? 'danger'
+                  : used * 100n >= value * 80n
+                    ? 'warning'
+                    : 'success'
+              }
+            >
+              {used > value
+                ? 'Presupuesto superado'
+                : used === value
+                  ? 'Presupuesto agotado'
+                  : used * 100n >= value * 80n
+                    ? 'Cerca del límite'
+                    : 'Dentro del presupuesto'}
+            </StatusBadge>
+          </p>
         )}
         <FinancialProgress value={used} total={value} />
       </>

@@ -1,5 +1,7 @@
 import { ingredientUnits } from '@photos/shared';
 import { Button } from '@photos/ui/Button';
+import { Icon } from '@photos/ui/Icon';
+import { IconButton } from '@photos/ui/IconButton';
 import { InputField } from '@photos/ui/InputField';
 import { SelectField } from '@photos/ui/SelectField';
 import type { Data } from '../../../client';
@@ -29,6 +31,32 @@ export function IngredientEditor({
       </legend>
       {ingredients.map((entry, index) => (
         <div className="home-ingredient" key={entry.rowId}>
+          <header className="home-ingredient-head">
+            <span>{index + 1}</span>
+            <div className="home-ingredient-actions">
+              {moveIngredient && ingredients.length > 1 && (
+                <>
+                  <IconButton
+                    icon="up"
+                    label={`Subir ${entry.name.trim() || 'ingrediente'}`}
+                    disabled={index === 0}
+                    onClick={() => moveIngredient(entry.rowId, -1)}
+                  />
+                  <IconButton
+                    icon="down"
+                    label={`Bajar ${entry.name.trim() || 'ingrediente'}`}
+                    disabled={index === ingredients.length - 1}
+                    onClick={() => moveIngredient(entry.rowId, 1)}
+                  />
+                </>
+              )}
+              <IconButton
+                icon="trash"
+                label="Retirar ingrediente"
+                onClick={() => removeIngredient(entry.rowId)}
+              />
+            </div>
+          </header>
           <InputField
             name={`ingredient-name-${entry.rowId}`}
             label="Ingrediente"
@@ -89,37 +117,6 @@ export function IngredientEditor({
               })
             }
           />
-          <div className="home-ingredient-actions">
-            {moveIngredient && ingredients.length > 1 && (
-              <>
-                <Button
-                  type="button"
-                  variant="subtle"
-                  aria-label={`Subir ${entry.name.trim() || 'ingrediente'}`}
-                  disabled={index === 0}
-                  onClick={() => moveIngredient(entry.rowId, -1)}
-                >
-                  ↑
-                </Button>
-                <Button
-                  type="button"
-                  variant="subtle"
-                  aria-label={`Bajar ${entry.name.trim() || 'ingrediente'}`}
-                  disabled={index === ingredients.length - 1}
-                  onClick={() => moveIngredient(entry.rowId, 1)}
-                >
-                  ↓
-                </Button>
-              </>
-            )}
-            <Button
-              type="button"
-              variant="subtle"
-              onClick={() => removeIngredient(entry.rowId)}
-            >
-              Retirar ingrediente
-            </Button>
-          </div>
         </div>
       ))}
       <datalist id="recipe-ingredient-suggestions">
@@ -152,6 +149,7 @@ export function IngredientEditor({
         ))}
       </datalist>
       <Button type="button" variant="secondary" onClick={addIngredient}>
+        <Icon name="plus" />
         Añadir ingrediente
       </Button>
     </fieldset>

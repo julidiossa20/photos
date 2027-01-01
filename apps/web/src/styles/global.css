@@ -17,7 +17,7 @@
     box-shadow var(--ease-ui);
 }
 :where(main) :where(input, select, textarea):focus-visible {
-  outline: 2px solid var(--primary);
+  outline: 2px solid var(--focus);
   outline-offset: 2px;
 }
 :where(main) :where(input, select, textarea) {
@@ -34,13 +34,7 @@
   background: var(--overlay);
   backdrop-filter: blur(5px);
 }
-:where(main) :where(h1) {
-  font-size: clamp(1.45rem, 2vw, 2.2rem);
-}
 @media (max-width: 767px) {
-  :root {
-    --control-height: 42px;
-  }
   :where(main) :where(form, fieldset, section) {
     min-width: 0;
     overflow-wrap: anywhere;

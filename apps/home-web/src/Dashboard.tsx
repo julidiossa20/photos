@@ -1,18 +1,20 @@
 import { Button, ButtonLink } from '@photos/ui/Button';
+import { ContextMenu } from '@photos/ui/ContextMenu';
 import { Feedback } from '@photos/ui/Feedback';
 import { Icon, type IconName } from '@photos/ui/Icon';
 import { Panel } from '@photos/ui/Panel';
 import { StatusBadge } from '@photos/ui/StatusBadge';
 import type { ReactNode } from 'react';
 import {
-  api,
   cents,
   countryNames,
   type Item,
   itemCurrency,
+  json,
   type Snapshot,
   today,
 } from './client';
+import { RecipeImage } from './components/views/RecipePhoto';
 import styles from './Dashboard.module.css';
 import { Amount, FinancialProgress, PrivacyToggle } from './FinancialPrivacy';
 import { type Group, mealSlots } from './RecordForm';
@@ -21,6 +23,7 @@ import {
   billStatusLabels,
   billStatusTones,
 } from './utils/billStatus';
+import { shoppingItemBody } from './utils/shoppingMerge';
 
 const dateLabel = new Intl.DateTimeFormat('es', {
   dateStyle: 'medium',
@@ -31,24 +34,18 @@ const byDate = (key: 'day' | 'due') => (left: Item, right: Item) =>
 const date = (value: unknown) => String(value).slice(0, 10);
 const shortDate = (value: unknown) =>
   dateLabel.format(new Date(`${date(value)}T12:00:00Z`));
-
-export function RecipeImage({
-  recipe,
-  className = 'home-recipe-image',
-}: {
-  recipe: Item;
-  className?: string;
-}) {
-  const source =
-    recipe.has_image === true
-      ? api.homeRecipeImageUrl(recipe.id)
-      : typeof recipe.picture_id === 'string'
-        ? api.mediaUrl(recipe.picture_id, 'thumbnail')
-        : undefined;
-  return source ? (
-    <img className={className} src={source} alt="" loading="lazy" />
-  ) : null;
-}
+const slotOrder = Object.keys(mealSlots);
+const slotName = (meal: Item) =>
+  mealSlots[meal.slot as keyof typeof mealSlots] ?? 'Comida';
+const quantity = (item: Item) =>
+  [
+    item.quantity === null || item.quantity === undefined
+      ? ''
+      : String(item.quantity).replace('.', ','),
+    item.unit,
+  ]
+    .filter(Boolean)
+    .join(' ');
 
 function DailyCard({
   title,
@@ -70,7 +67,7 @@ function DailyCard({
           <Icon name={icon} />
           {title}
         </h3>
-        <ButtonLink to={to} variant="compact">
+        <ButtonLink to={to} variant="subtle">
           {action}
           <Icon name="next" />
         </ButtonLink>
@@ -85,7 +82,9 @@ export function Dashboard({
   name,
   filters,
   finances,
+  locked,
   edit,
+  quick,
   onToggle,
   sectionUrl,
 }: {
@@ -93,7 +92,9 @@ export function Dashboard({
   name: string;
   filters: ReactNode;
   finances: 'loading' | 'ready' | 'error';
+  locked: boolean;
   edit(group: Group, item?: Partial<Item>): void;
+  quick(path: `/${string}`, options: RequestInit): Promise<void>;
   onToggle(): void;
   sectionUrl(view: string): string;
 }) {
@@ -102,17 +103,30 @@ export function Dashboard({
   const meals = data.meals
     .filter((meal) => date(meal.day) >= moment)
     .sort(byDate('day'));
-  const mealsToday = meals.filter((meal) => date(meal.day) === moment);
+  const mealsToday = meals
+    .filter((meal) => date(meal.day) === moment)
+    .sort(
+      (a, b) =>
+        slotOrder.indexOf(String(a.slot)) - slotOrder.indexOf(String(b.slot)),
+    );
+  const featuredMeal =
+    mealsToday.find((meal) => meal.slot === 'lunch') ?? mealsToday[0];
+  const featuredRecipe = data.recipes.find(
+    ({ id }) => id === featuredMeal?.recipe_id,
+  );
+  const otherMeals = mealsToday.filter((meal) => meal !== featuredMeal);
   const comingMeals = meals
     .filter((meal) => date(meal.day) > moment)
     .slice(0, 3);
-  const purchases = data.shopping_items
-    .filter((item) => !item.bought)
-    .slice(0, 4);
+  // Pending products first; items checked here stay visible, crossed out.
+  const purchases = [...data.shopping_items]
+    .sort((a, b) => Number(Boolean(a.bought)) - Number(Boolean(b.bought)))
+    .slice(0, 5);
   const bills = data.bills
     .filter((bill) => !bill.paid)
     .sort(byDate('due'))
     .slice(0, 4);
+  const [nextBill, ...laterBills] = bills;
   const events = data.events
     .filter((event) => date(event.day) >= moment)
     .sort(byDate('day'))
@@ -144,12 +158,14 @@ export function Dashboard({
   return (
     <div className={styles.dashboard}>
       <header className={styles.intro}>
-        <h1>Hola, {name}</h1>
-        <p>
-          {new Intl.DateTimeFormat('es', { dateStyle: 'full' }).format(
-            new Date(),
-          )}
-        </p>
+        <div>
+          <h1>Hola, {name}</h1>
+          <p>
+            {new Intl.DateTimeFormat('es', { dateStyle: 'full' }).format(
+              new Date(),
+            )}
+          </p>
+        </div>
         <div className={styles.actions}>
           <Button onClick={() => edit('movements')}>
             <Icon name="plus" />
@@ -159,18 +175,26 @@ export function Dashboard({
             <Icon name="calendar" />
             Planificar comida
           </Button>
-          <Button variant="secondary" onClick={() => edit('shopping_items')}>
-            <Icon name="check" />
-            Añadir a la compra
-          </Button>
-          <Button variant="subtle" onClick={() => edit('bills')}>
-            <Icon name="document" />
-            Nueva factura
-          </Button>
-          <Button variant="subtle" onClick={() => edit('events')}>
-            <Icon name="clock" />
-            Nuevo evento
-          </Button>
+          <ContextMenu
+            label="Más acciones"
+            actions={[
+              {
+                label: 'Añadir a la compra',
+                icon: 'check',
+                onSelect: () => edit('shopping_items'),
+              },
+              {
+                label: 'Nueva factura',
+                icon: 'document',
+                onSelect: () => edit('bills'),
+              },
+              {
+                label: 'Nuevo evento',
+                icon: 'clock',
+                onSelect: () => edit('events'),
+              },
+            ]}
+          />
         </div>
       </header>
       <section aria-labelledby="home-daily">
@@ -182,36 +206,41 @@ export function Dashboard({
             to="/?view=meals"
             action="Menús"
           >
-            {mealsToday.length ? (
-              <ul className={styles.rows}>
-                {mealsToday.map((meal) => {
-                  const recipe = data.recipes.find(
-                    ({ id }) => id === meal.recipe_id,
-                  );
-                  return (
-                    <li key={meal.id} className={styles.meal}>
-                      {recipe && (
-                        <RecipeImage
-                          recipe={recipe}
-                          className={styles.thumbnail}
-                        />
-                      )}
-                      <div>
-                        <small>
-                          {mealSlots[meal.slot as keyof typeof mealSlots] ??
-                            'Comida'}
-                        </small>
-                        <strong>{String(meal.title)}</strong>
-                        {meal.servings ? (
-                          <small>{String(meal.servings)} raciones</small>
-                        ) : null}
-                      </div>
-                    </li>
-                  );
-                })}
-              </ul>
+            {featuredMeal ? (
+              <article className={styles.featured}>
+                {featuredRecipe ? (
+                  <RecipeImage
+                    recipe={featuredRecipe}
+                    className={styles.cover}
+                    placeholder
+                  />
+                ) : (
+                  <span className={styles.cover} aria-hidden="true">
+                    <Icon name="photos" />
+                  </span>
+                )}
+                <div>
+                  <strong>{String(featuredMeal.title)}</strong>
+                  <small>
+                    {slotName(featuredMeal)}
+                    {featuredMeal.servings
+                      ? ` · ${String(featuredMeal.servings)} personas`
+                      : ''}
+                  </small>
+                </div>
+              </article>
             ) : (
               <p>Todavía no hay comidas para hoy.</p>
+            )}
+            {otherMeals.length > 0 && (
+              <ul className={styles.rows}>
+                {otherMeals.map((meal) => (
+                  <li key={meal.id}>
+                    <small>{slotName(meal)}</small>
+                    <strong>{String(meal.title)}</strong>
+                  </li>
+                ))}
+              </ul>
             )}
             {comingMeals.length > 0 && (
               <>
@@ -228,55 +257,89 @@ export function Dashboard({
             )}
           </DailyCard>
           <DailyCard
-            title="Compras pendientes"
+            title="Compras"
             icon="check"
             to="/?view=shopping"
-            action="Compras"
+            action="Ver lista"
           >
             {purchases.length ? (
-              <ul className={styles.rows}>
+              <ul className={styles.checklist}>
                 {purchases.map((item) => (
-                  <li key={item.id}>
-                    <strong>{String(item.name)}</strong>
-                    <small>
-                      {[
-                        String(item.quantity ?? '').replace('.', ','),
-                        item.unit,
-                      ]
-                        .filter(Boolean)
-                        .join(' ')}
-                    </small>
+                  <li key={item.id} data-bought={Boolean(item.bought)}>
+                    <label>
+                      <input
+                        type="checkbox"
+                        className="home-round-check"
+                        checked={Boolean(item.bought)}
+                        disabled={locked}
+                        onChange={() =>
+                          void quick(
+                            `/shopping_items/${item.id}`,
+                            json(
+                              'PATCH',
+                              shoppingItemBody(item, { bought: !item.bought }),
+                            ),
+                          )
+                        }
+                      />
+                      <span>
+                        <strong>{String(item.name)}</strong>
+                        {quantity(item) && <small>{quantity(item)}</small>}
+                      </span>
+                    </label>
                   </li>
                 ))}
               </ul>
             ) : (
               <p>No hay productos pendientes.</p>
             )}
-            {attention && attention.shopping > purchases.length && (
-              <small>{attention.shopping} productos pendientes en total</small>
-            )}
+            {attention &&
+              attention.shopping >
+                purchases.filter((item) => !item.bought).length && (
+                <small>
+                  {attention.shopping} productos pendientes en total
+                </small>
+              )}
           </DailyCard>
           <DailyCard
-            title="Próximos pagos"
+            title="Próximo pago"
             icon="document"
             to="/?view=bills"
             action="Facturas"
           >
-            {bills.length ? (
+            {nextBill ? (
+              <div className={styles.payment}>
+                <strong className={styles.paymentName}>
+                  {String(nextBill.name)}
+                </strong>
+                <span>Vence el {shortDate(nextBill.due)}</span>
+                <span className={styles.paymentAmount}>
+                  {nextBill.amount == null ? (
+                    'Importe por confirmar'
+                  ) : (
+                    <Amount
+                      value={cents(nextBill.amount)}
+                      currency={itemCurrency(nextBill, snapshot.currency)}
+                    />
+                  )}
+                </span>
+                <StatusBadge tone={billStatusTones[billStatus(nextBill)]}>
+                  {billStatusLabels[billStatus(nextBill)]}
+                </StatusBadge>
+              </div>
+            ) : (
+              <p>No hay facturas pendientes.</p>
+            )}
+            {laterBills.length > 0 && (
               <ul className={styles.rows}>
-                {bills.map((bill) => (
+                {laterBills.map((bill) => (
                   <li key={bill.id} className={styles.between}>
                     <div>
                       <strong>{String(bill.name)}</strong>
-                      <small>
-                        <StatusBadge tone={billStatusTones[billStatus(bill)]}>
-                          {billStatusLabels[billStatus(bill)]}
-                        </StatusBadge>{' '}
-                        {shortDate(bill.due)}
-                      </small>
+                      <small>{shortDate(bill.due)}</small>
                     </div>
                     {bill.amount == null ? (
-                      <small>Importe por confirmar</small>
+                      <small>Por confirmar</small>
                     ) : (
                       <Amount
                         value={cents(bill.amount)}
@@ -286,8 +349,6 @@ export function Dashboard({
                   </li>
                 ))}
               </ul>
-            ) : (
-              <p>No hay facturas pendientes.</p>
             )}
             {attention && attention.pending > bills.length && (
               <small>{attention.pending} facturas pendientes en total</small>
@@ -317,7 +378,13 @@ export function Dashboard({
       <section className={styles.finances} aria-labelledby="home-finances">
         <div className={styles.between}>
           <h2 id="home-finances">Mis finanzas</h2>
-          <PrivacyToggle onToggle={onToggle} />
+          <div className={styles.actions}>
+            <ButtonLink to={sectionUrl('accounts')} variant="subtle">
+              Ver cuentas
+              <Icon name="next" />
+            </ButtonLink>
+            <PrivacyToggle onToggle={onToggle} />
+          </div>
         </div>
         {filters}
         {finances === 'loading' && (
@@ -350,7 +417,7 @@ export function Dashboard({
                         (country || currency)}
                       {country && ` · ${currency}`}
                     </h3>
-                    <p>Saldo acumulado</p>
+                    <p>Saldo disponible</p>
                     {balance ? (
                       <strong className={styles.total}>
                         <Amount
@@ -384,10 +451,6 @@ export function Dashboard({
                         </dd>
                       </div>
                     </dl>
-                    <ButtonLink to={sectionUrl('accounts')} variant="compact">
-                      Cuentas
-                      <Icon name="next" />
-                    </ButtonLink>
                   </Panel>
                 );
               })}

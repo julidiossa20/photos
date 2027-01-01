@@ -1,0 +1,25 @@
+.root {
+  position: relative;
+  display: inline-flex;
+}
+.tip {
+  position: absolute;
+  inset-block-end: calc(100% + var(--space-2));
+  inset-inline-start: 50%;
+  z-index: var(--z-tooltip);
+  inline-size: max-content;
+  max-inline-size: min(16rem, calc(100vw - 2rem));
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-small);
+  background: var(--text-primary);
+  color: var(--background);
+  box-shadow: var(--shadow);
+  font-size: var(--font-small);
+  line-height: 1.35;
+  text-align: center;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+.tip[hidden] {
+  display: none;
+}

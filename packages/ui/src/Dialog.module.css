@@ -1,13 +1,21 @@
 .dialog {
+  /* Dialogs sit in the top layer, above any bottom navigation. */
+  --app-bottom-inset: 0px;
   width: min(33rem, calc(100% - 24px));
-  max-height: calc(100dvh - 24px);
-  padding: var(--space-4);
+  max-height: calc(
+    100dvh -
+    24px -
+    env(safe-area-inset-top) -
+    env(safe-area-inset-bottom)
+  );
+  padding: var(--space-4) var(--space-5);
   overflow: auto;
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius);
-  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-large);
+  background: var(--surface-elevated);
   color: var(--text-primary);
-  box-shadow: var(--shadow);
+  box-shadow: var(--shadow-raised);
+  overscroll-behavior: contain;
 }
 .dialog::backdrop {
   background: var(--overlay);
@@ -19,17 +27,18 @@
   position: sticky;
   inset-block-start: calc(-1 * var(--space-4));
   z-index: 1;
-  background: var(--surface);
+  background: var(--surface-elevated);
   display: flex;
   justify-content: space-between;
-  gap: 12px;
+  gap: var(--space-3);
   align-items: center;
   margin-block-end: var(--space-3);
-  padding-block-end: var(--space-2);
+  padding-block: var(--space-1) var(--space-2);
   border-block-end: 1px solid var(--border);
 }
 .heading h2 {
   margin: 0;
+  font-size: 18px;
   overflow-wrap: anywhere;
 }
 .dialog > :last-child {
@@ -51,7 +60,30 @@
   max-width: 100%;
   max-height: 80dvh;
   margin-block-end: 0;
-  border-radius: 16px 16px 0 0;
+  border-radius: var(--radius-large) var(--radius-large) 0 0;
   padding-bottom: max(18px, env(safe-area-inset-bottom));
-  overscroll-behavior: contain;
+}
+.side {
+  inset-inline: auto 0;
+  width: min(28rem, 100%);
+  max-width: 100%;
+  height: 100dvh;
+  max-height: 100dvh;
+  margin: 0;
+  border-radius: var(--radius-large) 0 0 var(--radius-large);
+  padding-block-end: max(var(--space-4), env(safe-area-inset-bottom));
+}
+/* Forms, wide dialogs and side panels use the whole screen on phones; short confirmations stay centred. */
+@media (max-width: 599px) {
+  .dialog:where(.wide, .side, :has(form)):where(:not(.sheet)) {
+    inline-size: 100%;
+    max-inline-size: 100%;
+    block-size: 100dvh;
+    max-block-size: 100dvh;
+    margin: 0;
+    border: 0;
+    border-radius: 0;
+    padding-block-start: max(var(--space-4), env(safe-area-inset-top));
+    padding-block-end: max(var(--space-4), env(safe-area-inset-bottom));
+  }
 }

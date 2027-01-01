@@ -29,7 +29,7 @@ type Confirm = {
 };
 
 const annexHelp =
-  'Agrega archivos complementarios a este documento, como recibos de pago, apostillas, certificados, traducciones o justificantes.';
+  'Añade archivos que forman parte de este documento, como justificantes de pago, páginas extra, apostillas o traducciones. Si se trata de otro documento con vida propia, usa «Relacionar documento».';
 
 function AnnexEditor({
   parent,

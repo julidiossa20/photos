@@ -1,13 +1,13 @@
 .banner {
-  --tint: rgb(8 18 12 / 65%);
+  --tint: var(--viewer-overlay);
   --gap: clamp(1rem, 3vw, 3rem);
   --thumb: clamp(3rem, 5vw, 4.6rem);
   position: relative;
   isolation: isolate;
   overflow: hidden;
-  background: #12271e;
-  color: #fff;
-  border-radius: 1.35rem;
+  background: var(--viewer-background);
+  color: var(--frame-ink);
+  border-radius: var(--radius-large);
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   align-content: end;
@@ -43,8 +43,8 @@
 .banner::before {
   content: '';
   background:
-    linear-gradient(0deg, #020806b8, transparent 58%),
-    linear-gradient(46deg, #0d180c9c, transparent 48%);
+    linear-gradient(0deg, var(--viewer-overlay), transparent 58%),
+    linear-gradient(46deg, var(--viewer-overlay), transparent 48%);
   z-index: -1;
 }
 .banner > header {
@@ -54,7 +54,7 @@
   left: var(--gap);
   bottom: 4.7rem;
   max-width: 85%;
-  text-shadow: 0 2px 6px #000b;
+  text-shadow: 0 2px 6px var(--viewer-overlay);
 }
 .banner small {
   text-transform: uppercase;
@@ -87,21 +87,21 @@
   justify-content: end;
 }
 .banner button {
-  color: white;
+  color: var(--frame-ink);
   display: grid;
   place-items: center;
   cursor: pointer;
   background: var(--tint);
   border-radius: 50%;
-  border: 1px solid #ffffff36;
+  border: 1px solid var(--viewer-line);
   min-width: 44px;
   min-height: 44px;
   font-size: 1.25rem;
 }
 .banner > fieldset > button:hover,
 .banner > fieldset > button:focus-visible {
-  background: #123d32;
-  outline: 2px solid #fff;
+  background: var(--active);
+  outline: 2px solid var(--frame-ink);
 }
 .banner > fieldset > button:first-child,
 .banner > fieldset > button:last-child {
@@ -117,7 +117,7 @@
   width: 32%;
   min-width: 0;
   height: 0.5rem;
-  accent-color: white;
+  accent-color: var(--frame-ink);
 }
 .banner fieldset span {
   order: 0;
@@ -140,7 +140,7 @@
   scroll-snap-type: x proximity;
   scroll-padding-inline: 0.8rem;
   padding: 0.45rem 0.8rem;
-  background: #081410ba;
+  background: var(--viewer-overlay);
   touch-action: pan-x;
   overscroll-behavior-inline: contain;
 }
@@ -154,19 +154,19 @@
   border: 3px solid transparent;
   flex: 0 0 calc(var(--thumb) * 1.5);
   height: var(--thumb);
-  border-radius: 0.5rem;
+  border-radius: var(--radius-small);
   opacity: 0.72;
-  background: #ffffff14;
+  background: var(--viewer-surface);
   scroll-snap-align: center;
 }
 .banner nav.strip button:hover,
 .banner nav.strip button:focus-visible {
   opacity: 1;
-  outline: 2px solid #fff;
+  outline: 2px solid var(--frame-ink);
   outline-offset: 1px;
 }
 .banner nav.strip button[aria-current='true'] {
-  border: 3px solid #95d6b8;
+  border: 3px solid var(--viewer-accent);
   opacity: 1;
 }
 .banner .strip span,
@@ -186,7 +186,7 @@
 .banner[data-expanded='true'] {
   position: fixed;
   inset: 0;
-  z-index: 90;
+  z-index: var(--z-dialog);
   width: 100%;
   height: 100dvh;
   border-radius: 0;
@@ -216,9 +216,9 @@
   max-width: calc(100% - 2rem);
   margin-inline: auto;
   padding: 0.35rem 0.85rem;
-  border-radius: 999px;
-  background: rgb(0 0 0 / 0.55);
-  color: #fff;
+  border-radius: var(--radius-pill);
+  background: var(--viewer-overlay);
+  color: var(--frame-ink);
   font-size: 0.875rem;
 }
 @media (max-width: 767px) {
@@ -264,10 +264,10 @@
 }
 @media (prefers-reduced-motion: no-preference) {
   .banner:not([data-transition='none']) > img[data-shape] {
-    animation: fadeIn 0.45s ease-out;
+    animation: fadeIn var(--duration-slow) var(--ease-standard);
   }
   .banner :is(header, nav, fieldset) {
-    transition: opacity 0.28s;
+    transition: opacity var(--duration-base) var(--ease-standard);
   }
   @keyframes fadeIn {
     from {

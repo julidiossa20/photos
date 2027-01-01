@@ -1,3 +1,4 @@
+import { EmptyState } from '@photos/ui/EmptyState';
 import {
   type GpsAuditKind,
   type GpsAuditPage,
@@ -59,7 +60,9 @@ function AuditResults({
         </Feedback>
       )}
       {!error && !page && <Feedback>Buscando fotografías…</Feedback>}
-      {page?.items.length === 0 && <p>No hay fotografías en esta revisión.</p>}
+      {page?.items.length === 0 && (
+        <EmptyState title="No hay fotografías en esta revisión." />
+      )}
       <ul className={`${styles.gallery} ${styles.auditGrid}`}>
         {page?.items.map((item) => (
           <li key={item.id}>

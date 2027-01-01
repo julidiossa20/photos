@@ -5,7 +5,7 @@
 .skeleton span[aria-hidden] {
   display: block;
   block-size: 14px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--surface-secondary);
   animation: pulse 1.4s ease-in-out infinite;
 }

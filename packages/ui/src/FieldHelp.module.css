@@ -13,9 +13,7 @@
   padding: 0;
   background: transparent;
   color: inherit;
-  font:
-    700 0.85rem system-ui,
-    sans-serif;
+  font: 700 0.85rem var(--font-family);
   cursor: pointer;
 }
 

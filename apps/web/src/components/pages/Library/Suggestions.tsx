@@ -1,3 +1,4 @@
+import { EmptyState } from '@photos/ui/EmptyState';
 import { useEffect, useState } from 'react';
 import { api, errorMessage } from '../../../services/api';
 import { Panel } from '../../core/Panel';
@@ -129,7 +130,7 @@ export function Suggestions() {
           {current && (
             <section>
               <h3>{current.title}</h3>
-              {!count && <p>Sin sugerencias pendientes.</p>}
+              {!count && <EmptyState title="Sin sugerencias pendientes." />}
               {group && (
                 <>
                   <div className={styles.controls}>

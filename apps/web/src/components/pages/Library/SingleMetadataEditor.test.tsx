@@ -72,6 +72,20 @@ it('envía solo los campos modificados, vacía con null y conserva la zona horar
   });
 });
 
+it('precarga favorita y la envía solo cuando cambia', async () => {
+  const save = await open({ ...base, favorite: true });
+  const favorite = screen.getByRole<HTMLInputElement>('switch', {
+    name: 'Favorita',
+  });
+  expect(favorite.checked).toBe(true);
+  fireEvent.click(favorite);
+  fireEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }));
+  expect(save).toHaveBeenCalledWith({
+    changes: { favorite: false },
+    usedTags: [],
+  });
+});
+
 it('conserva la precisión de una fecha parcial', async () => {
   const save = await open({
     ...base,

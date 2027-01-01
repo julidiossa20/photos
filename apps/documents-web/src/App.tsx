@@ -1,4 +1,5 @@
 import type { FamilyStatus, UserProfile } from '@photos/shared';
+import { signInUrl } from '@photos/shared';
 import { ApiError } from '@photos/api-client';
 import { Feedback } from '@photos/ui/Feedback';
 import { useEffect, useState } from 'react';
@@ -53,7 +54,8 @@ export default function App() {
       } catch (failure) {
         if (signal.aborted) return;
         if (failure instanceof ApiError && failure.status === 401) {
-          window.location.replace('/auth/');
+          const { pathname, search, hash } = window.location;
+          window.location.replace(signInUrl(pathname + search + hash));
           return;
         }
         current = undefined;
