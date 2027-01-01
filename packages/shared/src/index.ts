@@ -20,11 +20,13 @@ export {
 } from './family.js';
 export { historyLabel } from './family-history.js';
 export type {
+  DerivativeScan,
   FileIntegrity,
   MediaCursor,
   MediaDerivative,
   MediaItem,
   MediaLocation,
+  MediaMaintenance,
   MediaManagement,
   MediaPage,
   MediaPeriod,
@@ -33,12 +35,15 @@ export type {
   MediaTimelineScope,
   MediaUpdate,
   MediaView,
+  ProcessingFailure,
   StorageOverview,
 } from './media-catalog.js';
 export {
+  derivativeScanSchema,
   mediaFormats,
   mediaOrigins,
   mediaPeriodSchema,
+  mediaRetrySchema,
   mediaSearchFields,
   mediaSearchSchema,
   mediaTimelineSchema,
@@ -46,6 +51,7 @@ export {
   mediaTimelineTimeSchema,
   mediaUpdateSchema,
   mediaViews,
+  processingFailures,
   validMediaSearchBounds,
 } from './media-catalog.js';
 export {
@@ -181,7 +187,12 @@ export type AccountSession = {
 export type TakeoutInbox = {
   available: boolean;
   storageReady: boolean;
-  sources: { id: string; name: string; kind: 'folder' | 'zip' }[];
+  sources: {
+    id: string;
+    name: string;
+    kind: 'folder' | 'zip';
+    disk?: boolean;
+  }[];
   active: null | {
     status: 'running' | 'finished' | 'failed' | 'cancelled';
     completed: number;

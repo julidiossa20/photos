@@ -49,7 +49,7 @@ Coloca una foto antigua en el año o mes que recuerdas.
 
    ![Colección de fotos cuya fecha se desconoce](../evidence/timeline/sin-fecha.png)
 
-2. En el visor abre **Más acciones → Editar información**. En **Fecha de captura**, elige **Establecer**. Si solo conoces «1998», elige **Año**. Si sabes «agosto de 2005», elige **Mes**.
+2. En el visor abre **Más acciones → Editar información**. En **Fecha de captura**, cambia la **Precisión**. Si solo conoces «1998», elige **Año**. Si sabes «agosto de 2005», elige **Mes**.
 3. Guarda y abre **Fotografías → Años** o **Meses** para buscar el nuevo periodo. Deja sin fecha las fotos cuya captura aún se desconoce.
 
 **Resultado.** Antes, la foto salía en **Sin fecha**. Ahora aparece como «1998» o «agosto de 2005», según lo que elegiste.

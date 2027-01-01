@@ -3,6 +3,7 @@ import { BillIdentity1760000053000 } from './bill-identity.js';
 import { BillSchedules1760000052000 } from './bill-schedules.js';
 import { DocumentExpiry1760000054000 } from './document-expiry.js';
 import { DocumentOrganization1760000055000 } from './document-organization.js';
+import { MediaProcessingRecovery1760000056000 } from './media-processing-recovery.js';
 import { RelationsAndBills1760000051000 } from './relations-and-bills.js';
 import 'reflect-metadata';
 import { DataSource } from 'typeorm';
@@ -29,6 +30,7 @@ export function makeDataSource(
       BillIdentity1760000053000,
       DocumentExpiry1760000054000,
       DocumentOrganization1760000055000,
+      MediaProcessingRecovery1760000056000,
     ],
   });
 }

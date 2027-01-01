@@ -1,7 +1,5 @@
 import {
   formIssues,
-  type MediaItem,
-  type MediaLocation,
   type MediaTag,
   type MetadataPatch,
   metadataPatchSchema,
@@ -9,8 +7,7 @@ import {
 } from '@photos/shared';
 import { FieldHelp } from '@photos/ui/FieldHelp';
 import { showFieldErrors } from '@photos/ui/formFeedback';
-import { type FormEvent, type ReactNode, useEffect, useState } from 'react';
-import { api } from '../../../services/api';
+import { type FormEvent, type ReactNode, useState } from 'react';
 import { Button } from '../../core/Button';
 import { Feedback } from '../../core/Feedback';
 import { formatPartialCapture } from './captureDate';
@@ -27,25 +24,12 @@ export const metadataLabels: Record<string, string> = {
 
 type Mode = 'keep' | 'set' | 'clear';
 
-function EditField({
-  name,
-  children,
-  current,
-}: {
-  name: string;
-  children: ReactNode;
-  current?: string | null;
-}) {
+function EditField({ name, children }: { name: string; children: ReactNode }) {
   const [mode, setMode] = useState<Mode>('keep');
   return (
     <div>
       <label>
         {metadataLabels[name]}
-        {current && (
-          <small style={{ overflowWrap: 'anywhere', whiteSpace: 'pre-wrap' }}>
-            Actual: {current}
-          </small>
-        )}
         <select
           name={`${name}Mode`}
           value={mode}
@@ -61,35 +45,9 @@ function EditField({
   );
 }
 
-function LocationInputs({ item }: { item?: MediaItem }) {
-  const id = item?.hasLocation ? item.id : undefined;
-  const [location, setLocation] = useState<MediaLocation | null>();
-  const [failed, setFailed] = useState(false);
-  useEffect(() => {
-    if (!id) return;
-    const request = new AbortController();
-    void api.getMediaLocation(id, request.signal).then(
-      (value) => {
-        if (!request.signal.aborted) setLocation(value);
-      },
-      () => {
-        if (!request.signal.aborted) setFailed(true);
-      },
-    );
-    return () => request.abort();
-  }, [id]);
-
-  if (id && location === undefined && !failed)
-    return <Feedback>Cargando coordenadas…</Feedback>;
+function LocationInputs() {
   return (
     <>
-      {failed && (
-        <Feedback error>
-          No se pudo leer la ubicación actual. Puedes introducir las
-          coordenadas.
-        </Feedback>
-      )}
-      <input type="hidden" name="altitude" value={location?.altitude ?? ''} />
       <label>
         Latitud
         <input
@@ -99,7 +57,6 @@ function LocationInputs({ item }: { item?: MediaItem }) {
           min={-90}
           max={90}
           step="any"
-          defaultValue={location?.latitude}
         />
       </label>
       <label>
@@ -111,7 +68,6 @@ function LocationInputs({ item }: { item?: MediaItem }) {
           min={-180}
           max={180}
           step="any"
-          defaultValue={location?.longitude}
         />
       </label>
     </>
@@ -130,28 +86,21 @@ export type MetadataDraft = {
   usedTags: MediaTag[];
 };
 
+// Bulk editor: each field is only applied when explicitly chosen.
 export function MetadataEditor({
-  item,
   busy,
   blocked = false,
-  currentTags = [],
-  albums = [],
   tagsOnly = false,
   onCancel,
   onSubmit,
 }: {
-  item?: MediaItem;
   busy: boolean;
   blocked?: boolean;
-  currentTags?: MediaTag[];
-  albums?: { id: string; name: string }[];
   tagsOnly?: boolean;
   onCancel(): void;
   onSubmit(draft: MetadataDraft): void;
 }) {
-  const [precision, setPrecision] = useState(
-    item?.partialCapture?.precision ?? 'day',
-  );
+  const [precision, setPrecision] = useState<'year' | 'month' | 'day'>('day');
   const [restore, setRestore] = useState(false);
   const [tagAction, setTagAction] = useState<keyof typeof tagActions | ''>('');
   const [selected, setSelected] = useState<MediaTag[]>([]);
@@ -176,30 +125,10 @@ export function MetadataEditor({
     }
     const title = data.get('title');
     const description = data.get('description');
-    for (const [name, current, value] of [
-      ['title', item?.title, title],
-      ['description', item?.description, description],
-    ] as const)
-      if (
-        item &&
-        data.get(`${name}Mode`) === 'set' &&
-        String(value ?? '').trim() === (current ?? '').trim()
-      )
-        data.set(`${name}Mode`, 'keep');
     const date = { precision, value: data.get('date') };
     const parsedDate = partialCaptureSchema.safeParse(date);
     set('title', title, String(title));
     set('description', description, String(description));
-    if (
-      !restore &&
-      item &&
-      data.get('captureDateMode') === 'set' &&
-      !item.partialCapture &&
-      (item.localTime ?? item.capturedAt)?.slice(0, 10) === date.value &&
-      precision === 'day'
-    ) {
-      data.set('captureDateMode', 'keep');
-    }
     set(
       'captureDate',
       restore ? { precision: 'original' } : date,
@@ -216,7 +145,7 @@ export function MetadataEditor({
       {
         latitude: latitude ? Number(latitude) : Number.NaN,
         longitude: longitude ? Number(longitude) : Number.NaN,
-        altitude: data.get('altitude') ? Number(data.get('altitude')) : null,
+        altitude: null,
       },
       `${latitude}, ${longitude}`,
     );
@@ -271,7 +200,7 @@ export function MetadataEditor({
     <form className={styles.edit} data-metadata-editor onSubmit={submit}>
       {!tagsOnly && (
         <>
-          <EditField name="title" current={item?.title}>
+          <EditField name="title">
             <label>
               Nuevo título
               <input
@@ -279,14 +208,13 @@ export function MetadataEditor({
                 aria-invalid={Boolean(fieldErrors.title)}
                 required
                 maxLength={255}
-                defaultValue={item?.title ?? ''}
               />
             </label>
             {fieldErrors.title && (
               <Feedback error>{fieldErrors.title}</Feedback>
             )}
           </EditField>
-          <EditField name="description" current={item?.description}>
+          <EditField name="description">
             <label>
               Nueva descripción
               <textarea
@@ -295,21 +223,13 @@ export function MetadataEditor({
                 required
                 maxLength={2048}
                 rows={3}
-                defaultValue={item?.description ?? ''}
               />
             </label>
             {fieldErrors.description && (
               <Feedback error>{fieldErrors.description}</Feedback>
             )}
           </EditField>
-          <EditField
-            name="captureDate"
-            current={
-              item?.partialCapture?.value ??
-              item?.localTime?.replace('T', ' ') ??
-              item?.capturedAt
-            }
-          >
+          <EditField name="captureDate">
             <FieldHelp
               label="precisión de la fecha"
               text="Si solo recuerdas el año o el mes, elige esa precisión para guardar lo que sabes. Fecha original recupera la fecha del archivo."
@@ -359,20 +279,13 @@ export function MetadataEditor({
                         ? '[0-9]{4}-[0-9]{2}'
                         : undefined
                   }
-                  defaultValue={
-                    item?.partialCapture?.precision === precision
-                      ? item.partialCapture.value
-                      : !item?.partialCapture && precision === 'day'
-                        ? (item?.localTime ?? item?.capturedAt)?.slice(0, 10)
-                        : undefined
-                  }
                 />
               </label>
             )}
             {fieldErrors.date && <Feedback error>{fieldErrors.date}</Feedback>}
           </EditField>
           <EditField name="location">
-            <LocationInputs item={item} />
+            <LocationInputs />
             {(fieldErrors.latitude || fieldErrors.longitude) && (
               <Feedback error>
                 {fieldErrors.latitude ?? fieldErrors.longitude}
@@ -381,26 +294,13 @@ export function MetadataEditor({
           </EditField>
         </>
       )}
-      {item && (
-        <div>
-          {currentTags.length > 0 && (
-            <p>
-              Etiquetas actuales:{' '}
-              {currentTags.map((tag) => tag.name).join(', ')}
-            </p>
-          )}
-          {albums.length > 0 && (
-            <p>Álbumes: {albums.map((album) => album.name).join(', ')}</p>
-          )}
-        </div>
-      )}
       <label>
         Etiquetas
         <select
           value={tagAction}
           onChange={(event) => {
             setTagAction(event.target.value as typeof tagAction);
-            setSelected(event.target.value === 'replace' ? currentTags : []);
+            setSelected([]);
           }}
         >
           <option value="">Sin cambios</option>
@@ -422,7 +322,7 @@ export function MetadataEditor({
       {error && <Feedback error>{error}</Feedback>}
       <div className={styles.controls}>
         <Button type="submit" disabled={busy || blocked}>
-          {item ? 'Guardar cambios' : 'Revisar cambios'}
+          Revisar cambios
         </Button>
         <Button
           type="button"

@@ -1,8 +1,10 @@
 import type {
+  DerivativeScan,
   FileIntegrity,
   MediaCursor,
   MediaDerivative,
   MediaItem,
+  MediaMaintenance,
   MediaManagement,
   MediaOrganization,
   MediaPage,
@@ -57,12 +59,13 @@ export function mediaClient({
       id: string,
       signal: AbortSignal,
       size: 'preview' | 'thumbnail' = 'preview',
+      deadline?: number,
     ) =>
       authenticated<Blob>(
         `/media/memories/${encodeURIComponent(show)}/${encodeURIComponent(id)}?size=${size}`,
         {},
         signal,
-        undefined,
+        deadline,
         (response) => response.blob(),
       ),
     reviewSuggestion: (category: string, signature: string) =>
@@ -331,6 +334,21 @@ export function mediaClient({
       authenticated<MediaManagement>('/media/management', {}, signal),
     storageOverview: (signal?: AbortSignal) =>
       authenticated<StorageOverview>('/media/storage', {}, signal),
+    mediaMaintenance: (signal?: AbortSignal) =>
+      authenticated<MediaMaintenance>('/media/maintenance', {}, signal),
+    retryFailedMedia: (ids?: string[], signal?: AbortSignal) =>
+      authenticated<{ count: number }>(
+        '/media/maintenance/retry',
+        { method: 'POST', body: JSON.stringify(ids ? { ids } : {}) },
+        signal,
+      ),
+    scanDerivatives: (after?: string, signal?: AbortSignal) =>
+      authenticated<DerivativeScan>(
+        '/media/maintenance/scan',
+        { method: 'POST', body: JSON.stringify(after ? { after } : {}) },
+        signal,
+        60_000,
+      ),
     verifyOriginal: (id: string, signal?: AbortSignal) =>
       authenticated<{ status: FileIntegrity }>(
         `/media/${encodeURIComponent(id)}/integrity`,
@@ -361,12 +379,13 @@ export function mediaClient({
       id: string,
       kind: MediaDerivative,
       signal?: AbortSignal,
+      deadline?: number,
     ) {
       return authenticated<Blob>(
         `/media/${encodeURIComponent(id)}/derivatives/${kind}`,
         {},
         signal,
-        undefined,
+        deadline,
         (response) => response.blob(),
       );
     },

@@ -328,6 +328,29 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
         .get(`${route}/${first.id}/derivatives/preview`)
         .expect('Content-Type', /image\/jpeg/)
         .expect(200);
+      await unlink(
+        join(storage.root, 'derivatives', admin.id, first.id, 'preview.jpg'),
+      );
+      await admin.agent
+        .get(`${route}/${first.id}/derivatives/preview`)
+        .expect(404);
+      expect(
+        await db.query(
+          'SELECT status, recovery_attempts FROM processing_jobs WHERE media_id=$1',
+          [first.id],
+        ),
+      ).toEqual([{ status: 'ready', recovery_attempts: 1 }]);
+      await db.query(
+        "UPDATE processing_jobs SET recovered_at=now()-interval '1 hour' WHERE media_id=$1",
+        [first.id],
+      );
+      await admin.agent
+        .get(`${route}/${first.id}/derivatives/preview`)
+        .expect(404);
+      expect(await processNext(db, storage)).toBe('ready');
+      await admin.agent
+        .get(`${route}/${first.id}/derivatives/preview`)
+        .expect(200);
       await admin.agent
         .post(`${route}/suggestions/review`)
         .set(csrf)
@@ -1469,6 +1492,21 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
         period: '2007-01',
         count: 1,
       });
+      const { body: zoned } = await owner.agent
+        .patch(`${path}/${corrected.id}`)
+        .set(csrf)
+        .send({ revision: 1, capturedAt: '2007-01-02T22:30:00-05:00' })
+        .expect(200);
+      expect(zoned).toMatchObject({
+        capturedAt: '2007-01-03T03:30:00.000Z',
+        localTime: '2007-01-02T22:30:00',
+        captureOffsetMinutes: -300,
+      });
+      await owner.agent
+        .patch(`${path}/${corrected.id}`)
+        .set(csrf)
+        .send({ revision: 2, capturedAt: '2007-01-02T22:30:00+15:00' })
+        .expect(400);
     });
 
     it('permite al dueño revisar e importar una carpeta Takeout desde HTTP', async () => {

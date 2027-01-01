@@ -1746,6 +1746,82 @@ export const openApi = {
         },
       },
     },
+    '/media/maintenance': {
+      get: {
+        ...mediaSecurity,
+        summary:
+          'Consultar el estado del procesamiento multimedia (solo administración)',
+        responses: {
+          '200': response(
+            'Recuentos por estado, vídeos sin copia reproducible y fallos con su categoría',
+          ),
+          '401': error,
+          '403': error,
+          '429': error,
+        },
+      },
+    },
+    '/media/maintenance/retry': {
+      post: {
+        ...mediaSecurity,
+        summary:
+          'Reintentar el procesamiento fallido, todo o una selección (solo administración)',
+        requestBody: {
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                additionalProperties: false,
+                properties: {
+                  ids: {
+                    type: 'array',
+                    minItems: 1,
+                    maxItems: 100,
+                    items: { type: 'string', format: 'uuid' },
+                  },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          '200': response('Número de trabajos devueltos a la cola'),
+          '400': error,
+          '401': error,
+          '403': error,
+          '429': error,
+        },
+      },
+    },
+    '/media/maintenance/scan': {
+      post: {
+        ...mediaSecurity,
+        summary:
+          'Revisar un lote de vistas previas y regenerar las que faltan (solo administración)',
+        requestBody: {
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                additionalProperties: false,
+                properties: { after: { type: 'string', format: 'uuid' } },
+              },
+            },
+          },
+        },
+        responses: {
+          '200': response(
+            'Elementos revisados, reencolados y cursor siguiente',
+          ),
+          '400': error,
+          '401': error,
+          '403': error,
+          '409': error,
+          '429': error,
+          '503': error,
+        },
+      },
+    },
     '/media/{id}/integrity': {
       post: {
         ...mediaSecurity,

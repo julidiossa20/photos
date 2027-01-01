@@ -20,6 +20,12 @@ x-private-server:
         kind: uuid,
         automatic: uuid,
       }
+    TAKEOUT_INBOX_OWNER:
+      {
+        label: Cuenta que importa discos,
+        help: 'Correo del administrador de Photos que puede importar desde la bandeja y los discos montados. Si lo dejas vacío, se usa el administrador inicial.',
+        kind: email,
+      }
   proxy:
     network: edge
     service: web
@@ -36,6 +42,13 @@ x-private-server:
   prepare:
     - service: api
       args: [node, apps/api/dist/modules/storage/cli.js, init]
+
+# Optional Private Server extension: it binds its read-only disk folder here
+# and sets the variable. Without it, TAKEOUT_INBOX stays empty.
+x-private-server-imports:
+  service: api
+  target: /var/lib/photos/imports
+  key: TAKEOUT_INBOX
 
 x-log: &log
   driver: json-file
@@ -120,6 +133,8 @@ services:
       PHOTOS_ADMIN_EMAIL: ${PHOTOS_ADMIN_EMAIL:-}
       PHOTOS_ADMIN_PASSWORD_FILE: ${PHOTOS_ADMIN_PASSWORD_FILE:-}
       PHOTOS_ADMIN_PASSWORD: ${PHOTOS_ADMIN_PASSWORD:-}
+      TAKEOUT_INBOX: ${TAKEOUT_INBOX:-}
+      TAKEOUT_INBOX_OWNER: ${TAKEOUT_INBOX_OWNER:-${PHOTOS_ADMIN_EMAIL:-}}
     volumes:
       - media:/var/lib/photos/media
       - ./.photos-secrets:/run/photos-secrets:ro

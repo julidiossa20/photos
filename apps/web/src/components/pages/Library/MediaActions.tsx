@@ -7,12 +7,12 @@ import { Button } from '../../core/Button';
 import { Feedback } from '../../core/Feedback';
 import { Panel } from '../../core/Panel';
 import styles from './MediaViewer.module.css';
-import { MetadataEditor } from './MetadataEditor';
 import {
   rememberDestinations,
   useDestinationAccount,
 } from './recentDestinations';
 import { ShareFamilySelection } from './ShareFamilySelection';
+import { SingleMetadataEditor } from './SingleMetadataEditor';
 
 export function MediaActions({
   item,
@@ -254,7 +254,7 @@ export function MediaActions({
       )}
       {loading && <p role="status">Cargando datos actuales…</p>}
       {editing && editing.id === item.id && (
-        <MetadataEditor
+        <SingleMetadataEditor
           key={editing.id}
           item={editing}
           currentTags={editing.tags}

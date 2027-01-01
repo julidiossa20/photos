@@ -61,6 +61,21 @@ function sourceIdentity(info: Stats) {
   return `${info.dev}:${info.ino}:${info.ctimeMs}:${info.mtimeMs}`;
 }
 
+// Removable disks carry indexes, recycle bins and hidden metadata that are not
+// part of the library. Skipping them keeps one system folder from blocking a disk.
+const systemEntries = new Set([
+  'system volume information',
+  '$recycle.bin',
+  'recycler',
+  'lost+found',
+  'thumbs.db',
+  'desktop.ini',
+]);
+
+export function ignoredFolderEntry(name: string) {
+  return name.startsWith('.') || systemEntries.has(name.toLowerCase());
+}
+
 async function* folderEntries(
   root: string,
   prefix = '',
@@ -68,15 +83,17 @@ async function* folderEntries(
 ): AsyncGenerator<TakeoutInput> {
   if (depth > 32) throw invalidInput();
   for await (const entry of await opendir(root)) {
+    if (ignoredFolderEntry(entry.name)) continue;
     const file = join(root, entry.name);
     const path = prefix + entry.name;
     validateTakeoutPath(path);
     if (entry.isDirectory()) {
       yield* folderEntries(file, `${path}/`, depth + 1);
     } else {
-      if (!entry.isFile()) throw invalidInput();
+      // Links and devices can point outside the selected source.
+      if (!entry.isFile()) continue;
       const info = await lstat(file);
-      if (!info.isFile()) throw invalidInput();
+      if (!info.isFile()) continue;
       checkSize(info.size);
       const identity = sourceIdentity(info);
       yield {

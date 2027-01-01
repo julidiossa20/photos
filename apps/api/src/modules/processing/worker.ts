@@ -3,6 +3,10 @@ import type { MediaMetadata, MediaMime } from '@photos/shared';
 import type { DataSource } from 'typeorm';
 import type { StorageSettings } from '../storage/volume.js';
 import { thumbnailQuality, stageDerivatives } from './derivatives.js';
+import {
+  classifyProcessingFailure,
+  type ProcessingFailure,
+} from './failures.js';
 
 type Job = {
   id: string;
@@ -20,7 +24,10 @@ export async function completeProcessing(
   staged: Pick<
     Awaited<ReturnType<typeof stageDerivatives>>,
     'hash' | 'publish'
-  > & { quality?: { focus: number; exposure: number } | undefined },
+  > & {
+    quality?: { focus: number; exposure: number } | undefined;
+    failure?: ProcessingFailure | null;
+  },
 ) {
   return db.transaction(async (manager) => {
     const [lease] = await manager.query(
@@ -32,12 +39,14 @@ export async function completeProcessing(
     await staged.publish();
     await manager.query(
       `UPDATE processing_jobs SET status = 'ready', lease_until = NULL,
-        lease_token = NULL, photo_hash = $2,focus_score=$3,exposure_score=$4 WHERE media_id = $1`,
+        lease_token = NULL, photo_hash = $2,focus_score=$3,exposure_score=$4,
+        last_error = $5 WHERE media_id = $1`,
       [
         id,
         staged.hash,
         staged.quality?.focus ?? null,
         staged.quality?.exposure ?? null,
+        staged.failure ?? null,
       ],
     );
     return true;
@@ -81,18 +90,20 @@ export async function processNext(db: DataSource, storage: StorageSettings) {
       sha256: job.sha256,
       mime: job.mime,
       orientation: job.metadata.orientation,
+      durationSeconds: job.metadata.video?.durationSeconds ?? null,
       family: job.family,
     });
     return (await completeProcessing(db, job.id, token, staged))
       ? 'ready'
       : 'retry';
-  } catch {
+  } catch (error) {
     await db.query(
       `UPDATE processing_jobs SET
       status = CASE WHEN attempts >= 3 THEN 'failed' ELSE 'pending' END,
-      available_at = now() + attempts * interval '30 seconds', lease_until = NULL, lease_token = NULL
+      available_at = now() + attempts * interval '30 seconds', lease_until = NULL, lease_token = NULL,
+      last_error = $3
       WHERE media_id = $1 AND lease_token = $2 AND lease_until > clock_timestamp()`,
-      [job.id, token],
+      [job.id, token, classifyProcessingFailure(error)],
     );
     return 'retry' as const;
   } finally {

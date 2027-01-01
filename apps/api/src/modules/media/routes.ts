@@ -1,6 +1,8 @@
 import {
+  derivativeScanSchema,
   mediaAreaSchema,
   mediaPeriodSchema,
+  mediaRetrySchema,
   mediaSearchFields,
   mediaTimelineScopeSchema,
   mediaTimelineTimeSchema,
@@ -42,6 +44,11 @@ import {
 } from './catalog.js';
 import { sendDerivative, sendMedia } from './delivery.js';
 import { editMedia, removeFromCatalog } from './manage.js';
+import {
+  mediaMaintenance,
+  retryFailedMedia,
+  scanDerivatives,
+} from './maintenance.js';
 import { mountMaps, placesFilters } from './map-routes.js';
 import {
   mediaRequestLimit,
@@ -252,6 +259,60 @@ export function mediaRoutes(
       if (!request.signal.aborted) res.json(overview);
     } finally {
       res.off('close', abort);
+    }
+  });
+
+  router.get('/maintenance', mediaRequestLimit(30), async (req, res) => {
+    requireFamilyAdministrator();
+    parseInput(empty, req.query);
+    res.json(await mediaMaintenance(db, libraryOwner(res.locals)));
+  });
+
+  router.post('/maintenance/retry', mediaRequestLimit(12), async (req, res) => {
+    requireFamilyAdministrator();
+    parseInput(empty, req.query);
+    const { ids } = parseInput(mediaRetrySchema, req.body ?? {});
+    res.json({
+      count: await retryFailedMedia(db, libraryOwner(res.locals), ids),
+    });
+  });
+
+  const scanningDerivatives = new Set<string>();
+  router.post('/maintenance/scan', mediaRequestLimit(120), async (req, res) => {
+    requireFamilyAdministrator();
+    parseInput(empty, req.query);
+    const { after } = parseInput(derivativeScanSchema, req.body ?? {});
+    const owner = libraryOwner(res.locals);
+    if (scanningDerivatives.has(owner))
+      throw new HttpError(
+        409,
+        'SCAN_BUSY',
+        'Ya hay una revisión de vistas previas en curso.',
+      );
+    scanningDerivatives.add(owner);
+    const request = new AbortController();
+    const abort = () => request.abort();
+    res.once('close', abort);
+    try {
+      const result = await scanDerivatives(
+        db,
+        storage,
+        owner,
+        after,
+        request.signal,
+      );
+      if (!request.signal.aborted) res.json(result);
+    } catch (failure) {
+      if (request.signal.aborted) return;
+      if (failure instanceof HttpError) throw failure;
+      throw new HttpError(
+        503,
+        'MEDIA_UNAVAILABLE',
+        'No se pudo leer el almacenamiento.',
+      );
+    } finally {
+      res.off('close', abort);
+      scanningDerivatives.delete(owner);
     }
   });
 
@@ -492,7 +553,7 @@ export function mediaRoutes(
     const rows: { count: number }[] = await db.query(
       `WITH updated AS (
       UPDATE processing_jobs SET status = 'pending', attempts = 0, available_at = now(),
-        lease_token = NULL, lease_until = NULL
+        lease_token = NULL, lease_until = NULL, recovery_attempts = 0, recovered_at = NULL
       WHERE owner_id = $1 AND media_id = $2 AND status IN ('failed', 'ready') RETURNING media_id
     ) SELECT count(*)::integer AS count FROM updated`,
       [owner, id],

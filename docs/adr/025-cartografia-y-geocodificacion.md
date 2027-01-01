@@ -26,3 +26,38 @@ PostgreSQL calcula agrupaciones y límites sobre la biblioteca filtrada. Las eti
 La carga detallada empieza con el mapa local y comprueba estilo y documento de teselas antes de cambiarlo. Un fallo puntual de fuentes, iconos o teselas conserva el estilo detallado y permite reintentar. El proxy mantiene los destinos publicados de estilos, teselas, fuentes y sprites del único origen permitido.
 
 El mapa conserva la instancia, el encuadre, el zoom y los marcadores al cambiar de apariencia. Usa los nombres en español de las teselas cuando están disponibles y conserva el nombre local en los demás casos. Los límites administrativos se trazan con los niveles de la tesela. Los barrios y las localidades rurales se muestran con sus nombres cartográficos sin inferir su categoría administrativa. [Esquema de OpenMapTiles](https://openmaptiles.org/docs/schema/)
+
+## Propuesta · mapa unificado (pendiente de aprobación)
+
+Estado: propuesta documentada. No hay código nuevo ni un proveedor adicional hasta que se apruebe.
+
+### Situación actual revisada
+
+- `MapCanvas.tsx` carga MapLibre a demanda y lo usan **Lugares** (`PlacesPage.tsx`) y la ubicación del visor (`ViewerLocation.tsx`). `map-style.ts` alterna el estilo local Natural Earth con Liberty, Positron y Dark de OpenFreeMap.
+- `map-providers.ts` y `map-routes.ts` sirven los recursos de OpenFreeMap por el mismo origen con lista cerrada. `/maps/search` ya consulta Photon, pero solo con `PHOTOS_PHOTON_URL` y el consentimiento activos. `geocoding.ts` y el trabajador usan la misma URL para la resolución inversa en segundo plano. `local-geocoder.ts` ofrece país y «Cerca de…» sin red.
+- La edición de coordenadas (`SingleMetadataEditor.tsx`, `MetadataEditor.tsx`) solo acepta latitud y longitud escritas. La persona tiene que buscarlas fuera de Photos.
+
+### Decisión propuesta
+
+1. **Mapa principal:** MapLibre con los estilos de OpenFreeMap como opción predeterminada cuando la administración autoriza el acceso externo. No requiere clave ni cuenta ni tiene coste, pero no garantiza disponibilidad.
+2. **Respaldo:** Natural Earth se mantiene solo como capa simplificada interna para trabajar sin conexión o cuando OpenFreeMap falla. No se amplía.
+3. **Búsqueda manual:** separar en la configuración dos permisos de Photon: **búsqueda manual** y **resolución automática**. La búsqueda manual puede apuntar a la instancia pública `photon.komoot.io`, que sus autores permiten para búsquedas «muy ocasionales» y sin garantía de disponibilidad. La resolución automática y **Resolver ubicaciones pendientes** exigen una instancia privada y nunca usan la pública. [Condiciones de la demostración](https://github.com/komoot/photon#demo-server)
+4. **Instancia privada posterior:** Photon con extractos regionales (Colombia, España y los países con fotos) de GraphHopper en un equipo con recursos. No se instala una base mundial en el Samsung (unos 95 GB y 64 GB de RAM recomendados).
+5. **Descartado:** endpoints no oficiales de Google Maps o cualquier mecanismo que evite sus claves o licencias, y el procesamiento masivo contra servicios públicos de demostración.
+
+### Privacidad y límites
+
+- Solo el texto buscado (máximo 120 caracteres) o una coordenada redondeada sale del servidor, siempre desde la API y nunca desde el navegador. No se envían fotografías, identificadores, nombres de archivo ni metadatos.
+- La búsqueda se hace al pulsar o con espera tras escribir (al menos 400 ms), con el límite actual de 20 peticiones por ventana de `/maps/search`. La resolución inversa conserva su caché de 30 días.
+- Se conservan las atribuciones de OpenStreetMap, OpenFreeMap y Photon en el mapa y en los resultados.
+- La cobertura de barrios, veredas, calles y direcciones depende de lo que exista en OpenStreetMap. En zonas rurales de Colombia puede faltar; el mapa permite marcar el punto a mano.
+
+### Experiencia prevista
+
+Un componente reutilizable `LocationPicker` combina `PlaceSearch` y `MapCanvas`: buscar un lugar, ver los resultados en el mapa, elegir uno y confirmar. También permite pulsar o arrastrar un marcador cuando el lugar no aparece. Se usaría en **Lugares**, en la edición individual y masiva de fotos y en **Organizar → Sin ubicación**. Mantiene los temas claro y oscuro y una disposición a pantalla completa en móvil. Las coordenadas escritas siguen disponibles como opción avanzada.
+
+### Decisión pendiente
+
+- Aprobar o no el uso de la instancia pública de Photon para búsquedas manuales, o esperar a una instancia privada.
+- Elegir dónde alojar Photon privado y qué extractos incluir.
+- Confirmar si OpenFreeMap pasa a ser la opción predeterminada o sigue exigiendo autorización explícita.

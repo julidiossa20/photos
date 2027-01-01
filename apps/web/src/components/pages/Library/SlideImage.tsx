@@ -1,12 +1,23 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { api } from '../../../services/api';
 
-type Resource = { url: string; image: HTMLImageElement };
+type Size = 'preview' | 'thumbnail';
+const deadline = 30_000;
+const unreadable = 'Tipo de imagen inesperado';
+
+function statusOf(error: unknown) {
+  return (error as { status?: number } | null)?.status;
+}
+function denied(error: unknown) {
+  const status = statusOf(error);
+  return status === 401 || status === 403;
+}
 function failureReason(error: unknown) {
-  const status = (error as { status?: number } | null)?.status;
+  const status = statusOf(error);
   if (status === 401 || status === 403)
     return 'Esta foto ya no está autorizada para este recuerdo.';
-  if (status === 404 || status === 410) return 'La foto ya no está disponible.';
+  if (status === 404 || status === 410)
+    return 'La vista previa de esta foto no está disponible.';
   if (status === 429 || (status !== undefined && status >= 500))
     return 'El servidor no pudo preparar la vista previa.';
   if (
@@ -15,10 +26,34 @@ function failureReason(error: unknown) {
     !navigator.onLine
   )
     return 'No hay conexión con el servidor.';
-  if (error instanceof Error && error.message === 'Tipo de imagen inesperado')
+  if (error instanceof Error && error.message === unreadable)
     return 'El formato de esta foto no se puede mostrar.';
-  return 'No se pudo cargar el recuerdo.';
+  return 'No se pudo cargar esta foto.';
 }
+// onload/onerror is more reliable than decode(), which some browsers reject
+// for images that would still render.
+function probe(url: string) {
+  return new Promise<void>((resolve, reject) => {
+    const image = new Image();
+    image.onload = () => resolve();
+    image.onerror = () => reject(new Error(unreadable));
+    image.src = url;
+  });
+}
+function wait(milliseconds: number, signal: AbortSignal) {
+  return new Promise<void>((resolve, reject) => {
+    const timer = window.setTimeout(resolve, milliseconds);
+    signal.addEventListener(
+      'abort',
+      () => {
+        window.clearTimeout(timer);
+        reject(signal.reason);
+      },
+      { once: true },
+    );
+  });
+}
+
 type Props = {
   id: string;
   next: string | undefined;
@@ -30,110 +65,156 @@ export function SlideImage({ id, next, special, playing, onResult }: Props) {
   const report = useEffectEvent((key: string, ok: boolean) =>
     onResult?.(key, ok),
   );
-  const [ready, setReady] = useState('');
-  const [visible, setVisible] = useState<string>();
+  const [shown, setShown] = useState<{ id: string; url: string }>();
   const [failure, setFailure] = useState<{ id: string; reason: string }>();
-  const cache = useRef(new Map<string, Resource>());
+  // Downloads share one lifetime so preloading and slide changes never abort
+  // the image that is about to be displayed.
+  const lifetime = useRef<AbortController>(undefined);
+  const assets = useRef(new Map<string, Promise<string>>());
+  const urls = useRef(new Map<string, string>());
+  const upcoming = useRef(next);
   useEffect(() => {
-    const entries = cache.current;
+    upcoming.current = next;
+  }, [next]);
+
+  useEffect(() => {
+    const active = new AbortController();
+    const pending = assets.current;
+    const created = urls.current;
+    lifetime.current = active;
     return () => {
-      for (const entry of entries.values()) URL.revokeObjectURL(entry.url);
-      entries.clear();
+      active.abort();
+      for (const url of created.values()) URL.revokeObjectURL(url);
+      created.clear();
+      pending.clear();
     };
   }, []);
-  useEffect(() => {
-    const request = new AbortController();
-    const signal = request.signal;
-    const entries = cache.current;
-    async function decode(
-      candidate: string,
-      size: 'preview' | 'thumbnail' = 'preview',
-    ) {
-      const known = entries.get(candidate);
-      if (known) return known;
-      const blob = special
-        ? await api.memoryImage(special, candidate, signal, size)
-        : await api.getDerivative(candidate, size, signal);
-      signal.throwIfAborted();
+
+  function asset(candidate: string, size: Size) {
+    const key = `${size}:${candidate}`;
+    const pending = assets.current;
+    const known = pending.get(key);
+    if (known) return known;
+    const signal = lifetime.current?.signal ?? AbortSignal.abort();
+    const created = urls.current;
+    const download = special
+      ? api.memoryImage(special, candidate, signal, size, deadline)
+      : api.getDerivative(candidate, size, signal, deadline);
+    const promise = download.then(async (blob) => {
       if (blob.type && !blob.type.startsWith('image/'))
-        throw new Error('Tipo de imagen inesperado');
+        throw new Error(unreadable);
       const url = URL.createObjectURL(blob);
-      const image = new Image();
-      image.src = url;
       try {
-        await image.decode();
+        await probe(url);
         signal.throwIfAborted();
-        const resource = { url, image };
-        entries.set(candidate, resource);
-        return resource;
       } catch (error) {
         URL.revokeObjectURL(url);
         throw error;
       }
+      created.set(key, url);
+      return url;
+    });
+    pending.set(key, promise);
+    promise.catch(() => {
+      if (pending.get(key) === promise) pending.delete(key);
+    });
+    return promise;
+  }
+
+  function prune(keep: (string | undefined)[]) {
+    for (const [key, url] of urls.current) {
+      if (keep.includes(key.slice(key.indexOf(':') + 1))) continue;
+      URL.revokeObjectURL(url);
+      urls.current.delete(key);
+      assets.current.delete(key);
+    }
+  }
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only a new slide or show starts a load; the helpers read refs.
+  useEffect(() => {
+    const current = new AbortController();
+    const signal = current.signal;
+    async function show(size: Size) {
+      const url = await asset(id, size);
+      signal.throwIfAborted();
+      setShown({ id, url });
+      setFailure(undefined);
+      report(id, true);
+      prune([id, upcoming.current]);
+    }
+    function fail(error: unknown) {
+      if (denied(error)) {
+        setShown(undefined);
+        prune([]);
+      }
+      setFailure({ id, reason: failureReason(error) });
+      report(id, false);
     }
     async function load() {
       setFailure(undefined);
       try {
-        const active = await decode(id).catch(async (error) => {
-          signal.throwIfAborted();
-          const status = (error as { status?: number } | null)?.status;
-          if (status === 401 || status === 403) throw error;
-          if (!status || status >= 500 || status === 429) {
-            await new Promise((resolve) => setTimeout(resolve, 450));
-            signal.throwIfAborted();
-            try {
-              return await decode(id);
-            } catch (retryError) {
-              signal.throwIfAborted();
-              const retryStatus = (retryError as { status?: number } | null)
-                ?.status;
-              if (retryStatus === 401 || retryStatus === 403) throw retryError;
-            }
-          }
-          return decode(id, 'thumbnail');
-        });
-        if (signal.aborted) return;
-        setVisible(active.url);
-        setReady(id);
-        report(id, true);
-        setFailure(undefined);
-        for (const [key, asset] of entries) {
-          if (key !== id && key !== next) {
-            entries.delete(key);
-            URL.revokeObjectURL(asset.url);
-          }
-        }
-        if (playing && next && next !== id)
-          await decode(next).catch(() => undefined);
+        await show('preview');
+        return;
       } catch (error) {
-        if (!signal.aborted) {
-          setFailure({ id, reason: failureReason(error) });
-          report(id, false);
-        }
+        if (signal.aborted) return;
+        if (denied(error)) return fail(error);
+      }
+      let fallback = false;
+      try {
+        await show('thumbnail');
+        fallback = true;
+      } catch (error) {
+        if (signal.aborted) return;
+        if (denied(error)) return fail(error);
+      }
+      // One delayed attempt only: the server requeues missing previews.
+      try {
+        await wait(fallback ? 6000 : 2500, signal);
+        await show('preview');
+      } catch (error) {
+        if (!signal.aborted && (!fallback || denied(error))) fail(error);
       }
     }
     void load();
-    return () => request.abort();
-  }, [id, special, next, playing]);
-  if (failure?.id === id)
-    return <p role="status">{failure.reason} Avanza a la siguiente foto.</p>;
-  return visible ? (
+    return () => current.abort();
+  }, [id, special]);
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: asset reads refs and the show is fixed per instance.
+  useEffect(() => {
+    if (!playing || !next || next === id || shown?.id !== id) return;
+    void asset(next, 'preview').catch(() => undefined);
+  }, [playing, next, id, shown?.id]);
+
+  return (
     <>
-      {ready !== id && <span role="status">Cargando…</span>}
-      <img className="backdrop" src={visible} alt="" aria-hidden="true" />
-      <img
-        key={visible}
-        className="foreground"
-        src={visible}
-        alt="Recuerdo familiar"
-        onLoad={(event) => {
-          const img = event.currentTarget;
-          img.dataset.shape =
-            img.naturalWidth / img.naturalHeight >= 1.15 ? 'wide' : 'tall';
-        }}
-      />
+      {shown && (
+        <>
+          <img className="backdrop" src={shown.url} alt="" aria-hidden="true" />
+          <img
+            key={shown.url}
+            className="foreground"
+            src={shown.url}
+            alt="Recuerdo familiar"
+            onLoad={(event) => {
+              const img = event.currentTarget;
+              img.dataset.shape =
+                img.naturalWidth / img.naturalHeight >= 1.15 ? 'wide' : 'tall';
+            }}
+          />
+        </>
+      )}
+      {failure?.id === id ? (
+        <span role="status" data-notice="">
+          {failure.reason}
+          {playing ? ' Continuará con la siguiente.' : ''}
+        </span>
+      ) : (
+        shown?.id !== id && (
+          <span role="status" data-notice={shown ? '' : undefined}>
+            {shown ? 'Cargando…' : 'Cargando recuerdo…'}
+          </span>
+        )
+      )}
     </>
-  ) : (
-    <span role="status">Cargando recuerdo…</span>
   );
 }

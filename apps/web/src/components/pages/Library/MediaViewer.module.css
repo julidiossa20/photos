@@ -189,6 +189,14 @@
 .edit > div > label + label {
   margin-block-start: var(--space-2);
 }
+.edit .editRow {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: var(--space-2);
+}
+.edit .editRow label {
+  margin-block: 0;
+}
 .metadata {
   display: grid;
   grid-template-columns: minmax(90px, auto) minmax(0, 1fr);

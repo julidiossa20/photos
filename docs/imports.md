@@ -14,6 +14,19 @@ La recepción exige un tamaño declarado y verifica que el volumen tenga libre a
 
 Para importar ZIP en varias partes desde el servidor, usa la [CLI de importación](#uso-de-la-cli). La bandeja opcional permite seleccionar en la web carpetas o ZIP que un operador ya copió al servidor. Un despliegue que la necesite debe configurar `TAKEOUT_INBOX` y `TAKEOUT_INBOX_OWNER` en la API y montar un directorio de solo lectura.
 
+#### Discos conectados mediante Private Server
+
+`docker-compose.prod.yml` declara la extensión `x-private-server-imports` (`service: api`, `target: /var/lib/photos/imports`, `key: TAKEOUT_INBOX`). Private Server la usa para añadir un montaje `bind` de solo lectura de `/srv/private-server/imports` con propagación `rslave` y asignar `TAKEOUT_INBOX`. Las versiones anteriores del panel ignoran la clave. `TAKEOUT_INBOX_OWNER` toma `PHOTOS_ADMIN_EMAIL` si no se indica otra cuenta.
+
+El operador monta cada disco desde **Almacenamiento → Importaciones locales**. Private Server lo monta en `/srv/private-server/imports/<etiqueta>-<uuid corto>` con `ro,nosuid,nodev,noexec` (y `noload` en ext3/ext4) y nunca ofrece el disco del sistema, el swap ni el almacenamiento registrado. Gracias a `rslave`, el disco aparece en el contenedor sin reiniciarlo.
+
+- `listTakeoutInbox` identifica como disco cada carpeta de primer nivel con un dispositivo distinto al de la bandeja. Ofrece el disco completo (`disk: true`) y sus carpetas o ZIP de primer nivel como `Disco/Carpeta`, dentro del máximo de 128 fuentes.
+- `resolveTakeoutSources` rechaza con `409 TAKEOUT_SOURCE_OVERLAP` una selección que combine un disco y alguna de sus carpetas.
+- El recorrido omite entradas ocultas y de sistema (`System Volume Information`, `$RECYCLE.BIN`, `RECYCLER`, `lost+found`, `Thumbs.db`, `desktop.ini`) y salta enlaces o archivos especiales en lugar de abortar.
+- Se mantienen los límites de 50.000 entradas, 128 GiB por trabajo y 2 GiB por entrada. Un disco mayor se importa por carpetas.
+- Si el disco se desmonta durante un trabajo, las lecturas fallan y el trabajo queda con errores o interrumpido. Tras volver a montarlo, **Reintentar importación** conserva lo confirmado.
+- En ext4 el contenedor (uid 1000) solo lee los archivos con permiso de lectura para otros usuarios.
+
 El estudio encontró `Takeout/Google Fotos/`, con un espacio de no separación `U+00A0`, y el patrón `<nombre completo con extensión>.supplemental-metadata.json`. Conservar la ruta exacta y usar normalización Unicode solo para comparar candidatos. Empezar por el nombre completo en la misma carpeta y corroborar `title`. Evaluar variantes o coincidencias entre partes únicamente cuando haya evidencia suficiente. Registrar las asociaciones ambiguas y los JSON huérfanos para conciliación. Los medios sin JSON pueden conservar sus metadatos embebidos.
 
 Las carpetas anuales sirven para el contexto cronológico. Las demás se conservan como agrupaciones de origen. Crear un álbum requiere evidencia o confirmación. Respetar `archived` cuando esté presente y conservar los bytes exactos de los JSON originales. Los [metadatos normalizados](metadata.md) describen cómo resolver candidatos y ausencias.

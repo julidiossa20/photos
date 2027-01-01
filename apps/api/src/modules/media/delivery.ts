@@ -50,14 +50,18 @@ export async function sendDerivative(
   }).catch(async (error: unknown) => {
     if (
       db &&
-      kind === 'preview' &&
+      kind !== 'video' &&
       error instanceof Error &&
       'code' in error &&
       error.code === 'ENOENT'
     ) {
+      // Bounded self-healing: a missing file requeues the job at most three
+      // times and never more than once every 15 minutes.
       await db.query(
-        `UPDATE processing_jobs SET status='pending',attempts=0,available_at=now()
-      WHERE owner_id=$1 AND media_id=$2 AND status='ready'`,
+        `UPDATE processing_jobs SET status='pending',attempts=0,available_at=now(),
+        recovery_attempts=recovery_attempts+1,recovered_at=now()
+      WHERE owner_id=$1 AND media_id=$2 AND status='ready' AND recovery_attempts<3
+        AND (recovered_at IS NULL OR recovered_at<now()-interval '15 minutes')`,
         [owner, id],
       );
     }

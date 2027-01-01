@@ -144,14 +144,28 @@ function MemoryPlayer({
       document.removeEventListener('visibilitychange', refresh);
     };
   }, [preview]);
+  const skipped = useRef(unavailable);
+  useEffect(() => {
+    skipped.current = unavailable;
+  }, [unavailable]);
   useEffect(() => {
     if (exhausted || !playing || ids.length < 2) return;
+    // Automatic playback skips photos that already failed; manual navigation
+    // can still reach them and retry.
     const timer = setInterval(
-      () => setIndex((previous) => (previous + 1) % ids.length),
+      () =>
+        setIndex((previous) => {
+          for (let step = 1; step <= ids.length; step++) {
+            const candidate = (previous + step) % ids.length;
+            const value = ids[candidate];
+            if (value && !skipped.current.has(value)) return candidate;
+          }
+          return previous;
+        }),
       seconds * 1000,
     );
     return () => clearInterval(timer);
-  }, [playing, ids.length, seconds, exhausted]);
+  }, [playing, ids, seconds, exhausted]);
 
   useEffect(() => {
     if (!full && !expanded) return;
@@ -159,7 +173,9 @@ function MemoryPlayer({
     return () => clearTimeout(idle.current);
   }, [full, expanded]);
   const id = ids[index] ?? ids[0];
-  const next = ids[(index + 1) % ids.length];
+  const next = ids
+    .map((_, step) => ids[(index + step + 1) % ids.length])
+    .find((value) => value !== undefined && !unavailable.has(value));
   if (!id) return null;
   if (exhausted)
     return (

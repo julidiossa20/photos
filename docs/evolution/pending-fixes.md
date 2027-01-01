@@ -57,3 +57,14 @@ Registro único de correcciones y validaciones. Las evidencias y límites consta
 - **Validación física de recuperación.** F10-004 mantiene el ensayo con volumen físico, restauración representativa y corte eléctrico.
 - **Mejoras opcionales futuras.** F05-004 conserva la medición del mapa en equipos modestos. F10-005 conserva la matriz completa con lector de pantalla. Se cubrieron recorridos representativos de teclado y el árbol de accesibilidad en Chromium. F08-005 y F09-001 siguen sujetos a configurar Photon privado o decidir el alcance de ZIP64. La atribución de eventos que carecen de procedencia queda fuera del historial hasta disponer de evidencia.
 - **Validaciones de Android.** F11-002 y la comprobación del Centro de control en un WebView físico quedan para la etapa posterior de Android.
+
+## Correcciones funcionales e importación local
+
+- **Validación en ejecución (PH-3 a PH-6).** Ninguna corrección de este bloque se ha confirmado en ejecución. Quedan los recorridos indicados en [consolidación](consolidation.md) y aplicar la migración `MediaProcessingRecovery1760000056000` sobre una copia de la base.
+- **Importación local · progreso.** El historial de Photos muestra recuentos por resultado, pero no bytes transferidos, velocidad ni tiempo estimado. Tampoco existe pausa: se puede cancelar y reintentar conservando lo confirmado.
+- **Importación local · destino.** El trabajo se incorpora a la biblioteca de la cuenta configurada en `TAKEOUT_INBOX_OWNER`. Elegir otra biblioteca autorizada y enviar a revisión pendiente quedan para una fase posterior.
+- **Importación local · límites.** Se mantienen 50.000 entradas, 128 GiB por trabajo y 2 GiB por entrada, y solo JPEG, PNG y MP4. Un disco mayor se importa por carpetas. Evaluar trabajos por lotes automáticos y más formatos.
+- **Importación local · permisos ext4.** Los discos ext4 conservan sus permisos Unix y el contenedor (uid 1000) no lee archivos privados de su propietario. Evaluar un montaje con `idmap` o una advertencia previa al análisis.
+- **Importación local · desconexión.** Retirar el disco con un trabajo activo deja lecturas fallidas. Private Server no sabe si Photos está leyendo el disco; solo lo detecta cuando `umount` indica que está ocupado. Evaluar una consulta interna de trabajos activos antes de desmontar.
+- **Importación local · propagación.** El montaje `rslave` requiere que `/` tenga propagación compartida (predeterminado con systemd). Verificarlo en el Samsung.
+- **Mapa unificado (MAP-1).** Pendiente de aprobación: uso de la instancia pública de Photon para búsquedas manuales, alojamiento de Photon privado y OpenFreeMap como opción predeterminada. [ADR 025](../adr/025-cartografia-y-geocodificacion.md#propuesta--mapa-unificado-pendiente-de-aprobación)

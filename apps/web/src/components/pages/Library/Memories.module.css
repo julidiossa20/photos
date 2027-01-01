@@ -209,6 +209,18 @@
   text-align: center;
   padding: 1rem;
 }
+.banner[data-strip] > span[data-notice] {
+  top: 1rem;
+  inset-inline: 0;
+  width: fit-content;
+  max-width: calc(100% - 2rem);
+  margin-inline: auto;
+  padding: 0.35rem 0.85rem;
+  border-radius: 999px;
+  background: rgb(0 0 0 / 0.55);
+  color: #fff;
+  font-size: 0.875rem;
+}
 @media (max-width: 767px) {
   .banner {
     --thumb: 2.8rem;

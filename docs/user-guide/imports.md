@@ -54,9 +54,21 @@ El selector depende del navegador. La preparación admite hasta 50.000 archivos 
 
 En **Centro de control → Límites de carga** la administración ajusta el tamaño por foto o vídeo, documento y carpeta. Un campo vacío recupera el límite del servidor. La carpeta se transfiere en lotes y se revisa como una sola importación. Los archivos individuales deben respetar el límite de cada petición.
 
-## Bandeja del servidor
+## Importar desde el servidor o un disco conectado
 
-Elige una carpeta ya descomprimida de la bandeja del servidor y revisa su contenido antes de importarla.
+Usa esta opción para colecciones grandes que ya están en el servidor o en un disco USB conectado a él. Los archivos no viajan por tu navegador.
+
+1. Si usas un disco, conéctalo al servidor. En Private Server abre **Almacenamiento → Importaciones locales**, busca el disco y pulsa **Montar para importar**. Private Server lo abre en solo lectura.
+2. En Photos abre **Importaciones** y despliega **Importar desde el servidor o un disco conectado**. Pulsa **Actualizar lista**.
+3. Elige qué carpetas importar. Un disco aparece como **disco completo** y también por sus carpetas principales. Marca el disco completo o algunas de sus carpetas, no ambas cosas. Pulsa **Revisar contenido**.
+4. Revisa el análisis, elige el destino y pulsa **Iniciar importación**.
+5. Cuando el historial muestre el trabajo como terminado, vuelve a Private Server y pulsa **Desmontar y retirar** antes de desconectar el disco.
+
+> **Importante.** No desconectes ni desmontes el disco mientras la importación esté en curso. Si ocurre, vuelve a montarlo y usa **Reintentar importación**; Photos conserva lo que ya guardó.
+
+Solo la cuenta de administración configurada puede usar esta bandeja. Cada importación admite hasta 50.000 archivos y 128 GiB, con un máximo de 2 GiB por archivo. Para un disco mayor, importa sus carpetas por separado. Photos omite carpetas de sistema como `System Volume Information`, `$RECYCLE.BIN` o los archivos ocultos.
+
+En discos con formato Linux (ext4), los archivos conservan sus permisos. Si un archivo solo es legible por su propietario, Photos lo registrará como error de lectura; los discos FAT, exFAT y NTFS no tienen esta limitación.
 
 ## Elegir destinos y revisar resultados
 

@@ -659,17 +659,18 @@ export function TakeoutImport({
       )}
       {inbox?.available && !filesOnly && !current && !preview && (
         <details>
-          <summary>Importar carpetas de la bandeja del servidor</summary>
+          <summary>Importar desde el servidor o un disco conectado</summary>
           <p>
-            La bandeja muestra las carpetas que hayas copiado a{' '}
-            <code>takeout-inbox</code>.
+            Aquí aparecen las carpetas copiadas al servidor y los discos que
+            Private Server haya montado en modo de solo lectura. En un disco
+            grande, elige sus carpetas por separado para importar por partes.
           </p>
           {inbox.sources.filter((item) => item.kind === 'folder').length ? (
             <fieldset disabled={busy || uploading || running}>
-              <legend>Elige la carpeta de Takeout</legend>
+              <legend>Elige qué carpetas importar</legend>
               {inbox.sources
                 .filter((item) => item.kind === 'folder')
-                .map(({ id, name }) => (
+                .map(({ id, name, disk }) => (
                   <div key={id}>
                     <label className={styles.checkLine}>
                       <input
@@ -688,14 +689,15 @@ export function TakeoutImport({
                           );
                         }}
                       />
-                      {name}
+                      {disk ? `${name} · disco completo` : name}
                     </label>
                   </div>
                 ))}
             </fieldset>
           ) : (
             <Feedback>
-              La bandeja está vacía. Copia el Takeout y actualiza la lista.
+              No hay carpetas disponibles. Copia el contenido o monta un disco y
+              actualiza la lista.
             </Feedback>
           )}
           <div className={styles.actions}>
