@@ -86,7 +86,8 @@ export function registerRecords(
       input.documentDate !== undefined ||
       input.expiresOn !== undefined ||
       input.tags !== undefined ||
-      input.folderId !== undefined;
+      input.folderId !== undefined ||
+      input.organization !== undefined;
     if (!action && !editing) return;
     if (
       action === 'approve' ||
@@ -124,7 +125,12 @@ export function registerRecords(
       `UPDATE public.documents SET name=$2,description=$3,document_date=$4,tags=$5,folder_id=$6,state=$7,
         archived_at=CASE WHEN $8='archive' THEN now() WHEN $8='unarchive' THEN NULL ELSE archived_at END,
         trashed_at=CASE WHEN $8='trash' THEN now() WHEN $8='restore' THEN NULL ELSE trashed_at END,
-        expires_on=$10,updated_at=now()
+        expires_on=$10,organization=COALESCE($11,organization),
+        organized_at=CASE WHEN $11='organized' AND organization<>'organized' THEN now()
+          WHEN $11 IN ('pending','skipped') THEN NULL ELSE organized_at END,
+        organized_by=CASE WHEN $11='organized' AND organization<>'organized' THEN $12::uuid
+          WHEN $11 IN ('pending','skipped') THEN NULL ELSE organized_by END,
+        updated_at=now()
         WHERE id=$1 AND owner_id=$9`,
       [
         id,
@@ -145,9 +151,21 @@ export function registerRecords(
         input.expiresOn === undefined
           ? (item.expiresOn ?? null)
           : input.expiresOn,
+        input.organization ?? null,
+        actor,
       ],
     );
-    await record(manager, id, action ?? (input.folderId ? 'moved' : 'edited'));
+    // Moving and marking as organized happen in the same UPDATE, so they succeed or fail together.
+    await record(
+      manager,
+      id,
+      action ??
+        (input.organization && input.organization !== item.organization
+          ? `organization-${input.organization}`
+          : input.folderId
+            ? 'moved'
+            : 'edited'),
+    );
   }
 
   router.patch('/batch', async (req, res) => {

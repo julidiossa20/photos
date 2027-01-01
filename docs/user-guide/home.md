@@ -15,11 +15,13 @@ La privacidad protege lo que se ve en pantalla. El acceso a los datos sigue suje
 
 ## Guardar una receta y su foto
 
-1. En **Recetas**, pulsa **Añadir** y escribe el nombre y para cuántas personas es la receta.
-2. Abre **Ingredientes y preparación** y consulta **Ejemplo de arroz con huevo**. Añade una fila por ingrediente y pulsa **ⓘ** junto al título de cada campo si tienes dudas. Para cuatro personas, puedes escribir **Arroz** como ingrediente, **320** como cantidad, **g** como unidad y **Despensa** como sección de la lista de compras. En **Pasos de preparación**, escribe un paso por línea.
-3. En **Foto de la receta**, elige **Subir una foto a Home** y guarda. Por ejemplo, selecciona una foto de tu plato de arroz con huevo.
+1. En **Recetas**, pulsa **Añadir**. En el paso **Información básica**, escribe el nombre y para cuántas personas es la receta.
+2. Pulsa **Continuar** o el paso **Ingredientes** y consulta el ejemplo de arroz con huevo. Añade una fila por ingrediente y pulsa **ⓘ** junto al título de cada campo si tienes dudas. Para cuatro personas, puedes escribir **Arroz** como ingrediente, **320** como cantidad, **g** como unidad y **Despensa** como sección de la lista de compras. Usa las flechas para cambiar el orden. En el paso **Preparación**, escribe un paso por línea.
+3. En el paso **Foto de la receta**, elige **Subir una foto a Home** y guarda. Por ejemplo, selecciona una foto de tu plato de arroz con huevo. El paso **Detalles opcionales** reúne el tiempo, la categoría y las etiquetas.
 
-**Resultado.** La tarjeta de la receta muestra la foto del plato. Home guarda una copia reducida con la receta.
+**Resultado.** La tarjeta de la receta muestra la foto del plato. Home guarda una copia reducida con la receta. Al consultarla, los ingredientes muestran primero la cantidad y la preparación aparece como pasos numerados.
+
+Si falta un dato obligatorio o hay un error, Home abre el paso correspondiente y sitúa el cursor en el campo.
 
 Si ya tenías una foto en Photos, también puedes abrir **Vincular una foto existente de Photos**, buscarla y seleccionarla en la lista. El vínculo conserva los permisos de Photos.
 
@@ -28,22 +30,24 @@ Puedes escribir cantidades como **0,5**, **1/2** o **1 1/2**. Deja la cantidad v
 ## Planificar comidas
 
 1. Abre **Recetas** y guarda una receta con sus raciones, ingredientes y pasos.
-2. En **Menús**, pulsa **Planificar** en la fecha deseada. Elige el momento, la receta y las raciones.
+2. En **Menús**, pulsa **Planificar** en el día deseado. Elige el momento, la receta y las raciones. En la vista **Día**, cada momento (desayuno, almuerzo, cena u otro) tiene su propio botón **Añadir**.
 3. Para repetir un menú, pulsa **Copiar menú por fechas** e indica el destino.
 
 **Resultado.** Una receta de arroz para cuatro personas aparece como almuerzo en la fecha elegida. Si la planificas para hoy, también aparece en **Inicio**, con su foto cuando esté disponible. Puedes copiarla a la semana siguiente.
 
-Por ejemplo, puedes copiar un plan de lunes a domingo para la semana siguiente. Usa **Reutilizar** para copiar una sola comida. Cambia la vista a día, semana o mes para consultar la planificación. La vista semanal muestra siempre los siete días completos, incluso cuando la semana cruza de un mes al siguiente, y puedes desplazarte con **Anterior** y **Siguiente** o eligiendo cualquier fecha con el selector.
+Por ejemplo, puedes copiar un plan de lunes a domingo para la semana siguiente. En el menú **⋯** de una comida, usa **Reutilizar otro día** para copiar solo esa comida. Cambia entre **Semana** y **Día**, y desplázate con las flechas, con **Hoy** o eligiendo cualquier fecha. La vista semanal muestra siempre los siete días completos, incluso cuando la semana cruza de un mes al siguiente. En el móvil, toca un día de la tira superior para ver sus comidas.
 
 ## Preparar la lista de compras
 
-1. En **Compras**, crea una lista y ábrela.
+1. En **Compras**, pulsa **Nueva lista** o selecciona una lista existente.
 2. Pulsa **Generar desde menús** y selecciona las fechas que has planificado.
-3. Revisa las cantidades y añade a mano lo que haga falta.
+3. Revisa las cantidades y añade a mano lo que haga falta con el formulario rápido: producto, cantidad, unidad y sección.
 
 **Resultado.** Una receta con 200 g para dos personas aporta 400 g si se planifica para cuatro. Las unidades diferentes se mantienen en entradas distintas.
 
-Marca cada producto al comprarlo; la lista es cómoda de recorrer desde el móvil mientras compras. Si cambias la planificación y vuelves a generar la lista, las cantidades se recalculan con las raciones nuevas: los productos generados que ya no están planificados se retiran, los productos añadidos a mano se conservan y el estado de compra no se pierde. Usa **Duplicar** en la tarjeta de la lista para reutilizar sus productos. Usa **Tab** para recorrer los controles y la barra espaciadora para alternar una casilla enfocada.
+Si añades un producto que ya está en la lista, Home te lo indica antes de guardarlo. Elige **Sumar a la existente** para reunir las cantidades (por ejemplo, 500 g más 1 kg suman 1,5 kg), **Añadir por separado** o **Cancelar**. Solo se suman medidas compatibles.
+
+Los productos pendientes se agrupan por sección y los comprados pasan a **Comprados**, al final. Marca cada producto al comprarlo; la barra de progreso muestra cuántos llevas. Si cambias la planificación y vuelves a generar la lista, las cantidades se recalculan con las raciones nuevas: los productos generados que ya no están planificados se retiran, los productos añadidos a mano se conservan y el estado de compra no se pierde. En el menú **⋯** de la lista puedes **Duplicar**, **Cambiar nombre** o **Retirar**. Usa **Tab** para recorrer los controles y la barra espaciadora para alternar una casilla enfocada.
 
 ## Registrar gastos e ingresos
 
@@ -85,15 +89,15 @@ Si corriges un pago, el historial conserva el registro anterior y muestra el pag
 
 ## Pagar y dar seguimiento a facturas
 
-1. En **Facturas**, pulsa **Añadir** y completa el servicio, proveedor, categoría, país, moneda y primer vencimiento. Elige una frecuencia o **Sin repetición** para una factura puntual.
-2. Para electricidad, gas o agua, elige **Variable**. Puedes dejar vacía la previsión; no hace falta conocer el importe para programar el servicio. Para un importe habitual, elige **Fijo** e indica ese valor estimado.
-3. Cuando llegue una factura, abre su vencimiento y registra la fecha de recepción. Puedes guardarla aunque todavía no conozcas el importe real. Completa el importe cuando tengas la factura y vincula su documento si lo necesitas.
+1. En **Facturas**, pulsa **Añadir**. El formulario se organiza en secciones: en **Servicio**, completa el nombre, proveedor, categoría, moneda y país; en **Vencimiento y repetición**, indica el primer vencimiento y elige una frecuencia o **Sin repetición** para una factura puntual.
+2. En **Importe**, para electricidad, gas o agua, elige **Variable**. Puedes dejar vacía la previsión; no hace falta conocer el importe para programar el servicio. Para un importe habitual, elige **Fijo** e indica ese valor estimado.
+3. Cuando llegue una factura, abre su vencimiento y marca **Ya recibí la factura** en la sección **Factura recibida**. Registra la fecha de recepción; puedes guardarla aunque todavía no conozcas el importe real. Completa el importe cuando tengas la factura y vincula su documento si lo necesitas.
 4. Para pagar, usa **Registrar pago** cuando el gasto aún no esté registrado. Selecciona la fecha, el método y, si corresponde, una cuenta. Si ya registraste el gasto en **Gastos e ingresos**, relaciónalo en vez de crear otro.
 5. Abre **Servicio e historial** para revisar los periodos, cambiar la programación, pausarla o finalizarla. La edición afecta a vencimientos futuros que todavía no se hayan recibido ni personalizado.
 
 **Resultado.** La programación genera vencimientos separados para cada periodo, sin copiar importes reales, documentos ni pagos anteriores. Los nuevos vencimientos no esperan a que pagues el anterior. El historial conserva las fechas, documentos, pagos e importes de cada factura.
 
-Elige entre repetición mensual, bimestral, trimestral, cuatrimestral, semestral o anual. La vista previa muestra los siguientes vencimientos y conserva el día de fin de mes, incluidos los años bisiestos. Los estados distinguen facturas programadas, pendientes de pago, vencidas, pagadas y canceladas; una factura puede vencer aunque aún no tenga importe real.
+Elige entre repetición mensual, bimestral, trimestral, cuatrimestral, semestral o anual. La vista previa muestra los siguientes vencimientos y conserva el día de fin de mes, incluidos los años bisiestos. Los estados distinguen facturas pendientes de recibir, pendientes de pago, vencidas, pagadas y canceladas; una factura puede vencer aunque aún no tenga importe real.
 
 Home crea un solo gasto por pago. Una previsión no se registra como gasto real y un importe desconocido no equivale a cero. Los resúmenes del historial separan país y moneda; no suman, por ejemplo, euros y pesos colombianos. El total pagado usa el mes seleccionado y la evolución refleja importes de facturas pagadas.
 

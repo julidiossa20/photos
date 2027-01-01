@@ -1,8 +1,12 @@
+export type UploadMode = 'inbox' | 'folder';
 export type Checkpoint = {
   context: string;
   destination: string;
   preserve: boolean;
   ids: Record<string, string>;
+  mode?: UploadMode;
+  /** Import batch shared by every file of the same incorporation, including resumed ones. */
+  batch?: string;
 };
 const checkpointKey = 'photos-documents-upload';
 

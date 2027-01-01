@@ -30,7 +30,5 @@ export function expiryDate(date: string) {
 
 export function ExpiryBadge({ date }: { date: string }) {
   const status = expiryStatus(date);
-  return (
-    <span className={`documents-expiry ${status}`}>{labels[status]}</span>
-  );
+  return <span className={`documents-expiry ${status}`}>{labels[status]}</span>;
 }

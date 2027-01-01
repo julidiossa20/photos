@@ -23,17 +23,17 @@ Desarrollo autorizado después de Photos v1.0.0. El hogar compartido, su interfa
 
 ## Contratos e infraestructura
 
-| Ruta                                                            | Uso                                                                                                                             |
-| --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| `GET /api/v1/home?month=AAAA-MM-01`                             | Datos del periodo y resúmenes. `q` filtra el historial de movimientos.                                                          |
-| `POST /api/v1/home/{grupo}` y `PATCH /api/v1/home/{grupo}/{id}` | Crear y editar recetas, menús, listas, compras, categorías, movimientos, facturas, presupuestos, metas, aportaciones y eventos. |
-| `DELETE /api/v1/home/{grupo}/{id}`                              | Retirada lógica. Los movimientos vinculados a pagos se conservan.                                                               |
-| `POST /api/v1/home/bills/{id}/schedule`                         | Edita la programación y materializa vencimientos futuros idempotentes.                                                          |
-| `GET /api/v1/home/bills/{id}/history`                           | Consulta todos los periodos de una programación, con pagos y documentos autorizados.                                            |
+| Ruta                                                            | Uso                                                                                                                                 |
+| --------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /api/v1/home?month=AAAA-MM-01`                             | Datos del periodo y resúmenes. `q` filtra el historial de movimientos.                                                              |
+| `POST /api/v1/home/{grupo}` y `PATCH /api/v1/home/{grupo}/{id}` | Crear y editar recetas, menús, listas, compras, categorías, movimientos, facturas, presupuestos, metas, aportaciones y eventos.     |
+| `DELETE /api/v1/home/{grupo}/{id}`                              | Retirada lógica. Los movimientos vinculados a pagos se conservan.                                                                   |
+| `POST /api/v1/home/bills/{id}/schedule`                         | Edita la programación y materializa vencimientos futuros idempotentes.                                                              |
+| `GET /api/v1/home/bills/{id}/history`                           | Consulta todos los periodos de una programación, con pagos y documentos autorizados.                                                |
 | `POST /api/v1/home/bills/{id}/pay`                              | Registra o vincula el gasto del pago y conserva un único movimiento por factura. Los vencimientos programados no dependen del pago. |
-| `POST /api/v1/home/meals/copy`                                  | Copia planificación dentro de un intervalo de hasta 32 días.                                                                    |
-| `POST /api/v1/home/shopping_lists/{id}/from-meals` y `.../copy` | Genera compras o duplica la lista.                                                                                              |
-| `GET /api/v1/home/ledger.csv` y `PATCH /api/v1/home/settings`   | Exporta movimientos y configura la moneda en modo Administrador.                                                                |
+| `POST /api/v1/home/meals/copy`                                  | Copia planificación dentro de un intervalo de hasta 32 días.                                                                        |
+| `POST /api/v1/home/shopping_lists/{id}/from-meals` y `.../copy` | Genera compras o duplica la lista.                                                                                                  |
+| `GET /api/v1/home/ledger.csv` y `PATCH /api/v1/home/settings`   | Exporta movimientos y configura la moneda en modo Administrador.                                                                    |
 
 `apps/home-api` se ejecuta en el servidor Express común. `apps/home-web` compila en Vite y llega al navegador desde `/home/`. La migración `1760000033000` crea el esquema `home`. La migración `1760000035000` conserva los identificadores, importes e historial y asigna la moneda que tenía configurada cada hogar. COP se asigna a Colombia, EUR a España y las demás monedas a Otro. La copia coordinada y la portable incorporan las cuentas, transferencias, deudas y pagos. [ADR 027](../adr/027-authentication-y-home.md) · [Guía de Home](../user-guide/home.md)
 

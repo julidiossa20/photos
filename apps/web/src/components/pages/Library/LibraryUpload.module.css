@@ -91,6 +91,13 @@
   width: 100%;
   accent-color: var(--accent);
 }
+.summary {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
 .actions {
   display: flex;
   flex-wrap: wrap;

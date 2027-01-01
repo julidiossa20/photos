@@ -12,6 +12,7 @@ export function IngredientEditor({
   data,
   addIngredient,
   removeIngredient,
+  moveIngredient,
 }: {
   ingredients: IngredientDraft[];
   fieldErrors: Record<string, string>;
@@ -19,13 +20,14 @@ export function IngredientEditor({
   data: Data;
   addIngredient: () => void;
   removeIngredient: (id: string) => void;
+  moveIngredient?: (id: string, direction: -1 | 1) => void;
 }) {
   return (
     <fieldset className="home-ingredients">
       <legend>
         Ingredientes{ingredients.length ? ` · ${ingredients.length}` : ''}
       </legend>
-      {ingredients.map((entry) => (
+      {ingredients.map((entry, index) => (
         <div className="home-ingredient" key={entry.rowId}>
           <InputField
             name={`ingredient-name-${entry.rowId}`}
@@ -87,13 +89,37 @@ export function IngredientEditor({
               })
             }
           />
-          <Button
-            type="button"
-            variant="subtle"
-            onClick={() => removeIngredient(entry.rowId)}
-          >
-            Retirar ingrediente
-          </Button>
+          <div className="home-ingredient-actions">
+            {moveIngredient && ingredients.length > 1 && (
+              <>
+                <Button
+                  type="button"
+                  variant="subtle"
+                  aria-label={`Subir ${entry.name.trim() || 'ingrediente'}`}
+                  disabled={index === 0}
+                  onClick={() => moveIngredient(entry.rowId, -1)}
+                >
+                  ↑
+                </Button>
+                <Button
+                  type="button"
+                  variant="subtle"
+                  aria-label={`Bajar ${entry.name.trim() || 'ingrediente'}`}
+                  disabled={index === ingredients.length - 1}
+                  onClick={() => moveIngredient(entry.rowId, 1)}
+                >
+                  ↓
+                </Button>
+              </>
+            )}
+            <Button
+              type="button"
+              variant="subtle"
+              onClick={() => removeIngredient(entry.rowId)}
+            >
+              Retirar ingrediente
+            </Button>
+          </div>
         </div>
       ))}
       <datalist id="recipe-ingredient-suggestions">

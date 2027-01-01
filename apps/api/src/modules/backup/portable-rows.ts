@@ -171,6 +171,9 @@ export const portableRow = z.discriminatedUnion('kind', [
     document_date: day,
     tags: z.array(z.string().max(80)).max(30),
     state: z.enum(['pending', 'published', 'rejected']),
+    expires_on: day.optional(),
+    organization: z.enum(['pending', 'skipped', 'organized']).optional(),
+    organized_at: date.nullable().optional(),
     ...stamps,
   }),
   z.object({

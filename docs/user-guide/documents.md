@@ -4,6 +4,10 @@
 
 Guarda contratos, facturas, certificados y digitalizaciones en la misma cuenta familiar. Abre el selector de aplicaciones y elige **Documents**. Para volver a tus fotos, elige **Photos** en ese mismo menú.
 
+## Página de inicio
+
+Al abrir Documents verás primero lo que necesita atención: la bandeja de entrada con su progreso, accesos a Favoritos, Recientes y Vencimientos, las carpetas principales con su número de documentos, los próximos vencimientos y los últimos documentos subidos. Al buscar o abrir una carpeta aparece la lista completa.
+
 ## Subir e importar documentos
 
 1. Abre **Subir** y elige la carpeta de destino. Si administras la biblioteca y aún no hay carpetas, crea una primero.
@@ -14,7 +18,31 @@ Guarda contratos, facturas, certificados y digitalizaciones en la misma cuenta f
 
 Para guardar facturas de varios años, elige la carpeta que contiene todos los años y conserva su estructura. Los archivos con el mismo nombre pueden convivir. Los originales idénticos comparten espacio y cada entrada conserva su nombre y su ubicación.
 
-## Organizar documentos
+### Bandeja de entrada o directamente a la carpeta
+
+Al subir, elige cómo llegan los documentos:
+
+- **Bandeja de entrada** (recomendado para importaciones grandes). Los documentos se guardan en la carpeta elegida y quedan pendientes de revisión en **Organizar**.
+- **Directamente a la carpeta**. Los documentos se dan por organizados desde el principio.
+
+La ventana de carga muestra el archivo actual, cuántos faltan y cuántos fallaron. Al terminar, pulsa **Organizar esta importación** para revisar solo esos documentos.
+
+## Organizar la bandeja de entrada
+
+1. Abre **Organizar** en el menú lateral, o pulsa **Organizar ahora** en la página de inicio de Documentos.
+2. Consulta el progreso y elige qué revisar: **Bandeja de entrada**, **Sin clasificar**, **Posibles duplicados**, **Sin fecha**, **Sin etiquetas**, **Organizados** u **Omitidos**. Un mismo documento puede aparecer en varios filtros, por eso los números no se suman.
+3. Si quieres, limita la lista a una carpeta o a una importación reciente con **Revisar**.
+4. Pulsa **Continuar organizando**. Verás la vista previa, el formulario y, al lado, los posibles duplicados y los documentos relacionados.
+5. Corrige el nombre, elige la carpeta de destino, añade fechas, etiquetas o una descripción y pulsa **Guardar y siguiente**. El cambio de carpeta y la marca de organizado se guardan juntos.
+6. Usa **Omitir** para dejarlo para más tarde o **Anterior** para volver. Con **Nueva carpeta** creas una subcarpeta sin salir de la revisión.
+
+Para marcar varios documentos a la vez, selecciónalos en cualquier lista y pulsa **Marcar como organizados**. Solo cambia su estado: la carpeta y los datos se mantienen.
+
+**Posibles duplicados.** Se muestran los documentos con el mismo contenido (**Copia exacta**) o con un nombre muy parecido (**Nombre parecido**). Ábrelos antes de decidir: la aplicación nunca elimina nada por su cuenta.
+
+Los documentos que ya tenías antes de esta versión cuentan como organizados.
+
+## Organizar carpetas y documentos
 
 En escritorio, el menú lateral muestra las carpetas principales y abre la rama que estás consultando. Sobre la lista aparece la ruta completa. En móvil, abre las carpetas desde sus tarjetas y usa la ruta para volver al nivel anterior.
 
@@ -31,6 +59,8 @@ Para pasaportes, seguros, permisos de residencia o certificados:
 3. Consulta **Vencimientos** en el menú lateral. Los documentos aparecen ordenados del que vence antes al que vence después.
 
 Cada documento muestra una etiqueta: **Vigente**, **Próximo vencimiento** cuando faltan 60 días o menos, o **Vencido** cuando la fecha ya pasó. Para quitar el seguimiento, borra la fecha y guarda. Los documentos archivados o en Papelera no aparecen en Vencimientos.
+
+La ficha del documento muestra siempre el vencimiento, o **Sin fecha de vencimiento**. Si usas **Home**, puedes pedir un recordatorio en su agenda el mismo día del vencimiento o 30, 60 o 90 días antes. El recordatorio es opcional y no cambia el documento. La página de inicio de Documentos muestra los cinco próximos vencimientos.
 
 ## Leer y descargar
 

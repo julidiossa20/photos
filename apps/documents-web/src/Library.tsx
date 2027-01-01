@@ -12,11 +12,12 @@ import { InputField } from '@photos/ui/InputField';
 import { Pagination } from '@photos/ui/Pagination';
 import { Panel } from '@photos/ui/Panel';
 import { type FormEvent, useEffect, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { api, json, message } from './api';
 import { Upload } from './Upload';
 
 import { DocumentCard } from './components/pages/library/DocumentCard';
+import { LibraryHome } from './components/pages/library/LibraryHome';
 import {
   LibraryNavigation,
   navigation,
@@ -43,6 +44,7 @@ export function Library({
   context?: string;
 }) {
   const [params, setParams] = useSearchParams();
+  const navigate = useNavigate();
   const view = params.get('view') ?? 'library';
   const current = params.get('folder') ?? '';
   const query = params.get('q');
@@ -62,7 +64,7 @@ export function Library({
   const [layout, setLayout] = useState<'grid' | 'list'>('grid');
   const [selected, setSelected] = useState<string[]>([]);
   const [batch, setBatch] = useState<
-    'move' | 'archive' | 'unarchive' | 'trash'
+    'move' | 'archive' | 'unarchive' | 'trash' | 'organized'
   >();
   const [busy, setBusy] = useState(false);
   const active = folders.find((folder) => folder.id === current);
@@ -76,6 +78,8 @@ export function Library({
     node = folders.find((folder) => folder.id === node?.parentId);
   }
   const bound = params.toString();
+  // The start page replaces the flat list only when nothing narrows the library.
+  const start = view === 'library' && !bound;
   // biome-ignore lint/correctness/useExhaustiveDependencies: Mutations reload the current query.
   useEffect(() => {
     const controller = new AbortController();
@@ -161,7 +165,11 @@ export function Library({
     event.preventDefault();
     const data = new FormData(event.currentTarget);
     const changes =
-      batch === 'move' ? { folderId: data.get('folderId') } : { action: batch };
+      batch === 'move'
+        ? { folderId: data.get('folderId') }
+        : batch === 'organized'
+          ? { organization: 'organized' }
+          : { action: batch };
     void mutate(
       () => api.documents('/batch', json('PATCH', { ids: selected, changes })),
       'Selección actualizada.',
@@ -235,7 +243,10 @@ export function Library({
             </Button>
           </div>
         </div>
-        {view === 'library' && !query && children.length > 0 && (
+        {start && error && <Feedback error>{error}</Feedback>}
+        {start && notice && <Feedback>{notice}</Feedback>}
+        {start && <LibraryHome folders={folders} revision={revision} />}
+        {view === 'library' && !query && !start && children.length > 0 && (
           <section>
             <h2>Carpetas</h2>
             <div className="documents-folders">
@@ -285,7 +296,7 @@ export function Library({
             </ul>
           </Panel>
         )}
-        <section>
+        <section hidden={start}>
           <div className="documents-toolbar">
             <h2>
               {view === 'library' && !query
@@ -351,7 +362,13 @@ export function Library({
               <Button variant="secondary" onClick={() => setBatch('move')}>
                 Mover
               </Button>
-              {['library', 'recent', 'favorites', 'expiring', 'archive'].includes(view) && (
+              {[
+                'library',
+                'recent',
+                'favorites',
+                'expiring',
+                'archive',
+              ].includes(view) && (
                 <Button
                   variant="secondary"
                   onClick={() =>
@@ -359,6 +376,16 @@ export function Library({
                   }
                 >
                   {view === 'archive' ? 'Desarchivar' : 'Archivar'}
+                </Button>
+              )}
+              {list.some(
+                (item) => item.canOrganize && item.organization !== 'organized',
+              ) && (
+                <Button
+                  variant="secondary"
+                  onClick={() => setBatch('organized')}
+                >
+                  Marcar como organizados
                 </Button>
               )}
               {admin && (
@@ -417,6 +444,9 @@ export function Library({
           selected={current}
           close={() => setUpload(false)}
           changed={() => reload((value) => value + 1)}
+          organize={(importBatch) =>
+            navigate(`/organize?batch=${importBatch}&review=1`)
+          }
         />
       )}
       {folderDialog && (
@@ -513,6 +543,7 @@ export function Library({
               archive: 'Archivar documentos',
               unarchive: 'Desarchivar documentos',
               trash: 'Enviar a Papelera',
+              organized: 'Marcar como organizados',
             }[batch]
           }
           onClose={() => setBatch(undefined)}
@@ -532,6 +563,11 @@ export function Library({
                     ))}
                 </select>
               </label>
+            ) : batch === 'organized' ? (
+              <p>
+                Los {selected.length} documentos seleccionados saldrán de la
+                bandeja de entrada. Su carpeta y sus datos no cambian.
+              </p>
             ) : batch === 'trash' ? (
               <p>
                 Enviarás {selected.length} documentos a Papelera. Puedes

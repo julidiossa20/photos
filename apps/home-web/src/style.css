@@ -36,11 +36,12 @@
   border-inline-end: 1px solid var(--border);
   background: var(--surface);
 }
+/* Uses the whole space beside the rail; each screen decides its own reading width. */
 .home-main {
-  width: min(100%, 83rem);
+  width: 100%;
+  max-inline-size: 140rem;
   min-inline-size: 0;
-  margin-inline: auto;
-  padding: clamp(1rem, 3vw, 2.5rem);
+  padding: clamp(1rem, 2.5vw, 2.5rem);
 }
 .home-amount {
   font-variant-numeric: tabular-nums;
@@ -138,6 +139,22 @@
 }
 .home-form-section > .home-fields {
   padding-block: 0.5rem;
+}
+.home-form-group {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+  margin: 0;
+  padding: var(--space-3) var(--space-4) var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-small);
+}
+.home-form-group > legend {
+  padding-inline: var(--space-1);
+  font-weight: 700;
+}
+.home-form-group > p {
+  margin: 0;
 }
 .home-form-save {
   display: flex;
@@ -331,7 +348,8 @@
   display: grid;
   gap: var(--space-1);
 }
-.home-fields > label:not(.home-check) {
+.home-fields > label:not(.home-check),
+.home-form-group > label:not(.home-check) {
   display: grid;
   gap: var(--space-1);
 }

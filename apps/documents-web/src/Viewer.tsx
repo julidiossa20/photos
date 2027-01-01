@@ -16,8 +16,10 @@ import { Link, useLocation, useParams } from 'react-router-dom';
 import { api, json, message } from './api';
 import { DocumentActions } from './components/pages/viewer/DocumentActions';
 import { DocumentPreview } from './components/pages/viewer/DocumentPreview';
-import { format, sizeLabel } from './documentLabels';
+import { format, organizationLabels, sizeLabel } from './documentLabels';
 import { RelatedDocuments } from './RelatedDocuments';
+import { ExpiryReminder } from './components/pages/viewer/ExpiryReminder';
+import { StatusBadge } from '@photos/ui/StatusBadge';
 import {
   ExpiryBadge,
   expiryDate,
@@ -43,6 +45,9 @@ const events: Record<string, string> = {
   'request-removal': 'Eliminación solicitada',
   'approve-removal': 'Eliminación aprobada',
   'reject-removal': 'Eliminación rechazada',
+  'organization-organized': 'Marcado como organizado',
+  'organization-skipped': 'Omitido al organizar',
+  'organization-pending': 'Devuelto a la bandeja de entrada',
 };
 
 function DocumentView({ id, admin }: { id: string; admin: boolean }) {
@@ -305,12 +310,28 @@ function DocumentView({ id, admin }: { id: string; admin: boolean }) {
                 <dd>{item.documentDate}</dd>
               </>
             )}
-            {item.expiresOn && (
-              <>
-                <dt>Vencimiento</dt>
-                <dd>
+            <dt>Vencimiento</dt>
+            <dd>
+              {item.expiresOn ? (
+                <>
                   {expiryDate(item.expiresOn)}{' '}
                   <ExpiryBadge date={item.expiresOn} />
+                </>
+              ) : (
+                'Sin fecha de vencimiento'
+              )}
+            </dd>
+            {item.organization && item.state === 'published' && (
+              <>
+                <dt>Organización</dt>
+                <dd>
+                  <StatusBadge
+                    tone={
+                      item.organization === 'organized' ? 'success' : 'warning'
+                    }
+                  >
+                    {organizationLabels[item.organization]}
+                  </StatusBadge>
                 </dd>
               </>
             )}
@@ -321,6 +342,20 @@ function DocumentView({ id, admin }: { id: string; admin: boolean }) {
               </>
             )}
           </dl>
+          <ExpiryReminder item={item} />
+          {item.canOrganize &&
+            item.state === 'published' &&
+            !item.trashed &&
+            item.organization &&
+            item.organization !== 'organized' && (
+              <Button
+                variant="secondary"
+                disabled={busy}
+                onClick={() => void change({ organization: 'organized' })}
+              >
+                Marcar como organizado
+              </Button>
+            )}
           {item.description && <p>{item.description}</p>}
           {item.tags.length > 0 && (
             <ul className="documents-tags">

@@ -4,6 +4,7 @@ import { Button } from '@photos/ui/Button';
 import { CheckboxField } from '@photos/ui/CheckboxField';
 import { ConfirmDialog } from '@photos/ui/ConfirmDialog';
 import { Feedback } from '@photos/ui/Feedback';
+import { Icon } from '@photos/ui/Icon';
 import { Panel } from '@photos/ui/Panel';
 import { RepresentationBanner } from '@photos/ui/RepresentationBanner';
 import { SearchField } from '@photos/ui/SearchField';
@@ -20,7 +21,9 @@ import {
 import { BillFilters } from '../components/pages/bills/BillFilters';
 import { Calendar } from '../components/pages/calendar/Calendar';
 import { DebtsSearch } from '../components/pages/debts/DebtsSearch';
+import { MealPlanner } from '../components/pages/meals/MealPlanner';
 import { Settings } from '../components/pages/settings/Settings';
+import { ShoppingView } from '../components/pages/shopping/ShoppingView';
 import { TransactionsOverview } from '../components/pages/transactions/TransactionsOverview';
 import { ContextFilters } from '../components/views/ContextFilters';
 import type { DialogState } from '../components/views/dialogState';
@@ -96,10 +99,18 @@ export function HomeWorkspace() {
       ? `${account.id}:${family.represented?.id ?? account.id}`
       : undefined,
   );
-  const rangeParam = params.get('range');
-  const anchorDate = /^\d{4}-\d{2}-\d{2}$/.test(params.get('date') ?? '')
+  // Meals always load a bounded window so weeks that cross months stay complete.
+  const rangeParam =
+    current === 'meals' && !['day', 'week'].includes(params.get('range') ?? '')
+      ? 'week'
+      : params.get('range');
+  const requestedDate = /^\d{4}-\d{2}-\d{2}$/.test(params.get('date') ?? '')
     ? String(params.get('date'))
     : today();
+  // Matches the calendar: a date outside the selected period starts on its first day.
+  const anchorDate = requestedDate.startsWith(period.slice(0, 7))
+    ? requestedDate
+    : period;
   const mealWindow =
     ['meals', 'calendar'].includes(current) &&
     ['day', 'week', 'month'].includes(rangeParam ?? '')
@@ -238,17 +249,23 @@ export function HomeWorkspace() {
     await api.home(path, options);
     changed();
   }
-  async function quick(path: `/${string}`, options: RequestInit) {
-    if (locked) return;
+  /** Runs a quick mutation and reports whether it was saved. */
+  async function attempt(path: `/${string}`, options: RequestInit) {
+    if (locked) return false;
     setLocked(true);
     setError('');
     try {
       await action(path, options);
+      return true;
     } catch (failure) {
       setError(message(failure));
+      return false;
     } finally {
       setLocked(false);
     }
+  }
+  async function quick(path: `/${string}`, options: RequestInit) {
+    await attempt(path, options);
   }
   const applications = family?.applications ?? [];
   const data = snapshot?.data;
@@ -371,12 +388,12 @@ export function HomeWorkspace() {
                 setParams={setParams}
               />
             )}
-            {['calendar', 'meals'].includes(current) && (
+            {current === 'calendar' && (
               <Calendar
                 snapshot={snapshot}
                 period={period}
                 edit={edit}
-                mode={current === 'meals' ? 'meals' : 'calendar'}
+                mode="calendar"
               />
             )}
             {current === 'calendar' &&
@@ -394,21 +411,59 @@ export function HomeWorkspace() {
                   ),
               )}
             {current === 'meals' && (
-              <div className="home-actions">
-                <Button
-                  variant="secondary"
-                  onClick={() => setDialog({ kind: 'copy' })}
-                >
-                  Copiar menú por fechas
-                </Button>
-                <CheckboxField
-                  label="Solo favoritas"
-                  checked={mealFavorites}
-                  onChange={(event) =>
-                    setMealFavorites(event.currentTarget.checked)
+              <>
+                <div className="home-actions">
+                  <Button onClick={() => edit('meals', { day: anchorDate })}>
+                    <Icon name="plus" />
+                    Planificar comida
+                  </Button>
+                  <Button
+                    variant="secondary"
+                    onClick={() => setDialog({ kind: 'copy' })}
+                  >
+                    Copiar menú por fechas
+                  </Button>
+                  <CheckboxField
+                    label="Solo favoritas"
+                    checked={mealFavorites}
+                    onChange={(event) =>
+                      setMealFavorites(event.currentTarget.checked)
+                    }
+                  />
+                </div>
+                <MealPlanner
+                  anchor={anchorDate}
+                  meals={display('meals')}
+                  recipes={data.recipes}
+                  edit={edit}
+                  remove={(item) =>
+                    setDialog({ kind: 'remove', group: 'meals', item })
                   }
                 />
-              </div>
+                {snapshot.nextOffsets.meals !== undefined && (
+                  <Button
+                    variant="secondary"
+                    disabled={locked}
+                    onClick={() => void more('meals')}
+                  >
+                    Cargar más comidas
+                  </Button>
+                )}
+              </>
+            )}
+            {current === 'shopping' && (
+              <ShoppingView
+                lists={data.shopping_lists}
+                items={display('shopping_items')}
+                selectedList={selectedList}
+                setList={setList}
+                locked={locked}
+                hasMore={snapshot.nextOffsets.shopping_items !== undefined}
+                more={() => void more('shopping_items')}
+                edit={edit}
+                quick={attempt}
+                setDialog={setDialog}
+              />
             )}
             {current === 'recipes' && (
               <SearchField

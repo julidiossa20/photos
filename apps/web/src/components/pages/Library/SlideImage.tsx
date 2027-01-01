@@ -2,6 +2,23 @@ import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { api } from '../../../services/api';
 
 type Resource = { url: string; image: HTMLImageElement };
+function failureReason(error: unknown) {
+  const status = (error as { status?: number } | null)?.status;
+  if (status === 401 || status === 403)
+    return 'Esta foto ya no está autorizada para este recuerdo.';
+  if (status === 404 || status === 410) return 'La foto ya no está disponible.';
+  if (status === 429 || (status !== undefined && status >= 500))
+    return 'El servidor no pudo preparar la vista previa.';
+  if (
+    status === undefined &&
+    typeof navigator !== 'undefined' &&
+    !navigator.onLine
+  )
+    return 'No hay conexión con el servidor.';
+  if (error instanceof Error && error.message === 'Tipo de imagen inesperado')
+    return 'El formato de esta foto no se puede mostrar.';
+  return 'No se pudo cargar el recuerdo.';
+}
 type Props = {
   id: string;
   next: string | undefined;
@@ -15,7 +32,7 @@ export function SlideImage({ id, next, special, playing, onResult }: Props) {
   );
   const [ready, setReady] = useState('');
   const [visible, setVisible] = useState<string>();
-  const [failure, setFailure] = useState<string>();
+  const [failure, setFailure] = useState<{ id: string; reason: string }>();
   const cache = useRef(new Map<string, Resource>());
   useEffect(() => {
     const entries = cache.current;
@@ -88,9 +105,9 @@ export function SlideImage({ id, next, special, playing, onResult }: Props) {
         }
         if (playing && next && next !== id)
           await decode(next).catch(() => undefined);
-      } catch {
+      } catch (error) {
         if (!signal.aborted) {
-          setFailure(id);
+          setFailure({ id, reason: failureReason(error) });
           report(id, false);
         }
       }
@@ -98,12 +115,8 @@ export function SlideImage({ id, next, special, playing, onResult }: Props) {
     void load();
     return () => request.abort();
   }, [id, special, next, playing]);
-  if (failure === id)
-    return (
-      <p role="status">
-        No se pudo cargar el recuerdo. Avanza a la siguiente foto.
-      </p>
-    );
+  if (failure?.id === id)
+    return <p role="status">{failure.reason} Avanza a la siguiente foto.</p>;
   return visible ? (
     <>
       {ready !== id && <span role="status">Cargando…</span>}

@@ -1,9 +1,9 @@
-import { Button } from '@photos/ui/Button';
+import { Button, ButtonLink } from '@photos/ui/Button';
 import { Feedback } from '@photos/ui/Feedback';
 import { Icon, type IconName } from '@photos/ui/Icon';
 import { Panel } from '@photos/ui/Panel';
+import { StatusBadge } from '@photos/ui/StatusBadge';
 import type { ReactNode } from 'react';
-import { Link } from 'react-router-dom';
 import {
   api,
   cents,
@@ -16,6 +16,11 @@ import {
 import styles from './Dashboard.module.css';
 import { Amount, FinancialProgress, PrivacyToggle } from './FinancialPrivacy';
 import { type Group, mealSlots } from './RecordForm';
+import {
+  billStatus,
+  billStatusLabels,
+  billStatusTones,
+} from './utils/billStatus';
 
 const dateLabel = new Intl.DateTimeFormat('es', {
   dateStyle: 'medium',
@@ -60,12 +65,17 @@ function DailyCard({
 }) {
   return (
     <Panel className={styles.card}>
-      <h3>
-        <Icon name={icon} />
-        {title}
-      </h3>
+      <header>
+        <h3>
+          <Icon name={icon} />
+          {title}
+        </h3>
+        <ButtonLink to={to} variant="compact">
+          {action}
+          <Icon name="next" />
+        </ButtonLink>
+      </header>
       <div>{children}</div>
-      <Link to={to}>{action}</Link>
     </Panel>
   );
 }
@@ -146,7 +156,20 @@ export function Dashboard({
             Registrar movimiento
           </Button>
           <Button variant="secondary" onClick={() => edit('meals')}>
+            <Icon name="calendar" />
             Planificar comida
+          </Button>
+          <Button variant="secondary" onClick={() => edit('shopping_items')}>
+            <Icon name="check" />
+            Añadir a la compra
+          </Button>
+          <Button variant="subtle" onClick={() => edit('bills')}>
+            <Icon name="document" />
+            Nueva factura
+          </Button>
+          <Button variant="subtle" onClick={() => edit('events')}>
+            <Icon name="clock" />
+            Nuevo evento
           </Button>
         </div>
       </header>
@@ -157,7 +180,7 @@ export function Dashboard({
             title="Menú de hoy"
             icon="calendar"
             to="/?view=meals"
-            action="Ver planificación"
+            action="Menús"
           >
             {mealsToday.length ? (
               <ul className={styles.rows}>
@@ -208,7 +231,7 @@ export function Dashboard({
             title="Compras pendientes"
             icon="check"
             to="/?view=shopping"
-            action="Abrir compras"
+            action="Compras"
           >
             {purchases.length ? (
               <ul className={styles.rows}>
@@ -237,7 +260,7 @@ export function Dashboard({
             title="Próximos pagos"
             icon="document"
             to="/?view=bills"
-            action="Ver facturas"
+            action="Facturas"
           >
             {bills.length ? (
               <ul className={styles.rows}>
@@ -246,7 +269,9 @@ export function Dashboard({
                     <div>
                       <strong>{String(bill.name)}</strong>
                       <small>
-                        {date(bill.due) < moment ? 'Vencida · ' : ''}
+                        <StatusBadge tone={billStatusTones[billStatus(bill)]}>
+                          {billStatusLabels[billStatus(bill)]}
+                        </StatusBadge>{' '}
                         {shortDate(bill.due)}
                       </small>
                     </div>
@@ -272,7 +297,7 @@ export function Dashboard({
             title="Agenda"
             icon="calendar"
             to="/?view=calendar"
-            action="Ver calendario"
+            action="Calendario"
           >
             {events.length ? (
               <ul className={styles.rows}>
@@ -313,7 +338,6 @@ export function Dashboard({
                 }) => entry.country === country && entry.currency === currency;
                 const balance = balances.find(matches);
                 const flow = flows.find(matches);
-                const budget = budgets.find(matches);
                 const income = cents(flow?.income);
                 const expenses = cents(flow?.expenses);
                 return (
@@ -360,20 +384,10 @@ export function Dashboard({
                         </dd>
                       </div>
                     </dl>
-                    <p>
-                      {budget ? (
-                        <>
-                          Presupuesto disponible{' '}
-                          <Amount
-                            value={cents(budget.amount)}
-                            currency={currency}
-                          />
-                        </>
-                      ) : (
-                        'Sin presupuesto configurado'
-                      )}
-                    </p>
-                    <Link to={sectionUrl('accounts')}>Ver cuentas</Link>
+                    <ButtonLink to={sectionUrl('accounts')} variant="compact">
+                      Cuentas
+                      <Icon name="next" />
+                    </ButtonLink>
                   </Panel>
                 );
               })}
@@ -382,6 +396,38 @@ export function Dashboard({
               <p>No hay saldos ni movimientos para estos filtros.</p>
             )}
             <div className={styles.grid}>
+              <DailyCard
+                title="Presupuestos"
+                icon="settings"
+                to={sectionUrl('budgets')}
+                action="Presupuestos"
+              >
+                {budgets.length ? (
+                  <ul className={styles.rows}>
+                    {budgets.map((budget) => (
+                      <li
+                        key={`${budget.country}:${budget.currency}`}
+                        className={styles.between}
+                      >
+                        <small>
+                          Disponible
+                          {budget.country
+                            ? ` · ${countryNames[budget.country as keyof typeof countryNames] ?? budget.country}`
+                            : ''}
+                        </small>
+                        <strong>
+                          <Amount
+                            value={cents(budget.amount)}
+                            currency={budget.currency}
+                          />
+                        </strong>
+                      </li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p>Sin presupuesto configurado para este periodo.</p>
+                )}
+              </DailyCard>
               <DailyCard
                 title="Deudas"
                 icon="clock"

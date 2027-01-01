@@ -1,0 +1,236 @@
+.home-planner {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+}
+.home-planner-bar,
+.home-planner-nav,
+.home-planner-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+.home-planner-bar {
+  justify-content: space-between;
+}
+.home-planner-nav h2 {
+  margin: 0 0 0 var(--space-2);
+  font-size: var(--font-section);
+}
+.home-planner-nav h2::first-letter {
+  text-transform: uppercase;
+}
+.home-segmented {
+  display: inline-flex;
+  margin: 0;
+  padding: 2px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-secondary);
+}
+.home-segmented button {
+  min-height: calc(var(--control-height) - 4px);
+  padding-inline: var(--space-3);
+  border: 0;
+  border-radius: var(--radius-small);
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  cursor: pointer;
+}
+.home-segmented button[aria-pressed='true'] {
+  background: var(--surface);
+  color: var(--text-primary);
+  box-shadow: var(--shadow-card);
+  font-weight: 600;
+}
+.home-planner-date input {
+  min-height: var(--control-height);
+  padding-inline: var(--space-2);
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text-primary);
+  font: inherit;
+}
+.home-day-strip {
+  display: none;
+}
+.home-calendar.home-planner-grid {
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.home-planner-grid.home-planner-grid-week {
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+.home-calendar .home-planner-day {
+  display: grid;
+  align-content: start;
+  gap: var(--space-2);
+  min-width: 0;
+  min-height: 12rem;
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+.home-planner-day[data-today] {
+  border-color: var(--primary);
+  box-shadow: inset 0 3px 0 var(--primary);
+}
+.home-planner-day > header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+.home-planner-day > header span {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-1);
+}
+.home-planner-day > header small {
+  color: var(--text-secondary);
+  text-transform: capitalize;
+}
+.home-planner-day > header strong {
+  font-size: 1.25rem;
+}
+.home-planner-day > header em {
+  padding: 0 var(--space-2);
+  border-radius: 999px;
+  background: var(--primary-subtle);
+  color: var(--on-primary-subtle);
+  font-size: var(--font-small);
+  font-style: normal;
+  font-weight: 600;
+}
+.home-planner-day ul {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.home-planner-day > .home-muted {
+  margin: 0;
+}
+.home-meal {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-1);
+  min-width: 0;
+  border-radius: var(--radius-small);
+  background: var(--surface-secondary);
+}
+.home-meal-open {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: var(--space-2);
+  border: 0;
+  border-radius: var(--radius-small);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.home-meal-open:hover {
+  background: var(--surface-hover);
+}
+.home-meal .home-meal-open span {
+  display: grid;
+  min-width: 0;
+}
+.home-meal .home-meal-open strong {
+  overflow-wrap: anywhere;
+}
+.home-meal .home-meal-open small {
+  color: var(--text-secondary);
+  font-size: var(--font-small);
+}
+.home-meal-thumb {
+  flex: none;
+  width: 3rem;
+  height: 3rem;
+  border-radius: var(--radius-small);
+  object-fit: cover;
+}
+.home-planner-grid.home-planner-grid-day {
+  grid-template-columns: 1fr;
+}
+.home-planner-day .home-planner-slot {
+  display: grid;
+  gap: var(--space-2);
+  padding-block: var(--space-2);
+  border-block-start: 1px solid var(--border);
+}
+.home-planner-day .home-planner-slot h3 {
+  margin: 0;
+  font-size: var(--font-body);
+}
+.home-planner-slot > button,
+.home-planner-day > button {
+  justify-self: start;
+}
+
+@media (max-width: 1020px) {
+  .home-planner-grid.home-planner-grid-week {
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 10rem), 1fr));
+  }
+}
+/* The calendar smoke test expects one visible day up to 700 px and seven above. */
+@media (max-width: 700px) {
+  .home-day-strip {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: var(--space-1);
+  }
+  .home-day-strip button {
+    display: grid;
+    justify-items: center;
+    gap: 2px;
+    min-height: 3.5rem;
+    padding: var(--space-1);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--surface);
+    color: var(--text-primary);
+    font: inherit;
+    cursor: pointer;
+  }
+  .home-day-strip button small {
+    color: var(--text-secondary);
+    text-transform: capitalize;
+  }
+  .home-day-strip button span {
+    color: var(--primary);
+    line-height: 1;
+  }
+  .home-day-strip button[data-today] {
+    border-color: var(--primary);
+  }
+  .home-day-strip button[aria-pressed='true'] {
+    background: var(--primary);
+    color: var(--on-primary);
+  }
+  .home-day-strip button[aria-pressed='true'] small,
+  .home-day-strip button[aria-pressed='true'] span {
+    color: inherit;
+  }
+  /* Phones show the agenda of the selected day; the strip changes day. */
+  .home-planner-grid.home-planner-grid-week {
+    grid-template-columns: 1fr;
+  }
+  .home-calendar .home-planner-day {
+    min-height: 0;
+  }
+  .home-planner-grid-week .home-planner-day:not([data-selected]) {
+    display: none;
+  }
+}

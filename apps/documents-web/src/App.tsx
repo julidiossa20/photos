@@ -6,6 +6,7 @@ import { Link, Route, Routes } from 'react-router-dom';
 import { api, contextEvent, message } from './api';
 import { Library } from './Library';
 import { Viewer } from './Viewer';
+import { OrganizePage } from './components/pages/organize/OrganizePage';
 
 import { DocumentsHeader } from './components/views/DocumentsHeader';
 type Session = { user: UserProfile; family: FamilyStatus };
@@ -112,6 +113,10 @@ export default function App() {
         <Route
           index
           element={<Library admin={family.admin} context={family.contextId} />}
+        />
+        <Route
+          path="organize"
+          element={<OrganizePage admin={family.admin} />}
         />
         <Route path="view/:id" element={<Viewer admin={family.admin} />} />
         <Route

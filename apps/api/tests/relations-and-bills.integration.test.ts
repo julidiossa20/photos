@@ -41,6 +41,7 @@ it.skipIf(!url)(
           'BillSchedules1760000052000',
           'BillIdentity1760000053000',
           'DocumentExpiry1760000054000',
+          'DocumentOrganization1760000055000',
         ]);
         expect(await read()).toEqual(before);
         expect(await db.runMigrations()).toEqual([]);

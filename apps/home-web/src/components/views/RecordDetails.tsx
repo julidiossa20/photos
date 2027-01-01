@@ -1,3 +1,4 @@
+import { StatusBadge } from '@photos/ui/StatusBadge';
 import { useContext } from 'react';
 import {
   cents,
@@ -15,6 +16,11 @@ import {
 } from '../../FinancialPrivacy';
 import { type Group, recordName } from '../../RecordForm';
 
+import {
+  billStatus,
+  billStatusLabels,
+  billStatusTones,
+} from '../../utils/billStatus';
 import { slot, smallDate, text } from '../../utils/homePresentation';
 import { Ingredients } from '../pages/recipes/RecipeIngredients';
 export function Details({
@@ -205,24 +211,16 @@ export function Details({
       account: string | null;
       amount: string;
     } | null;
-    const overdue = smallDate(item.due) < today();
+    const status = billStatus(item);
     const days =
       (Date.parse(smallDate(item.due)) - Date.parse(today())) / 86400000;
     return (
       <div>
         <p>
-          <strong>
-            {item.cancelled
-              ? 'Cancelada'
-              : item.paid
-                ? 'Pagada'
-                : overdue
-                  ? 'Vencida'
-                  : item.received || item.amount
-                    ? 'Pendiente de pago'
-                    : 'Programada'}
-          </strong>{' '}
-          · {smallDate(item.due)}
+          <StatusBadge tone={billStatusTones[status]}>
+            {billStatusLabels[status]}
+          </StatusBadge>{' '}
+          Vence el {smallDate(item.due)}
         </p>
         {Boolean(item.provider) && <p>{String(item.provider)}</p>}
         <p>

@@ -297,6 +297,10 @@ export async function restoreLibrary(
                 updated_at: row.updated_at,
                 archived_at: row.archived_at,
                 trashed_at: row.trashed_at,
+                expires_on: row.expires_on,
+                // Backups created before the inbox existed only contain filed documents.
+                organization: row.organization ?? 'organized',
+                organized_at: row.organized_at,
               },
               'document',
             );

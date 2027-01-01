@@ -32,6 +32,8 @@ La preparaci?n se conserva durante 48 horas desde la ?ltima confirmaci?n de prog
 
 En Android, **Archivos individuales** envía los archivos al pulsar **Subir archivos**. Si aparece **Conservar las cargas pendientes en este dispositivo**, puedes mantener la selección para continuar cuando vuelva la conexión. Los destinos del asistente se usan desde **Carpetas**.
 
+Durante la subida verás el archivo que se está enviando y cuántos están completados, pendientes o con error. Un archivo con error no detiene el resto: al terminar, pulsa **Reintentar pendientes** para enviar solo los que faltan; los completados no se vuelven a subir.
+
 ## Incorporar Google Takeout desde una carpeta
 
 1. Abre **Importaciones → Carpetas** y marca **Google Fotos — Carpeta exportada**. Pulsa **Seleccionar carpeta de Takeout**.

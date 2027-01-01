@@ -20,8 +20,10 @@ export function registerFolders(
   router.get('/folders', async (_req, res) => {
     res.json(
       await db.query(`SELECT id, parent_id AS "parentId", name, description,
-        COALESCE(family_scope.member_role()='administrator' OR family_scope.folder_level(id)='organize',false) AS "canOrganize"
-        FROM family_scope.document_folders ORDER BY lower(name),id`),
+        COALESCE(family_scope.member_role()='administrator' OR family_scope.folder_level(id)='organize',false) AS "canOrganize",
+        (SELECT count(*)::int FROM family_scope.documents item WHERE item.folder_id=folder.id
+          AND item.state='published' AND item.trashed_at IS NULL AND item.archived_at IS NULL) AS "documentCount"
+        FROM family_scope.document_folders folder ORDER BY lower(name),id`),
     );
   });
   const subtree = `WITH RECURSIVE tree AS (

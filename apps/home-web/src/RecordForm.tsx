@@ -6,10 +6,14 @@ import { revealField } from '@photos/ui/formFeedback';
 import { InputField } from '@photos/ui/InputField';
 import { SelectField } from '@photos/ui/SelectField';
 import { type FormEvent, useState } from 'react';
-import { api, type Data, decimal, type Item, message, today } from './client';
+import { flushSync } from 'react-dom';
+import { type Data, decimal, type Item, message, today } from './client';
 import { IngredientEditor } from './components/pages/recipes/IngredientEditor';
 import type { Ingredient } from './components/pages/recipes/ingredients';
-import { ServingsPreview } from './components/pages/recipes/ServingsPreview';
+import {
+  RecipeEditor,
+  type RecipeStep,
+} from './components/pages/recipes/RecipeEditor';
 import { LinkField } from './components/views/ReferenceField';
 import {
   type Field,
@@ -33,6 +37,18 @@ export {
 export function recordName(item: Item) {
   return String(item.name ?? item.title ?? item.description ?? '');
 }
+const billSections: [string, string[]][] = [
+  ['Servicio', ['name', 'provider', 'category_id', 'currency', 'country']],
+  ['Importe', ['amount_type', 'expected_amount']],
+  ['Vencimiento y repetición', ['due', 'recurrence', 'reminder_days']],
+];
+const billReceivedKeys = [
+  'amount',
+  'received',
+  'issued',
+  'period',
+  'document_id',
+];
 export function RecordForm({
   group,
   item,
@@ -64,7 +80,7 @@ export function RecordForm({
   );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [photosOpened, setPhotosOpened] = useState(false);
+  const [recipeStep, setRecipeStep] = useState<RecipeStep>('basics');
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [recipeServings, setRecipeServings] = useState(
     String(item?.servings ?? 4),
@@ -115,7 +131,7 @@ export function RecordForm({
     } catch (failure) {
       const issues = recordFieldErrors(failure, ingredientRows);
       setFieldErrors(Object.fromEntries(issues));
-      if (!issues.some(([name]) => revealField(element, name ?? '')))
+      if (!issues.some(([name]) => reveal(element, name ?? '')))
         setError(message(failure));
     } finally {
       setBusy(false);
@@ -124,13 +140,7 @@ export function RecordForm({
   function renderField(spec: Field) {
     if (group === 'bills') {
       if (spec.key === 'recurrence' && item?.id) return null;
-      if (
-        ['amount', 'received', 'issued', 'period', 'document_id'].includes(
-          spec.key,
-        ) &&
-        !received
-      )
-        return null;
+      if (billReceivedKeys.includes(spec.key) && !received) return null;
     }
 
     const value =
@@ -191,6 +201,19 @@ export function RecordForm({
             setIngredients((items) =>
               items.filter(({ rowId }) => rowId !== id),
             );
+          }}
+          moveIngredient={(id, direction) => {
+            setDirty(true);
+            setIngredients((items) => {
+              const from = items.findIndex(({ rowId }) => rowId === id);
+              const to = from + direction;
+              if (from < 0 || to < 0 || to >= items.length) return items;
+              const moved = [...items];
+              const [row] = moved.splice(from, 1);
+              if (!row) return items;
+              moved.splice(to, 0, row);
+              return moved;
+            });
           }}
         />
       );
@@ -415,8 +438,17 @@ export function RecordForm({
       />
     );
   }
-  const recipeBasics = ['name', 'servings'];
-  const recipeInstructions = ['ingredients', 'steps'];
+  /** Shows the recipe section that holds a field before focusing it. */
+  function reveal(form: HTMLFormElement, name: string) {
+    const control = form.elements.namedItem(name);
+    const section =
+      control instanceof HTMLElement
+        ? control.closest<HTMLElement>('[data-recipe-step]')?.dataset.recipeStep
+        : undefined;
+    if (section && section !== recipeStep)
+      flushSync(() => setRecipeStep(section as RecipeStep));
+    return revealField(form, name);
+  }
   return (
     <form
       className="home-fields"
@@ -449,6 +481,13 @@ export function RecordForm({
           setMonths(Number(event.target.value));
       }}
       onInvalid={(event) => {
+        const first = event.currentTarget.querySelector<HTMLElement>(
+          '[data-recipe-step] :invalid',
+        );
+        const section =
+          first?.closest<HTMLElement>('[data-recipe-step]')?.dataset.recipeStep;
+        if (section && section !== recipeStep)
+          flushSync(() => setRecipeStep(section as RecipeStep));
         if (event.target instanceof HTMLElement)
           for (
             let section = event.target.closest('details');
@@ -467,146 +506,53 @@ export function RecordForm({
               abre la programación.
             </p>
           )}
-          {fields.bills
-            .filter(
-              (spec) =>
-                ![
-                  'amount',
-                  'issued',
-                  'received',
-                  'document_id',
-                  'period',
-                  'notes',
-                ].includes(spec.key),
-            )
-            .map(renderField)}
-          <label className="home-check">
-            <input
-              type="checkbox"
-              checked={received}
-              name="billReceived"
-              onChange={(event) => setReceived(event.target.checked)}
-            />{' '}
-            Ya recibí la factura
-          </label>
-          {received && (
-            <div className="home-fields" key="received-bill">
+          {billSections.map(([title, keys]) => (
+            <fieldset className="home-form-group" key={title}>
+              <legend>{title}</legend>
               {fields.bills
-                .filter((spec) =>
-                  [
-                    'amount',
-                    'issued',
-                    'received',
-                    'period',
-                    'document_id',
-                  ].includes(spec.key),
-                )
+                .filter((spec) => keys.includes(spec.key))
                 .map(renderField)}
-            </div>
-          )}
+            </fieldset>
+          ))}
+          <fieldset className="home-form-group">
+            <legend>Factura recibida</legend>
+            <label className="home-check">
+              <input
+                type="checkbox"
+                checked={received}
+                name="billReceived"
+                onChange={(event) => setReceived(event.target.checked)}
+              />{' '}
+              Ya recibí la factura
+            </label>
+            {received ? (
+              <div className="home-fields" key="received-bill">
+                {fields.bills
+                  .filter((spec) => billReceivedKeys.includes(spec.key))
+                  .map(renderField)}
+              </div>
+            ) : (
+              <p className="home-muted">
+                Márcalo cuando llegue la factura para registrar el importe real
+                y adjuntar el documento.
+              </p>
+            )}
+          </fieldset>
           {fields.bills.filter((spec) => spec.key === 'notes').map(renderField)}
         </>
       ) : group === 'recipes' ? (
-        <>
-          {fields.recipes
-            .filter(({ key }) => recipeBasics.includes(key))
-            .map(renderField)}
-          <p>
-            Nombre y raciones son obligatorios. Puedes completar lo demás
-            después.
-          </p>
-          <details className="home-form-section">
-            <summary>Ingredientes y preparación</summary>
-            <div className="home-fields">
-              <details>
-                <summary>Ejemplo de arroz con huevo</summary>
-                <p>Para 4 raciones, añade una fila por ingrediente.</p>
-                <ul>
-                  <li>Arroz · 320 g · Despensa</li>
-                  <li>Huevos · 4 unidades · Huevos y lácteos</li>
-                  <li>Aceite · 1 cucharada · Despensa</li>
-                </ul>
-                <p>
-                  En Pasos, escribe «Cocina el arroz, fríe los huevos y sirve un
-                  huevo por persona». Al planificar para 2 raciones, Home
-                  calcula 160 g y 2 huevos para la lista de compras.
-                </p>
-              </details>
-              {fields.recipes
-                .filter(({ key }) => key === 'ingredients')
-                .map(renderField)}
-              <ServingsPreview
-                ingredients={ingredients}
-                recipeServings={recipeServings}
-                previewServings={previewServings}
-                setPreviewServings={setPreviewServings}
-              />
-            </div>
-          </details>
-          <details className="home-form-section">
-            <summary>Pasos de preparación</summary>
-            <div className="home-fields">
-              <p>Escribe un paso por línea, en el orden en que lo harás.</p>
-              {fields.recipes
-                .filter(({ key }) => key === 'steps')
-                .map(renderField)}
-            </div>
-          </details>
-          <details className="home-form-section">
-            <summary>Foto de la receta</summary>
-            <div className="home-fields">
-              {item?.has_image === true && item.id && (
-                <>
-                  <img
-                    className="home-recipe-image"
-                    src={api.homeRecipeImageUrl(item.id)}
-                    alt="Foto actual de la receta"
-                  />
-                  <label>
-                    <input type="checkbox" name="remove-recipe-image" /> Quitar
-                    la foto de Home
-                  </label>
-                </>
-              )}
-              <InputField
-                name="recipe-image"
-                error={fieldErrors['recipe-image']}
-                label="Subir una foto a Home"
-                type="file"
-                accept="image/jpeg,image/png,image/webp"
-                help="Elige una foto del plato. Home guarda una copia reducida con la receta y la mantiene separada de Photos."
-              />
-              {applications.includes('photos') && (
-                <details
-                  onToggle={(event) => {
-                    if (event.currentTarget.open) setPhotosOpened(true);
-                  }}
-                >
-                  <summary>Vincular una foto existente de Photos</summary>
-                  {photosOpened &&
-                    fields.recipes
-                      .filter(({ key }) => key === 'picture_id')
-                      .map(renderField)}
-                </details>
-              )}
-            </div>
-          </details>
-          <details className="home-form-section">
-            <summary>Detalles opcionales</summary>
-            <div className="home-fields">
-              {fields.recipes
-                .filter(
-                  ({ key }) =>
-                    ![
-                      ...recipeBasics,
-                      ...recipeInstructions,
-                      'picture_id',
-                    ].includes(key),
-                )
-                .map(renderField)}
-            </div>
-          </details>
-        </>
+        <RecipeEditor
+          step={recipeStep}
+          setStep={setRecipeStep}
+          renderField={renderField}
+          item={item}
+          ingredients={ingredients}
+          recipeServings={recipeServings}
+          previewServings={previewServings}
+          setPreviewServings={setPreviewServings}
+          canLinkPhotos={applications.includes('photos')}
+          imageError={fieldErrors['recipe-image']}
+        />
       ) : (
         fields[group].map(renderField)
       )}

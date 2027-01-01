@@ -21,9 +21,8 @@ export const navigationGroups: readonly [string, readonly string[]][] = [
   ['Organización', ['calendar', 'settings']],
 ];
 export const groups: Record<string, Group[]> = {
-  meals: ['meals'],
+  // Meals and shopping have dedicated views in HomeWorkspace.
   recipes: ['recipes'],
-  shopping: ['shopping_lists', 'shopping_items'],
   money: ['movements', 'categories'],
   accounts: ['accounts', 'transfers'],
   debts: ['debts'],

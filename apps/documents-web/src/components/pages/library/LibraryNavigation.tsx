@@ -5,6 +5,7 @@ import { Link } from 'react-router-dom';
 
 export const navigation = [
   ['library', 'Documentos', 'folder'],
+  ['organize', 'Organizar', 'inbox'],
   ['recent', 'Recientes', 'clock'],
   ['favorites', 'Favoritos', 'favorite'],
   ['expiring', 'Vencimientos', 'clock'],
@@ -58,7 +59,13 @@ export function LibraryNavigation({
           )
           .map(([key, title, icon]) => (
             <Link
-              to={key === 'library' ? '/' : `/?view=${key}`}
+              to={
+                key === 'library'
+                  ? '/'
+                  : key === 'organize'
+                    ? '/organize'
+                    : `/?view=${key}`
+              }
               aria-current={
                 key === view && (key !== 'library' || !current)
                   ? 'page'

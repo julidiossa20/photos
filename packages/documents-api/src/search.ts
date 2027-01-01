@@ -2,7 +2,7 @@ import type { DocumentItem } from '@photos/shared';
 import type { Router } from 'express';
 
 import { filters } from './schemas.js';
-import { fields, catalog } from './catalog.js';
+import { fields, catalog, organizable, queues } from './catalog.js';
 import type { DocumentServices } from './service.js';
 export function registerSearch(
   router: Router,
@@ -31,6 +31,10 @@ export function registerSearch(
       );
     if (input.view === 'expiring')
       conditions.push('item.expires_on IS NOT NULL');
+    if (input.view === 'organize')
+      conditions.push(organizable, queues[input.queue]);
+    if (input.batch)
+      conditions.push(`item.import_batch_id=${bind(input.batch)}`);
     if (input.view === 'favorites')
       conditions.push(
         'EXISTS (SELECT 1 FROM public.document_favorites WHERE document_id=item.id AND user_id=family_scope.actor())',
@@ -70,11 +74,13 @@ export function registerSearch(
     const order =
       input.view === 'expiring'
         ? 'item.expires_on'
-        : {
-            recent: 'item.created_at DESC',
-            name: 'lower(item.name)',
-            size: 'object.size_bytes DESC',
-          }[input.order];
+        : input.view === 'organize'
+          ? 'item.created_at'
+          : {
+              recent: 'item.created_at DESC',
+              name: 'lower(item.name)',
+              size: 'object.size_bytes DESC',
+            }[input.order];
     const rows: DocumentItem[] = await db.query(
       `SELECT ${fields}, ${snippet} AS snippet ${catalog}
        WHERE ${conditions.join(' AND ')} ORDER BY ${order},item.id DESC LIMIT 31 OFFSET ${bind(input.offset)}`,

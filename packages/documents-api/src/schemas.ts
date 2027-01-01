@@ -26,6 +26,10 @@ export const sourcePath = z
       segments.every((segment) => name.safeParse(segment).success)
     );
   });
+export const organization = z.enum(['pending', 'skipped', 'organized']);
+/** Lower-case name without extension nor copy/version suffixes, used to suggest possible versions. */
+export const nameStem = (column: string) =>
+  String.raw`regexp_replace(lower(regexp_replace(${column},'\.[^.]*$','')),'([ _.-]*(\(\d+\)|copia|copy|final|v\d+|versi(o|ó)n ?\d*))+$','','g')`;
 export const filters = z.strictObject({
   q: z.string().trim().max(120).optional(),
   folder: uuid.optional(),
@@ -40,9 +44,22 @@ export const filters = z.strictObject({
       'review',
       'removals',
       'expiring',
+      'organize',
     ])
     .default('library'),
   order: z.enum(['recent', 'name', 'size']).default('recent'),
+  queue: z
+    .enum([
+      'pending',
+      'unclassified',
+      'duplicates',
+      'undated',
+      'untagged',
+      'organized',
+      'skipped',
+    ])
+    .default('pending'),
+  batch: uuid.optional(),
   format: z.string().max(100).optional(),
   tag: z.string().max(80).optional(),
   dateFrom: z.iso.date().optional(),
@@ -70,6 +87,7 @@ export const patch = z.strictObject({
     .max(30)
     .optional(),
   folderId: uuid.optional(),
+  organization: organization.optional(),
   favorite: z.boolean().optional(),
   action: z
     .enum([

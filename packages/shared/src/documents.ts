@@ -4,6 +4,8 @@ export type DocumentFolder = {
   name: string;
   description: string | null;
   canOrganize: boolean;
+  /** Published documents directly inside the folder that the member can see. */
+  documentCount?: number;
 };
 
 export type DocumentItem = {
@@ -31,7 +33,34 @@ export type DocumentItem = {
   canOrganize: boolean;
   snippet: string | null;
   sourcePath: string | null;
+  /** Logical inbox state, independent from publication, archive and trash. */
+  organization?: DocumentOrganization;
+  organizedAt?: string | null;
+  importBatchId?: string | null;
 };
+
+export type DocumentOrganization = 'pending' | 'skipped' | 'organized';
+export type DocumentOrganizeQueue =
+  | 'pending'
+  | 'unclassified'
+  | 'duplicates'
+  | 'undated'
+  | 'untagged'
+  | 'organized'
+  | 'skipped';
+/** Overlapping counters: one document can appear in several queues. */
+export type DocumentOrganizeSummary = {
+  total: number;
+  counts: Record<DocumentOrganizeQueue, number>;
+  batches: {
+    id: string;
+    label: string;
+    createdAt: string;
+    total: number;
+    pending: number;
+  }[];
+};
+export type DocumentDuplicate = DocumentItem & { match: 'exact' | 'name' };
 
 export type DocumentPage = { items: DocumentItem[]; nextOffset: number | null };
 export type DocumentHistory = {

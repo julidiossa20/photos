@@ -19,6 +19,8 @@ En días normales se usan tus permisos y tus favoritos. Una celebración puede c
 
 Cuando Photos reproduce una presentación, prepara la siguiente imagen mientras miras la actual. Si la red tarda, mantén la vista abierta o pulsa **Pausar**. Al volver a la pestaña se actualiza la autorización. Puedes deslizar el dedo hacia la izquierda para avanzar o hacia la derecha para volver. Si has elegido reducir el movimiento, usa **Continuar** para empezar.
 
+Si una foto no se puede mostrar, el aviso indica el motivo: ya no está autorizada para ese recuerdo, ya no está disponible, el servidor no pudo preparar la vista previa, no hay conexión o el formato no se puede mostrar. Avanza a la siguiente foto para continuar.
+
 ## Explorar y encontrar recuerdos
 
 Si recuerdas el nombre de una foto, usa **Buscar**. También puedes encontrarla por su título o descripción.

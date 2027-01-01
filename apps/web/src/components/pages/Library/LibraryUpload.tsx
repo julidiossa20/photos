@@ -53,6 +53,7 @@ function UploadQueue({
   const [keep, setKeep] = useState(false);
   const [queueError, setQueueError] = useState('');
   const [online, setOnline] = useState(navigator.onLine);
+  const [current, setCurrent] = useState('');
   const saved = useRef(new Set<string>());
   const pending = useRef<AbortController | null>(null);
   useEffect(() => () => pending.current?.abort(), []);
@@ -142,6 +143,7 @@ function UploadQueue({
       for (const item of files) {
         if (request.signal.aborted || !navigator.onLine) break;
         if (item.state === 'done') continue;
+        setCurrent(item.file.name);
         try {
           await api.uploadFile(item.file, item.id, request.signal, suggested);
           imported = true;
@@ -176,12 +178,14 @@ function UploadQueue({
       }
     } finally {
       pending.current = null;
+      setCurrent('');
       setUploading(false);
       if (imported) onImported?.();
     }
   }
 
   const done = files.filter((item) => item.state === 'done').length;
+  const failed = files.filter((item) => item.state === 'failed').length;
   return (
     <Panel className={styles.panel}>
       <form className={styles.form} onSubmit={(event) => void upload(event)}>
@@ -297,6 +301,24 @@ function UploadQueue({
               {done} de {files.length} archivos guardados
             </label>
             <progress id="upload-progress" value={done} max={files.length} />
+            <p className={styles.summary} aria-live="polite">
+              {uploading && current && (
+                <span>
+                  Subiendo <strong>{current}</strong>
+                </span>
+              )}
+              <span>
+                {done} completados · {files.length - done - failed} pendientes
+                {failed > 0 && ` · ${failed} con error`}
+              </span>
+            </p>
+            {!uploading && failed > 0 && (
+              <p>
+                Los archivos completados se conservan. Pulsa{' '}
+                <strong>Reintentar pendientes</strong> para continuar solo con
+                los que faltan.
+              </p>
+            )}
             {files.some((item) => item.error) && (
               <Feedback error>
                 <ul className={styles.errors}>

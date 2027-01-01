@@ -32,6 +32,10 @@ export function registerUpload(
         folder: uuid,
         sourcePath: sourcePath.optional(),
         preserveFolders: z.enum(['1']).optional(),
+        // Inbox is the default: the document keeps its folder but waits to be organized.
+        mode: z.enum(['inbox', 'folder']).default('inbox'),
+        batch: uuid.optional(),
+        batchLabel: name.optional(),
       }),
       req.query,
     );
@@ -89,6 +93,22 @@ export function registerUpload(
                 );
               return { id: existing.id, pending: !administrator() };
             }
+            if (input.batch) {
+              await manager.query(
+                'INSERT INTO public.document_import_batches(id,owner_id,created_by,label) VALUES($1,$2,$3,$4) ON CONFLICT(id) DO NOTHING',
+                [input.batch, owner, actor, input.batchLabel ?? ''],
+              );
+              const [batch] = await manager.query(
+                'SELECT 1 FROM public.document_import_batches WHERE id=$1 AND owner_id=$2 AND created_by=$3',
+                [input.batch, owner, actor],
+              );
+              if (!batch)
+                throw error(
+                  409,
+                  'DOCUMENT_UPLOAD_CONFLICT',
+                  'Inicia una importación nueva.',
+                );
+            }
             if (
               input.preserveFolders &&
               input.sourcePath &&
@@ -132,8 +152,10 @@ export function registerUpload(
             const id = randomUUID();
             const pending = !administrator();
             await manager.query(
-              `INSERT INTO public.documents(id,owner_id,sha256,folder_id,submitted_by,upload_id,original_name,name,source_path,state,mime)
-             VALUES($1,$2,$3,$4,$5,$6,$7,$7,$8,$9,$10)`,
+              `INSERT INTO public.documents(id,owner_id,sha256,folder_id,submitted_by,upload_id,original_name,name,source_path,state,mime,
+               organization,organized_at,organized_by,import_batch_id)
+             VALUES($1,$2,$3,$4,$5,$6,$7,$7,$8,$9,$10,$11,
+               CASE WHEN $11='organized' THEN now() END,CASE WHEN $11='organized' THEN $5::uuid END,$12)`,
               [
                 id,
                 owner,
@@ -145,6 +167,8 @@ export function registerUpload(
                 input.sourcePath ?? null,
                 pending ? 'pending' : 'published',
                 file.mime,
+                input.mode === 'folder' ? 'organized' : 'pending',
+                input.batch ?? null,
               ],
             );
             await manager.query(

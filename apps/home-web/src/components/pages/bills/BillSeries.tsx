@@ -7,6 +7,7 @@ import {
 import { Button } from '@photos/ui/Button';
 import { Dialog } from '@photos/ui/Dialog';
 import { Feedback } from '@photos/ui/Feedback';
+import { StatusBadge } from '@photos/ui/StatusBadge';
 import { type FormEvent, useContext, useEffect, useState } from 'react';
 import {
   api,
@@ -20,6 +21,11 @@ import {
 } from '../../../client';
 import { Amount, FinancialPrivacy } from '../../../FinancialPrivacy';
 import { recordName } from '../../../RecordForm';
+import {
+  billStatus,
+  billStatusLabels,
+  billStatusTones,
+} from '../../../utils/billStatus';
 import './bills.css';
 
 type Plan = {
@@ -68,14 +74,6 @@ function monthName(month: string) {
     year: 'numeric',
     timeZone: 'UTC',
   });
-}
-
-function billState(entry: Entry) {
-  if (entry.cancelled) return 'Cancelada';
-  if (entry.paid) return 'Pagada';
-  if (entry.due < today()) return 'Vencida';
-  if (entry.received || entry.amount) return 'Pendiente de pago';
-  return 'Programada';
 }
 
 export function BillSeries({
@@ -367,7 +365,9 @@ export function BillSeries({
                   <strong>
                     {row.period || 'Sin periodo facturado'} · {row.due}
                   </strong>
-                  <span>{billState(row)}</span>
+                  <StatusBadge tone={billStatusTones[billStatus(row)]}>
+                    {billStatusLabels[billStatus(row)]}
+                  </StatusBadge>
                   {row.amount && (
                     <Amount
                       value={BigInt(row.amount)}
@@ -576,8 +576,8 @@ export function BillSeries({
                           defaultValue={plan.reminder ?? ''}
                         />
                         <small>
-                          Opcional. El aviso se muestra al consultar Home; no
-                          se envían notificaciones.
+                          Opcional. El aviso se muestra al consultar Home; no se
+                          envían notificaciones.
                         </small>
                       </label>
                       <label>

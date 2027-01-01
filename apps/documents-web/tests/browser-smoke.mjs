@@ -448,16 +448,11 @@ try {
     .getByText('Indica para cuántas personas', { exact: false })
     .waitFor();
   await recipeDialog
-    .getByText('Ingredientes y preparación', { exact: true })
+    .getByRole('button', { name: 'Ingredientes', exact: true })
     .click();
-  const example = recipeDialog.getByText('Ejemplo de arroz con huevo', {
-    exact: true,
-  });
-  await example.click();
   await recipeDialog
     .getByText('Arroz · 320 g · Despensa', { exact: true })
     .waitFor();
-  await example.click();
   await recipeDialog
     .getByRole('button', { name: 'Añadir ingrediente' })
     .click();
