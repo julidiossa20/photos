@@ -1,32 +1,10 @@
 @import '@photos/ui/theme.css';
 
-:root,
-:root[data-theme='light'] {
-  --background: #f7f9f5;
-  --surface: #fff;
-  --primary: #246b53;
-  --primary-subtle: #e3efe7;
-  --text-primary: #16261d;
-  --text-secondary: #57695f;
-  --border: #dfe7e1;
-  --surface-secondary: #eef3ed;
-  --surface-hover: #edf4ef;
-  --on-primary-subtle: #174632;
+/* Colors come from the shared palette in @photos/ui/theme.css. */
+:root {
   --photo-control: 38px;
   --photo-padding: clamp(12px, 1.6vw, 28px);
   --photo-gap: clamp(4px, 0.45vw, 8px);
-}
-:root[data-theme='dark'] {
-  --background: #111b17;
-  --surface: #1b2923;
-  --primary: #95d6b8;
-  --primary-subtle: #284437;
-  --text-primary: #e8f0ec;
-  --text-secondary: #a2b5aa;
-  --border: #30453a;
-  --surface-secondary: #20312a;
-  --surface-hover: #243a31;
-  --on-primary-subtle: #c2f2da;
 }
 :where(main) :where(h1, h2, h3) {
   text-wrap: balance;

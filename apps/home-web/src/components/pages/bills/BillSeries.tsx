@@ -330,6 +330,10 @@ export function BillSeries({
                           name="reminder"
                           defaultValue={plan.reminder ?? ''}
                         />
+                        <small>
+                          Opcional. El aviso se muestra al consultar Home; no
+                          se envían notificaciones.
+                        </small>
                       </label>
                       <label>
                         Notas del servicio

@@ -39,6 +39,7 @@ export const filters = z.strictObject({
       'contributions',
       'review',
       'removals',
+      'expiring',
     ])
     .default('library'),
   order: z.enum(['recent', 'name', 'size']).default('recent'),
@@ -56,6 +57,7 @@ export const patch = z.strictObject({
   name: name.optional(),
   description: description.optional(),
   documentDate: z.iso.date().nullable().optional(),
+  expiresOn: z.iso.date().nullable().optional(),
   tags: z
     .array(
       z

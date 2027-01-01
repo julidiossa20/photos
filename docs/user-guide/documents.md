@@ -22,6 +22,16 @@ Pulsa **Carpeta** desde Documentos para crear una carpeta principal, o desde una
 
 Pulsa **Añadir a Favoritos** para volver a encontrar un documento desde **Favoritos**. Usa **Archivo** para guardar documentos fuera de la vista principal. El administrador puede mover documentos a **Papelera** y restaurarlos. Los miembros pueden solicitar la retirada de un documento que ven.
 
+## Controlar vencimientos
+
+Para pasaportes, seguros, permisos de residencia o certificados:
+
+1. Abre el documento y elige **Editar datos y destino**.
+2. Rellena **Fecha de vencimiento (opcional)** y guarda.
+3. Consulta **Vencimientos** en el menú lateral. Los documentos aparecen ordenados del que vence antes al que vence después.
+
+Cada documento muestra una etiqueta: **Vigente**, **Próximo vencimiento** cuando faltan 60 días o menos, o **Vencido** cuando la fecha ya pasó. Para quitar el seguimiento, borra la fecha y guarda. Los documentos archivados o en Papelera no aparecen en Vencimientos.
+
 ## Leer y descargar
 
 1. Abre un PDF de ejemplo. Avanza con los botones del visor o con las flechas izquierda y derecha cuando la vista tenga el foco.

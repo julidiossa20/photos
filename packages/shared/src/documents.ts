@@ -16,6 +16,8 @@ export type DocumentItem = {
   mime: string;
   size: number;
   documentDate: string | null;
+  /** Optional expiry (passports, IDs, permits, insurance, certificates). */
+  expiresOn?: string | null;
   createdAt: string;
   updatedAt: string;
   state: 'published' | 'pending' | 'rejected';

@@ -214,7 +214,7 @@ it.skipIf(!url)(
         .post(`${home}/bills/${bill}/reverse`)
         .set(headers)
         .send({ keepNext: false })
-        .expect(200, { next: 'withdrawn' });
+        .expect(200, { next: 'kept' });
       await pay().expect(204);
       expect(
         await db.query(

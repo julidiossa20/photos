@@ -3,6 +3,7 @@ import { Icon } from '@photos/ui/Icon';
 import { Link } from 'react-router-dom';
 import { api } from '../../../api';
 import { format, sizeLabel } from '../../../documentLabels';
+import { ExpiryBadge, expiryDate } from './ExpiryBadge';
 
 import type { DocumentItem } from '@photos/shared';
 
@@ -63,7 +64,11 @@ export function DocumentCard({
           <strong>{item.name}</strong>
           <small>
             {format(item)} · {sizeLabel(item.size)}
+            {item.expiresOn && ` · vence ${expiryDate(item.expiresOn)}`}
           </small>
+          {item.expiresOn && !item.trashed && (
+            <ExpiryBadge date={item.expiresOn} />
+          )}
           {item.snippet && (
             <span className="documents-snippet">{item.snippet}</span>
           )}

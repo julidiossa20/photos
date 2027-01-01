@@ -281,8 +281,18 @@ export function createHomeServices({ db, scope, error }: Options) {
         group === 'bills' &&
         current?.previous_due !== change.due &&
         change.due
-      )
+      ) {
         change.repeat_day = Number(String(change.due).slice(-2));
+        const [taken] = await manager.query(
+          `SELECT 1 FROM home.bills other JOIN home.bills item ON item.owner_id=other.owner_id AND item.id=$2
+          WHERE other.owner_id=$1 AND other.series_id=item.series_id AND other.id<>item.id AND other.due=$3 AND other.deleted_at IS NULL`,
+          [owner, id, change.due],
+        );
+        if (taken)
+          throw conflict(
+            'Otro vencimiento de esta programación ya tiene esa fecha. Elige un día distinto.',
+          );
+      }
       if (current?.locked)
         throw conflict(
           'Este registro corresponde a un pago. Corrígelo desde el registro original.',

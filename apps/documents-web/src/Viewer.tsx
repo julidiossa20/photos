@@ -18,6 +18,10 @@ import { DocumentActions } from './components/pages/viewer/DocumentActions';
 import { DocumentPreview } from './components/pages/viewer/DocumentPreview';
 import { format, sizeLabel } from './documentLabels';
 import { RelatedDocuments } from './RelatedDocuments';
+import {
+  ExpiryBadge,
+  expiryDate,
+} from './components/pages/library/ExpiryBadge';
 
 const events: Record<string, string> = {
   link_add: 'Relación añadida',
@@ -172,6 +176,9 @@ function DocumentView({ id, admin }: { id: string; admin: boolean }) {
       ...(form.get('documentDate') !== (item?.documentDate ?? '')
         ? { documentDate: form.get('documentDate') || null }
         : {}),
+      ...(form.get('expiresOn') !== (item?.expiresOn ?? '')
+        ? { expiresOn: form.get('expiresOn') || null }
+        : {}),
       ...(form.get('tags') !== item?.tags.join(', ')
         ? {
             tags: String(form.get('tags') ?? '')
@@ -298,6 +305,15 @@ function DocumentView({ id, admin }: { id: string; admin: boolean }) {
                 <dd>{item.documentDate}</dd>
               </>
             )}
+            {item.expiresOn && (
+              <>
+                <dt>Vencimiento</dt>
+                <dd>
+                  {expiryDate(item.expiresOn)}{' '}
+                  <ExpiryBadge date={item.expiresOn} />
+                </dd>
+              </>
+            )}
             {item.sourcePath && (
               <>
                 <dt>Procedencia</dt>
@@ -394,6 +410,14 @@ function DocumentView({ id, admin }: { id: string; admin: boolean }) {
                 error={fieldErrors.documentDate}
                 help="Usa la fecha que figura en el documento, por ejemplo, la de emisión de una factura. Puedes dejarla vacía si no la conoces."
                 defaultValue={item.documentDate ?? ''}
+              />
+              <InputField
+                name="expiresOn"
+                type="date"
+                label="Fecha de vencimiento (opcional)"
+                error={fieldErrors.expiresOn}
+                help="Para pasaportes, seguros, permisos o certificados. El documento aparecerá en Vencimientos y se marcará 60 días antes."
+                defaultValue={item.expiresOn ?? ''}
               />
               <label>
                 Carpeta{' '}

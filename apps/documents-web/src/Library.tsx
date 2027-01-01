@@ -25,6 +25,8 @@ const emptyDescriptions: Record<string, string> = {
   library: 'Sube un documento o abre otra carpeta para seguir explorando.',
   recent: 'Aquí aparecerán los documentos subidos recientemente.',
   favorites: 'Marca un documento con el corazón para encontrarlo aquí.',
+  expiring:
+    'Indica la fecha de vencimiento al editar un pasaporte, un seguro o un permiso y lo verás aquí ordenado por fecha.',
   archive:
     'Los documentos archivados aparecerán aquí. Puedes desarchivarlos cuando los necesites.',
   trash:
@@ -349,7 +351,7 @@ export function Library({
               <Button variant="secondary" onClick={() => setBatch('move')}>
                 Mover
               </Button>
-              {['library', 'recent', 'favorites', 'archive'].includes(view) && (
+              {['library', 'recent', 'favorites', 'expiring', 'archive'].includes(view) && (
                 <Button
                   variant="secondary"
                   onClick={() =>

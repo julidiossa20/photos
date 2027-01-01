@@ -39,6 +39,8 @@ it.skipIf(!url)(
         expect((await db.runMigrations()).map((step) => step.name)).toEqual([
           'RelationsAndBills1760000051000',
           'BillSchedules1760000052000',
+          'BillIdentity1760000053000',
+          'DocumentExpiry1760000054000',
         ]);
         expect(await read()).toEqual(before);
         expect(await db.runMigrations()).toEqual([]);

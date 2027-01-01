@@ -1,6 +1,7 @@
 export const fields = `item.id, item.folder_id AS "folderId", item.name, item.original_name AS "originalName",
   item.description, item.tags, item.mime, object.size_bytes::integer AS size,
-  item.document_date::text AS "documentDate", item.created_at AS "createdAt", item.updated_at AS "updatedAt",
+  item.document_date::text AS "documentDate", item.expires_on::text AS "expiresOn",
+  item.created_at AS "createdAt", item.updated_at AS "updatedAt",
   item.state, job.status AS processing, job.page_count AS "pageCount",
   job.text_status AS "textStatus", job.total_pages AS "totalPages",
   item.archived_at IS NOT NULL AS archived, item.trashed_at IS NOT NULL AS trashed,

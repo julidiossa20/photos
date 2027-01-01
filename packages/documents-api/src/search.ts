@@ -29,6 +29,8 @@ export function registerSearch(
           ? 'item.archived_at IS NOT NULL'
           : 'item.archived_at IS NULL',
       );
+    if (input.view === 'expiring')
+      conditions.push('item.expires_on IS NOT NULL');
     if (input.view === 'favorites')
       conditions.push(
         'EXISTS (SELECT 1 FROM public.document_favorites WHERE document_id=item.id AND user_id=family_scope.actor())',
@@ -65,11 +67,14 @@ export function registerSearch(
       snippet = `CASE WHEN item.state='published' AND ${match}
         THEN ts_headline('simple',job.content,${words},'MaxFragments=1,MinWords=4,MaxWords=14,StartSel=[,StopSel=]') END`;
     }
-    const order = {
-      recent: 'item.created_at DESC',
-      name: 'lower(item.name)',
-      size: 'object.size_bytes DESC',
-    }[input.order];
+    const order =
+      input.view === 'expiring'
+        ? 'item.expires_on'
+        : {
+            recent: 'item.created_at DESC',
+            name: 'lower(item.name)',
+            size: 'object.size_bytes DESC',
+          }[input.order];
     const rows: DocumentItem[] = await db.query(
       `SELECT ${fields}, ${snippet} AS snippet ${catalog}
        WHERE ${conditions.join(' AND ')} ORDER BY ${order},item.id DESC LIMIT 31 OFFSET ${bind(input.offset)}`,

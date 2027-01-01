@@ -354,6 +354,27 @@
   overflow: hidden;
   font-size: 0.9rem;
 }
+.documents-expiry {
+  justify-self: start;
+  display: inline-block;
+  padding: 0.15rem 0.6rem;
+  border-radius: 999px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.documents-expiry.valid {
+  background: var(--success-subtle);
+  color: var(--success);
+}
+.documents-expiry.soon {
+  background: var(--warning-subtle);
+  color: var(--warning);
+}
+.documents-expiry.expired {
+  background: var(--danger-subtle);
+  color: var(--danger);
+}
 .documents-item-actions {
   display: flex;
   justify-content: end;

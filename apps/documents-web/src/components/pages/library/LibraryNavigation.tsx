@@ -7,6 +7,7 @@ export const navigation = [
   ['library', 'Documentos', 'folder'],
   ['recent', 'Recientes', 'clock'],
   ['favorites', 'Favoritos', 'favorite'],
+  ['expiring', 'Vencimientos', 'clock'],
   ['archive', 'Archivo', 'archive'],
   ['trash', 'Papelera', 'trash'],
   ['contributions', 'Mis aportaciones', 'upload'],

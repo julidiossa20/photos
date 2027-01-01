@@ -91,7 +91,7 @@ Si corriges un pago, el historial conserva el registro anterior y muestra el pag
 
 **Resultado.** Aparece un gasto por el importe pagado y un vencimiento para el mes siguiente. Repetir el registro del mismo pago muestra un aviso y conserva un solo gasto.
 
-Si te equivocaste, pulsa **Corregir pago**: la factura vuelve a estar pendiente, el gasto asociado se anula y el historial conserva ambas marcas. Cuando la factura recurrente siguiente ya se utilizó, la confirmación te deja conservarla expresamente; de lo contrario, el vencimiento generado se retira para que no quede duplicado.
+Si te equivocaste, pulsa **Corregir pago**: la factura vuelve a estar pendiente, el gasto asociado se anula (o se desvincula, si elegiste un gasto que ya existía) y el historial conserva ambas marcas. Los vencimientos siguientes de una factura programada no cambian: dependen de la programación, no de los pagos anteriores.
 
 Puedes vincular un documento existente, como el PDF de la factura, y abrirlo desde la tarjeta con **Abrir documento**. Las demás personas solo pueden abrirlo si tienen acceso a Documents y a su carpeta. Home registra pagos que ya hiciste por otros medios.
 

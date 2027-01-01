@@ -184,24 +184,17 @@ export function registerBills(
         'UPDATE home.bills SET paid=$3,external_payment=$4,customized=true WHERE owner_id=$1 AND id=$2',
         [owner, id, payment.day, Boolean(payment.movement_id)],
       );
-      if (bill.recurrence) {
-        await manager.query(
-          `UPDATE home.bills SET deleted_at=NULL WHERE owner_id=$1 AND generated_from=$2 AND paid IS NULL AND NOT customized AND NOT cancelled AND deleted_at IS NOT NULL AND EXISTS (SELECT 1 FROM home.bills root WHERE root.id=$3 AND root.owner_id=$1 AND root.schedule->>'state'='active' AND (root.schedule->>'anchor')::date<=bills.due)`,
-          [owner, id, bill.series_id],
-        );
-        await expandBills(manager, owner, bill.series_id);
-      }
+      if (bill.recurrence) await expandBills(manager, owner, bill.series_id);
       await log(manager, 'bills', id, 'paid');
     });
     res.sendStatus(204);
   });
 
+  // Reversing a payment only affects that bill. Scheduled occurrences are
+  // generated from the series, so following due dates are always kept.
   router.post('/bills/:id/reverse', async (req, res) => {
     const id = parse(uuid, req.params.id);
-    const { keepNext } = parse(
-      z.strictObject({ keepNext: z.boolean() }),
-      req.body,
-    );
+    parse(z.strictObject({ keepNext: z.boolean().optional() }), req.body);
     const result = await db.transaction(async (manager) => {
       const { owner } = scope();
       await manager.query(
@@ -214,16 +207,10 @@ export function registerBills(
       );
       if (!bill) throw missing();
       if (!bill.paid) return { next: 'unchanged' };
-      const successors: { id: string; used: boolean }[] = await manager.query(
-        `SELECT next.id,(next.paid IS NOT NULL OR next.customized OR next.cancelled OR EXISTS(
-        SELECT 1 FROM home.activity WHERE owner_id=$1 AND entity='bills' AND resource_id=next.id AND operation NOT IN ('paid_reversed','recurrence_withdrawn')
-      )) AS used FROM home.bills next WHERE next.owner_id=$1 AND next.generated_from=$2 AND next.deleted_at IS NULL FOR UPDATE`,
+      const [successor] = await manager.query(
+        'SELECT 1 FROM home.bills WHERE owner_id=$1 AND generated_from=$2 AND deleted_at IS NULL LIMIT 1',
         [owner, id],
       );
-      if (successors.some((next) => next.used) && !keepNext)
-        throw conflict(
-          'La siguiente factura ya fue utilizada. Confirma la reversión conservando ese vencimiento.',
-        );
       const [movement] = await manager.query(
         `WITH changed AS (UPDATE home.movements SET ${bill.external_payment ? 'bill_id=NULL' : 'deleted_at=now()'}
         WHERE owner_id=$1 AND bill_id=$2 AND deleted_at IS NULL RETURNING id) SELECT id FROM changed`,
@@ -243,22 +230,8 @@ export function registerBills(
         'UPDATE home.bills SET paid=NULL,external_payment=false WHERE owner_id=$1 AND id=$2',
         [owner, id],
       );
-      if (!keepNext)
-        for (const next of successors) {
-          await manager.query(
-            'UPDATE home.bills SET deleted_at=now() WHERE owner_id=$1 AND id=$2',
-            [owner, next.id],
-          );
-          await log(manager, 'bills', next.id, 'recurrence_withdrawn');
-        }
       await log(manager, 'bills', id, 'paid_reversed');
-      return {
-        next: successors.length
-          ? keepNext
-            ? 'kept'
-            : 'withdrawn'
-          : 'unchanged',
-      };
+      return { next: successor ? 'kept' : 'unchanged' };
     });
     res.json(result);
   });

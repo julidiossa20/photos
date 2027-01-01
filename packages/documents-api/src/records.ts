@@ -84,6 +84,7 @@ export function registerRecords(
       input.name !== undefined ||
       input.description !== undefined ||
       input.documentDate !== undefined ||
+      input.expiresOn !== undefined ||
       input.tags !== undefined ||
       input.folderId !== undefined;
     if (!action && !editing) return;
@@ -122,7 +123,8 @@ export function registerRecords(
     await manager.query(
       `UPDATE public.documents SET name=$2,description=$3,document_date=$4,tags=$5,folder_id=$6,state=$7,
         archived_at=CASE WHEN $8='archive' THEN now() WHEN $8='unarchive' THEN NULL ELSE archived_at END,
-        trashed_at=CASE WHEN $8='trash' THEN now() WHEN $8='restore' THEN NULL ELSE trashed_at END,updated_at=now()
+        trashed_at=CASE WHEN $8='trash' THEN now() WHEN $8='restore' THEN NULL ELSE trashed_at END,
+        expires_on=$10,updated_at=now()
         WHERE id=$1 AND owner_id=$9`,
       [
         id,
@@ -140,6 +142,9 @@ export function registerRecords(
             : item.state,
         action ?? null,
         scope().owner,
+        input.expiresOn === undefined
+          ? (item.expiresOn ?? null)
+          : input.expiresOn,
       ],
     );
     await record(manager, id, action ?? (input.folderId ? 'moved' : 'edited'));

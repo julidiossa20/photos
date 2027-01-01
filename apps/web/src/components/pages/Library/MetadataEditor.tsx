@@ -176,6 +176,16 @@ export function MetadataEditor({
     }
     const title = data.get('title');
     const description = data.get('description');
+    for (const [name, current, value] of [
+      ['title', item?.title, title],
+      ['description', item?.description, description],
+    ] as const)
+      if (
+        item &&
+        data.get(`${name}Mode`) === 'set' &&
+        String(value ?? '').trim() === (current ?? '').trim()
+      )
+        data.set(`${name}Mode`, 'keep');
     const date = { precision, value: data.get('date') };
     const parsedDate = partialCaptureSchema.safeParse(date);
     set('title', title, String(title));
