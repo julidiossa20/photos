@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Documents permite adjuntar anexos a un documento (justificantes, traducciones, apostillas, pruebas…), ordenarlos, desvincularlos sin perder el archivo y descargarlos junto al principal en un ZIP. Home muestra los anexos autorizados de la factura vinculada sin marcarla como pagada.
+- La biblioteca de Documents se recorre por años, meses y documentos con carga continua, índice temporal, **Ir a fecha** en móvil y retorno a la misma posición al cerrar el visor. Incorpora filtros con etiquetas, vista de lista ordenable, densidad, accesos rápidos a carpetas, búsqueda por alcance y etiquetado por lotes que conserva las etiquetas existentes.
+
 - Photos instala el esquema en una sola migración y verifica los permisos de la cola de similitud. El historial anterior requiere revisar el origen de la base antes de aplicar cambios.
 
 - Photos incorpora una cinta opcional de miniaturas por perfil, controles de pantalla completa que se ocultan tras unos segundos de inactividad y reproducción automática configurable. En móvil, abre el avatar para cambiar de aplicación o de modo de administración.

@@ -26,6 +26,7 @@ import {
   billStatusLabels,
   billStatusTones,
 } from '../../../utils/billStatus';
+import { LinkedDocument } from '../../views/LinkedDocument';
 import './bills.css';
 
 type Plan = {
@@ -393,9 +394,7 @@ export function BillSeries({
                     </span>
                   )}
                   {row.document_id && (
-                    <a href={`/documents/view/${row.document_id}`}>
-                      Abrir documento
-                    </a>
+                    <LinkedDocument id={row.document_id} eager />
                   )}
                   {row.notes && <span>{row.notes}</span>}
                   {!row.cancelled && !row.paid && (

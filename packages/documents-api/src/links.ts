@@ -52,6 +52,12 @@ export function registerLinks(
         const item = await document(manager, key);
         if (item.trashed || item.state !== 'published') throw missing();
         if (!item.canOrganize) throw denied();
+        if (input.action === 'add' && item.annexOf)
+          throw error(
+            422,
+            'INVALID_LINK',
+            'Los anexos se consultan desde su documento principal.',
+          );
       }
       const statement =
         input.action === 'add'

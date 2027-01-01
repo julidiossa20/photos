@@ -1,11 +1,11 @@
 import type { MigrationInterface, QueryRunner } from 'typeorm';
 
-const columns = `id, owner_id, sha256, folder_id, application, submitted_by, upload_id,
+export const columns = `id, owner_id, sha256, folder_id, application, submitted_by, upload_id,
     original_name, mime, source_path, name, description, document_date, tags, state,
     created_at, updated_at, archived_at, trashed_at, expires_on`;
 
 // Same visibility rule as the baseline view; only the selected columns change.
-const visibility = `FROM public.documents item
+export const visibility = `FROM public.documents item
   WHERE ((owner_id = family_scope.owner()) AND (NOT (EXISTS ( SELECT 1
            FROM public.document_folder_retirements retired
           WHERE (retired.folder_id = item.folder_id)))) AND ((( SELECT family_scope.member_role() AS member_role) = 'administrator'::text) OR ((( SELECT family_scope.member_role() AS member_role) IS NOT NULL) AND (((state = 'published'::text) AND (trashed_at IS NULL) AND family_scope.folder_visible(folder_id) AND (NOT (EXISTS ( SELECT 1

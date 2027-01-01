@@ -37,6 +37,50 @@ export type DocumentItem = {
   organization?: DocumentOrganization;
   organizedAt?: string | null;
   importBatchId?: string | null;
+  /** Main document when this item is an annex; annexes never nest. */
+  annexOf?: string | null;
+  annexKind?: DocumentAnnexKind | null;
+  /** Custom name for the `other` kind. */
+  annexLabel?: string | null;
+  annexPosition?: number | null;
+  /** Name of the main document, only when the member can see it. */
+  parentName?: string | null;
+  /** Published annexes the member can see. */
+  annexCount?: number;
+};
+
+export const annexKinds = {
+  payment_receipt: 'Justificante de pago',
+  bank_proof: 'Comprobante bancario',
+  certificate: 'Certificado',
+  apostille: 'Apostilla',
+  translation: 'Traducción',
+  contract_annex: 'Anexo contractual',
+  claim: 'Reclamación',
+  evidence: 'Evidencia',
+  other: 'Otro',
+} as const;
+export type DocumentAnnexKind = keyof typeof annexKinds;
+export const annexKindLabel = (
+  item: Pick<DocumentItem, 'annexKind' | 'annexLabel'>,
+) =>
+  item.annexKind === 'other' && item.annexLabel
+    ? item.annexLabel
+    : item.annexKind
+      ? annexKinds[item.annexKind]
+      : '';
+
+/** Chronological criterion used to group and order documents. */
+export type DocumentDateCriterion = 'document' | 'added' | 'expiry';
+export const dateCriterionLabels: Record<DocumentDateCriterion, string> = {
+  document: 'Fecha documental',
+  added: 'Fecha de incorporación',
+  expiry: 'Fecha de vencimiento',
+};
+/** Periods are `YYYY-MM`; `none` groups documents without the selected date. */
+export type DocumentPeriods = {
+  months: { period: string; count: number }[];
+  undated: number;
 };
 
 export type DocumentOrganization = 'pending' | 'skipped' | 'organized';
@@ -62,7 +106,12 @@ export type DocumentOrganizeSummary = {
 };
 export type DocumentDuplicate = DocumentItem & { match: 'exact' | 'name' };
 
-export type DocumentPage = { items: DocumentItem[]; nextOffset: number | null };
+export type DocumentPage = {
+  items: (DocumentItem & { period?: string })[];
+  nextOffset: number | null;
+  /** Opaque keyset cursor for the chronological order. */
+  nextCursor?: string | null;
+};
 export type DocumentHistory = {
   action: string;
   actor: string | null;

@@ -1,4 +1,5 @@
 import {
+  annexKinds,
   billMonths,
   homeCountries,
   mediaMetadataSchema,
@@ -174,6 +175,11 @@ export const portableRow = z.discriminatedUnion('kind', [
     expires_on: day.optional(),
     organization: z.enum(['pending', 'skipped', 'organized']).optional(),
     organized_at: date.nullable().optional(),
+    // Backups created before annexes existed omit these columns.
+    annex_of: uuid.nullable().optional(),
+    annex_kind: z.enum(Object.keys(annexKinds)).nullable().optional(),
+    annex_label: z.string().max(120).nullable().optional(),
+    annex_position: z.number().int().min(0).nullable().optional(),
     ...stamps,
   }),
   z.object({

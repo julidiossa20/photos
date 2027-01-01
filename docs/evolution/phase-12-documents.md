@@ -1,4 +1,4 @@
-﻿# Fase 12 · Documents
+# Fase 12 · Documents
 
 ## Estado
 
@@ -30,6 +30,13 @@ La migración `1760000031000` separa los árboles mediante `album_folders.applic
 | `POST /upload`                                                   | Cuerpo binario con destino y recorrido opcional. El identificador de carga permite repetir el mismo archivo.              |
 | `GET /{id}`, `PATCH /{id}`, `PATCH /batch`                       | Ficha, edición y acciones individuales o atómicas sobre una selección.                                                    |
 | `GET /{id}/history`, `GET /{id}/original`, `GET /{id}/pages/{n}` | Historial, descarga y página autorizada con caché privada desactivada.                                                    |
+| `GET /periods`                                                   | Recuento mensual del criterio cronológico con los mismos filtros que la lista.                                            |
+| `GET /{id}/annexes`, `PUT /{id}/annexes/order`                   | Anexos autorizados de un documento principal y cambio de su orden.                                                        |
+| `PATCH /{id}/annexes/{annex}`                                    | Tipo y etiqueta de un anexo.                                                                                              |
+| `POST /{id}/annexes/{annex}/detach`                              | Desvinculación a la bandeja de entrada o conversión en documento independiente.                                           |
+| `GET /{id}/bundle.zip`                                           | Documento principal y anexos descargables en un ZIP generado en streaming.                                                |
+
+Con `order=date` y `criterion`, `GET /` devuelve páginas de 60 elementos con cursor opaco (`nextCursor`) y el periodo de cada documento; `from=AAAA-MM` o `from=none` fija el punto de partida. `POST /upload` acepta `annexOf` y `annexKind` para crear anexos, y `PATCH /batch` admite `addTags`. [ADR 029](../adr/029-anexos-y-cronologia-documental.md)
 
 Las operaciones de escritura usan CSRF y vuelven a comprobar la vigencia del contexto dentro de la transacción. Las vistas previas y búsquedas se limitan a recursos visibles. Las descargas de originales se envían como adjuntos. El catálogo conserva los originales durante ediciones, Archivo y Papelera.
 

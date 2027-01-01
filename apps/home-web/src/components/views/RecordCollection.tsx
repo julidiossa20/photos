@@ -9,6 +9,7 @@ import { text } from '../../utils/homePresentation';
 import { BillSeries } from '../pages/bills/BillSeries';
 import type { DialogState } from './dialogState';
 import { Details } from './RecordDetails';
+import { LinkedDocument } from './LinkedDocument';
 export function RecordCollection({
   group,
   records,
@@ -148,9 +149,7 @@ export function RecordCollection({
               />
             )}
             {typeof item.document_id === 'string' && (
-              <a href={`/documents/view/${item.document_id}`}>
-                Abrir documento
-              </a>
+              <LinkedDocument id={item.document_id} />
             )}
             <div className="home-actions">
               {group === 'shopping_lists' && (

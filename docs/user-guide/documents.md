@@ -6,7 +6,22 @@ Guarda contratos, facturas, certificados y digitalizaciones en la misma cuenta f
 
 ## Página de inicio
 
-Al abrir Documents verás primero lo que necesita atención: la bandeja de entrada con su progreso, accesos a Favoritos, Recientes y Vencimientos, las carpetas principales con su número de documentos, los próximos vencimientos y los últimos documentos subidos. Al buscar o abrir una carpeta aparece la lista completa.
+Al abrir Documents verás primero lo que necesita atención: la bandeja de entrada con su progreso, accesos a Favoritos, Recientes y Vencimientos, las carpetas principales con su número de documentos, los próximos vencimientos y los últimos documentos subidos. Al buscar o abrir una carpeta aparece la lista completa. Pulsa **Ver por fechas** para recorrer toda la biblioteca de la más reciente a la más antigua.
+
+## Encontrar un documento por su fecha
+
+1. Abre una carpeta, **Favoritos**, **Archivo** o **Ver por fechas**.
+2. Elige **Años**, **Meses** o **Documentos** en la barra superior. Con **Años** ves cuántos documentos hay en cada año; pulsa uno para ver sus meses y pulsa un mes para abrir la lista desde ese mes.
+3. En **Agrupar por** elige qué fecha manda: la del documento, la de incorporación o la de vencimiento.
+4. Desplázate por la lista. Los documentos se cargan solos a medida que bajas; si no ocurre, pulsa **Cargar más documentos**. Cada mes tiene un encabezado que puedes plegar.
+
+En escritorio ancho, la columna de la derecha muestra los años y meses y resalta el que estás viendo; pulsa uno para saltar a él. En móvil, usa **Ir a fecha**. Cuando la lista empieza en un mes anterior verás **Mostrando desde…**; pulsa **Ver los más recientes** para volver al principio. Los documentos sin fecha aparecen al final, en su propio grupo.
+
+Al abrir un documento y volver, la lista recupera la posición. **Anterior** y **Siguiente** en el visor siguen el mismo orden de la lista desde la que entraste.
+
+**Ajustar la vista.** En **Orden** puedes cambiar a nombre, tamaño o tipo; la agrupación por fechas solo se mantiene con el orden cronológico. **Densidad** muestra tarjetas más grandes o más pequeñas, y los botones **Cuadrícula** y **Lista** cambian a una tabla que puedes ordenar por sus columnas. La aplicación recuerda estas preferencias en el navegador.
+
+**Filtrar.** Pulsa **Filtros** para acotar por formato, etiqueta, fechas del documento o de incorporación, favoritos, estado de organización o vencimiento. Los filtros activos aparecen como etiquetas sobre la lista; quita uno con su botón o todos con **Limpiar filtros**. Dentro de una carpeta, el buscador permite elegir si buscar en la carpeta, en la carpeta y sus subcarpetas o en toda la biblioteca.
 
 ## Subir e importar documentos
 
@@ -46,9 +61,19 @@ Los documentos que ya tenías antes de esta versión cuentan como organizados.
 
 En escritorio, el menú lateral muestra las carpetas principales y abre la rama que estás consultando. Sobre la lista aparece la ruta completa. En móvil, abre las carpetas desde sus tarjetas y usa la ruta para volver al nivel anterior.
 
-Pulsa **Carpeta** desde Documentos para crear una carpeta principal, o desde una carpeta existente para crear una subcarpeta. Usa la ruta superior para volver al nivel anterior. Abre un documento y elige **Editar datos y destino** para cambiar su nombre, descripción, fecha, etiquetas o ubicación. Usa la selección múltiple para mover o archivar varios documentos.
+Pulsa la estrella junto al nombre de una carpeta para añadirla a **Accesos rápidos** en el menú lateral; allí también aparecen las carpetas que abriste hace poco. Con **Ocultar el panel** dejas más espacio a la lista y lo recuperas con **Mostrar el panel**.
 
-Pulsa **Añadir a Favoritos** para volver a encontrar un documento desde **Favoritos**. Usa **Archivo** para guardar documentos fuera de la vista principal. El administrador puede mover documentos a **Papelera** y restaurarlos. Los miembros pueden solicitar la retirada de un documento que ven.
+Pulsa **Carpeta** desde Documentos para crear una carpeta principal, o desde una carpeta existente para crear una subcarpeta. Usa la ruta superior para volver al nivel anterior. Abre un documento y elige **Editar datos y destino** para cambiar su nombre, descripción, fecha, etiquetas o ubicación.
+
+### Trabajar con varios documentos
+
+1. Pulsa **Seleccionar** y marca los documentos. **Seleccionar grupo** marca un mes completo y **Seleccionar cargados** marca todo lo que ya se ve en pantalla, hasta 100 documentos.
+2. Elige **Mover**, **Etiquetar**, **Archivar**, **Marcar como organizados** o, si administras la biblioteca, **Enviar a Papelera**.
+3. Revisa el resumen y confirma. Pulsa **Terminar selección** para salir.
+
+**Etiquetar** añade las etiquetas escritas, separadas por comas, sin quitar las que ya tenía cada documento. Los anexos viajan siempre con su documento principal: para moverlos, mueve el principal.
+
+Pulsa **Añadir a Favoritos** en la tarjeta o en el visor para volver a encontrar un documento desde **Favoritos**. Usa **Archivo** para guardar documentos fuera de la vista principal. El administrador puede mover documentos a **Papelera** y restaurarlos. Los miembros pueden solicitar la retirada de un documento que ven.
 
 ## Controlar vencimientos
 
@@ -71,6 +96,20 @@ La ficha del documento muestra siempre el vencimiento, o **Sin fecha de vencimie
 **Resultado.** Puedes leer un PDF de varias páginas y guardar una copia del original. Las imágenes y los documentos ofimáticos compatibles se muestran en el mismo visor.
 
 Usa **Descargar original** para guardar el archivo exacto que se subió. Si la vista previa tarda o falla, la descarga sigue disponible con el acceso correspondiente. **Historial** muestra los cambios disponibles. Usa **Tab** para recorrer controles y **Escape** para cerrar un diálogo.
+
+### Adjuntar anexos
+
+Un anexo es un archivo que acompaña a otro documento: el justificante de pago de una factura, la traducción o la apostilla de un certificado, o las pruebas de una reclamación.
+
+1. Abre el documento principal y, en **Documentos anexos**, pulsa **Añadir anexo**. Necesitas poder organizar su carpeta.
+2. Elige uno o varios archivos. Para cada uno, revisa el nombre y el **Tipo de anexo**; con **Otro** puedes escribir tu propio tipo.
+3. Pulsa **Añadir anexo** y espera a que la barra de progreso termine.
+
+**Resultado.** El anexo queda en la carpeta del documento principal y la tarjeta de la lista muestra cuántos anexos tiene. Cada anexo se abre, se descarga y se busca como cualquier documento, e indica de qué documento forma parte.
+
+Desde el menú de cada anexo puedes editarlo, cambiar su posición en la lista, **Desvincular y enviar a la bandeja** para organizarlo aparte o **Convertir en documento independiente**. En ambos casos el archivo se conserva. **Descargar con anexos (ZIP)** guarda el documento principal y todos sus anexos en un solo archivo. Mientras el principal está en Papelera, sus anexos dejan de mostrarse y reaparecen al restaurarlo.
+
+Home muestra los anexos que puedes consultar junto a la factura vinculada. Un justificante de pago es solo informativo: para marcar la factura como pagada, registra el pago en Home.
 
 ## Buscar dentro de documentos
 

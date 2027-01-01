@@ -43,7 +43,7 @@ export function DocumentActions({
           Editar datos y destino
         </Button>
       )}
-      {item.canOrganize && original && (
+      {item.canOrganize && original && !item.annexOf && (
         <Button
           variant="secondary"
           disabled={busy}

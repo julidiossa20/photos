@@ -301,6 +301,12 @@ export async function restoreLibrary(
                 // Backups created before the inbox existed only contain filed documents.
                 organization: row.organization ?? 'organized',
                 organized_at: row.organized_at,
+                annex_of: row.annex_of ?? null,
+                annex_kind: row.annex_of ? (row.annex_kind ?? 'other') : null,
+                annex_label: row.annex_of ? (row.annex_label ?? null) : null,
+                annex_position: row.annex_of
+                  ? (row.annex_position ?? null)
+                  : null,
               },
               'document',
             );

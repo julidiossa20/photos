@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { registerAnnexes } from './annexes.js';
 import { registerDelivery } from './delivery.js';
 import { registerFolders } from './folders.js';
 import { registerLinks } from './links.js';
@@ -25,6 +26,7 @@ export function documentsRoutes(dependencies: DocumentsDependencies) {
   registerSearch(router, services);
   registerUpload(router, services, dependencies);
   registerLinks(router, services);
+  registerAnnexes(router, services, dependencies);
   registerOrganize(router, services);
   registerRecords(router, services);
   registerDelivery(router, services, dependencies);

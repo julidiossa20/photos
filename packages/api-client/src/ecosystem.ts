@@ -1,7 +1,9 @@
 import type { ApplicationAccount, ApplicationId } from '@photos/shared';
 import type { createSession } from './session.js';
+import type { UploadProgress } from './upload.js';
 export function ecosystemClient({
   authenticated,
+  authenticatedUpload,
   contextualUrl,
   baseUrl,
   getFamilyContext,
@@ -50,12 +52,35 @@ export function ecosystemClient({
     ) {
       return authenticated<T>(`/documents${path}`, options, signal, deadline);
     },
-    documentUrl(id: string, asset: 'original' | `pages/${number}`) {
+    documentUrl(
+      id: string,
+      asset: 'original' | 'bundle.zip' | `pages/${number}`,
+    ) {
       const familyContext = getFamilyContext();
       const context = familyContext
         ? `?_context=${encodeURIComponent(familyContext)}`
         : '';
       return `${baseUrl}/documents/${encodeURIComponent(id)}/${asset}${context}`;
+    },
+    documentUpload<T>(
+      query: URLSearchParams,
+      file: File,
+      uploadId: string,
+      signal?: AbortSignal,
+      onProgress?: UploadProgress,
+    ) {
+      return authenticatedUpload<T>(
+        `/documents/upload?${query}`,
+        file,
+        {
+          'Content-Type': 'application/octet-stream',
+          'X-Photos-Filename': encodeURIComponent(file.name),
+          'X-Photos-Upload-Id': uploadId,
+          'X-Photos-Size': String(file.size),
+        },
+        signal,
+        onProgress,
+      );
     },
   };
 }

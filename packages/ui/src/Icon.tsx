@@ -43,6 +43,10 @@ const paths = {
   clock: 'M12 7v5l3 2m6-2a9 9 0 1 1-18 0 9 9 0 0 1 18 0z',
   expand: 'M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5',
   zoom: 'M21 21l-5-5m2-5a7 7 0 1 1-14 0 7 7 0 0 1 14 0Zm-7-3v6m-3-3h6',
+  attach:
+    'm21 11-8.5 8.5a5 5 0 0 1-7-7L14 4a3.5 3.5 0 0 1 5 5l-8.5 8.5a2 2 0 0 1-3-3L15 7',
+  up: 'm6 15 6-6 6 6',
+  down: 'm6 9 6 6 6-6',
 };
 export type IconName = keyof typeof paths;
 export function Icon({ name }: { name: IconName }) {

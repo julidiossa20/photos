@@ -6,6 +6,7 @@ import type {
 } from '@photos/shared';
 import { ApiError } from './errors.js';
 import { createTransport } from './transport.js';
+import { sendWithProgress, type UploadProgress } from './upload.js';
 import { createWebSession } from './web-session.js';
 export interface SecureTokenStore {
   get(): Promise<string | null>;
@@ -185,8 +186,50 @@ export function createSession({
     return send<T>(path, options, signal, deadline, parse);
   }
 
+  /** Same session, context and CSRF rules as `authenticated`, with upload progress. */
+  async function authenticatedUpload<T>(
+    path: string,
+    body: Blob,
+    headers: Record<string, string>,
+    signal?: AbortSignal,
+    onProgress?: UploadProgress,
+  ) {
+    const version = sessionVersion;
+    const prepared = () => {
+      const result = new Headers(headers);
+      if (auth.kind === 'web') result.set('X-CSRF-Protection', '1');
+      if (familyContext) result.set('X-Photos-Context', familyContext);
+      return result;
+    };
+    if (familyContext)
+      signal = signal
+        ? AbortSignal.any([signal, familyRequests.signal])
+        : familyRequests.signal;
+    try {
+      return await sendWithProgress<T>(
+        base + path,
+        body,
+        prepared(),
+        signal,
+        onProgress,
+      );
+    } catch (error) {
+      if (!(error instanceof ApiError) || error.status !== 401) throw error;
+    }
+    signal?.throwIfAborted();
+    await waitFor(renew(version), signal);
+    return sendWithProgress<T>(
+      base + path,
+      body,
+      prepared(),
+      signal,
+      onProgress,
+    );
+  }
+
   return {
     authenticated,
+    authenticatedUpload,
     contextualUrl,
     getFamilyContext: () => familyContext,
     baseUrl,

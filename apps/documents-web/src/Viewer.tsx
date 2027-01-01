@@ -1,8 +1,9 @@
 import { ApiError } from '@photos/api-client';
-import type {
-  DocumentFolder,
-  DocumentHistory,
-  DocumentItem,
+import {
+  annexKindLabel,
+  type DocumentFolder,
+  type DocumentHistory,
+  type DocumentItem,
 } from '@photos/shared';
 import { Button } from '@photos/ui/Button';
 import { Dialog } from '@photos/ui/Dialog';
@@ -15,6 +16,7 @@ import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
 import { api, json, message } from './api';
 import { DocumentActions } from './components/pages/viewer/DocumentActions';
+import { DocumentAnnexes } from './components/pages/viewer/DocumentAnnexes';
 import { DocumentPreview } from './components/pages/viewer/DocumentPreview';
 import { format, organizationLabels, sizeLabel } from './documentLabels';
 import { RelatedDocuments } from './RelatedDocuments';
@@ -24,6 +26,7 @@ import {
   ExpiryBadge,
   expiryDate,
 } from './components/pages/library/ExpiryBadge';
+import { neighbours } from './components/pages/library/navigationMemory';
 
 const events: Record<string, string> = {
   link_add: 'Relación añadida',
@@ -48,6 +51,11 @@ const events: Record<string, string> = {
   'organization-organized': 'Marcado como organizado',
   'organization-skipped': 'Omitido al organizar',
   'organization-pending': 'Devuelto a la bandeja de entrada',
+  'annex-added': 'Anexo añadido',
+  'annex-edited': 'Anexo editado',
+  'annex-reordered': 'Anexos reordenados',
+  'annex-unlinked': 'Anexo desvinculado',
+  'annex-detached': 'Anexo convertido en documento independiente',
 };
 
 function DocumentView({ id, admin }: { id: string; admin: boolean }) {
@@ -69,6 +77,12 @@ function DocumentView({ id, admin }: { id: string; admin: boolean }) {
   const [preview, setPreview] = useState<{ content: string }>();
   const frame = useRef<HTMLDivElement>(null);
   const from = state?.from ?? '/';
+  // The library remembers every loaded document, so navigation crosses pages and periods.
+  const remembered = neighbours(from, id);
+  const siblings =
+    'previous' in remembered
+      ? remembered
+      : { previous: state?.previous, next: state?.next };
   // biome-ignore lint/correctness/useExhaustiveDependencies: Processing and mutations refresh the current document.
   useEffect(() => {
     const active = new AbortController();
@@ -230,14 +244,14 @@ function DocumentView({ id, admin }: { id: string; admin: boolean }) {
           <a href="/auth/help/documents#leer-y-descargar">
             <Icon name="help" /> Ayuda del visor
           </a>
-          {state?.previous && (
-            <Link to={`/view/${state.previous}`} state={{ from, next: id }}>
-              Documento anterior
+          {siblings.previous && (
+            <Link to={`/view/${siblings.previous}`} state={{ from, next: id }}>
+              <Icon name="previous" /> Documento anterior
             </Link>
           )}
-          {state?.next && (
-            <Link to={`/view/${state.next}`} state={{ from, previous: id }}>
-              Documento siguiente
+          {siblings.next && (
+            <Link to={`/view/${siblings.next}`} state={{ from, previous: id }}>
+              Documento siguiente <Icon name="next" />
             </Link>
           )}
           {canDownload && (
@@ -252,6 +266,15 @@ function DocumentView({ id, admin }: { id: string; admin: boolean }) {
         </div>
       </div>
       {error && <Feedback error>{error}</Feedback>}
+      {item.annexOf && (
+        <p className="document-annex-banner" role="note">
+          <Icon name="attach" /> Anexo
+          {item.annexKind ? ` (${annexKindLabel(item)})` : ''} de{' '}
+          <Link to={`/view/${item.annexOf}`} state={{ from }}>
+            {item.parentName ?? 'el documento principal'}
+          </Link>
+        </p>
+      )}
       <div className="documents-reader">
         <DocumentPreview
           id={id}
@@ -366,7 +389,9 @@ function DocumentView({ id, admin }: { id: string; admin: boolean }) {
               ))}
             </ul>
           )}
-          {original && <RelatedDocuments id={id} canEdit={item.canOrganize} />}
+          {original && !item.annexOf && (
+            <RelatedDocuments id={id} canEdit={item.canOrganize} />
+          )}
           <DocumentActions
             item={item}
             admin={admin}
@@ -406,6 +431,14 @@ function DocumentView({ id, admin }: { id: string; admin: boolean }) {
           )}
         </Panel>
       </div>
+      {original && !item.annexOf && (
+        <DocumentAnnexes
+          parent={item}
+          admin={admin}
+          from={from}
+          onChanged={() => reload((value) => value + 1)}
+        />
+      )}
       {edit && (
         <Dialog
           title="Editar documento"
@@ -454,25 +487,31 @@ function DocumentView({ id, admin }: { id: string; admin: boolean }) {
                 help="Para pasaportes, seguros, permisos o certificados. El documento aparecerá en Vencimientos y se marcará 60 días antes."
                 defaultValue={item.expiresOn ?? ''}
               />
-              <label>
-                Carpeta{' '}
-                <select
-                  name="folderId"
-                  defaultValue={item.folderId}
-                  key={folders.length}
-                >
-                  {folders
-                    .filter(
-                      (folder) =>
-                        folder.canOrganize || folder.id === item.folderId,
-                    )
-                    .map((folder) => (
-                      <option key={folder.id} value={folder.id}>
-                        {folder.name}
-                      </option>
-                    ))}
-                </select>
-              </label>
+              {item.annexOf ? (
+                <p>
+                  Los anexos se guardan en la carpeta de su documento principal.
+                </p>
+              ) : (
+                <label>
+                  Carpeta{' '}
+                  <select
+                    name="folderId"
+                    defaultValue={item.folderId}
+                    key={folders.length}
+                  >
+                    {folders
+                      .filter(
+                        (folder) =>
+                          folder.canOrganize || folder.id === item.folderId,
+                      )
+                      .map((folder) => (
+                        <option key={folder.id} value={folder.id}>
+                          {folder.name}
+                        </option>
+                      ))}
+                  </select>
+                </label>
+              )}
               {error && <Feedback error>{error}</Feedback>}
               <Button disabled={busy}>Guardar</Button>
             </form>

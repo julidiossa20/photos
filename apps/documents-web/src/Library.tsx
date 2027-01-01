@@ -1,27 +1,63 @@
-import { DocumentFilters } from './components/pages/library/DocumentFilters';
 import { ApiError } from '@photos/api-client';
-import type { DocumentFolder, DocumentPage } from '@photos/shared';
-import { Button } from '@photos/ui/Button';
+import type {
+  DocumentDateCriterion,
+  DocumentFolder,
+  DocumentItem,
+} from '@photos/shared';
+import { Button, ButtonLink } from '@photos/ui/Button';
 import { Dialog } from '@photos/ui/Dialog';
 import { EmptyState } from '@photos/ui/EmptyState';
 import { Feedback } from '@photos/ui/Feedback';
 import { FieldHelp } from '@photos/ui/FieldHelp';
 import { showFieldErrors } from '@photos/ui/formFeedback';
 import { Icon } from '@photos/ui/Icon';
+import { IconButton } from '@photos/ui/IconButton';
 import { InputField } from '@photos/ui/InputField';
 import { Pagination } from '@photos/ui/Pagination';
 import { Panel } from '@photos/ui/Panel';
-import { type FormEvent, useEffect, useState } from 'react';
+import { type FormEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { api, json, message } from './api';
-import { Upload } from './Upload';
-
-import { DocumentCard } from './components/pages/library/DocumentCard';
+import { periodLabel } from './components/pages/library/chronology';
+import {
+  DocumentFilters,
+  FilterChips,
+  filterKeys,
+} from './components/pages/library/DocumentFilters';
+import {
+  DocumentCollection,
+  selectionLimit,
+} from './components/pages/library/DocumentGroups';
 import { LibraryHome } from './components/pages/library/LibraryHome';
 import {
   LibraryNavigation,
   navigation,
 } from './components/pages/library/LibraryNavigation';
+import {
+  FolderSearch,
+  LibraryToolbar,
+  type SearchScope,
+} from './components/pages/library/LibraryToolbar';
+import {
+  readPosition,
+  savePosition,
+} from './components/pages/library/navigationMemory';
+import {
+  type LibraryPreferences,
+  readFolderShortcuts,
+  readPreferences,
+  rememberFolder,
+  savePreferences,
+  toggleFavoriteFolder,
+} from './components/pages/library/preferences';
+import { SelectionBar } from './components/pages/library/SelectionBar';
+import {
+  TimelineOverview,
+  TimelineRail,
+} from './components/pages/library/Timeline';
+import { useDocumentCatalog } from './components/pages/library/useDocumentCatalog';
+import { Upload } from './Upload';
+
 const emptyDescriptions: Record<string, string> = {
   library: 'Sube un documento o abre otra carpeta para seguir explorando.',
   recent: 'Aquí aparecerán los documentos subidos recientemente.',
@@ -36,6 +72,19 @@ const emptyDescriptions: Record<string, string> = {
   review: 'Las nuevas aportaciones aparecerán aquí para su revisión.',
   removals: 'Por ahora no hay solicitudes de eliminación que revisar.',
 };
+/** Views whose documents can be browsed by years and months. */
+const chronologicalViews = new Set(['library', 'favorites', 'archive']);
+const criteria: readonly string[] = ['document', 'added', 'expiry'];
+const positionKeys = ['offset', 'from', 'cursor'];
+
+function browserTimeZone() {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+  } catch {
+    return 'UTC';
+  }
+}
+
 export function Library({
   admin,
   context = '',
@@ -49,7 +98,6 @@ export function Library({
   const current = params.get('folder') ?? '';
   const query = params.get('q');
   const [folders, setFolders] = useState<DocumentFolder[]>([]);
-  const [page, setPage] = useState<DocumentPage>();
   const [revision, reload] = useState(0);
   const [error, setError] = useState('');
   const [folderErrors, setFolderErrors] = useState<Record<string, string>>({});
@@ -61,11 +109,13 @@ export function Library({
     folders: number;
     documents: number;
   }>();
-  const [layout, setLayout] = useState<'grid' | 'list'>('grid');
+  const [preferences, setPreferences] = useState(readPreferences);
+  const [shortcuts, setShortcuts] = useState(readFolderShortcuts);
   const [selected, setSelected] = useState<string[]>([]);
-  const [batch, setBatch] = useState<
-    'move' | 'archive' | 'unarchive' | 'trash' | 'organized'
-  >();
+  const [selecting, setSelecting] = useState(false);
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [year, setYear] = useState('');
+  const [activePeriod, setActivePeriod] = useState<string>();
   const [busy, setBusy] = useState(false);
   const active = folders.find((folder) => folder.id === current);
   const children = folders.filter(
@@ -78,17 +128,48 @@ export function Library({
     node = folders.find((folder) => folder.id === node?.parentId);
   }
   const bound = params.toString();
-  // The start page replaces the flat list only when nothing narrows the library.
+  // The start page replaces the catalog only when nothing narrows the library.
   const start = view === 'library' && !bound;
-  // biome-ignore lint/correctness/useExhaustiveDependencies: Mutations reload the current query.
+  const chronologyAvailable = chronologicalViews.has(view);
+  const defaultOrder = chronologyAvailable && !query ? 'date' : 'recent';
+  const order = params.get('order') ?? defaultOrder;
+  const chronological = chronologyAvailable && order === 'date';
+  const orderLocked = view === 'expiring' || view === 'organize';
+  const criterionParam = params.get('criterion') ?? '';
+  const criterion = (
+    criteria.includes(criterionParam) ? criterionParam : preferences.criterion
+  ) as DocumentDateCriterion;
+  const level = chronological ? preferences.level : 'documents';
+  const fromPeriod = params.get('from');
+  const fromPath = `/?${bound}`;
+  const catalogQuery = useMemo(() => {
+    const next = new URLSearchParams(bound);
+    if (chronological) {
+      next.set('order', 'date');
+      next.set('criterion', criterion);
+      next.delete('offset');
+      if (criterion === 'added') next.set('timeZone', browserTimeZone());
+    }
+    return next.toString();
+  }, [bound, chronological, criterion]);
+  const periodsQuery = useMemo(() => {
+    if (!chronological || start) return null;
+    const next = new URLSearchParams(catalogQuery);
+    for (const key of [...positionKeys, 'order']) next.delete(key);
+    return next.toString();
+  }, [catalogQuery, chronological, start]);
+  const catalog = useDocumentCatalog({
+    query: catalogQuery,
+    periodsQuery,
+    revision,
+    enabled: !start && level === 'documents',
+  });
+  const list = catalog.items ?? [];
+  // biome-ignore lint/correctness/useExhaustiveDependencies: Mutations reload the folder tree.
   useEffect(() => {
     const controller = new AbortController();
-    setPage(undefined);
-    setSelected([]);
-    setError('');
     void Promise.all([
       api.documents<DocumentFolder[]>('/folders', {}, controller.signal),
-      api.documents<DocumentPage>(`?${bound}`, {}, controller.signal),
       admin && view === 'trash'
         ? api.documents<{ id: string; name: string }[]>(
             '/folders/retired',
@@ -97,19 +178,64 @@ export function Library({
           )
         : Promise.resolve([]),
     ]).then(
-      ([nextFolders, nextPage, removed]) => {
-        if (!controller.signal.aborted) {
-          setFolders(nextFolders);
-          setPage(nextPage);
-          setRetired(removed);
-        }
+      ([nextFolders, removed]) => {
+        if (controller.signal.aborted) return;
+        setFolders(nextFolders);
+        setRetired(removed);
       },
       (failure) => {
         if (!controller.signal.aborted) setError(message(failure));
       },
     );
     return () => controller.abort();
-  }, [bound, revision, admin, view]);
+  }, [revision, admin, view]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: A new query starts with an empty selection.
+  useEffect(() => {
+    setSelected([]);
+    setError('');
+  }, [catalogQuery]);
+  const activeId = active?.id;
+  useEffect(() => {
+    if (!activeId) return;
+    rememberFolder(activeId);
+    setShortcuts(readFolderShortcuts());
+  }, [activeId]);
+  // Returning from the viewer brings back the opened document, loading more pages if needed.
+  const restoring = useRef<{ attempts: number }>(undefined);
+  useEffect(() => {
+    restoring.current =
+      readPosition()?.from === fromPath ? { attempts: 0 } : undefined;
+  }, [fromPath]);
+  const { items, hasMore, loadMore, loadedQuery } = catalog;
+  useEffect(() => {
+    const target = restoring.current;
+    if (!target || !items || loadedQuery !== catalogQuery) return;
+    const position = readPosition();
+    const id = position?.id;
+    const card =
+      id && /^[0-9a-f-]+$/i.test(id)
+        ? document.querySelector<HTMLElement>(`[data-id="${id}"]`)
+        : null;
+    if (card) {
+      card.scrollIntoView?.({ block: 'center' });
+      card.querySelector<HTMLElement>('a')?.focus({ preventScroll: true });
+    } else if (id && hasMore && target.attempts < 10) {
+      target.attempts += 1;
+      void loadMore();
+      return;
+    } else if (position) window.scrollTo?.(0, position.scrollY);
+    restoring.current = undefined;
+  }, [items, hasMore, loadMore, loadedQuery, catalogQuery]);
+  function updatePreferences(patch: Partial<LibraryPreferences>) {
+    setPreferences((value) => ({ ...value, ...patch }));
+    savePreferences({ ...readPreferences(), ...patch });
+  }
+  function changeParams(change: (next: URLSearchParams) => void) {
+    const next = new URLSearchParams(params);
+    change(next);
+    for (const key of positionKeys) if (key !== 'from') next.delete(key);
+    setParams(next);
+  }
   function select(key: string, value: string) {
     const next = new URLSearchParams(params);
     if (value) next.set(key, value);
@@ -117,12 +243,71 @@ export function Library({
     if (key !== 'offset') next.delete('offset');
     setParams(next);
   }
+  function setOrder(value: string) {
+    const chosen = value === 'date' && !chronologyAvailable ? 'recent' : value;
+    changeParams((next) => {
+      if (chosen === defaultOrder) next.delete('order');
+      else next.set('order', chosen);
+      next.delete('from');
+    });
+  }
+  function setCriterion(value: DocumentDateCriterion) {
+    updatePreferences({ criterion: value });
+    if (params.has('criterion') || fromPeriod)
+      changeParams((next) => {
+        next.delete('criterion');
+        next.delete('from');
+      });
+  }
+  function jump(period: string) {
+    const header = document.getElementById(`period-${period}`);
+    if (level === 'documents' && header) {
+      header.scrollIntoView?.({ block: 'start' });
+      return;
+    }
+    if (level !== 'documents') updatePreferences({ level: 'documents' });
+    changeParams((next) => next.set('from', period));
+    window.scrollTo?.(0, 0);
+  }
+  function search(value: string, scope: SearchScope) {
+    changeParams((next) => {
+      if (value) next.set('q', value);
+      else next.delete('q');
+      next.delete('subfolders');
+      next.delete('from');
+      if (scope === 'subfolders') next.set('subfolders', '1');
+      if (scope === 'library') next.delete('folder');
+    });
+  }
+  function openItem(item: DocumentItem & { period?: string }) {
+    savePosition({
+      from: fromPath,
+      id: item.id,
+      ...(item.period ? { period: item.period } : {}),
+      scrollY: window.scrollY,
+      ids: list.map(({ id }) => id),
+    });
+  }
+  async function toggleFavorite(item: DocumentItem) {
+    setError('');
+    setNotice('');
+    try {
+      await api.documents(
+        `/${item.id}`,
+        json('PATCH', { favorite: !item.favorite }),
+      );
+      catalog.update(item.id, { favorite: !item.favorite });
+      setNotice('Favoritos actualizados.');
+    } catch (failure) {
+      setError(message(failure));
+    }
+  }
   async function mutate(
     work: () => Promise<unknown>,
     feedback: string,
     form?: HTMLFormElement,
   ) {
-    if (busy) return;
+    if (busy) return false;
     setBusy(true);
     setError('');
     setNotice('');
@@ -131,11 +316,12 @@ export function Library({
       setNotice(feedback);
       reload((value) => value + 1);
       setFolderDialog(undefined);
-      setBatch(undefined);
+      return true;
     } catch (failure) {
       if (form && failure instanceof ApiError && failure.issues?.length)
         setFolderErrors(showFieldErrors(form, failure.issues));
       else setError(message(failure));
+      return false;
     } finally {
       setBusy(false);
     }
@@ -161,26 +347,31 @@ export function Library({
       event.currentTarget,
     );
   }
-  function applyBatch(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const data = new FormData(event.currentTarget);
-    const changes =
-      batch === 'move'
-        ? { folderId: data.get('folderId') }
-        : batch === 'organized'
-          ? { organization: 'organized' }
-          : { action: batch };
-    void mutate(
-      () => api.documents('/batch', json('PATCH', { ids: selected, changes })),
-      'Selección actualizada.',
-    );
-  }
   const heading = query
     ? `Resultados para «${query}»`
     : (active?.name ??
       navigation.find(([key]) => key === view)?.[1] ??
       'Documentos');
-  const list = page?.items ?? [];
+  const favoriteFolder = Boolean(
+    active && shortcuts.favorites.includes(active.id),
+  );
+  const activeFilters = filterKeys.filter((key) => params.get(key)).length;
+  const canSelect = selecting || list.some((item) => item.canOrganize);
+  const row = (item: DocumentItem) => ({
+    item,
+    admin,
+    from: fromPath,
+    checked: selected.includes(item.id),
+    selectionFull: selected.length >= selectionLimit,
+    select: (checked: boolean) =>
+      setSelected((previous) =>
+        checked
+          ? [...previous, item.id]
+          : previous.filter((id) => id !== item.id),
+      ),
+    toggleFavorite: () => void toggleFavorite(item),
+    open: () => openItem(item),
+  });
   return (
     <div className="documents-layout">
       <LibraryNavigation
@@ -189,6 +380,7 @@ export function Library({
         current={current}
         view={view}
         admin={admin}
+        shortcuts={shortcuts}
       />
       <main className="documents-main" id="documents-main">
         <nav className="documents-breadcrumbs" aria-label="Ruta de la carpeta">
@@ -201,10 +393,35 @@ export function Library({
         </nav>
         <div className="documents-heading">
           <div>
-            <h1>{heading}</h1>
+            <div className="documents-title">
+              <h1>{heading}</h1>
+              {active && (
+                <IconButton
+                  icon="favorite"
+                  label={
+                    favoriteFolder
+                      ? 'Quitar la carpeta de Accesos rápidos'
+                      : 'Añadir la carpeta a Accesos rápidos'
+                  }
+                  aria-pressed={favoriteFolder}
+                  onClick={() =>
+                    setShortcuts((value) => ({
+                      ...value,
+                      favorites: toggleFavoriteFolder(active.id),
+                    }))
+                  }
+                />
+              )}
+            </div>
             {active?.description && <p>{active.description}</p>}
           </div>
           <div className="documents-actions">
+            {start && (
+              <ButtonLink variant="secondary" to="/?view=library">
+                <Icon name="calendar" />
+                Ver por fechas
+              </ButtonLink>
+            )}
             {(admin || active?.canOrganize) && (
               <Button
                 variant="secondary"
@@ -246,6 +463,15 @@ export function Library({
         {start && error && <Feedback error>{error}</Feedback>}
         {start && notice && <Feedback>{notice}</Feedback>}
         {start && <LibraryHome folders={folders} revision={revision} />}
+        {active && view === 'library' && (
+          <FolderSearch
+            key={bound}
+            folderName={active.name}
+            query={query ?? ''}
+            scope={params.get('subfolders') === '1' ? 'subfolders' : 'folder'}
+            search={search}
+          />
+        )}
         {view === 'library' && !query && !start && children.length > 0 && (
           <section>
             <h2>Carpetas</h2>
@@ -255,6 +481,7 @@ export function Library({
                   className="documents-folder"
                   key={folder.id}
                   to={`/?folder=${folder.id}`}
+                  title={folder.name}
                 >
                   <span className="documents-folder-icon">
                     <Icon name="folder" />
@@ -296,145 +523,152 @@ export function Library({
             </ul>
           </Panel>
         )}
-        <section hidden={start}>
-          <div className="documents-toolbar">
-            <h2>
-              {view === 'library' && !query
+        <section hidden={start} className="documents-catalog">
+          <LibraryToolbar
+            title={
+              view === 'library' && !query
                 ? current
                   ? 'En esta carpeta'
                   : 'Todos los documentos'
-                : 'Resultados'}
-            </h2>
-            <div className="documents-actions">
-              <label>
-                Orden{' '}
-                <select
-                  value={params.get('order') ?? 'recent'}
-                  onChange={(event) =>
-                    select('order', event.currentTarget.value)
-                  }
-                >
-                  <option value="recent">Fecha de carga</option>
-                  <option value="name">Nombre</option>
-                  <option value="size">Tamaño</option>
-                </select>
-              </label>
-              <fieldset className="documents-actions documents-presentation">
-                <legend className="visually-hidden">Presentación</legend>
-                <Button
-                  variant="secondary"
-                  aria-pressed={layout === 'grid'}
-                  onClick={() => setLayout('grid')}
-                >
-                  Cuadrícula
-                </Button>
-                <Button
-                  variant="secondary"
-                  aria-pressed={layout === 'list'}
-                  onClick={() => setLayout('list')}
-                >
-                  Lista
-                </Button>
-              </fieldset>
-            </div>
-          </div>
-          <DocumentFilters params={params} setParams={setParams} />
-          {error && <Feedback error>{error}</Feedback>}
-          {notice && <Feedback>{notice}</Feedback>}
-          {!page && !error && <Feedback>Cargando documentos…</Feedback>}
-          {page && list.length === 0 && (
-            <EmptyState
-              title={
-                query
-                  ? 'No encontramos documentos'
-                  : 'Todavía no hay documentos en esta vista'
-              }
-              description={
-                query
-                  ? 'Prueba otra palabra o elimina algún filtro.'
-                  : (emptyDescriptions[view] ?? emptyDescriptions.library)
-              }
+                : 'Resultados'
+            }
+            chronologyAvailable={chronologyAvailable}
+            chronological={chronological}
+            level={level}
+            setLevel={(value) => {
+              if (value === 'years') setYear('');
+              updatePreferences({ level: value });
+            }}
+            criterion={criterion}
+            setCriterion={setCriterion}
+            order={order}
+            setOrder={setOrder}
+            orderLocked={orderLocked}
+            layout={preferences.layout}
+            setLayout={(value) => updatePreferences({ layout: value })}
+            density={preferences.density}
+            setDensity={(value) => updatePreferences({ density: value })}
+            filtersOpen={filtersOpen}
+            toggleFilters={() => setFiltersOpen((value) => !value)}
+            activeFilters={activeFilters}
+            selecting={selecting}
+            toggleSelecting={() => {
+              if (selecting) setSelected([]);
+              setSelecting(!selecting);
+            }}
+            canSelect={canSelect && level === 'documents'}
+          />
+          {filtersOpen && (
+            <DocumentFilters
+              params={params}
+              setParams={setParams}
+              close={() => setFiltersOpen(false)}
             />
           )}
-          {selected.length > 0 && (
-            <div className="documents-selection documents-actions">
-              <strong>{selected.length} seleccionados</strong>
-              <Button variant="secondary" onClick={() => setBatch('move')}>
-                Mover
-              </Button>
-              {[
-                'library',
-                'recent',
-                'favorites',
-                'expiring',
-                'archive',
-              ].includes(view) && (
-                <Button
-                  variant="secondary"
-                  onClick={() =>
-                    setBatch(view === 'archive' ? 'unarchive' : 'archive')
+          <FilterChips params={params} setParams={setParams} />
+          {error && <Feedback error>{error}</Feedback>}
+          {catalog.error && <Feedback error>{catalog.error}</Feedback>}
+          {notice && <Feedback>{notice}</Feedback>}
+          {level !== 'documents' ? (
+            <TimelineOverview
+              level={level}
+              periods={catalog.periods}
+              criterion={criterion}
+              year={year || undefined}
+              openYear={(value) => {
+                setYear(value);
+                if (value) updatePreferences({ level: 'months' });
+              }}
+              openPeriod={jump}
+            />
+          ) : (
+            <>
+              {chronological && fromPeriod && (
+                <p className="documents-from" role="status">
+                  Mostrando desde {periodLabel(fromPeriod, criterion)}.{' '}
+                  <Button
+                    variant="subtle"
+                    onClick={() => changeParams((next) => next.delete('from'))}
+                  >
+                    Ver los más recientes
+                  </Button>
+                </p>
+              )}
+              {!catalog.items && !catalog.error && (
+                <Feedback>Cargando documentos…</Feedback>
+              )}
+              {catalog.items && list.length === 0 && (
+                <EmptyState
+                  title={
+                    query
+                      ? 'No encontramos documentos'
+                      : 'Todavía no hay documentos en esta vista'
                   }
-                >
-                  {view === 'archive' ? 'Desarchivar' : 'Archivar'}
-                </Button>
+                  description={
+                    query || activeFilters
+                      ? 'Prueba otra palabra o elimina algún filtro.'
+                      : (emptyDescriptions[view] ?? emptyDescriptions.library)
+                  }
+                />
               )}
-              {list.some(
-                (item) => item.canOrganize && item.organization !== 'organized',
-              ) && (
-                <Button
-                  variant="secondary"
-                  onClick={() => setBatch('organized')}
-                >
-                  Marcar como organizados
-                </Button>
+              {selecting && (
+                <SelectionBar
+                  selected={selected}
+                  setSelected={setSelected}
+                  items={list}
+                  view={view}
+                  admin={admin}
+                  folders={folders}
+                  busy={busy}
+                  error={error}
+                  mutate={mutate}
+                />
               )}
-              {admin && (
-                <Button variant="danger" onClick={() => setBatch('trash')}>
-                  Enviar a Papelera
-                </Button>
+              <div
+                className={
+                  chronological
+                    ? 'documents-chronology'
+                    : 'documents-chronology is-flat'
+                }
+              >
+                <DocumentCollection
+                  items={list}
+                  grouped={chronological}
+                  periods={catalog.periods}
+                  criterion={criterion}
+                  layout={preferences.layout}
+                  density={preferences.density}
+                  selecting={selecting}
+                  selected={selected}
+                  setSelected={setSelected}
+                  row={row}
+                  order={order}
+                  setOrder={setOrder}
+                  sortable={!orderLocked}
+                  hasMore={hasMore}
+                  loadMore={loadMore}
+                  loadingMore={catalog.loadingMore}
+                  onActive={setActivePeriod}
+                />
+                {chronological && (
+                  <TimelineRail
+                    periods={catalog.periods}
+                    criterion={criterion}
+                    active={activePeriod}
+                    jump={jump}
+                  />
+                )}
+              </div>
+              {!chronological && (
+                <Pagination
+                  offset={Number(params.get('offset')) || 0}
+                  nextOffset={catalog.nextOffset}
+                  onPage={(value) => select('offset', String(value))}
+                  summary={`${list.length} documentos en esta página`}
+                />
               )}
-              <Button variant="subtle" onClick={() => setSelected([])}>
-                Quitar selección
-              </Button>
-            </div>
+            </>
           )}
-          <ul className={`documents-items documents-${layout}`}>
-            {list.map((item, index) => (
-              <DocumentCard
-                key={item.id}
-                item={item}
-                admin={admin}
-                from={`/?${bound}`}
-                previous={list[index - 1]?.id}
-                next={list[index + 1]?.id}
-                checked={selected.includes(item.id)}
-                selectionFull={selected.length >= 100}
-                select={(checked) =>
-                  setSelected((previous) =>
-                    checked
-                      ? [...previous, item.id]
-                      : previous.filter((id) => id !== item.id),
-                  )
-                }
-                toggleFavorite={() =>
-                  void mutate(
-                    () =>
-                      api.documents(
-                        `/${item.id}`,
-                        json('PATCH', { favorite: !item.favorite }),
-                      ),
-                    'Favoritos actualizados.',
-                  )
-                }
-              />
-            ))}
-          </ul>
-          <Pagination
-            offset={Number(params.get('offset')) || 0}
-            nextOffset={page?.nextOffset ?? null}
-            onPage={(value) => select('offset', String(value))}
-            summary={`${list.length} documentos en esta página`}
-          />
         </section>
       </main>
       {upload && (
@@ -533,52 +767,6 @@ export function Library({
           >
             Retirar carpeta
           </Button>
-        </Dialog>
-      )}
-      {batch && (
-        <Dialog
-          title={
-            {
-              move: 'Mover documentos',
-              archive: 'Archivar documentos',
-              unarchive: 'Desarchivar documentos',
-              trash: 'Enviar a Papelera',
-              organized: 'Marcar como organizados',
-            }[batch]
-          }
-          onClose={() => setBatch(undefined)}
-        >
-          <form className="documents-form" onSubmit={applyBatch}>
-            {batch === 'move' ? (
-              <label>
-                Destino
-                <select name="folderId" required defaultValue="">
-                  <option value="">Selecciona una carpeta</option>
-                  {folders
-                    .filter((folder) => folder.canOrganize)
-                    .map((folder) => (
-                      <option value={folder.id} key={folder.id}>
-                        {folder.name}
-                      </option>
-                    ))}
-                </select>
-              </label>
-            ) : batch === 'organized' ? (
-              <p>
-                Los {selected.length} documentos seleccionados saldrán de la
-                bandeja de entrada. Su carpeta y sus datos no cambian.
-              </p>
-            ) : batch === 'trash' ? (
-              <p>
-                Enviarás {selected.length} documentos a Papelera. Puedes
-                recuperarlos desde allí.
-              </p>
-            ) : (
-              <p>La selección contiene {selected.length} documentos.</p>
-            )}
-            {error && <Feedback error>{error}</Feedback>}
-            <Button disabled={busy}>Confirmar</Button>
-          </form>
         </Dialog>
       )}
     </div>

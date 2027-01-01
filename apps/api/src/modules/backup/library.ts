@@ -117,9 +117,10 @@ const householdRows = [
     `SELECT item.id, item.sha256, item.folder_id, item.submitted_by, item.upload_id, item.original_name,
       item.mime, object.size_bytes::text AS size_bytes, item.source_path, item.name, item.description,
       to_char(item.document_date, 'YYYY-MM-DD') AS document_date, item.tags, item.state, item.created_at, item.updated_at, item.archived_at, item.trashed_at,
-      to_char(item.expires_on, 'YYYY-MM-DD') AS expires_on, item.organization, item.organized_at
+      to_char(item.expires_on, 'YYYY-MM-DD') AS expires_on, item.organization, item.organized_at,
+      item.annex_of, item.annex_kind, item.annex_label, item.annex_position
       FROM documents item JOIN media_objects object ON object.owner_id=item.owner_id AND object.sha256=item.sha256
-      WHERE item.owner_id = $1 ORDER BY item.id`,
+      WHERE item.owner_id = $1 ORDER BY item.annex_of IS NOT NULL, item.id`,
   ],
   [
     'document_processing',

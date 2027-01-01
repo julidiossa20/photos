@@ -2,7 +2,16 @@ import { randomUUID } from 'node:crypto';
 import type { Router } from 'express';
 import { z } from 'zod';
 
-import { uuid, name, folderName, sourcePath } from './schemas.js';
+import { maxAnnexes } from './annexes.js';
+import {
+  annexKind,
+  annexLabel,
+  description,
+  folderName,
+  name,
+  sourcePath,
+  uuid,
+} from './schemas.js';
 import type { DocumentsDependencies } from './types.js';
 import type { DocumentServices } from './service.js';
 export function registerUpload(
@@ -16,6 +25,8 @@ export function registerUpload(
     insertFolder,
     administrator,
     record,
+    document,
+    missing,
   }: DocumentServices,
   dependencies: DocumentsDependencies,
 ) {
@@ -36,9 +47,16 @@ export function registerUpload(
         mode: z.enum(['inbox', 'folder']).default('inbox'),
         batch: uuid.optional(),
         batchLabel: name.optional(),
+        annexOf: uuid.optional(),
+        annexKind: annexKind.optional(),
+        annexLabel: annexLabel.optional(),
+        note: description.pipe(z.string().max(500)).optional(),
+        displayName: name.optional(),
       }),
       req.query,
     );
+    if (Boolean(input.annexOf) !== Boolean(input.annexKind))
+      throw error(400, 'INVALID_INPUT', 'Elige el tipo de anexo.');
     let filename: string;
     try {
       filename = decodeURIComponent(req.get('x-photos-filename') ?? '');
@@ -93,6 +111,41 @@ export function registerUpload(
                 );
               return { id: existing.id, pending: !administrator() };
             }
+            let position: number | null = null;
+            if (input.annexOf) {
+              // Lock the main document so concurrent uploads keep positions and limits consistent.
+              await manager.query(
+                'SELECT id FROM public.documents WHERE id=$1 AND owner_id=$2 FOR UPDATE',
+                [input.annexOf, owner],
+              );
+              const parent = await document(manager, input.annexOf);
+              if (
+                parent.trashed ||
+                parent.state !== 'published' ||
+                parent.annexOf
+              )
+                throw missing();
+              target = await folder(manager, parent.folderId);
+              const [annexes] = await manager.query(
+                `SELECT count(*)::integer AS count, COALESCE(max(annex_position)+1,0)::integer AS next,
+                  COALESCE(bool_or(sha256=$2),false) OR $3=$2 AS duplicate
+                 FROM public.documents WHERE annex_of=$1 AND trashed_at IS NULL`,
+                [parent.id, file.sha256, parent.sha256],
+              );
+              if (annexes.duplicate)
+                throw error(
+                  409,
+                  'DOCUMENT_ANNEX_EXISTS',
+                  'Este archivo ya está anexado a este documento.',
+                );
+              if (annexes.count >= maxAnnexes)
+                throw error(
+                  409,
+                  'DOCUMENT_ANNEX_LIMIT',
+                  `Un documento admite hasta ${maxAnnexes} anexos.`,
+                );
+              position = annexes.next;
+            }
             if (input.batch) {
               await manager.query(
                 'INSERT INTO public.document_import_batches(id,owner_id,created_by,label) VALUES($1,$2,$3,$4) ON CONFLICT(id) DO NOTHING',
@@ -110,6 +163,7 @@ export function registerUpload(
                 );
             }
             if (
+              !input.annexOf &&
               input.preserveFolders &&
               input.sourcePath &&
               target.canOrganize
@@ -153,9 +207,10 @@ export function registerUpload(
             const pending = !administrator();
             await manager.query(
               `INSERT INTO public.documents(id,owner_id,sha256,folder_id,submitted_by,upload_id,original_name,name,source_path,state,mime,
-               organization,organized_at,organized_by,import_batch_id)
-             VALUES($1,$2,$3,$4,$5,$6,$7,$7,$8,$9,$10,$11,
-               CASE WHEN $11='organized' THEN now() END,CASE WHEN $11='organized' THEN $5::uuid END,$12)`,
+               organization,organized_at,organized_by,import_batch_id,description,annex_of,annex_kind,annex_label,annex_position)
+             VALUES($1,$2,$3,$4,$5,$6,$7,$13,$8,$9,$10,$11,
+               CASE WHEN $11='organized' THEN now() END,CASE WHEN $11='organized' THEN $5::uuid END,$12,
+               $14,$15,$16,$17,$18)`,
               [
                 id,
                 owner,
@@ -167,8 +222,17 @@ export function registerUpload(
                 input.sourcePath ?? null,
                 pending ? 'pending' : 'published',
                 file.mime,
-                input.mode === 'folder' ? 'organized' : 'pending',
+                // Annexes follow their main document, so they never wait in the inbox.
+                input.mode === 'folder' || input.annexOf
+                  ? 'organized'
+                  : 'pending',
                 input.batch ?? null,
+                input.displayName ?? filename,
+                input.note ?? '',
+                input.annexOf ?? null,
+                input.annexKind ?? null,
+                input.annexKind === 'other' ? input.annexLabel || null : null,
+                position,
               ],
             );
             await manager.query(
@@ -176,6 +240,8 @@ export function registerUpload(
               [id],
             );
             await record(manager, id, pending ? 'contributed' : 'uploaded');
+            if (input.annexOf)
+              await record(manager, input.annexOf, 'annex-added');
             return { id, pending };
           }),
       );

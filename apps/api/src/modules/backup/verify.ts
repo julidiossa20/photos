@@ -132,6 +132,7 @@ async function verifyCatalog(library: PortableLibrary, index: DatabaseSync) {
       case 'document':
         requireReference(
           has('document_folder', row.folder_id) &&
+            (!row.annex_of || has('document', row.annex_of)) &&
             file.get(`originals/${row.sha256}`)?.bytes ===
               Number(row.size_bytes),
         );

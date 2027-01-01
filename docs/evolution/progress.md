@@ -2,6 +2,8 @@
 
 ## Fase actual
 
+**Documents · Anexos y navegación cronológica.** Implementado y pendiente de revisión independiente. Añade anexos con descarga ZIP, la lista por años y meses con cursor, el rediseño de la biblioteca y la consulta de anexos desde Home. Se ejecutaron formato, lint, tipos y las pruebas focalizadas de Documents y Home; no se ejecutaron la suite general, la integración con PostgreSQL ni recorridos en navegador. [ADR 029](../adr/029-anexos-y-cronologia-documental.md) · [Guía](../user-guide/documents.md#encontrar-un-documento-por-su-fecha) · [Pendientes](pending-fixes.md#documents)
+
 En revisión: instalación consolidada y bloqueo de la cola de similitud. Consulta la [guía de PostgreSQL](../database.md) antes de utilizar una base existente.
 
 Photos · Rediseño de biblioteca y presentaciones en revisión. Las [evidencias de navegador y pruebas](../evidence/redesign/README.md) detallan la cobertura y las verificaciones pendientes.

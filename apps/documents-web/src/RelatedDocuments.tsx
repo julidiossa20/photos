@@ -6,9 +6,20 @@ import {
 import { Button } from '@photos/ui/Button';
 import { Dialog } from '@photos/ui/Dialog';
 import { Feedback } from '@photos/ui/Feedback';
+import { FieldHelp } from '@photos/ui/FieldHelp';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api, json, message } from './api';
+
+const linkable = (
+  item: DocumentPage['items'][number],
+  id: string,
+  links: DocumentRelation[],
+) =>
+  item.id !== id &&
+  item.canOrganize &&
+  !item.annexOf &&
+  !links.some((row) => row.id === item.id);
 
 export function RelatedDocuments({
   id,
@@ -89,7 +100,14 @@ export function RelatedDocuments({
   }
   return (
     <section className="document-relations">
-      <h3>Documentos relacionados</h3>
+      <div className="document-relations-title">
+        <h3>Documentos relacionados</h3>
+        <FieldHelp
+          label="Documentos relacionados"
+          text="Vincula otros documentos existentes en tu biblioteca sin duplicar sus archivos."
+          inline
+        />
+      </div>
       {links.map((row) => (
         <article key={row.id}>
           <Link to={`/view/${row.id}`}>
@@ -198,12 +216,7 @@ export function RelatedDocuments({
                       {page ? 'Selecciona un documento' : 'Buscando…'}
                     </option>
                     {page?.items
-                      .filter(
-                        (item) =>
-                          item.id !== id &&
-                          item.canOrganize &&
-                          !links.some((row) => row.id === item.id),
-                      )
+                      .filter((item) => linkable(item, id, links))
                       .map((item) => (
                         <option key={item.id} value={item.id}>
                           {item.name} · {item.originalName}
@@ -212,12 +225,7 @@ export function RelatedDocuments({
                   </select>
                 </label>
                 {page &&
-                  !page.items.some(
-                    (item) =>
-                      item.id !== id &&
-                      item.canOrganize &&
-                      !links.some((row) => row.id === item.id),
-                  ) && (
+                  !page.items.some((item) => linkable(item, id, links)) && (
                     <p role="status">
                       No hay documentos disponibles en esta página. Prueba otra
                       búsqueda o sección.

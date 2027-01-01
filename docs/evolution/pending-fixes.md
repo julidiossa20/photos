@@ -7,6 +7,7 @@ Registro único de correcciones y validaciones. Las evidencias y límites consta
 - Medir lotes físicos, escaneos difíciles y documentos con decenas de páginas en el equipo de referencia. Revisar consumo transitorio e impacto en el worker de Photos.
 - Completar la fidelidad de tablas, fuentes y hojas de cálculo, además del recorrido con lector de pantalla y dispositivos físicos.
 - Verificar recuperación física y puesta en funcionamiento con configuración de producción tras la revisión independiente. [Ficha y evidencias de Documents](phase-12-documents.md)
+- Anexos y cronología ([ADR 029](../adr/029-anexos-y-cronologia-documental.md)): aplicar `DocumentAnnexes1760000057000` sobre una copia de la base y comprobar la reversión; ejecutar la suite de integración con PostgreSQL; abrir el ZIP en el Explorador de Windows, macOS y 7-Zip con nombres acentuados; comprobar con una cuenta miembro que los anexos de principales en Papelera no se ven ni se descargan; medir `GET /periods` y el cursor con decenas de miles de documentos; probar el criterio de incorporación con una zona horaria no reconocida (se usa UTC); revisar en Chromium la biblioteca en claro y oscuro, móvil y escritorio, incluido el índice temporal, la selección por lotes y el retorno desde el visor; y revisar en Home los anexos de una factura vinculada.
 
 ## Authentication y Home
 
