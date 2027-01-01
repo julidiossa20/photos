@@ -77,16 +77,35 @@ export function registerBills(
   });
   router.get('/bills/:id/history', async (req, res) => {
     const id = parse(uuid, req.params.id);
-    const { owner } = scope();
+    const { owner, applications } = scope();
     const [bill] = await db.query(
-      'SELECT series_id,country,currency FROM home.bills WHERE owner_id=$1 AND id=$2 AND deleted_at IS NULL',
+      'SELECT series_id FROM home.bills WHERE owner_id=$1 AND id=$2 AND deleted_at IS NULL',
       [owner, id],
     );
     if (!bill) throw missing();
     res.json(
       await db.query(
-        `SELECT id,period,due::text AS due,amount::text AS amount,expected_amount::text AS expected_amount,received::text AS received,paid::text AS paid,cancelled,name,provider,category_id,amount_type,issued::text AS issued,notes,recurrence,repeat_day,reminder_days,country,currency FROM home.bills WHERE owner_id=$1 AND series_id=$2 AND country=$3 AND currency=$4 AND deleted_at IS NULL ORDER BY due DESC,id`,
-        [owner, bill.series_id, bill.country, bill.currency],
+        `SELECT item.id,item.period,item.due::text AS due,item.amount::text AS amount,
+        item.expected_amount::text AS expected_amount,item.received::text AS received,
+        item.paid::text AS paid,item.cancelled,item.customized,item.name,item.provider,
+        item.category_id,item.amount_type,item.issued::text AS issued,item.notes,
+        item.recurrence,item.repeat_day,item.reminder_days,item.country,item.currency,
+        CASE WHEN $3::boolean AND EXISTS (
+          SELECT 1 FROM family_scope.documents doc WHERE doc.id=item.document_id
+            AND doc.state='published' AND doc.trashed_at IS NULL
+        ) THEN item.document_id END AS document_id,
+        (SELECT jsonb_build_object(
+          'id',movement.id,'day',movement.day::text,'amount',movement.amount::text,
+          'method',movement.method,'account_id',movement.account_id,'account',account.name
+        ) FROM home.movements movement
+        LEFT JOIN home.accounts account ON account.owner_id=movement.owner_id
+          AND account.id=movement.account_id
+        WHERE movement.owner_id=item.owner_id AND movement.bill_id=item.id
+          AND movement.deleted_at IS NULL) AS payment
+        FROM home.bills item
+        WHERE item.owner_id=$1 AND item.series_id=$2 AND item.deleted_at IS NULL
+        ORDER BY item.due DESC,item.id`,
+        [owner, bill.series_id, applications.includes('documents')],
       ),
     );
   });

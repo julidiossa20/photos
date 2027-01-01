@@ -141,6 +141,8 @@ export function RecordCollection({
             {group === 'bills' && (
               <BillSeries
                 item={item}
+                categories={snapshot.data.categories}
+                period={period}
                 changed={changed}
                 edit={(value) => edit(group, value)}
               />

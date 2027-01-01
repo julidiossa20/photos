@@ -1,11 +1,15 @@
 import { billMonths } from '@photos/shared';
 import type { EntityManager } from 'typeorm';
 import { z } from 'zod';
-import { day, word } from './schemas.js';
+import { countryCode, currencyCode } from './finance.js';
+import { day, uuid, word } from './schemas.js';
 
 export const scheduleInput = z.strictObject({
   name: z.string().trim().min(1).max(160),
   provider: word,
+  category_id: uuid.nullable(),
+  country: countryCode,
+  currency: currencyCode,
   frequency: z.literal(billMonths),
   anchor: day,
   type: z.enum(['fixed', 'variable']),
@@ -43,7 +47,7 @@ export async function expandBills(
  d.schedule->>'currency',d.schedule->>'country',planned,(d.schedule->>'estimate')::bigint,d.schedule->>'type',(d.schedule->>'reminder')::int
  FROM dates d WHERE planned>=anchor_date AND planned>=d.scheduled_due AND NOT EXISTS (
  SELECT 1 FROM home.bills b WHERE b.owner_id=d.owner_id AND b.series_id=d.id AND (b.scheduled_due=planned OR b.due=planned) AND b.deleted_at IS NULL)
- ON CONFLICT(owner_id,series_id,due) DO UPDATE SET deleted_at=NULL,scheduled_due=excluded.scheduled_due, name=excluded.name,provider=excluded.provider,category_id=excluded.category_id,expected_amount=excluded.expected_amount,notes=excluded.notes,amount_type=excluded.amount_type,reminder_days=excluded.reminder_days,repeat_day=excluded.repeat_day,recurrence=excluded.recurrence
+ ON CONFLICT(owner_id,series_id,due) DO UPDATE SET deleted_at=NULL,scheduled_due=excluded.scheduled_due, name=excluded.name,provider=excluded.provider,category_id=excluded.category_id,country=excluded.country,currency=excluded.currency,expected_amount=excluded.expected_amount,notes=excluded.notes,amount_type=excluded.amount_type,reminder_days=excluded.reminder_days,repeat_day=excluded.repeat_day,recurrence=excluded.recurrence
  WHERE bills.deleted_at IS NOT NULL AND bills.paid IS NULL AND NOT bills.cancelled AND NOT bills.customized AND bills.amount IS NULL AND bills.received IS NULL AND bills.document_id IS NULL AND bills.issued IS NULL AND bills.due>current_date`,
     [owner, series ?? null],
   );

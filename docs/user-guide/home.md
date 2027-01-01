@@ -85,15 +85,21 @@ Si corriges un pago, el historial conserva el registro anterior y muestra el pag
 
 ## Pagar y dar seguimiento a facturas
 
-1. En **Facturas**, guarda el importe y la fecha de vencimiento. Para el recibo mensual de electricidad, elige una repetición mensual.
-2. Después de pagar por tus propios medios, pulsa **Registrar pago**, confirma la fecha y, si corresponde, elige una cuenta en la moneda de la factura.
-3. Revisa el movimiento en **Gastos e ingresos** y el siguiente vencimiento en **Facturas**.
+1. En **Facturas**, pulsa **Añadir** y completa el servicio, proveedor, categoría, país, moneda y primer vencimiento. Elige una frecuencia o **Sin repetición** para una factura puntual.
+2. Para electricidad, gas o agua, elige **Variable**. Puedes dejar vacía la previsión; no hace falta conocer el importe para programar el servicio. Para un importe habitual, elige **Fijo** e indica ese valor estimado.
+3. Cuando llegue una factura, abre su vencimiento y registra la fecha de recepción. Puedes guardarla aunque todavía no conozcas el importe real. Completa el importe cuando tengas la factura y vincula su documento si lo necesitas.
+4. Para pagar, usa **Registrar pago** cuando el gasto aún no esté registrado. Selecciona la fecha, el método y, si corresponde, una cuenta. Si ya registraste el gasto en **Gastos e ingresos**, relaciónalo en vez de crear otro.
+5. Abre **Servicio e historial** para revisar los periodos, cambiar la programación, pausarla o finalizarla. La edición afecta a vencimientos futuros que todavía no se hayan recibido ni personalizado.
 
-**Resultado.** Aparece un gasto por el importe pagado y un vencimiento para el mes siguiente. Repetir el registro del mismo pago muestra un aviso y conserva un solo gasto.
+**Resultado.** La programación genera vencimientos separados para cada periodo, sin copiar importes reales, documentos ni pagos anteriores. Los nuevos vencimientos no esperan a que pagues el anterior. El historial conserva las fechas, documentos, pagos e importes de cada factura.
 
-Si te equivocaste, pulsa **Corregir pago**: la factura vuelve a estar pendiente, el gasto asociado se anula y el historial conserva ambas marcas. Cuando la factura recurrente siguiente ya se utilizó, la confirmación te deja conservarla expresamente; de lo contrario, el vencimiento generado se retira para que no quede duplicado.
+Elige entre repetición mensual, bimestral, trimestral, cuatrimestral, semestral o anual. La vista previa muestra los siguientes vencimientos y conserva el día de fin de mes, incluidos los años bisiestos. Los estados distinguen facturas programadas, pendientes de pago, vencidas, pagadas y canceladas; una factura puede vencer aunque aún no tenga importe real.
 
-Puedes vincular un documento existente, como el PDF de la factura, y abrirlo desde la tarjeta con **Abrir documento**. Las demás personas solo pueden abrirlo si tienen acceso a Documents y a su carpeta. Home registra pagos que ya hiciste por otros medios.
+Home crea un solo gasto por pago. Una previsión no se registra como gasto real y un importe desconocido no equivale a cero. Los resúmenes del historial separan país y moneda; no suman, por ejemplo, euros y pesos colombianos. El total pagado usa el mes seleccionado y la evolución refleja importes de facturas pagadas.
+
+Si te equivocaste, pulsa **Corregir pago**: la factura vuelve a estar pendiente, el gasto asociado se anula o se desvincula y el historial conserva la corrección. Cuando la factura recurrente siguiente ya se utilizó, la confirmación te deja conservarla expresamente; de lo contrario, el vencimiento generado se retira para que no quede duplicado.
+
+Las demás personas solo pueden abrir los documentos si tienen acceso a Documents y a su carpeta. Home registra pagos que ya hiciste por otros medios.
 
 ## Organizar metas y eventos
 

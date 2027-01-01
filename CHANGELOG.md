@@ -30,6 +30,7 @@
 - Home permite terminar de editar el año del periodo mensual antes de actualizar los datos.
 
 - Home registra finanzas simultáneas en COP y EUR, con filtros por país y totales separados por moneda. Añade cuentas manuales, transferencias con tasa y comisión, y deudas con pagos corregibles e historial. La migración conserva los importes y la copia portable incorpora los datos nuevos.
+- Home programa servicios recurrentes sin exigir un importe real, conserva facturas independientes por periodo y permite registrar su recepción antes de conocer el importe. Los pagos crean o vinculan un único gasto. El historial separa países y monedas, muestra totales del periodo seleccionado y evolución de importes pagados.
 
 - La ayuda global incorpora ejemplos guiados de cuentas, documentos y Home, con enlaces desde el visor y las secciones del hogar.
 

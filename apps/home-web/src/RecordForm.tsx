@@ -378,7 +378,11 @@ export function RecordForm({
         type={type}
         required={
           !spec.optional ||
-          (group === 'bills' && spec.key === 'amount' && received)
+          (group === 'bills' && spec.key === 'received' && received) ||
+          (group === 'bills' &&
+            spec.key === 'expected_amount' &&
+            fixed &&
+            Boolean(months))
         }
         min={spec.key === 'servings' ? 1 : type === 'number' ? 0 : undefined}
         max={
@@ -607,7 +611,9 @@ export function RecordForm({
         fields[group].map(renderField)
       )}
       {group === 'bills' && !item?.id && dates.length > 0 && (
-        <p role="status">Próximos vencimientos al pagar: {dates.join(' · ')}</p>
+        <p role="status">
+          Próximos vencimientos programados: {dates.join(' · ')}
+        </p>
       )}
       {error && <Feedback error>{error}</Feedback>}
       <div className="home-form-save">

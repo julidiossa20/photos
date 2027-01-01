@@ -4,6 +4,41 @@
   gap: var(--space-3);
   overflow-wrap: anywhere;
 }
+.bill-series__context {
+  display: grid;
+  gap: var(--space-2);
+  border-block-start: 1px solid var(--border);
+  padding-block: var(--space-2);
+}
+.bill-series__context h3,
+.bill-series__context h4 {
+  margin: 0;
+}
+.bill-series__trend {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.bill-series__trend li {
+  display: grid;
+  grid-template-columns: 5rem minmax(2rem, 1fr) auto;
+  align-items: center;
+  gap: var(--space-2);
+}
+.bill-series__bar {
+  block-size: 0.55rem;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--surface-secondary);
+}
+.bill-series__bar span {
+  display: block;
+  block-size: 100%;
+  border-radius: inherit;
+  background: var(--primary);
+}
 .bill-series :is(summary, p) {
   margin: 0;
   padding-block: var(--space-2);

@@ -724,6 +724,9 @@ it.skipIf(!url)(
       const schedule = {
         name: 'Gas natural',
         provider: 'Proveedor de prueba',
+        category_id: null,
+        country: 'ES',
+        currency: 'EUR',
         anchor: '2028-02-29',
         type: 'fixed',
         frequency: 2,
@@ -840,6 +843,101 @@ it.skipIf(!url)(
         (await upload(admin.agent, 'factura.txt', bytes, uploadId).expect(201))
           .body.id,
       ).toBe(document);
+      const recurrentBill = await createHome('bills', {
+        name: 'Electricidad recurrente',
+        category_id: category,
+        country: 'ES',
+        currency: 'EUR',
+        due: '2028-01-31',
+        recurrence: 1,
+        amount_type: 'variable',
+        expected_amount: '4500',
+      });
+      const recurrentPath = `${home}/bills/${recurrentBill}`;
+      const recurrentHistory = async () =>
+        (await admin.agent.get(`${recurrentPath}/history`).expect(200)).body;
+      const firstPeriod = (await recurrentHistory()).find(
+        (row: { due: string }) => row.due === '2028-02-29',
+      );
+      expect(firstPeriod).toMatchObject({
+        amount: null,
+        expected_amount: '4500',
+        received: null,
+      });
+      expect(
+        (await recurrentHistory()).some(
+          (row: { due: string }) => row.due === '2028-03-31',
+        ),
+      ).toBe(true);
+      const receivedBill = {
+        name: 'Electricidad recurrente',
+        category_id: category,
+        provider: 'Proveedor de prueba',
+        amount: null,
+        expected_amount: '4500',
+        amount_type: 'variable',
+        reminder_days: null,
+        received: '2028-02-10',
+        period: '2028-02',
+        issued: '2028-02-09',
+        due: '2028-02-29',
+        notes: '',
+        document_id: document,
+        country: 'ES',
+        currency: 'EUR',
+        recurrence: 1,
+      };
+      await admin.agent
+        .patch(`${home}/bills/${firstPeriod.id}`)
+        .set(headers)
+        .send(receivedBill)
+        .expect(204);
+      expect(
+        (await recurrentHistory()).find(
+          (row: { id: string }) => row.id === firstPeriod.id,
+        ),
+      ).toMatchObject({
+        amount: null,
+        received: '2028-02-10',
+        document_id: document,
+      });
+      expect(
+        await db.query(
+          'SELECT count(*)::int AS total FROM home.movements WHERE bill_id=$1 AND deleted_at IS NULL',
+          [firstPeriod.id],
+        ),
+      ).toEqual([{ total: 0 }]);
+      await admin.agent
+        .patch(`${home}/bills/${firstPeriod.id}`)
+        .set(headers)
+        .send({ ...receivedBill, amount: '2200' })
+        .expect(204);
+      const payRecurrentBill = () =>
+        admin.agent
+          .post(`${home}/bills/${firstPeriod.id}/pay`)
+          .set(headers)
+          .send({
+            day: '2028-02-25',
+            method: 'Transferencia',
+            account_id: spain,
+          });
+      await payRecurrentBill().expect(204);
+      await payRecurrentBill().expect(409);
+      expect(
+        await db.query(
+          'SELECT count(*)::int AS total FROM home.movements WHERE bill_id=$1 AND deleted_at IS NULL',
+          [firstPeriod.id],
+        ),
+      ).toEqual([{ total: 1 }]);
+      expect(
+        (await recurrentHistory()).find(
+          (row: { id: string }) => row.id === firstPeriod.id,
+        ),
+      ).toMatchObject({
+        paid: '2028-02-25',
+        document_id: document,
+        payment: { amount: '2200', account: 'Banco España' },
+      });
       await upload(
         admin.agent,
         'factura.txt',

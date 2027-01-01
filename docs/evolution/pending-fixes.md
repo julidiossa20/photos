@@ -11,6 +11,7 @@ Registro único de correcciones y validaciones. Las evidencias y límites consta
 ## Authentication y Home
 
 - Repetir los recorridos de inicio de sesión, accesos, representación y enlaces directos con TLS y el proxy de referencia. Los recorridos de Chromium se ejecutaron con Vite y Docker en loopback.
+- Facturas recurrentes: el propietario realizará las verificaciones en producción de recepción sin importe, documentos, pagos, idempotencia y separación por país y moneda. Esta entrega no modifica ni valida el entorno de producción.
 - Completar la matriz de accesibilidad con teclado, lectores de pantalla y dispositivos físicos. Medir carga y recuperación con recursos representativos. [Ficha de Home](phase-13-home.md)
 
 ## Photos

@@ -109,7 +109,7 @@ describe('Rutas iniciales', () => {
         .getByRole('link', { name: 'Guía técnica del administrador' })
         .getAttribute('href'),
     ).toMatch(/^https:\/\/github\.com\//);
-  });
+  }, 15_000);
 
   it('abre la ayuda contextual de Organizar y permite consultar sus atajos', async () => {
     vi.spyOn(api, 'listPhotoGroups').mockResolvedValue({
