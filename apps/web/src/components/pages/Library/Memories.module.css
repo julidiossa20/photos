@@ -176,6 +176,10 @@
   object-fit: cover;
   display: block;
 }
+/* Loading or failure texts never spill over a thumbnail; the button keeps its label. */
+.banner .strip span {
+  font-size: 0;
+}
 .banner[data-strip='true'] > header {
   bottom: calc(6rem + var(--thumb));
 }

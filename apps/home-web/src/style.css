@@ -102,6 +102,15 @@
 .home-toolbar {
   margin-block-end: var(--space-3);
 }
+.home-access-actions {
+  justify-content: flex-start;
+  margin-block-start: var(--space-3);
+}
+.home-access-actions > a {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: var(--control-height);
+}
 .home-toolbar h1,
 .home-toolbar h2,
 .home-card h3 {
@@ -368,6 +377,11 @@
   font: inherit;
   cursor: pointer;
 }
+@media (max-width: 767px), (pointer: coarse) {
+  .home-segmented button {
+    min-height: var(--control-height-touch);
+  }
+}
 .home-segmented button[aria-pressed='true'] {
   background: var(--surface);
   color: var(--text-primary);
@@ -450,6 +464,16 @@
 .home-account-menu label {
   display: grid;
   gap: var(--space-1);
+}
+.home-account-menu a {
+  display: flex;
+  align-items: center;
+  min-block-size: var(--control-height);
+}
+@media (max-width: 767px), (pointer: coarse) {
+  .home-main details > summary {
+    padding-block: var(--space-3);
+  }
 }
 .home-cards:has(.home-checklist) {
   grid-template-columns: minmax(0, 1fr);
@@ -548,6 +572,18 @@
   text-align: start;
   text-decoration: underline;
   cursor: pointer;
+}
+@media (max-width: 767px), (pointer: coarse) {
+  .home-text-button,
+  .home-calendar-events a {
+    min-block-size: var(--control-height-touch);
+  }
+  .home-calendar-events a {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-1);
+  }
 }
 .home-comparison {
   display: grid;

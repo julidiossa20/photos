@@ -499,8 +499,13 @@ function LibraryContent({
     }
   }
   function downloadSelection() {
-    for (const item of page?.items ?? []) {
-      if (!selected.includes(item.id)) continue;
+    const chosen = (page?.items ?? []).filter((item) =>
+      selected.includes(item.id),
+    );
+    setAlbumFeedback(
+      `Descarga iniciada: ${chosen.length === 1 ? '1 archivo' : `${chosen.length} archivos`}. El navegador muestra el progreso en sus descargas.`,
+    );
+    for (const item of chosen) {
       const link = document.createElement('a');
       link.href = api.mediaUrl(item.id, 'original');
       link.download = item.originalName;

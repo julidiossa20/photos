@@ -6,27 +6,40 @@ import { android, api } from '../../../services/api';
 // so a failed load is retried a few times instead of latching forever.
 const retryDelays = [2_000, 6_000, 15_000, 30_000];
 
+type Variant = MediaDerivative | 'original';
+
 type Attempt = {
   source: string;
   round: number;
-  fallback: boolean;
+  /** Position in the list of variants tried during the current round. */
+  stage: number;
   state: 'loading' | 'waiting' | 'failed';
 };
 
 function initialAttempt(source: string): Attempt {
-  return { source, round: 0, fallback: false, state: 'loading' };
+  return { source, round: 0, stage: 0, state: 'loading' };
+}
+
+/** Preview falls back to the thumbnail and, when authorized, the original. */
+export function imageVariants(
+  kind: MediaDerivative,
+  original: boolean,
+): Variant[] {
+  const variants: Variant[] =
+    kind === 'preview' ? ['preview', 'thumbnail'] : [kind];
+  return original ? [...variants, 'original'] : variants;
 }
 
 function failedAttempt(
   previous: Attempt,
   source: string,
-  kind: MediaDerivative,
+  variants: Variant[],
 ): Attempt {
   const current =
     previous.source === source ? previous : initialAttempt(source);
   if (current.state !== 'loading') return current;
-  if (kind === 'preview' && !current.fallback)
-    return { ...current, fallback: true };
+  if (current.stage + 1 < variants.length)
+    return { ...current, stage: current.stage + 1 };
   return {
     ...current,
     state: current.round < retryDelays.length ? 'waiting' : 'failed',
@@ -38,17 +51,22 @@ export function MediaImage({
   kind,
   alt,
   lazy = false,
+  original = false,
 }: {
   id: string;
   kind: MediaDerivative;
   alt: string;
   lazy?: boolean;
+  /** Lets administrators see the original when no derivative is available. */
+  original?: boolean;
 }) {
-  const source = `${id}:${kind}`;
+  // Android fetches derivatives as blobs and cannot request the original.
+  const variants = imageVariants(kind, original && !android);
+  const source = `${id}:${kind}:${variants.length}`;
   const [stored, setAttempt] = useState(() => initialAttempt(source));
-  const { round, fallback, state } =
+  const { round, stage, state } =
     stored.source === source ? stored : initialAttempt(source);
-  const variant: MediaDerivative = fallback ? 'thumbnail' : kind;
+  const variant = variants[Math.min(stage, variants.length - 1)] ?? kind;
   const key = `${source}:${round}:${variant}`;
   const [androidAsset, setAndroidAsset] = useState<{
     key: string;
@@ -64,7 +82,7 @@ export function MediaImage({
             ? {
                 ...previous,
                 round: previous.round + 1,
-                fallback: false,
+                stage: 0,
                 state: 'loading',
               }
             : previous,
@@ -75,7 +93,7 @@ export function MediaImage({
   }, [source, state, round]);
 
   useEffect(() => {
-    if (!android || state !== 'loading') return;
+    if (!android || state !== 'loading' || variant === 'original') return;
     const request = new AbortController();
     let url: string | undefined;
     void api
@@ -87,7 +105,9 @@ export function MediaImage({
       })
       .catch(() => {
         if (!request.signal.aborted)
-          setAttempt((previous) => failedAttempt(previous, source, kind));
+          setAttempt((previous) =>
+            failedAttempt(previous, source, imageVariants(kind, false)),
+          );
       });
     return () => {
       request.abort();
@@ -111,7 +131,7 @@ export function MediaImage({
       loading={lazy ? 'lazy' : 'eager'}
       decoding="async"
       onError={() =>
-        setAttempt((previous) => failedAttempt(previous, source, kind))
+        setAttempt((previous) => failedAttempt(previous, source, variants))
       }
     />
   );

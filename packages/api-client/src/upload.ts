@@ -1,7 +1,70 @@
 import type { ApiFailure } from '@photos/shared';
 import { ApiError, httpMessages } from './errors.js';
 
-export type UploadProgress = (loaded: number, total: number) => void;
+/** queued is true while the server is busy and the upload waits its turn. */
+export type UploadProgress = (
+  loaded: number,
+  total: number,
+  queued?: boolean,
+) => void;
+
+const busyLimit = 600_000;
+
+function pause(milliseconds: number, signal?: AbortSignal) {
+  return new Promise<void>((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(signal.reason);
+      return;
+    }
+    const abort = () => {
+      clearTimeout(timer);
+      reject(signal?.reason);
+    };
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', abort);
+      resolve();
+    }, milliseconds);
+    signal?.addEventListener('abort', abort, { once: true });
+  });
+}
+
+function retryAfterSeconds(value: string | null) {
+  if (!value) return undefined;
+  const seconds = Number(value);
+  if (Number.isFinite(seconds)) return Math.max(0, seconds);
+  const date = Date.parse(value);
+  return Number.isNaN(date)
+    ? undefined
+    : Math.max(0, (date - Date.now()) / 1000);
+}
+
+/**
+ * The server accepts two simultaneous uploads and answers the rest with
+ * 429 UPLOAD_BUSY; this waits the announced time and tries again, so the
+ * queue is transparent. Other errors and waits longer than ten minutes fail.
+ */
+export async function retryWhileBusy<T>(
+  run: () => Promise<T>,
+  signal?: AbortSignal,
+  onQueued?: () => void,
+) {
+  const started = Date.now();
+  for (;;) {
+    try {
+      return await run();
+    } catch (error) {
+      if (
+        !(error instanceof ApiError) ||
+        error.code !== 'UPLOAD_BUSY' ||
+        Date.now() - started > busyLimit
+      )
+        throw error;
+      onQueued?.();
+      const seconds = Math.min(30, Math.max(1, error.retryAfter ?? 2));
+      await pause(seconds * 1000 + Math.random() * 500, signal);
+    }
+  }
+}
 
 /**
  * Uploads a file with byte-level progress. Fetch cannot report upload progress
@@ -47,17 +110,19 @@ export function sendWithProgress<T>(
         return;
       }
       const failure = parsed as Partial<ApiFailure> | null;
-      reject(
-        new ApiError(
-          request.status,
-          failure?.error?.code ?? 'HTTP_ERROR',
-          failure?.error?.message ??
-            httpMessages[request.status] ??
-            'No se pudo completar la solicitud.',
-          failure?.error?.requestId,
-          failure?.error?.issues,
-        ),
+      const error = new ApiError(
+        request.status,
+        failure?.error?.code ?? 'HTTP_ERROR',
+        failure?.error?.message ??
+          httpMessages[request.status] ??
+          'No se pudo completar la solicitud.',
+        failure?.error?.requestId,
+        failure?.error?.issues,
       );
+      error.retryAfter = retryAfterSeconds(
+        request.getResponseHeader('Retry-After'),
+      );
+      reject(error);
     };
     request.onerror = () => {
       done();

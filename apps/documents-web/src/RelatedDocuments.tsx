@@ -7,6 +7,7 @@ import { Button } from '@photos/ui/Button';
 import { Dialog } from '@photos/ui/Dialog';
 import { Feedback } from '@photos/ui/Feedback';
 import { FieldHelp } from '@photos/ui/FieldHelp';
+import { useFormErrors } from '@photos/ui/useFormErrors';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api, json, message } from './api';
@@ -38,9 +39,12 @@ export function RelatedDocuments({
   const [offset, setOffset] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [failed, setFailed] = useState(false);
+  const formErrors = useFormErrors();
   useEffect(() => {
     const controller = new AbortController();
     if (revision > 0) setError('');
+    setFailed(false);
     void api
       .documents<DocumentRelation[]>(path, {}, controller.signal)
       .then((result) => {
@@ -49,6 +53,7 @@ export function RelatedDocuments({
       .catch((reason) => {
         if (!controller.signal.aborted) {
           setLinks([]);
+          setFailed(true);
           setError(message(reason));
         }
       });
@@ -78,22 +83,24 @@ export function RelatedDocuments({
   }, [editor, query, offset, archived]);
   function open(row: DocumentRelation | null | undefined) {
     setError('');
+    formErrors.clear();
     search('');
     setArchived(false);
     setPage(undefined);
     setOffset(0);
     setEditor(row);
   }
-  async function save(payload: unknown) {
+  async function save(payload: unknown, form?: HTMLFormElement) {
     if (busy) return;
     setBusy(true);
     setError('');
+    formErrors.clear();
     try {
       await api.documents(path, json('POST', payload));
       open(undefined);
       reload((value) => value + 1);
     } catch (reason) {
-      setError(message(reason));
+      setError(formErrors.show(form ?? null, reason) ?? message(reason));
     } finally {
       setBusy(false);
     }
@@ -110,6 +117,17 @@ export function RelatedDocuments({
           inline
         />
       </div>
+      {failed && editor === undefined && (
+        <div className="documents-block-error" role="alert">
+          <p>
+            No pudimos cargar los documentos relacionados: {error} Los vínculos
+            no se han modificado.
+          </p>
+          <Button variant="subtle" onClick={() => reload((value) => value + 1)}>
+            Reintentar
+          </Button>
+        </div>
+      )}
       {links.map((row) => (
         <article key={row.id}>
           <Link to={`/view/${row.id}`}>
@@ -149,12 +167,14 @@ export function RelatedDocuments({
           )}
         </article>
       ))}
-      {canEdit && (
+      {canEdit && !failed && (
         <Button variant="secondary" disabled={busy} onClick={() => open(null)}>
           Relacionar documento
         </Button>
       )}
-      {error && editor === undefined && <Feedback error>{error}</Feedback>}
+      {error && !failed && editor === undefined && (
+        <Feedback error>{error}</Feedback>
+      )}
       {editor !== undefined && (
         <Dialog
           title={editor ? 'Editar relación' : 'Relacionar documento'}
@@ -166,13 +186,17 @@ export function RelatedDocuments({
             className="documents-relation-form"
             onSubmit={(event) => {
               event.preventDefault();
-              const form = new FormData(event.currentTarget);
-              void save({
-                action: editor ? 'edit' : 'add',
-                target: editor?.id ?? form.get('target'),
-                kind: form.get('kind'),
-                note: form.get('note'),
-              });
+              const element = event.currentTarget;
+              const form = new FormData(element);
+              void save(
+                {
+                  action: editor ? 'edit' : 'add',
+                  target: editor?.id ?? form.get('target'),
+                  kind: form.get('kind'),
+                  note: form.get('note'),
+                },
+                element,
+              );
             }}
           >
             <div className="documents-relation-help">
@@ -295,6 +319,7 @@ export function RelatedDocuments({
                 defaultValue={editor?.note ?? ''}
               />
             </label>
+            {formErrors.summary}
             {error && <Feedback error>{error}</Feedback>}
             <footer className="documents-wizard-actions">
               <Button

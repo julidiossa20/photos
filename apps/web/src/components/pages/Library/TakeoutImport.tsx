@@ -8,6 +8,7 @@ import type {
 } from '@photos/shared';
 import { useCallback, useEffect, useState } from 'react';
 import { api, canManageLibrary, errorMessage } from '../../../services/api';
+import { OperationProgress } from '@photos/ui/OperationProgress';
 import { Button } from '../../core/Button';
 import { Feedback } from '../../core/Feedback';
 import { Icon, type IconName } from '../../core/Icon';
@@ -561,23 +562,18 @@ export function TakeoutImport({
         </>
       )}
       {(uploading || analyzing) && (
-        <div role="status">
-          <label htmlFor="folder-analysis">
-            {uploading
-              ? 'Enviando y analizando la carpeta…'
-              : 'Analizando archivos y metadatos…'}
-          </label>
-          <progress
-            className={styles.progressFull}
-            id="folder-analysis"
-            max={100}
-            value={uploading && progress > 0 ? progress : undefined}
-          />
-          {progress > 0 && uploading && (
-            <span>{progress} % de lotes enviados · </span>
-          )}
-          Mantén esta pestaña abierta hasta que termine el análisis.
-        </div>
+        <OperationProgress
+          operation={{
+            id: 'folder-analysis',
+            name: 'Importación de carpeta',
+            icon: 'folder',
+            status: 'running',
+            detail: uploading
+              ? 'Enviando la carpeta por lotes y analizándola. Mantén esta pestaña abierta: si la cierras, el envío se detiene.'
+              : 'Analizando archivos y metadatos. Mantén esta pestaña abierta hasta que termine el análisis.',
+            percent: uploading && progress > 0 ? progress : undefined,
+          }}
+        />
       )}
       {preview && !current && (
         <div className={styles.actions}>

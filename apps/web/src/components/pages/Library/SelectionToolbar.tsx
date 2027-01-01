@@ -5,6 +5,7 @@ import {
   reviewLimit,
   type ReviewState,
 } from '@photos/shared';
+import { OperationProgress } from '@photos/ui/OperationProgress';
 import { useState } from 'react';
 import { Button } from '../../core/Button';
 import { Dialog } from '../../core/Dialog';
@@ -79,9 +80,17 @@ export function SelectionToolbar({
       )}
       {batchProgress && (
         <>
-          <span role="status">
-            {batchProgress.done} de {batchProgress.total} archivos procesados.
-          </span>
+          <OperationProgress
+            operation={{
+              id: 'batch',
+              name: 'Cambios en la selección',
+              icon: 'edit',
+              status: 'running',
+              detail: `${batchProgress.done} de ${batchProgress.total} archivos procesados.`,
+              completedItems: batchProgress.done,
+              totalItems: batchProgress.total,
+            }}
+          />
           <Button variant="secondary" onClick={onStopBatch}>
             Detener después de este lote
           </Button>

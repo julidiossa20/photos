@@ -1,4 +1,5 @@
 import { EmptyState } from '@photos/ui/EmptyState';
+import { useFormErrors } from '@photos/ui/useFormErrors';
 import { useEffect, useState } from 'react';
 import { api, errorMessage } from '../../../services/api';
 import { Button } from '../../core/Button';
@@ -131,6 +132,7 @@ function RemovalDecision({
   const [confirm, setConfirm] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const formErrors = useFormErrors();
   useEffect(() => {
     const active = new AbortController();
     void Promise.all([
@@ -187,9 +189,10 @@ function RemovalDecision({
       ? values.filter((value) => value !== id)
       : [...values, id];
   }
-  async function save() {
+  async function save(form: HTMLFormElement) {
     setBusy(true);
     setError('');
+    formErrors.clear();
     try {
       await api.resolveRemoval(item.id, {
         action: trash ? 'trash' : decision === 'reject' ? 'reject' : 'resolve',
@@ -204,7 +207,7 @@ function RemovalDecision({
       });
       await onSaved();
     } catch (failure) {
-      setError(errorMessage(failure));
+      setError(formErrors.show(form, failure) ?? errorMessage(failure));
     } finally {
       setBusy(false);
     }
@@ -245,7 +248,7 @@ function RemovalDecision({
         <form
           onSubmit={(event) => {
             event.preventDefault();
-            void save();
+            void save(event.currentTarget);
           }}
         >
           <fieldset className={styles.sourceCards} disabled={busy}>
@@ -408,6 +411,7 @@ function RemovalDecision({
               )}
             </section>
           )}
+          {formErrors.summary}
           <div className={styles.removalFooter}>
             <Button
               type="submit"

@@ -484,6 +484,7 @@ export function SearchStep({
       </ChoiceGroup>
       <Card
         title={searchKinds.find((option) => option.kind === draft.kind)?.title}
+        description="Fechas para buscar fotos: solo deciden qué fotos aparecen en los resultados. Cuándo se reproduce se elige en el paso 3."
         level={3}
       >
         <CriterionFields draft={draft} change={change} />

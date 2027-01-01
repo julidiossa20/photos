@@ -42,6 +42,13 @@
 .filters[open] {
   flex-basis: 100%;
 }
+.filters > summary,
+.explorer details > summary {
+  display: flex;
+  align-items: center;
+  min-block-size: var(--control-height);
+  cursor: pointer;
+}
 .filterFields {
   display: flex;
   flex-wrap: wrap;

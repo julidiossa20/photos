@@ -4,7 +4,7 @@ import type {
   DocumentOrganizeSummary,
   DocumentPage,
 } from '@photos/shared';
-import { ButtonLink } from '@photos/ui/Button';
+import { Button, ButtonLink } from '@photos/ui/Button';
 import { type ContextAction, ContextMenu } from '@photos/ui/ContextMenu';
 import { Icon } from '@photos/ui/Icon';
 import { ProgressBar } from '@photos/ui/ProgressBar';
@@ -17,9 +17,23 @@ import { ExpiryBadge, expiryDate } from './ExpiryBadge';
 
 type Home = {
   summary?: DocumentOrganizeSummary;
-  expiring: DocumentItem[];
-  recent: DocumentItem[];
+  /** `undefined` means the block could not be loaded. */
+  expiring?: DocumentItem[];
+  recent?: DocumentItem[];
 };
+
+function BlockError({ retry }: { retry: () => void }) {
+  return (
+    <div className="documents-block-error" role="alert">
+      <p>
+        No pudimos cargar esta sección. Tus documentos no se han modificado.
+      </p>
+      <Button variant="subtle" onClick={retry}>
+        Reintentar
+      </Button>
+    </div>
+  );
+}
 
 const shortcuts = [
   ['favorites', 'Favoritos', 'favorite'],
@@ -102,7 +116,12 @@ export function LibraryHome({
   revision: number;
 }) {
   const [home, setHome] = useState<Home>();
-  // biome-ignore lint/correctness/useExhaustiveDependencies: Mutations reload the start page.
+  const [attempt, setAttempt] = useState(0);
+  const retry = () => {
+    setHome(undefined);
+    setAttempt((value) => value + 1);
+  };
+  // biome-ignore lint/correctness/useExhaustiveDependencies: Mutations and retries reload the start page.
   useEffect(() => {
     const controller = new AbortController();
     const { signal } = controller;
@@ -114,16 +133,16 @@ export function LibraryHome({
       api
         .documents<DocumentPage>('?view=expiring', {}, signal)
         .then((page) => page.items.slice(0, 5))
-        .catch(() => []),
+        .catch(() => undefined),
       api
         .documents<DocumentPage>('?view=recent', {}, signal)
         .then((page) => page.items.slice(0, 12))
-        .catch(() => []),
+        .catch(() => undefined),
     ]).then(([summary, expiring, recent]) => {
       if (!signal.aborted) setHome({ summary, expiring, recent });
     });
     return () => controller.abort();
-  }, [revision]);
+  }, [revision, attempt]);
   const roots = folders.filter((folder) => !folder.parentId);
   const summary = home?.summary;
   return (
@@ -153,7 +172,7 @@ export function LibraryHome({
               />
             </>
           ) : (
-            <p>No se pudo cargar el progreso ahora mismo.</p>
+            <BlockError retry={retry} />
           )}
         </div>
         <ButtonLink to="/organize">
@@ -207,6 +226,8 @@ export function LibraryHome({
           </div>
           {!home ? (
             <Skeleton lines={4} />
+          ) : !home.recent ? (
+            <BlockError retry={retry} />
           ) : home.recent.length ? (
             groupByMonth(home.recent).map((group) => (
               <section
@@ -236,6 +257,8 @@ export function LibraryHome({
           </div>
           {!home ? (
             <Skeleton lines={3} />
+          ) : !home.expiring ? (
+            <BlockError retry={retry} />
           ) : home.expiring.length ? (
             <ul className="documents-home-list">
               {home.expiring.map((item) => (

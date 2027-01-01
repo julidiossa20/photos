@@ -128,6 +128,7 @@ export function OrganizeReview({
   const preview = item.pageCount && item.state === 'published' && !item.trashed;
   return (
     <section className="documents-review" aria-label="Revisión de documentos">
+      <h1 className="visually-hidden">Revisión de documentos</h1>
       <header className="documents-review-bar">
         <Button type="button" variant="secondary" onClick={close}>
           <Icon name="back" />

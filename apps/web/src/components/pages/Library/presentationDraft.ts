@@ -1,3 +1,4 @@
+import { ApiError } from '@photos/api-client';
 import {
   isMonthDay,
   type MediaTag,
@@ -171,4 +172,243 @@ export function describeSchedule(config: Presentation) {
     return `Del ${dateTimeLabel(config.start)} al ${dateTimeLabel(config.end)}`;
   const window = annualWindow(config);
   return `Cada año, del ${monthDayLabel(window.fromDay)} (${window.fromTime}) al ${monthDayLabel(window.toDay)} (${window.toTime})`;
+}
+
+export type PresentationField =
+  | 'search'
+  | 'selection'
+  | 'name'
+  | 'priority'
+  | 'description'
+  | 'start'
+  | 'end'
+  | 'annual'
+  | 'zone'
+  | 'seconds'
+  | 'transition'
+  | 'confirm'
+  | 'general';
+
+export type PresentationIssue = {
+  field: PresentationField;
+  label: string;
+  message: string;
+  /** Wizard step that holds the field. */
+  step: 0 | 1 | 2;
+};
+
+const presentationFields: Record<
+  PresentationField,
+  { label: string; step: 0 | 1 | 2; message?: string }
+> = {
+  search: {
+    label: 'Fechas o criterio para buscar fotos',
+    step: 0,
+    message: 'Completa el criterio para buscar fotos.',
+  },
+  selection: {
+    label: 'Fotos seleccionadas',
+    step: 1,
+    message: 'Quita las fotos repetidas; una presentación admite hasta 1000.',
+  },
+  name: {
+    label: 'Nombre',
+    step: 2,
+    message: 'Escribe un nombre de 1 a 100 caracteres.',
+  },
+  priority: {
+    label: 'Prioridad',
+    step: 2,
+    message: 'Indica una prioridad entera de 0 a 100.',
+  },
+  description: {
+    label: 'Descripción',
+    step: 2,
+    message: 'Usa como máximo 400 caracteres.',
+  },
+  start: {
+    label: 'Inicio de la reproducción',
+    step: 2,
+    message: 'Indica la fecha y la hora de inicio.',
+  },
+  end: {
+    label: 'Fin de la reproducción',
+    step: 2,
+    message: 'Indica la fecha y la hora de fin.',
+  },
+  annual: {
+    label: 'Fechas de reproducción de cada año',
+    step: 2,
+    message: 'Elige un día y una hora de inicio y de fin válidos.',
+  },
+  zone: {
+    label: 'Zona horaria',
+    step: 2,
+    message: 'Indica una zona horaria válida, por ejemplo America/Bogota.',
+  },
+  seconds: {
+    label: 'Segundos por foto',
+    step: 2,
+    message: 'Elige entre 2 y 120 segundos por foto.',
+  },
+  transition: {
+    label: 'Transición',
+    step: 2,
+    message: 'Elige Fundido o Directa.',
+  },
+  confirm: {
+    label: 'Confirmación familiar',
+    step: 2,
+    message: 'Confirma que las fotos serán visibles para toda la familia.',
+  },
+  general: { label: 'Datos de la presentación', step: 2 },
+};
+
+/** Issue for a wizard field with its label, step and default message. */
+export function presentationIssue(
+  field: PresentationField,
+  message?: string,
+): PresentationIssue {
+  const info = presentationFields[field];
+  return {
+    field,
+    label: info.label,
+    step: info.step,
+    message:
+      message ??
+      info.message ??
+      'Recarga la página y vuelve a intentarlo; tu selección se conserva mientras no cierres el asistente.',
+  };
+}
+
+function fieldOf(
+  key: PropertyKey | undefined,
+  schedule: Presentation['schedule'],
+): PresentationField {
+  if (key === 'approved') return 'selection';
+  if ((key === 'start' || key === 'end') && schedule === 'annual')
+    return 'annual';
+  if (typeof key === 'string' && key !== 'general' && key in presentationFields)
+    return key as PresentationField;
+  return 'general';
+}
+
+type SchemaIssue = {
+  path: readonly PropertyKey[];
+  message: string;
+  code?: string;
+  keys?: readonly string[];
+};
+
+/**
+ * One issue per field from schema issues, either local (Zod) or returned by
+ * the server (`config.*` paths). Custom rules keep their own message.
+ */
+export function presentationIssues(
+  issues: readonly SchemaIssue[],
+  schedule: Presentation['schedule'],
+): PresentationIssue[] {
+  const found = new Map<PresentationField, PresentationIssue>();
+  for (const issue of issues) {
+    const path = issue.path[0] === 'config' ? issue.path.slice(1) : issue.path;
+    const field = fieldOf(path[0], schedule);
+    if (found.has(field)) continue;
+    const message =
+      issue.code === 'custom'
+        ? issue.message
+        : field === 'general'
+          ? issue.code === 'unrecognized_keys'
+            ? `La presentación incluye datos que no se guardan (${(issue.keys ?? []).join(', ')}). Recarga la página y vuelve a intentarlo.`
+            : `El dato interno «${path.map(String).join('.') || 'configuración'}» no es válido. Recarga la página y vuelve a intentarlo.`
+          : undefined;
+    found.set(field, presentationIssue(field, message));
+  }
+  return [...found.values()].sort((a, b) => a.step - b.step);
+}
+
+export type SaveFailure = {
+  kind: 'validation' | 'permission' | 'connection' | 'selection' | 'internal';
+  message: string;
+  issues: PresentationIssue[];
+};
+
+/** Explains a failed save so the person knows what happened and what to do. */
+export function saveFailure(
+  failure: unknown,
+  schedule: Presentation['schedule'],
+): SaveFailure {
+  if (!(failure instanceof ApiError))
+    return {
+      kind: 'connection',
+      message:
+        'Se perdió la conexión al guardar. Tus datos siguen aquí; vuelve a intentarlo.',
+      issues: [],
+    };
+  if (failure.code === 'NETWORK_ERROR' || failure.status === 408)
+    return {
+      kind: 'connection',
+      message: `${failure.message} Tus datos siguen aquí; guardar de nuevo no crea otra presentación.`,
+      issues: [],
+    };
+  if (failure.status === 401 || failure.status === 403)
+    return {
+      kind: 'permission',
+      message:
+        failure.status === 401
+          ? 'Tu sesión ha caducado. Inicia sesión de nuevo en otra pestaña y vuelve a guardar.'
+          : 'Tu cuenta no puede gestionar presentaciones. Pide a un administrador de la familia que la guarde.',
+      issues: [],
+    };
+  if (failure.code === 'INVALID_SELECTION')
+    return {
+      kind: 'selection',
+      message:
+        'Algunas fotos ya no están disponibles o no son fotos publicadas. Revisa la selección y usa «Aplicar orden» para quitar las que faltan.',
+      issues: [
+        presentationIssue(
+          'selection',
+          'Hay fotos que ya no están disponibles para la familia.',
+        ),
+      ],
+    };
+  if (failure.code === 'APPROVAL_REQUIRED')
+    return {
+      kind: 'validation',
+      message: failure.message,
+      issues: [presentationIssue('confirm')],
+    };
+  if (failure.status === 400 || failure.status === 422) {
+    const issues = presentationIssues(failure.issues ?? [], schedule);
+    return {
+      kind: 'validation',
+      message: issues.length
+        ? 'El servidor rechazó algunos campos.'
+        : failure.message,
+      issues,
+    };
+  }
+  return {
+    kind: 'internal',
+    message: `No se pudo guardar por un error del servidor${failure.requestId ? ` (referencia ${failure.requestId})` : ''}. Tus datos siguen aquí; vuelve a intentarlo en unos minutos.`,
+    issues: [],
+  };
+}
+
+/** Yearly playback window suggested from a yearly search, not applied. */
+export function suggestedAnnual(search: PresentationSearch | null) {
+  if (!search) return null;
+  const monthEnd = (month: number) =>
+    `${String(month).padStart(2, '0')}-${[31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][month - 1]}`;
+  const window =
+    search.kind === 'recurring'
+      ? { fromDay: search.from, toDay: search.to }
+      : search.kind === 'day'
+        ? { fromDay: search.day, toDay: search.day }
+        : search.kind === 'month'
+          ? {
+              fromDay: `${String(search.month).padStart(2, '0')}-01`,
+              toDay: monthEnd(search.month),
+            }
+          : null;
+  return window ? { ...window, fromTime: '00:00', toTime: '23:59' } : null;
 }

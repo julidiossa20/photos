@@ -147,6 +147,12 @@
     accent-color: var(--primary);
   }
 }
+@media (pointer: coarse) {
+  .segment button,
+  .rail button {
+    min-height: var(--control-height-touch);
+  }
+}
 @media (max-width: 767px) {
   .controls {
     display: grid;

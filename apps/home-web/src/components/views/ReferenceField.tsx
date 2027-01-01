@@ -108,7 +108,7 @@ export function LinkField({
           <option value="">
             {current ? 'Mantener vínculo' : 'Sin vínculo'}
           </option>
-          <option value="clear">Quitar vínculo</option>
+          {Boolean(current) && <option value="clear">Quitar vínculo</option>}
           {results.map(({ id, name }) => (
             <option key={id} value={id}>
               {name}

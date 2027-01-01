@@ -23,7 +23,8 @@ const documents = `${prefix}/documents`;
 const origin = 'http://localhost:5173';
 const headers = { Origin: origin, 'X-CSRF-Protection': '1' };
 
-it.skipIf(!url)(
+// Part of the flow uploads a photo, so it needs ExifTool and FFprobe like media.
+it.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
   'protege Documents y Home con el rol restringido y verifica su exportación familiar',
   async () => {
     if (!url) throw new Error('Se requiere una base de pruebas dedicada.');
@@ -112,7 +113,6 @@ it.skipIf(!url)(
       await admin.login();
       const applications = `${prefix}/auth/applications`;
       const home = `${prefix}/home`;
-      const appRoutes = [`${prefix}/media`, documents, home];
       async function expectApplications(expected: string[], managing: boolean) {
         expect(
           (await admin.agent.get(`${prefix}/family`).expect(200)).body,
@@ -137,8 +137,10 @@ it.skipIf(!url)(
           .set(headers)
           .send({ application: 'home', enabled });
 
-      await expectApplications([], false);
-      for (const route of appRoutes) {
+      // The personal profile gets Photos by default, like any member.
+      await expectApplications(['photos'], false);
+      await admin.agent.get(`${prefix}/media`).expect(200);
+      for (const route of [documents, home]) {
         const denied = await admin.agent.get(route).expect(403);
         expect(denied.body.error.code).toBe('APPLICATION_ACCESS_DENIED');
       }
@@ -152,18 +154,18 @@ it.skipIf(!url)(
         return accounts.find(({ id }: { id: string }) => id === admin.id)
           ?.applications;
       };
-      expect(await ownGrants()).toEqual([]);
+      expect(await ownGrants()).toEqual(['photos']);
       await assignHome(true).expect(204);
-      expect(await ownGrants()).toEqual(['home']);
+      expect(await ownGrants()).toEqual(['home', 'photos']);
       await chooseMode(false);
-      await expectApplications(['home'], false);
+      await expectApplications(['photos', 'home'], false);
       await admin.agent.get(home).expect(200);
-      await admin.agent.get(`${prefix}/media`).expect(403);
+      await admin.agent.get(`${prefix}/media`).expect(200);
       await admin.agent.get(documents).expect(403);
       await chooseMode(true);
       await assignHome(false).expect(204);
       await chooseMode(false);
-      await expectApplications([], false);
+      await expectApplications(['photos'], false);
       await admin.agent.get(home).expect(403);
       await chooseMode(true);
       await expectApplications(['photos', 'documents', 'home'], true);
@@ -368,6 +370,16 @@ it.skipIf(!url)(
         opening_balance: '10000',
       });
       const category = await createHome('categories', { name: 'Vivienda' });
+      const duplicateName = await admin.agent
+        .patch(
+          `${home}/categories/${await createHome('categories', { name: 'Ocio' })}`,
+        )
+        .set(headers)
+        .send({ name: 'vivienda' })
+        .expect(409);
+      expect(duplicateName.body.error.message).toBe(
+        'Ya existe un registro equivalente.',
+      );
       const month = '2026-01-01';
       for (const [context, account] of [
         [cop, colombia],
@@ -1053,6 +1065,53 @@ it.skipIf(!url)(
         ).body.data.movements.find((row: { id: string }) => row.id === movement)
           ?.document_id;
       expect(await related(admin.agent)).toBe(document);
+      const paidBill = (
+        await admin.agent
+          .post(`${home}/bills`)
+          .set(headers)
+          .send({ name: 'Luz con recibo', amount: '4850', due: '2026-01-20' })
+          .expect(201)
+      ).body.id;
+      await admin.agent
+        .post(`${home}/bills/${paidBill}/pay`)
+        .set(headers)
+        .send({ day: '2026-01-20', method: 'Prueba' })
+        .expect(204);
+      const billRow = () =>
+        db.query(
+          'SELECT amount::text,paid::text,document_id FROM home.bills WHERE id=$1',
+          [paidBill],
+        );
+      const [beforeReceipt] = await billRow();
+      await member.agent
+        .put(`${home}/bills/${paidBill}/document`)
+        .set(headers)
+        .send({ document_id: document })
+        .expect(404);
+      await admin.agent
+        .put(`${home}/bills/${paidBill}/document`)
+        .set(headers)
+        .send({ document_id: document, amount: '1' })
+        .expect(400);
+      await admin.agent
+        .put(`${home}/bills/${paidBill}/document`)
+        .set(headers)
+        .send({ document_id: document })
+        .expect(204);
+      expect(await billRow()).toEqual([
+        { ...beforeReceipt, document_id: document },
+      ]);
+      await admin.agent
+        .patch(`${home}/bills/${paidBill}`)
+        .set(headers)
+        .send({ name: 'Luz con recibo', amount: '1', due: '2026-01-20' })
+        .expect(409);
+      await admin.agent
+        .put(`${home}/bills/${paidBill}/document`)
+        .set(headers)
+        .send({ document_id: null })
+        .expect(204);
+      expect(await billRow()).toEqual([beforeReceipt]);
       expect(await related(member.agent)).toBeNull();
       await member.agent.get(links).expect(404);
       await admin.agent
@@ -1228,6 +1287,62 @@ it.skipIf(!url)(
           favorite: true,
         },
       ]);
+      // Regression: unused bound parameters made these views fail with a 500.
+      for (const path of [
+        '?view=favorites&order=date&criterion=document',
+        '?view=favorites&order=date&criterion=added&timeZone=Europe/Madrid',
+        '/periods?view=favorites&criterion=document',
+        '?view=expiring',
+        '?view=recent',
+      ])
+        await member.agent.get(`${documents}${path}`).expect(200);
+      // Regression: deleting a main document violated documents_annex_kind.
+      const unlink = db.createQueryRunner();
+      await unlink.startTransaction();
+      try {
+        const [parent, annex] = [randomUUID(), randomUUID()];
+        const copy = `INSERT INTO public.documents(id,owner_id,sha256,folder_id,submitted_by,upload_id,
+          original_name,mime,name,state,annex_of,annex_kind,annex_label,annex_position)
+          SELECT $1,owner_id,sha256,folder_id,submitted_by,$2,original_name,mime,name,state,
+          $3::uuid,$4::text,$5::text,$6::integer FROM public.documents WHERE id=$7`;
+        await unlink.query(copy, [
+          parent,
+          randomUUID(),
+          null,
+          null,
+          null,
+          null,
+          document,
+        ]);
+        await unlink.query(copy, [
+          annex,
+          randomUUID(),
+          parent,
+          'payment_receipt',
+          'Justificante',
+          0,
+          document,
+        ]);
+        await unlink.query('DELETE FROM public.documents WHERE id=$1', [
+          parent,
+        ]);
+        expect(
+          await unlink.query(
+            'SELECT annex_of,annex_kind,annex_label,annex_position FROM public.documents WHERE id=$1',
+            [annex],
+          ),
+        ).toEqual([
+          {
+            annex_of: null,
+            annex_kind: null,
+            annex_label: null,
+            annex_position: null,
+          },
+        ]);
+      } finally {
+        await unlink.rollbackTransaction();
+        await unlink.release();
+      }
       expect(
         (await member.agent.get(`${documents}/${document}/history`).expect(200))
           .body,
@@ -1289,6 +1404,12 @@ it.skipIf(!url)(
       const [{ id: owner }] = await db.query(
         'SELECT id FROM libraries WHERE personal_owner IS NULL',
       );
+      // The batch above left the link target in the trash; links need published documents.
+      await admin.agent
+        .patch(`${documents}/${second}`)
+        .set(headers)
+        .send({ action: 'restore' })
+        .expect(204);
       await admin.agent.post(links).set(headers).send(add).expect(204);
       const backup = await mkdtemp(join(tmpdir(), 'photos-ecosystem-'));
       try {

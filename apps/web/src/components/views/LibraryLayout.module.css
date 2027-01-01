@@ -55,6 +55,11 @@
   text-decoration: none;
   width: fit-content;
 }
+@media (pointer: coarse) {
+  .brand {
+    min-block-size: var(--control-height-touch);
+  }
+}
 .brand img {
   flex: 0 0 auto;
 }

@@ -24,6 +24,7 @@ import type {
   Playback,
   Presentation,
   PresentationAllMatches,
+  PresentationEntry,
   PresentationMatch,
   PresentationMatchPage,
   PresentationMatchQuery,
@@ -34,8 +35,10 @@ import type {
   TagRemovalPreview,
 } from '@photos/shared';
 import type { createSession } from './session.js';
+import { retryWhileBusy, type UploadProgress } from './upload.js';
 export function mediaClient({
   authenticated,
+  authenticatedUpload,
   contextualUrl,
 }: ReturnType<typeof createSession>) {
   return {
@@ -48,7 +51,7 @@ export function mediaClient({
         signal,
       ),
     presentations: (signal: AbortSignal) =>
-      authenticated<Presentation[]>('/media/presentations', {}, signal),
+      authenticated<PresentationEntry[]>('/media/presentations', {}, signal),
     presentationMatches: (query: PresentationMatchQuery, signal: AbortSignal) =>
       authenticated<PresentationMatchPage>(
         '/media/presentations/matches',
@@ -417,31 +420,40 @@ export function mediaClient({
         (response) => response.blob(),
       );
     },
+    /** With `onProgress` the upload reports transferred bytes (XMLHttpRequest). */
     uploadFile: (
       file: File,
       uploadId: string,
       signal?: AbortSignal,
       folders: string[] = [],
-    ) =>
-      authenticated<
-        { id: string; snapshotPending: boolean } | { pending: true }
-      >(
+      onProgress?: UploadProgress,
+    ) => {
+      type Uploaded =
+        | { id: string; snapshotPending: boolean }
+        | { pending: true };
+      const path =
         '/media/upload' +
-          (folders.length
-            ? `?${new URLSearchParams(folders.map((id) => ['folder', id]))}`
-            : ''),
-        {
-          method: 'POST',
-          body: file,
-          headers: {
-            'Content-Type': 'application/octet-stream',
-            'X-Photos-Filename': encodeURIComponent(file.name),
-            'X-Photos-Upload-Id': uploadId,
-            'X-Photos-Size': String(file.size),
-          },
-        },
-        signal,
-        310_000,
-      ),
+        (folders.length
+          ? `?${new URLSearchParams(folders.map((id) => ['folder', id]))}`
+          : '');
+      const headers = {
+        'Content-Type': 'application/octet-stream',
+        'X-Photos-Filename': encodeURIComponent(file.name),
+        'X-Photos-Upload-Id': uploadId,
+        'X-Photos-Size': String(file.size),
+      };
+      return onProgress
+        ? authenticatedUpload<Uploaded>(path, file, headers, signal, onProgress)
+        : retryWhileBusy(
+            () =>
+              authenticated<Uploaded>(
+                path,
+                { method: 'POST', body: file, headers },
+                signal,
+                310_000,
+              ),
+            signal,
+          );
+    },
   };
 }

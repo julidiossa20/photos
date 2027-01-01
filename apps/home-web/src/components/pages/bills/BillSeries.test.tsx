@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { ApiError } from '@photos/api-client';
 import {
   cleanup,
   fireEvent,
@@ -201,4 +202,94 @@ it('preserves schedule fields when pausing it', async () => {
       state: 'paused',
     });
   });
+});
+
+it('labels each period and never shows an unknown amount as zero', async () => {
+  const pending = {
+    ...entries[0],
+    amount: null,
+    paid: null,
+    customized: false,
+    issued: null,
+    payment: null,
+  };
+  const periods = [
+    { ...pending, id: 'future', due: '2999-03-31', period: '', received: null },
+    { ...pending, id: 'late', due: '2000-02-29', period: '', received: null },
+    { ...entries[1], id: 'paid', currency: 'EUR', amount: '4850' },
+  ];
+  vi.spyOn(api, 'home').mockImplementation(async <T,>() => periods as T);
+  render(
+    <FinancialPrivacy.Provider value={false}>
+      <BillSeries
+        item={item}
+        categories={[]}
+        period="2028-02-01"
+        changed={() => {}}
+        edit={() => {}}
+      />
+    </FinancialPrivacy.Provider>,
+  );
+
+  fireEvent.click(screen.getByRole('button', { name: 'Servicio e historial' }));
+  const rows = await screen.findAllByRole('article');
+  expect(rows.map((row) => row.textContent)).toEqual([
+    expect.stringMatching(/^Marzo 2999.*Prevista.*Pendiente de recibir/),
+    expect.stringMatching(/^Febrero 2000.*Sin importe.*Vencida/),
+    expect.stringMatching(/^Enero 2028.*48,50.*Pagada/),
+  ]);
+  expect(rows[0]?.textContent).not.toMatch(/0,00/);
+  expect(rows[1]?.textContent).not.toMatch(/0,00/);
+});
+
+it('marks the schedule fields the server rejects and keeps the typed values', async () => {
+  vi.spyOn(api, 'home').mockImplementation(async <T,>(path: string) => {
+    if (path.endsWith('/schedule'))
+      throw new ApiError(
+        400,
+        'INVALID_INPUT',
+        'Revisa los datos enviados.',
+        'req',
+        [
+          {
+            path: ['name'],
+            message: 'Escribe un nombre de hasta 160 caracteres.',
+          },
+          { path: ['reminder'], message: 'Usa entre 0 y 365 días de aviso.' },
+        ],
+      );
+    return entries as T;
+  });
+  render(
+    <BillSeries
+      item={item}
+      categories={[]}
+      period="2028-02-01"
+      changed={() => {}}
+      edit={() => {}}
+    />,
+  );
+
+  fireEvent.click(screen.getByRole('button', { name: 'Servicio e historial' }));
+  await screen.findByText('Facturas por periodo');
+  fireEvent.click(screen.getByText(/Programación/));
+  const reminder = screen.getByLabelText(
+    /Aviso previo en días/,
+  ) as HTMLInputElement;
+  fireEvent.change(reminder, { target: { value: '30' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Guardar programación' }));
+
+  expect(
+    await screen.findByText('Corrige 2 campos antes de guardar.'),
+  ).toBeTruthy();
+  const name = screen.getByLabelText('Nombre');
+  await waitFor(() => expect(document.activeElement).toBe(name));
+  expect(name.getAttribute('aria-invalid')).toBe('true');
+  expect(reminder.getAttribute('aria-invalid')).toBe('true');
+  expect(
+    document.getElementById(reminder.getAttribute('aria-describedby') ?? '')
+      ?.textContent,
+  ).toBe('Usa entre 0 y 365 días de aviso.');
+  expect(reminder.value).toBe('30');
+  expect(screen.queryByText(/Revisa los datos/)).toBeNull();
 });

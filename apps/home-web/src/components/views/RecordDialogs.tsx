@@ -3,12 +3,14 @@ import { Button } from '@photos/ui/Button';
 import { ConfirmDialog } from '@photos/ui/ConfirmDialog';
 import { Dialog } from '@photos/ui/Dialog';
 import { Feedback } from '@photos/ui/Feedback';
+import { useFormErrors } from '@photos/ui/useFormErrors';
 import { api, type Item, json, message, type Snapshot } from '../../client';
 import { TransferForm } from '../../Finance';
 import { type Group, RecordForm } from '../../RecordForm';
 import { ActionForm } from './ActionForm';
 import type { DialogState } from './dialogState';
 import { History } from './RecordHistory';
+import { LinkField } from './ReferenceField';
 
 export function RecordDialogs({
   dialog,
@@ -45,6 +47,7 @@ export function RecordDialogs({
   setError: (value: string) => void;
   setNotice: (value: string) => void;
 }) {
+  const receiptErrors = useFormErrors();
   return (
     <>
       {dialog?.kind === 'remove' ? (
@@ -84,13 +87,15 @@ export function RecordDialogs({
                       : 'Nuevo registro'
                 : dialog.kind === 'history'
                   ? 'Historial'
-                  : dialog.kind === 'reverse'
-                    ? 'Corregir pago'
-                    : dialog.kind === 'pay'
-                      ? 'Registrar pago'
-                      : dialog.kind === 'copy'
-                        ? 'Copiar planificación'
-                        : 'Generar compras'
+                  : dialog.kind === 'receipt'
+                    ? 'Recibo de la factura'
+                    : dialog.kind === 'reverse'
+                      ? 'Corregir pago'
+                      : dialog.kind === 'pay'
+                        ? 'Registrar pago'
+                        : dialog.kind === 'copy'
+                          ? 'Copiar planificación'
+                          : 'Generar compras'
             }
             onClose={() => setDialog(undefined)}
             confirmUnsaved={dialog.kind === 'edit' || dialog.kind === 'pay'}
@@ -122,6 +127,73 @@ export function RecordDialogs({
               />
             ) : dialog.kind === 'history' ? (
               <History group={dialog.group} id={dialog.item.id} />
+            ) : dialog.kind === 'receipt' ? (
+              <form
+                className="home-fields"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  const form = event.currentTarget;
+                  const choice = String(
+                    new FormData(form).get('document_id') ?? '',
+                  );
+                  if (!choice) {
+                    setDialog(undefined);
+                    return;
+                  }
+                  if (locked) return;
+                  setLocked(true);
+                  setError('');
+                  receiptErrors.clear();
+                  void api
+                    .home(
+                      `/bills/${dialog.item.id}/document`,
+                      json('PUT', {
+                        document_id: choice === 'clear' ? null : choice,
+                      }),
+                    )
+                    .then(
+                      () => {
+                        changed();
+                        setNotice(
+                          choice === 'clear'
+                            ? 'Recibo desvinculado. El pago no cambia.'
+                            : 'Recibo adjuntado. El pago no cambia.',
+                        );
+                      },
+                      (failure) =>
+                        setError(
+                          receiptErrors.show(form, failure) ?? message(failure),
+                        ),
+                    )
+                    .finally(() => setLocked(false));
+                }}
+              >
+                <p>
+                  Vincula el recibo guardado en Documents. El importe, las
+                  fechas y el pago de la factura no cambian.
+                </p>
+                <LinkField
+                  spec={{
+                    key: 'document_id',
+                    label: 'Recibo',
+                    type: 'reference',
+                    reference: 'documents',
+                    optional: true,
+                  }}
+                  current={dialog.item.document_id}
+                />
+                {error && <Feedback error>{error}</Feedback>}
+                <div className="home-form-save">
+                  <Button
+                    type="button"
+                    variant="subtle"
+                    onClick={() => setDialog(undefined)}
+                  >
+                    Cancelar
+                  </Button>
+                  <Button disabled={locked}>Guardar recibo</Button>
+                </div>
+              </form>
             ) : dialog.kind === 'reverse' ? (
               <form
                 className="home-fields"

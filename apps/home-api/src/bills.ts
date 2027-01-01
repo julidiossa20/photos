@@ -8,7 +8,7 @@ import { day, link, uuid, word } from './schemas.js';
 import type { HomeServices } from './service.js';
 export function registerBills(
   router: Router,
-  { db, scope, parse, missing, conflict, log, error }: HomeServices,
+  { db, scope, parse, missing, conflict, log, error, reference }: HomeServices,
 ) {
   router.post('/bills/:id/schedule', async (req, res) => {
     const id = parse(uuid, req.params.id);
@@ -72,6 +72,29 @@ export function registerBills(
       );
       if (!result) throw conflict('Solo puedes cancelar una factura sin pago.');
       await log(manager, 'bills', id, 'cancelled');
+    });
+    res.sendStatus(204);
+  });
+  // Links the receipt only, so a paid bill keeps its amount, dates and payment untouched.
+  router.put('/bills/:id/document', async (req, res) => {
+    const id = parse(uuid, req.params.id);
+    const { document_id } = parse(
+      z.strictObject({ document_id: uuid.nullable() }),
+      req.body,
+    );
+    await db.transaction(async (manager) => {
+      await reference(manager, 'documents', document_id);
+      const [result] = await manager.query(
+        'WITH changed AS (UPDATE home.bills SET document_id=$3 WHERE owner_id=$1 AND id=$2 AND deleted_at IS NULL RETURNING id) SELECT id FROM changed',
+        [scope().owner, id, document_id],
+      );
+      if (!result) throw missing();
+      await log(
+        manager,
+        'bills',
+        id,
+        document_id ? 'document_linked' : 'document_unlinked',
+      );
     });
     res.sendStatus(204);
   });

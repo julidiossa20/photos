@@ -183,7 +183,7 @@ export function MetadataEditor({
       );
       setError(
         Object.keys(input).length
-          ? 'Revisa los valores y las etiquetas seleccionadas.'
+          ? 'Corrige los campos marcados en rojo o quita las etiquetas que ya no existen antes de aplicar.'
           : 'Elige al menos un cambio.',
       );
       return;

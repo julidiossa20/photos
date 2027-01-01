@@ -186,8 +186,14 @@ export const presentationSchema = z
     schedule: z.enum(['now', 'once', 'annual']),
     start: z.iso
       .datetime({ local: true })
-      .refine((value) => value.length === 16),
-    end: z.iso.datetime({ local: true }).refine((value) => value.length === 16),
+      .refine((value) => value.length === 16, {
+        message: 'Indica la fecha y la hora sin segundos.',
+      }),
+    end: z.iso
+      .datetime({ local: true })
+      .refine((value) => value.length === 16, {
+        message: 'Indica la fecha y la hora sin segundos.',
+      }),
     zone: z
       .string()
       .max(80)
@@ -198,7 +204,7 @@ export const presentationSchema = z
         } catch {
           return false;
         }
-      }),
+      }, 'Indica una zona horaria válida, por ejemplo America/Bogota.'),
     priority: z.number().int().min(0).max(100),
     autoplay: z.boolean().optional(),
     seconds: z.number().int().min(2).max(120),
@@ -229,20 +235,45 @@ export const presentationSchema = z
     // Search used by the guided assistant; older presentations do not have it.
     search: presentationSearchSchema.optional(),
   })
-  .refine((p) => p.normal || !p.enabled || p.approved.length > 0)
-  .refine((p) => p.normal || p.schedule === 'now' || p.start < p.end)
+  .refine((p) => p.normal || !p.enabled || p.approved.length > 0, {
+    path: ['approved'],
+    message: 'Añade al menos una foto antes de activar la presentación.',
+  })
+  .refine((p) => p.normal || p.schedule === 'now' || p.start < p.end, {
+    path: ['end'],
+    message: 'El fin de la reproducción debe ser posterior al inicio.',
+  })
   .refine(
     (p) =>
       p.normal ||
       p.schedule !== 'annual' ||
       p.start.slice(5) !== p.end.slice(5),
+    {
+      path: ['end'],
+      message: 'El inicio y el fin de cada año no pueden coincidir.',
+    },
   )
-  .refine((p) => p.criterion !== 'range' || p.from <= p.to)
+  .refine((p) => p.criterion !== 'range' || p.from <= p.to, {
+    path: ['to'],
+    message: 'La fecha final debe ser igual o posterior a la inicial.',
+  })
   .refine(
     (p) => !['folder', 'album'].includes(p.criterion) || p.collection !== null,
+    { path: ['collection'], message: 'Selecciona un álbum o una carpeta.' },
   )
-  .refine((p) => !p.normal || !p.approved.length);
+  .refine((p) => !p.normal || !p.approved.length, {
+    path: ['approved'],
+    message: 'La presentación de días normales no guarda fotos elegidas.',
+  });
 export type Presentation = z.infer<typeof presentationSchema>;
+/** Saved presentation as listed by the server, with its computed state. */
+export type PresentationEntry = Presentation & { state?: string };
+
+/** Keeps only the fields accepted by `presentationSchema` (drops `state`). */
+export function presentationConfig(entry: PresentationEntry): Presentation {
+  const { state: _state, ...config } = entry;
+  return config;
+}
 export type Playback = {
   ids: string[];
   captures?: Record<string, string>;

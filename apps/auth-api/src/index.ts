@@ -51,7 +51,7 @@ export function ecosystemRoutes(options: {
     requireAdministrator(context);
     const users: ApplicationAccount[] = await db.query(
       `SELECT account.id,account.name,account.email,
-        COALESCE(array_agg(app.name ORDER BY app.name) FILTER(WHERE COALESCE(access.enabled,app.name='photos' AND member.role<>'administrator')),'{}') AS applications
+        COALESCE(array_agg(app.name ORDER BY app.name) FILTER(WHERE COALESCE(access.enabled,app.name='photos')),'{}') AS applications
       FROM public.users account
       JOIN public.family_members member ON member.user_id=account.id
       CROSS JOIN (VALUES ('photos'),('documents'),('home')) app(name)

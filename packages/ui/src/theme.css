@@ -382,6 +382,7 @@ main:focus {
   :root,
   :root[data-density] {
     --control-height: var(--control-height-touch);
+    --control-height-compact: var(--control-height-touch);
   }
 }
 @media (max-width: 767px) {

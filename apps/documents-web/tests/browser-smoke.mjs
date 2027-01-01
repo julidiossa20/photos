@@ -78,7 +78,9 @@ try {
   await page.goto('/auth/');
   await page.getByLabel('Correo electrónico').fill(email);
   await page.getByLabel('Contraseña', { exact: true }).fill(password);
-  await page.getByRole('button', { name: 'Entrar', exact: true }).click();
+  await page
+    .getByRole('button', { name: 'Iniciar sesión', exact: true })
+    .click();
   await page
     .getByRole('heading', { name: 'Aplicaciones', exact: true })
     .waitFor();
@@ -98,9 +100,12 @@ try {
   await page.goto('/auth/');
   const tiles = page.locator('.auth-application');
   const noApplications = page.getByText(
-    'Tu cuenta todavía no tiene aplicaciones asignadas.',
+    'En tu perfil personal aún no tienes aplicaciones asignadas.',
   );
   await noApplications.waitFor();
+  await page
+    .getByRole('button', { name: 'Activar modo Administrador', exact: true })
+    .waitFor();
   assert.equal(await tiles.count(), 0);
   const administratorMode = page.getByRole('button', {
     name: 'Modo Administrador',
@@ -232,12 +237,30 @@ try {
   await page.getByRole('button', { name: 'Quitar de Favoritos' }).waitFor();
   const memberEmail = `familiar-${randomUUID().slice(-8)}@example.test`;
   const memberName = `Familiar de prueba ${memberEmail.slice(9, 17)}`;
+  const acceptRequests = page.getByRole('checkbox', {
+    name: 'Aceptar solicitudes nuevas',
+  });
+  await page.goto('/auth/?view=accounts');
+  await acceptRequests.click();
+  await page
+    .getByRole('checkbox', {
+      name: 'Aceptar solicitudes nuevas',
+      checked: true,
+    })
+    .waitFor();
   await api('POST', '/auth/web/register', {
     email: memberEmail,
     name: memberName,
     password: `Prueba-aislada-${randomUUID()}`,
   });
   await page.goto('/auth/?view=accounts&filter=pending');
+  await acceptRequests.click();
+  await page
+    .getByRole('checkbox', {
+      name: 'Aceptar solicitudes nuevas',
+      checked: false,
+    })
+    .waitFor();
   await page.getByRole('link', { name: new RegExp(memberName) }).click();
   await page.getByRole('button', { name: 'Aprobar', exact: true }).click();
   const accessToDocuments = page.getByRole('checkbox', { name: /Documents/ });
@@ -302,8 +325,8 @@ try {
     .getByRole('heading', { name: 'Almacenamiento', exact: true })
     .waitFor();
   await page
-    .getByText('Originales compartidos por Photos y Documents', { exact: true })
-    .waitFor();
+    .getByRole('heading', { name: 'Uso del espacio', exact: true })
+    .waitFor({ timeout: 90_000 });
   await page.goto('/library/control?tarea=aportaciones');
   await page.getByRole('heading', { name: 'Revisión familiar' }).waitFor();
   for (const [width, height] of [
@@ -337,6 +360,10 @@ try {
       );
       await page.goto('/library');
       const switcher = page.getByLabel('Cambiar aplicación', { exact: true });
+      await page.getByLabel('Opciones de cuenta').waitFor();
+      if (!(await switcher.isVisible())) {
+        await page.getByLabel('Opciones de cuenta').click();
+      }
       await switcher.click();
       const visibleSwitch = page.getByRole('navigation', {
         name: 'Aplicaciones',

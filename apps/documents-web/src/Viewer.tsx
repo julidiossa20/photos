@@ -58,6 +58,25 @@ const events: Record<string, string> = {
   'annex-detached': 'Anexo convertido en documento independiente',
 };
 
+/** Explains what happens to annexes before a state change is confirmed. */
+function annexNote(action: string, item: DocumentItem) {
+  const count = item.annexCount ?? 0;
+  const annexes = count === 1 ? 'Su anexo' : `Sus ${count} anexos`;
+  if (item.annexOf) {
+    if (action === 'trash' || action === 'approve-removal')
+      return `Es un anexo de «${item.parentName ?? 'otro documento'}». Dejará de aparecer en él mientras esté en la papelera. Si lo restauras y el documento principal ya no está disponible, quedará como documento independiente.`;
+    return '';
+  }
+  if (!count) return '';
+  if (action === 'trash' || action === 'approve-removal')
+    return `${annexes} ${count === 1 ? 'queda oculto' : 'quedan ocultos'} con el documento y ${count === 1 ? 'vuelve' : 'vuelven'} al restaurarlo. No se elimina ningún archivo.`;
+  if (action === 'archive')
+    return `${annexes} ${count === 1 ? 'sigue unido' : 'siguen unidos'} al documento y ${count === 1 ? 'se consulta' : 'se consultan'} desde Archivados.`;
+  if (action === 'unarchive' || action === 'restore')
+    return `${annexes} ${count === 1 ? 'vuelve' : 'vuelven'} a verse con el documento.`;
+  return '';
+}
+
 function DocumentView({ id, admin }: { id: string; admin: boolean }) {
   const { state } = useLocation() as {
     state?: { from?: string; previous?: string; next?: string };
@@ -210,6 +229,20 @@ function DocumentView({ id, admin }: { id: string; admin: boolean }) {
     };
     if (!Object.keys(updates).length) {
       setEdit(false);
+      return;
+    }
+    const issued = String(form.get('documentDate') ?? '');
+    const expires = String(form.get('expiresOn') ?? '');
+    if (issued && expires && expires < issued) {
+      setFieldErrors(
+        showFieldErrors(event.currentTarget, [
+          {
+            path: ['expiresOn'],
+            message:
+              'La fecha de vencimiento debe ser igual o posterior a la fecha del documento. Corrígela o deja el campo vacío.',
+          },
+        ]),
+      );
       return;
     }
     void change(updates, event.currentTarget);
@@ -556,6 +589,9 @@ function DocumentView({ id, admin }: { id: string; admin: boolean }) {
           <p>
             Confirma el cambio para <strong>{item.name}</strong>.
           </p>
+          {annexNote(confirm.action, item) && (
+            <p className="documents-muted">{annexNote(confirm.action, item)}</p>
+          )}
           {error && <Feedback error>{error}</Feedback>}
           <div className="documents-form-actions">
             <Button

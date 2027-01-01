@@ -31,12 +31,17 @@
   align-items: center;
   min-inline-size: 0;
 }
+/* The tree sits in a grid track; long folder names must ellipsise, not overflow. */
+.documents-tree {
+  min-inline-size: 0;
+}
 .documents-tree-row > a {
   flex: 1;
   min-inline-size: 0;
   padding-inline-start: var(--space-1);
 }
 .documents-tree-row > a span {
+  min-inline-size: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -127,6 +132,11 @@ button.documents-tree-toggle:hover {
   background: var(--primary-subtle);
   color: var(--on-primary-subtle);
 }
+/* Primary buttons change background on hover; keep the pressed text readable. */
+.documents-toolbar-controls
+  [aria-pressed='true']:not(.documents-segment button):hover:not(:disabled) {
+  background: var(--surface-hover);
+}
 .documents-segment {
   display: inline-flex;
   min-inline-size: 0;
@@ -145,6 +155,11 @@ button.documents-tree-toggle:hover {
   color: var(--text-primary);
   font: inherit;
   cursor: pointer;
+}
+@media (max-width: 767px), (pointer: coarse) {
+  .documents-segment button {
+    min-block-size: var(--control-height-touch);
+  }
 }
 .documents-segment button[aria-pressed='true'] {
   background: var(--surface);
@@ -212,7 +227,7 @@ form.documents-filters .documents-actions {
   color: var(--on-primary-subtle);
   font-size: var(--font-small);
 }
-.documents-chips button {
+.documents-chips :where(li:not(:last-child)) button {
   display: grid;
   place-items: center;
   inline-size: 1.6rem;
@@ -224,7 +239,14 @@ form.documents-filters .documents-actions {
   color: inherit;
   cursor: pointer;
 }
-.documents-chips :where(button) svg {
+@media (max-width: 767px), (pointer: coarse) {
+  .documents-chips :where(li:not(:last-child)) button {
+    inline-size: var(--control-height-touch);
+    block-size: var(--control-height-touch);
+    margin-block: calc(-1 * var(--space-2));
+  }
+}
+.documents-chips :where(li button) svg {
   inline-size: 0.9rem;
   block-size: 0.9rem;
 }
@@ -255,6 +277,7 @@ form.documents-filters .documents-actions {
 }
 .documents-collection {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-4);
   min-inline-size: 0;
 }
@@ -263,7 +286,9 @@ form.documents-filters .documents-actions {
 }
 .documents-group {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-3);
+  min-inline-size: 0;
   content-visibility: auto;
   contain-intrinsic-size: auto 30rem;
 }
@@ -498,6 +523,8 @@ form.documents-filters .documents-actions {
   -webkit-line-clamp: 3;
 }
 .documents-table-wrap {
+  /* Contains the visually hidden headers so they scroll with the table. */
+  position: relative;
   overflow-x: auto;
   border: 1px solid var(--border);
   border-radius: var(--radius);
@@ -597,7 +624,7 @@ form.documents-filters .documents-actions {
   flex: 1;
   min-inline-size: 0;
 }
-.documents-chips button:where(:hover) {
+.documents-chips :where(li:not(:last-child)) button:where(:hover) {
   background: var(--surface-hover);
 }
 .documents-grid.density-compact .documents-preview,

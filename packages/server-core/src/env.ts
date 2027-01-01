@@ -39,6 +39,12 @@ const schema = z
     PORT: positive(65535).default(3000),
     DATABASE_URL: postgresUrl,
     DB_POOL_MAX: positive(100).default(10),
+    DB_CONNECT_TIMEOUT_MS: z.coerce
+      .number()
+      .int()
+      .min(1000)
+      .max(60000)
+      .default(5000),
     JWT_SECRET: z
       .string()
       .min(43)

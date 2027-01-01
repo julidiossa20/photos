@@ -1,10 +1,18 @@
-import type { DocumentFolder } from '@photos/shared';
+import {
+  type DocumentFolder,
+  unsupportedDocumentMessage,
+} from '@photos/shared';
 import { Button } from '@photos/ui/Button';
 import { CheckboxField } from '@photos/ui/CheckboxField';
 import { Dialog } from '@photos/ui/Dialog';
 import { Feedback } from '@photos/ui/Feedback';
 import { Icon, type IconName } from '@photos/ui/Icon';
 import { IconButton } from '@photos/ui/IconButton';
+import {
+  type Operation,
+  OperationProgress,
+  useTransferRate,
+} from '@photos/ui/OperationProgress';
 import { useEffect, useId, useRef, useState } from 'react';
 import { api, message } from './api';
 import { sizeLabel } from './documentLabels';
@@ -19,12 +27,14 @@ import {
   collectDropped,
   fromFiles,
   importLabel,
+  splitBatch,
   type UploadSource,
+  uploadBatchLimit,
 } from './uploadFiles';
 
 type UploadItem = UploadSource & {
   id: string;
-  state: 'waiting' | 'sending' | 'done' | 'failed';
+  state: 'waiting' | 'queued' | 'sending' | 'done' | 'failed';
   loaded: number;
   note?: string;
 };
@@ -33,10 +43,28 @@ const inboxName = 'bandeja de entrada';
 const steps = ['Archivos', 'Destino', 'Subida'];
 const stateLabels: Record<UploadItem['state'], string> = {
   waiting: 'Por enviar',
+  queued: 'En cola',
   sending: 'Enviando',
   done: 'Guardado',
   failed: 'Error',
 };
+
+/** Why a file cannot be sent at all; such files are listed but never uploaded. */
+export function uploadRejection(file: File) {
+  if (file.size === 0) return 'El archivo está vacío y no se puede subir.';
+  return unsupportedDocumentMessage(file.name);
+}
+
+function toItem(source: UploadSource): UploadItem {
+  const note = uploadRejection(source.file);
+  return {
+    ...source,
+    id: crypto.randomUUID(),
+    state: note ? 'failed' : 'waiting',
+    loaded: 0,
+    note,
+  };
+}
 
 function ModeCard({
   icon,
@@ -107,6 +135,9 @@ export function Upload({
   const [chosenMode, setMode] = useState<UploadMode>(previous?.mode ?? 'inbox');
   const [batch, setBatch] = useState<string>();
   const [cancelled, setCancelled] = useState(false);
+  const [queued, setQueued] = useState<UploadSource[]>([]);
+  const [unreadable, setUnreadable] = useState<string[]>([]);
+  const [readError, setReadError] = useState('');
   const controller = useRef<AbortController>(null);
   const summaryId = useId();
   useEffect(() => () => controller.current?.abort(), []);
@@ -117,25 +148,31 @@ export function Upload({
   function add(sources: UploadSource[]) {
     if (busy || sources.length === 0) return;
     setCancelled(false);
-    setItems((current) => [
-      ...current,
-      ...sources.map((source) =>
-        source.file.size === 0
-          ? {
-              ...source,
-              id: crypto.randomUUID(),
-              state: 'failed' as const,
-              loaded: 0,
-              note: 'El archivo está vacío y no se puede subir.',
-            }
-          : {
-              ...source,
-              id: crypto.randomUUID(),
-              state: 'waiting' as const,
-              loaded: 0,
-            },
-      ),
-    ]);
+    // Large selections are split into batches instead of dropping files.
+    const { accepted, queued: rest } = splitBatch(sources, items.length);
+    if (rest.length) setQueued((current) => [...current, ...rest]);
+    setItems((current) => [...current, ...accepted.map(toItem)]);
+  }
+  function nextBatch() {
+    if (busy) return;
+    const kept = items.filter((item) => item.state !== 'done');
+    const { accepted, queued: rest } = splitBatch(queued, kept.length);
+    setItems([...kept, ...accepted.map(toItem)]);
+    setQueued(rest);
+    setAttempted(false);
+  }
+  function drop(data: DataTransfer) {
+    setReadError('');
+    collectDropped(data).then(
+      (result) => {
+        setUnreadable((current) => [...current, ...result.unreadable]);
+        add(result.sources);
+      },
+      (failure) =>
+        setReadError(
+          `No pudimos leer lo que soltaste: ${message(failure)} Prueba con «Seleccionar archivos» o «Seleccionar carpeta».`,
+        ),
+    );
   }
   function update(id: string, change: Partial<UploadItem>) {
     setItems((current) =>
@@ -145,7 +182,7 @@ export function Upload({
     );
   }
   const sendable = (item: UploadItem) =>
-    item.state !== 'done' && item.file.size > 0;
+    item.state !== 'done' && !uploadRejection(item.file);
 
   async function send() {
     if (controller.current || !canSend || !items.some(sendable)) return;
@@ -204,12 +241,23 @@ export function Upload({
         }
         update(item.id, { state: 'sending', loaded: 0, note: undefined });
         try {
+          // The shared client waits and resends on 429; it reports that wait as queued.
           const result = await api.documentUpload<{ pending: boolean }>(
             parameters,
             item.file,
             id,
             active.signal,
-            (loaded) => update(item.id, { loaded }),
+            (loaded, _total, queued) =>
+              update(
+                item.id,
+                queued
+                  ? {
+                      state: 'queued',
+                      loaded: 0,
+                      note: 'En cola: se enviará automáticamente en unos segundos.',
+                    }
+                  : { state: 'sending', loaded, note: undefined },
+              ),
           );
           update(item.id, {
             state: 'done',
@@ -241,12 +289,12 @@ export function Upload({
     }
   }
 
-  const uploadable = items.filter((item) => item.file.size > 0);
+  const uploadable = items.filter((item) => !uploadRejection(item.file));
   const done = items.filter((item) => item.state === 'done').length;
   const failed = items.filter((item) => item.state === 'failed').length;
   const waiting = items.filter((item) => item.state === 'waiting').length;
   const retryable = items.some(
-    (item) => item.state === 'failed' && item.file.size > 0,
+    (item) => item.state === 'failed' && !uploadRejection(item.file),
   );
   const totalBytes = uploadable.reduce((sum, item) => sum + item.file.size, 0);
   const sentBytes = uploadable.reduce(
@@ -258,6 +306,26 @@ export function Upload({
   const finished = attempted && !busy && waiting === 0 && items.length > 0;
   const folderName = folders.find((folder) => folder.id === destination)?.name;
   const locked = busy || done > 0;
+  const rate = useTransferRate(busy ? sentBytes : undefined);
+  const operation: Operation = {
+    id: 'upload',
+    name: 'Subida de documentos',
+    icon: 'upload',
+    status: busy
+      ? 'running'
+      : cancelled
+        ? 'cancelled'
+        : finished
+          ? failed > 0
+            ? 'failed'
+            : 'completed'
+          : 'queued',
+    completedItems: done,
+    totalItems: uploadable.length,
+    transferredBytes: sentBytes,
+    totalBytes,
+    bytesPerSecond: rate,
+  };
 
   return (
     <Dialog
@@ -361,7 +429,7 @@ export function Upload({
                   onDrop={(event) => {
                     event.preventDefault();
                     setDragging(false);
-                    void collectDropped(event.dataTransfer).then(add);
+                    drop(event.dataTransfer);
                   }}
                 >
                   <Icon name="upload" />
@@ -371,6 +439,36 @@ export function Upload({
                   </span>
                 </div>
               </div>
+              {readError && <Feedback error>{readError}</Feedback>}
+              {unreadable.length > 0 && (
+                <Feedback error>
+                  El navegador no dejó leer {unreadable.length}{' '}
+                  {unreadable.length === 1 ? 'elemento' : 'elementos'}:{' '}
+                  {unreadable.slice(0, 5).join(', ')}
+                  {unreadable.length > 5 && ' y otros'}. Vuelve a soltarlos o
+                  usa «Seleccionar carpeta».
+                  <Button
+                    type="button"
+                    variant="subtle"
+                    onClick={() => setUnreadable([])}
+                  >
+                    Entendido
+                  </Button>
+                </Feedback>
+              )}
+              {queued.length > 0 && (
+                <Feedback>
+                  Cada carga admite {uploadBatchLimit.toLocaleString('es')}{' '}
+                  archivos. Hay {queued.length.toLocaleString('es')}{' '}
+                  {queued.length === 1 ? 'archivo' : 'archivos'} en espera para
+                  el siguiente lote; no se ha omitido ninguno.
+                  {!busy && waiting === 0 && (
+                    <Button type="button" variant="subtle" onClick={nextBatch}>
+                      Preparar el siguiente lote
+                    </Button>
+                  )}
+                </Feedback>
+              )}
             </section>
             <section className="documents-wizard-card">
               <h3>2. Elige el destino</h3>
@@ -417,7 +515,7 @@ export function Upload({
                 <p className="documents-wizard-hint">
                   {inboxAvailable
                     ? 'Sin carpeta, los documentos se guardan en «Bandeja de entrada» y quedan pendientes de revisión en Organizar.'
-                    : 'Tu cuenta necesita una carpeta con acceso para subir documentos.'}
+                    : 'Debes seleccionar una carpeta de destino: tu cuenta no puede usar la bandeja de entrada general.'}
                 </p>
               )}
               {hasFolders && (
@@ -476,6 +574,18 @@ export function Upload({
                 <dt>Archivos</dt>
                 <dd>{items.length}</dd>
               </div>
+              {queued.length > 0 && (
+                <div>
+                  <dt>En espera</dt>
+                  <dd>{queued.length}</dd>
+                </div>
+              )}
+              {(failed > 0 || unreadable.length > 0) && (
+                <div>
+                  <dt>Rechazados</dt>
+                  <dd>{failed + unreadable.length}</dd>
+                </div>
+              )}
               <div>
                 <dt>Tamaño</dt>
                 <dd>{sizeLabel(totalBytes)}</dd>
@@ -492,13 +602,13 @@ export function Upload({
               </div>
             </dl>
             {items.length > 0 && (
-              <label className="documents-wizard-progress">
+              <div className="documents-wizard-progress">
                 <span aria-live="polite">
                   Guardados {done} de {items.length}
                   {failed > 0 && `, ${failed} con error`}
                 </span>
-                <progress value={sentBytes} max={Math.max(totalBytes, 1)} />
-              </label>
+                {attempted && <OperationProgress operation={operation} />}
+              </div>
             )}
             {cancelled && (
               <Feedback>

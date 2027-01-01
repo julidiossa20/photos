@@ -59,6 +59,8 @@ En pantallas táctiles o por debajo de 768 px los controles suben a 44 px. En m�
 | Ayuda breve                         | `Tooltip` (teclado, ratón y táctil) o `FieldHelp`                                                                                                                                                                                    |
 | Subir archivos                      | `FilePicker`                                                                                                                                                                                                                         |
 | Diálogos                            | `Dialog` (pantalla completa en móvil, `side` para panel lateral) y `ConfirmDialog` para acciones destructivas                                                                                                                        |
+| Progreso de tareas                  | `OperationProgress` y `OperationList` (ver abajo)                                                                                                                                                                                    |
+| Errores de formulario               | `FormField` + `FieldError` y `FormErrorSummary`                                                                                                                                                                                      |
 | Otros                               | `Button`, `IconButton`, `InputField`, `SelectField`, `SearchField`, `CheckboxField`, `Tabs`, `ContextMenu`, `Pagination`, `ProgressBar`, `Skeleton`, `EmptyState`, `Feedback`, `StatusBadge`, `Panel`, `PageHeading`, `WorkspaceNav` |
 
 ### Aplicarlas en otra aplicación
@@ -69,6 +71,24 @@ En pantallas táctiles o por debajo de 768 px los controles suben a 44 px. En m�
 4. Tarjetas y listas: `Card` con superficie neutra y borde sutil; reserva `--selection` para lo elegido.
 5. Elección de miniaturas o documentos en rejilla: `SelectableGrid` + `SelectableTile`.
 6. Estados: `Skeleton` al cargar, `EmptyState` sin datos o con error y `ConfirmDialog` antes de borrar.
+
+### Progreso de operaciones
+
+`@photos/ui/OperationProgress` muestra cargas, descargas, importaciones y trabajos del servidor con el mismo formato.
+
+- `OperationProgress({ operation, now?, staleAfterMs? })` pinta una fila con icono, nombre, estado (`queued`, `running`, `completed`, `failed`, `cancelled` o `handed-off` para «Descarga iniciada»), detalle de la fase real, barra, porcentaje, «X de Y archivos», tamaño transferido y total, velocidad, tiempo restante, error, resultado y acciones.
+- `OperationList({ operations, title = 'Transferencias y operaciones', actions? })` agrupa varias filas en una lista compacta y no se muestra si está vacía.
+- `Operation` admite `percent` (porcentaje informado por la fuente), `completedItems`/`totalItems`, `transferredBytes`/`totalBytes`, `bytesPerSecond` y `updatedAt` (ms). El porcentaje sale de `percent`, de los bytes o de los elementos, por ese orden; si la fuente no informa ninguno, la barra es indeterminada con el texto «Procesando…». Nunca se inventa un porcentaje ni se usa un temporizador.
+- Si la operación sigue activa y `now - updatedAt` supera `staleAfterMs` (15 s por defecto), aparece «Sin noticias del servidor: última actualización hace…». Pasa `now` con la hora del último sondeo para que el render sea puro.
+- `useTransferRate(bytes)` mide la velocidad con los eventos reales de progreso (media móvil) y `formatBytes`/`formatDuration` dan el formato español.
+- Cuando el navegador gestiona la descarga, usa `status: 'handed-off'` o un aviso «Descarga iniciada» sin porcentaje. En cargas desde el navegador indica qué ocurre si se cierra la página.
+
+### Errores de formulario
+
+`FormField` marca el control con borde rojo y muestra el mensaje debajo (`FieldError`). `hintTone="valid"` pinta la ayuda en verde para indicar el rango aceptado. `FormErrorSummary({ issues, onSelect })` va encima de las acciones con el texto «Corrige el campo X antes de guardar», recibe el foco al aparecer (`focus={false}` cuando el formulario enfoca el campo con error) y cada enlace lleva al campo. `formFeedback` aporta `revealField` (abre secciones plegadas y enfoca) y `showFieldErrors` (convierte los `issues` de Zod del servidor en mensajes por campo). Cada mensaje dice qué falla y qué hacer; evita «Error al guardar» o «Revisa los datos».
+
+Contrato del servidor: `parseInput` (`@photos/server-core/validation`) responde `400 INVALID_INPUT` con `error.issues: { path, message }[]` (hasta 40, mensajes en español generados por `formIssues` de `@photos/shared`). El cliente los recibe en `ApiError.issues`. Photos, Documents y Home usan `useFormErrors()` de `@photos/ui/useFormErrors` en los formularios que envían datos: en el `catch`, `setError(formErrors.show(form, failure) ?? message(failure))` coloca cada mensaje debajo del control cuyo `name` coincide con la ruta completa, su último segmento de texto o `path[0]` (con `aria-invalid` y `aria-describedby`), enfoca el primero sin borrar lo escrito y devuelve `''` cuando todos los errores tienen campo, el texto «Corrige este dato: …» para los que no lo tienen o `undefined` si no es un error de validación. Pinta `{formErrors.summary}` antes de las acciones (aparece con dos o más campos y cada enlace lleva al campo) y llama a `formErrors.clear()` al reenviar. `showIssues(form, issues)` hace lo mismo con errores validados en el cliente, `fieldErrors` expone el mapa campo → mensaje e `inputErrorMessage(error)` da el texto para avisos sin formulario. Los controles controlados también necesitan `name`. `serverFieldErrors(form, error)` de Photos y `showFieldErrors` siguen disponibles para formularios que pintan `FieldError` por su cuenta.
+
 ## Estructura y componentes
 
 | Ancho         | Navegación                                                          | Galería                         |

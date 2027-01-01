@@ -6,7 +6,7 @@ import { catalog, fields, organizable, queues } from './catalog.js';
 import { filters } from './schemas.js';
 import type { DocumentServices } from './service.js';
 
-type Filters = z.infer<typeof filters>;
+export type Filters = z.infer<typeof filters>;
 type Cursor = { d: string | null; c: string; id: string };
 const pageSize = 30;
 const chronologicalPageSize = 60;
@@ -38,11 +38,14 @@ const reviewViews = new Set(['trash', 'review', 'contributions', 'removals']);
  * so the timeline always matches the documents the member can open.
  */
 function scopeOf(input: Filters, bind: (value: unknown) => string) {
-  const day = {
-    document: 'item.document_date',
-    added: `(item.created_at AT TIME ZONE ${bind(input.timeZone)})::date`,
-    expiry: 'item.expires_on',
-  }[input.criterion];
+  // Bind the time zone only when the SQL uses it: PostgreSQL rejects unused parameters.
+  let zone: string | undefined;
+  const day = () => {
+    if (input.criterion === 'document') return 'item.document_date';
+    if (input.criterion === 'expiry') return 'item.expires_on';
+    zone ??= bind(input.timeZone);
+    return `(item.created_at AT TIME ZONE ${zone})::date`;
+  };
   const conditions = [
     input.view === 'trash'
       ? 'item.trashed_at IS NOT NULL'
@@ -112,10 +115,10 @@ function scopeOf(input: Filters, bind: (value: unknown) => string) {
     conditions.push(`object.size_bytes >= ${bind(input.minSize)}`);
   if (input.maxSize !== undefined)
     conditions.push(`object.size_bytes <= ${bind(input.maxSize)}`);
-  if (input.period === 'none') conditions.push(`${day} IS NULL`);
+  if (input.period === 'none') conditions.push(`${day()} IS NULL`);
   else if (input.period)
     conditions.push(
-      `to_char(${day},'${input.period.length === 4 ? 'YYYY' : 'YYYY-MM'}')=${bind(input.period)}`,
+      `to_char(${day()},'${input.period.length === 4 ? 'YYYY' : 'YYYY-MM'}')=${bind(input.period)}`,
     );
   let snippet = 'NULL';
   if (input.q) {
@@ -129,6 +132,79 @@ function scopeOf(input: Filters, bind: (value: unknown) => string) {
       THEN ts_headline('simple',job.content,${words},'MaxFragments=1,MinWords=4,MaxWords=14,StartSel=[,StopSel=]') END`;
   }
   return { conditions, day, snippet };
+}
+
+/** Each statement owns its parameter list so every `$n` is used exactly as bound. */
+function parameters() {
+  const values: unknown[] = [];
+  return { values, bind: (value: unknown) => `$${values.push(value)}` };
+}
+
+/** Month counters for the timeline; the selected period never narrows its own counters. */
+export function periodsQuery(input: Filters) {
+  const { values, bind } = parameters();
+  const { conditions, day } = scopeOf({ ...input, period: undefined }, bind);
+  return {
+    text: `SELECT to_char(${day()},'YYYY-MM') AS period, count(*)::integer AS count ${catalog}
+       WHERE ${conditions.join(' AND ')} GROUP BY 1 ORDER BY 1 DESC NULLS LAST`,
+    values,
+  };
+}
+
+/**
+ * Catalog page. Expiring and organize views keep their own order; the chronological
+ * order uses keyset pagination. Returns `undefined` for an unreadable cursor.
+ */
+export function listQuery(input: Filters) {
+  const { values, bind } = parameters();
+  const { conditions, day, snippet } = scopeOf(input, bind);
+  const chronological =
+    input.order === 'date' &&
+    input.view !== 'expiring' &&
+    input.view !== 'organize';
+  if (!chronological) {
+    const order =
+      input.view === 'expiring'
+        ? 'item.expires_on'
+        : input.view === 'organize'
+          ? 'item.created_at'
+          : {
+              recent: 'item.created_at DESC',
+              date: 'item.created_at DESC',
+              name: 'lower(item.name)',
+              size: 'object.size_bytes DESC',
+              type: 'item.mime,lower(item.name)',
+            }[input.order];
+    return {
+      chronological,
+      text: `SELECT ${fields}, ${snippet} AS snippet ${catalog}
+         WHERE ${conditions.join(' AND ')} ORDER BY ${order},item.id DESC LIMIT ${pageSize + 1} OFFSET ${bind(input.offset)}`,
+      values,
+    };
+  }
+  // Keyset pagination keeps a stable order and lets the timeline jump to old periods.
+  if (input.cursor) {
+    const cursor = decodeCursor(input.cursor);
+    if (!cursor) return undefined;
+    const tail = `(item.created_at,item.id) < (${bind(cursor.c)}::timestamptz,${bind(cursor.id)}::uuid)`;
+    conditions.push(
+      cursor.d === null
+        ? `(${day()} IS NULL AND ${tail})`
+        : `(${day()} < ${bind(cursor.d)}::date OR (${day()} = ${bind(cursor.d)}::date AND ${tail}) OR ${day()} IS NULL)`,
+    );
+  } else if (input.from === 'none') conditions.push(`${day()} IS NULL`);
+  else if (input.from)
+    conditions.push(
+      `(${day()} < (${bind(`${input.from}-01`)}::date + interval '1 month') OR ${day()} IS NULL)`,
+    );
+  return {
+    chronological,
+    text: `SELECT ${fields}, ${snippet} AS snippet, COALESCE(to_char(${day()},'YYYY-MM'),'none') AS period,
+        to_char(${day()},'YYYY-MM-DD') AS "cursorDay", ${stamp} AS "cursorAt" ${catalog}
+       WHERE ${conditions.join(' AND ')}
+       ORDER BY ${day()} DESC NULLS LAST,item.created_at DESC,item.id DESC LIMIT ${chronologicalPageSize + 1}`,
+    values,
+  };
 }
 
 export function registerSearch(
@@ -156,12 +232,9 @@ export function registerSearch(
 
   router.get('/periods', async (req, res) => {
     const input = await readFilters(req.query);
-    const values: unknown[] = [];
-    const bind = (value: unknown) => `$${values.push(value)}`;
-    const { conditions, day } = scopeOf({ ...input, period: undefined }, bind);
+    const { text, values } = periodsQuery(input);
     const rows: { period: string | null; count: number }[] = await db.query(
-      `SELECT to_char(${day},'YYYY-MM') AS period, count(*)::integer AS count ${catalog}
-       WHERE ${conditions.join(' AND ')} GROUP BY 1 ORDER BY 1 DESC NULLS LAST`,
+      text,
       values,
     );
     const body: DocumentPeriods = {
@@ -175,31 +248,11 @@ export function registerSearch(
 
   router.get('/', async (req, res) => {
     const input = await readFilters(req.query);
-    const values: unknown[] = [];
-    const bind = (value: unknown) => `$${values.push(value)}`;
-    const { conditions, day, snippet } = scopeOf(input, bind);
-    const chronological =
-      input.order === 'date' &&
-      input.view !== 'expiring' &&
-      input.view !== 'organize';
-    if (!chronological) {
-      const order =
-        input.view === 'expiring'
-          ? 'item.expires_on'
-          : input.view === 'organize'
-            ? 'item.created_at'
-            : {
-                recent: 'item.created_at DESC',
-                date: 'item.created_at DESC',
-                name: 'lower(item.name)',
-                size: 'object.size_bytes DESC',
-                type: 'item.mime,lower(item.name)',
-              }[input.order];
-      const rows: DocumentItem[] = await db.query(
-        `SELECT ${fields}, ${snippet} AS snippet ${catalog}
-         WHERE ${conditions.join(' AND ')} ORDER BY ${order},item.id DESC LIMIT ${pageSize + 1} OFFSET ${bind(input.offset)}`,
-        values,
-      );
+    const query = listQuery(input);
+    if (!query)
+      throw error(400, 'INVALID_INPUT', 'Vuelve a cargar la biblioteca.');
+    if (!query.chronological) {
+      const rows: DocumentItem[] = await db.query(query.text, query.values);
       res.json({
         items: rows.slice(0, pageSize),
         nextOffset: rows.length > pageSize ? input.offset + pageSize : null,
@@ -207,33 +260,11 @@ export function registerSearch(
       });
       return;
     }
-    // Keyset pagination keeps a stable order and lets the timeline jump to old periods.
-    if (input.cursor) {
-      const cursor = decodeCursor(input.cursor);
-      if (!cursor)
-        throw error(400, 'INVALID_INPUT', 'Vuelve a cargar la biblioteca.');
-      const tail = `(item.created_at,item.id) < (${bind(cursor.c)}::timestamptz,${bind(cursor.id)}::uuid)`;
-      conditions.push(
-        cursor.d === null
-          ? `(${day} IS NULL AND ${tail})`
-          : `(${day} < ${bind(cursor.d)}::date OR (${day} = ${bind(cursor.d)}::date AND ${tail}) OR ${day} IS NULL)`,
-      );
-    } else if (input.from === 'none') conditions.push(`${day} IS NULL`);
-    else if (input.from)
-      conditions.push(
-        `(${day} < (${bind(`${input.from}-01`)}::date + interval '1 month') OR ${day} IS NULL)`,
-      );
     const rows: (DocumentItem & {
       period: string;
       cursorDay: string | null;
       cursorAt: string;
-    })[] = await db.query(
-      `SELECT ${fields}, ${snippet} AS snippet, COALESCE(to_char(${day},'YYYY-MM'),'none') AS period,
-        to_char(${day},'YYYY-MM-DD') AS "cursorDay", ${stamp} AS "cursorAt" ${catalog}
-       WHERE ${conditions.join(' AND ')}
-       ORDER BY ${day} DESC NULLS LAST,item.created_at DESC,item.id DESC LIMIT ${chronologicalPageSize + 1}`,
-      values,
-    );
+    })[] = await db.query(query.text, query.values);
     const items = rows
       .slice(0, chronologicalPageSize)
       .map(({ cursorDay: _day, cursorAt: _at, ...item }) => item);

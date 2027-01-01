@@ -4,6 +4,7 @@ import { Feedback } from '@photos/ui/Feedback';
 import { InputField } from '@photos/ui/InputField';
 import { SearchField } from '@photos/ui/SearchField';
 import { SelectField } from '@photos/ui/SelectField';
+import { useFormErrors } from '@photos/ui/useFormErrors';
 import { type FormEvent, useEffect, useState } from 'react';
 import {
   api,
@@ -110,15 +111,18 @@ function FinanceForm({
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const formErrors = useFormErrors();
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const form = new FormData(event.currentTarget);
+    const element = event.currentTarget;
+    const form = new FormData(element);
     setBusy(true);
     setError('');
+    formErrors.clear();
     try {
       await submit(form);
     } catch (failure) {
-      setError(message(failure));
+      setError(formErrors.show(element, failure) ?? message(failure));
     } finally {
       setBusy(false);
     }
@@ -126,6 +130,7 @@ function FinanceForm({
   return (
     <form className="home-fields" onSubmit={(event) => void save(event)}>
       {children}
+      {formErrors.summary}
       {error && <Feedback error>{error}</Feedback>}
       <Button disabled={busy}>{label}</Button>
     </form>

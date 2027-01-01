@@ -227,4 +227,27 @@ describe('Búsqueda de fotos para presentaciones', () => {
       .expect(400);
     expect(query).not.toHaveBeenCalled();
   });
+  it('indica el campo rechazado al guardar sin tocar la base de datos', async () => {
+    const { app, query } = serve([]);
+    const response = await request(app)
+      .post('/presentations')
+      .send({
+        config: { ...meeting, seconds: 0 },
+        confirm: true,
+        remove: false,
+      })
+      .expect(400);
+    expect(response.body.error.issues).toEqual([
+      { path: ['config', 'seconds'], message: 'El mínimo permitido es 2.' },
+    ]);
+    await request(app)
+      .post('/presentations')
+      .send({
+        config: { ...meeting, state: 'Activa' },
+        confirm: true,
+        remove: false,
+      })
+      .expect(400);
+    expect(query).not.toHaveBeenCalled();
+  });
 });

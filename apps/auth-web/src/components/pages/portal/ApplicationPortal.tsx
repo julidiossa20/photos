@@ -102,9 +102,21 @@ export function ApplicationPortal({
           );
         })}
       </div>
-      {family?.applications?.length === 0 && (
-        <Feedback>Tu cuenta todavía no tiene aplicaciones asignadas.</Feedback>
-      )}
+      {family?.applications?.length === 0 &&
+        (family.canSwitch && !family.admin && !family.represented ? (
+          <Feedback>
+            En tu perfil personal aún no tienes aplicaciones asignadas. Activa
+            el modo Administrador para abrirlas todas, o asígnate acceso desde
+            el Centro de control.{' '}
+            <Button variant="secondary" onClick={toggleAdmin}>
+              Activar modo Administrador
+            </Button>
+          </Feedback>
+        ) : (
+          <Feedback>
+            Tu cuenta todavía no tiene aplicaciones asignadas.
+          </Feedback>
+        ))}
       <section className="auth-resources" aria-labelledby="auth-resources">
         <h2 id="auth-resources">Cuenta y recursos</h2>
         <div>

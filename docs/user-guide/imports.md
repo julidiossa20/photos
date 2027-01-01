@@ -28,6 +28,8 @@ La preparaci?n se conserva durante 48 horas desde la ?ltima confirmaci?n de prog
 3. Revisa el recuento y el destino. Pulsa **Iniciar importación** cuando esté listo.
 4. Comprueba el informe y abre **Fotografías**. Una miniatura puede tardar después de que ya tengas guardado el original.
 
+Si ya hay dos cargas en curso (por ejemplo, desde otra pestaña o de otra persona de la familia), el progreso muestra **En cola** y la subida empieza sola en cuanto hay turno. No hace falta volver a pulsar nada; mantén la página abierta.
+
 ### Detalles de Android
 
 En Android, **Archivos individuales** envía los archivos al pulsar **Subir archivos**. Si aparece **Conservar las cargas pendientes en este dispositivo**, puedes mantener la selección para continuar cuando vuelva la conexión. Los destinos del asistente se usan desde **Carpetas**.

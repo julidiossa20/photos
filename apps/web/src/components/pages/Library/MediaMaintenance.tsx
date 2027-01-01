@@ -2,6 +2,7 @@ import type {
   MediaMaintenance as MaintenanceSummary,
   ProcessingFailure,
 } from '@photos/shared';
+import { OperationProgress } from '@photos/ui/OperationProgress';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api, errorMessage } from '../../../services/api';
@@ -37,6 +38,7 @@ function pause(milliseconds: number, signal: AbortSignal) {
 
 export function MediaMaintenance() {
   const [summary, setSummary] = useState<MaintenanceSummary>();
+  const [checkedAt, setCheckedAt] = useState(0);
   const [loadError, setLoadError] = useState('');
   const [refresh, setRefresh] = useState(0);
   const [task, setTask] = useState<'retry' | 'scan'>();
@@ -44,6 +46,7 @@ export function MediaMaintenance() {
   const [progress, setProgress] = useState<{
     checked: number;
     requeued: number;
+    updatedAt: number;
   }>();
   const work = useRef<AbortController>(undefined);
 
@@ -54,6 +57,7 @@ export function MediaMaintenance() {
       (value) => {
         if (active.signal.aborted) return;
         setSummary(value);
+        setCheckedAt(Date.now());
         setLoadError('');
       },
       (failure) => {
@@ -63,6 +67,15 @@ export function MediaMaintenance() {
     return () => active.abort();
   }, [refresh]);
   useEffect(() => () => work.current?.abort(), []);
+  const queued = summary ? summary.pending + summary.running : 0;
+  // While derivatives are regenerating, refresh the real queue counts.
+  useEffect(() => {
+    if (!queued || task) return;
+    const timer = window.setInterval(() => {
+      if (!document.hidden) setRefresh((value) => value + 1);
+    }, 10_000);
+    return () => window.clearInterval(timer);
+  }, [queued, task]);
 
   async function run(
     kind: 'retry' | 'scan',
@@ -98,7 +111,7 @@ export function MediaMaintenance() {
   }
 
   function scan() {
-    setProgress({ checked: 0, requeued: 0 });
+    setProgress({ checked: 0, requeued: 0, updatedAt: Date.now() });
     void run('scan', async (signal) => {
       let after: string | undefined;
       let checked = 0;
@@ -107,7 +120,7 @@ export function MediaMaintenance() {
         const page = await api.scanDerivatives(after, signal);
         checked += page.checked;
         requeued += page.requeued;
-        setProgress({ checked, requeued });
+        setProgress({ checked, requeued, updatedAt: Date.now() });
         after = page.next ?? undefined;
         if (after) await pause(500, signal);
       } while (after);
@@ -200,10 +213,29 @@ export function MediaMaintenance() {
               )}
             </div>
             {task === 'scan' && progress && (
-              <p>
-                Revisados {progress.checked} archivos. En regeneración:{' '}
-                {progress.requeued}.
-              </p>
+              <OperationProgress
+                operation={{
+                  id: 'derivative-scan',
+                  name: 'Revisión de vistas previas',
+                  icon: 'search',
+                  status: 'running',
+                  detail: `Revisados ${progress.checked} archivos. En regeneración: ${progress.requeued}.`,
+                  updatedAt: progress.updatedAt,
+                }}
+              />
+            )}
+            {!task && queued > 0 && (
+              <OperationProgress
+                operation={{
+                  id: 'derivative-queue',
+                  name: 'Generación de miniaturas y vistas previas',
+                  icon: 'photos',
+                  status: summary.running ? 'running' : 'queued',
+                  detail: `${summary.pending} en cola · ${summary.running} procesando. Se actualiza cada 10 segundos.`,
+                  updatedAt: checkedAt,
+                }}
+                staleAfterMs={30_000}
+              />
             )}
             {summary.failures.length > 0 && (
               <>

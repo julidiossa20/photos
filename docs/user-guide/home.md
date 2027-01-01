@@ -10,6 +10,7 @@ Home reúne el menú, las compras y las cuentas del hogar. Abre la aplicación d
 - Pulsa **Registrar movimiento** o **Planificar comida** junto al saludo. El menú **Más acciones** reúne **Añadir a la compra**, **Nueva factura** y **Nuevo evento**.
 - En **Mis finanzas**, cambia **País**, **Moneda** y **Periodo** para consultar los saldos y el resultado del mes. El **Saldo disponible** incluye los movimientos anteriores al cierre del periodo. Si tienes euros en Colombia y en España, verás ambos grupos por separado.
 - Pulsa **Ocultar importes** en la cabecera o junto a **Mis finanzas**. Home muestra seis puntos y conserva las monedas, fechas, estados y cantidades de compra. Pulsa **Mostrar importes** para recuperar las cifras. La preferencia se guarda en este navegador para tu cuenta. Cada representación tiene una preferencia independiente de la tuya y de la sesión personal de la otra persona.
+- Para salir, abre **Opciones de cuenta** (icono de persona en la cabecera) y pulsa **Cerrar sesión**. Home vuelve a la pantalla de acceso y cierra también la sesión en las demás pestañas de Photos.
 - Puedes escribir y revisar importes al crear o editar un registro. Si usas **Exportar mes en CSV** con los importes ocultos, Home avisa antes de descargar el archivo con los valores reales.
 
 La privacidad protege lo que se ve en pantalla. El acceso a los datos sigue sujeto a los permisos de la sesión. Evita escribir importes privados en nombres o notas que quieras mantener visibles.
@@ -90,11 +91,14 @@ Si corriges un pago, el historial conserva el registro anterior y muestra el pag
 
 ## Pagar y dar seguimiento a facturas
 
+Al abrir **Facturas** ves todas las del mes, pagadas o no, con su estado en cada tarjeta. Usa **Estado** si quieres ver solo, por ejemplo, las que faltan por pagar. En los formularios, la moneda y el país empiezan con los del filtro activo o, si no hay filtro, con la moneda del hogar; cada importe indica su moneda.
+
 1. En **Facturas**, pulsa **Añadir**. El formulario se organiza en secciones: en **Servicio**, completa el nombre, proveedor, categoría, moneda y país; en **Vencimiento y repetición**, indica el primer vencimiento y elige una frecuencia o **Sin repetición** para una factura puntual.
 2. En **Importe**, para electricidad, gas o agua, elige **Variable**. Puedes dejar vacía la previsión; no hace falta conocer el importe para programar el servicio. Para un importe habitual, elige **Fijo** e indica ese valor estimado.
 3. Cuando llegue una factura, pulsa **Registrar recepción** en su vencimiento y marca **Ya recibí la factura** en la sección **Factura recibida**. Registra la fecha de recepción; puedes guardarla aunque todavía no conozcas el importe real. Completa el importe cuando tengas la factura y vincula su documento si lo necesitas.
 4. Para pagar, usa **Registrar pago** cuando el gasto aún no esté registrado. Selecciona la fecha, el método y, si corresponde, una cuenta. Si ya registraste el gasto en **Gastos e ingresos**, relaciónalo en vez de crear otro.
-5. Abre **Servicio e historial** para revisar los periodos, cambiar la programación, pausarla o finalizarla. La edición afecta a vencimientos futuros que todavía no se hayan recibido ni personalizado.
+   Si ya pagaste la factura y te llega el recibo después, abre el menú **⋯** de la factura pagada y elige **Adjuntar recibo**. El importe, las fechas y el pago no cambian.
+5. Abre **Servicio e historial** para revisar los periodos, cambiar la programación, pausarla o finalizarla. La edición afecta a vencimientos futuros que todavía no se hayan recibido ni personalizado. En **Facturas por periodo**, cada fila muestra el mes, el importe y el estado; si aún no conoces el importe verás **Prevista** para los periodos futuros y **Sin importe** para los que ya vencieron, nunca 0.
 
 **Resultado.** La programación genera vencimientos separados para cada periodo, sin copiar importes reales, documentos ni pagos anteriores. Los nuevos vencimientos no esperan a que pagues el anterior. El historial conserva las fechas, documentos, pagos e importes de cada factura.
 
@@ -103,6 +107,8 @@ Elige entre repetición mensual, bimestral, trimestral, cuatrimestral, semestral
 Home crea un solo gasto por pago. Una previsión no se registra como gasto real y un importe desconocido no equivale a cero. Los resúmenes del historial separan país y moneda; no suman, por ejemplo, euros y pesos colombianos. El total pagado usa el mes seleccionado y la evolución refleja importes de facturas pagadas.
 
 Si te equivocaste, abre el menú **⋯** de la factura pagada y elige **Corregir pago**: la factura vuelve a estar pendiente, el gasto asociado se anula (o se desvincula, si elegiste un gasto que ya existía) y el historial conserva ambas marcas. Los vencimientos siguientes de una factura programada no cambian: dependen de la programación, no de los pagos anteriores.
+
+Si al guardar un formulario hay varios campos que corregir, Home muestra la lista al principio. Pulsa cada campo para ir a él; lo que ya escribiste se conserva.
 
 Las demás personas solo pueden abrir los documentos si tienen acceso a Documents y a su carpeta. Home registra pagos que ya hiciste por otros medios.
 

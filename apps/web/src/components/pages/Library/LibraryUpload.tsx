@@ -12,6 +12,10 @@ import {
   readPendingUploads,
   savePendingUploads,
 } from '../../../services/pending-uploads';
+import {
+  OperationProgress,
+  useTransferRate,
+} from '@photos/ui/OperationProgress';
 import { Button } from '../../core/Button';
 import { Feedback } from '../../core/Feedback';
 import { Panel } from '../../core/Panel';
@@ -54,6 +58,9 @@ function UploadQueue({
   const [queueError, setQueueError] = useState('');
   const [online, setOnline] = useState(navigator.onLine);
   const [current, setCurrent] = useState('');
+  const [currentBytes, setCurrentBytes] = useState(0);
+  const [waitingTurn, setWaitingTurn] = useState(false);
+  const [updatedAt, setUpdatedAt] = useState<number>();
   const saved = useRef(new Set<string>());
   const pending = useRef<AbortController | null>(null);
   useEffect(() => () => pending.current?.abort(), []);
@@ -90,6 +97,12 @@ function UploadQueue({
       active = false;
     };
   }, [owner]);
+  useEffect(() => {
+    if (!uploading || android) return;
+    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [uploading]);
   useEffect(() => {
     const update = () => setOnline(navigator.onLine);
     window.addEventListener('online', update);
@@ -144,8 +157,21 @@ function UploadQueue({
         if (request.signal.aborted || !navigator.onLine) break;
         if (item.state === 'done') continue;
         setCurrent(item.file.name);
+        setCurrentBytes(0);
         try {
-          await api.uploadFile(item.file, item.id, request.signal, suggested);
+          await api.uploadFile(
+            item.file,
+            item.id,
+            request.signal,
+            suggested,
+            android
+              ? undefined
+              : (loaded, _total, queued) => {
+                  setWaitingTurn(queued === true);
+                  setCurrentBytes(loaded);
+                  setUpdatedAt(Date.now());
+                },
+          );
           imported = true;
           if (saved.current.has(item.id)) {
             try {
@@ -179,6 +205,8 @@ function UploadQueue({
     } finally {
       pending.current = null;
       setCurrent('');
+      setCurrentBytes(0);
+      setWaitingTurn(false);
       setUploading(false);
       if (imported) onImported?.();
     }
@@ -186,6 +214,13 @@ function UploadQueue({
 
   const done = files.filter((item) => item.state === 'done').length;
   const failed = files.filter((item) => item.state === 'failed').length;
+  const totalBytes = files.reduce((sum, item) => sum + item.file.size, 0);
+  const transferred =
+    files.reduce(
+      (sum, item) => sum + (item.state === 'done' ? item.file.size : 0),
+      0,
+    ) + (uploading ? currentBytes : 0);
+  const rate = useTransferRate(uploading ? transferred : undefined);
   return (
     <Panel className={styles.panel}>
       <form className={styles.form} onSubmit={(event) => void upload(event)}>
@@ -297,21 +332,44 @@ function UploadQueue({
         )}
         {files.length > 0 && (
           <>
-            <label htmlFor="upload-progress">
-              {done} de {files.length} archivos guardados
-            </label>
-            <progress id="upload-progress" value={done} max={files.length} />
-            <p className={styles.summary} aria-live="polite">
-              {uploading && current && (
-                <span>
-                  Subiendo <strong>{current}</strong>
-                </span>
-              )}
-              <span>
-                {done} completados · {files.length - done - failed} pendientes
-                {failed > 0 && ` · ${failed} con error`}
-              </span>
-            </p>
+            <OperationProgress
+              operation={{
+                id: 'library-upload',
+                name:
+                  files.length === 1
+                    ? (files[0]?.file.name ?? 'Subida')
+                    : `Subida de ${files.length} archivos`,
+                icon: 'upload',
+                status: uploading
+                  ? waitingTurn
+                    ? 'queued'
+                    : 'running'
+                  : done === files.length
+                    ? 'completed'
+                    : failed > 0
+                      ? 'failed'
+                      : 'queued',
+                detail:
+                  uploading && current
+                    ? waitingTurn
+                      ? `Hay otras cargas en curso; ${current} empezará en cuanto haya turno`
+                      : `Subiendo ${current}`
+                    : `${done} completados · ${files.length - done - failed} pendientes${failed > 0 ? ` · ${failed} con error` : ''}`,
+                completedItems: done,
+                totalItems: files.length,
+                transferredBytes: android ? undefined : transferred,
+                totalBytes: android ? undefined : totalBytes,
+                bytesPerSecond: rate,
+                updatedAt,
+              }}
+            />
+            {uploading && !android && (
+              <p className={styles.summary}>
+                Mantén esta página abierta. Si la cierras o la recargas, la
+                subida se detiene: los archivos completados se conservan y
+                podrás reintentar los pendientes.
+              </p>
+            )}
             {!uploading && failed > 0 && (
               <p>
                 Los archivos completados se conservan. Pulsa{' '}

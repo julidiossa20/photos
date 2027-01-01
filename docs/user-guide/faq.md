@@ -34,7 +34,7 @@ Déjala abierta mientras se envían los archivos. Si el envío se interrumpió, 
 
 ## ¿Una foto sin miniatura se perdió?
 
-La vista previa se prepara por separado y el original se conserva. Si la miniatura no aparece, quien administra Photos puede abrir **Almacenamiento → Mantenimiento multimedia** para ver el motivo y pulsar **Reintentar**, o **Buscar vistas previas que faltan**. En web también puedes abrir o descargar el original desde el visor. [Visor](library.md#ver-reproducir-y-descargar) · [Importaciones](imports.md)
+La vista previa se prepara por separado y el original se conserva. Si la miniatura no aparece, quien administra Photos puede abrir **Almacenamiento → Mantenimiento multimedia** para ver el motivo y pulsar **Reintentar**, o **Buscar vistas previas que faltan**; el progreso muestra los archivos revisados y la cola de regeneración se actualiza sola hasta terminar. Solo se regeneran los archivos afectados. Mientras tanto, el visor muestra a la administración el original cuando no hay vista previa. En web también puedes abrir o descargar el original desde el visor. [Visor](library.md#ver-reproducir-y-descargar) · [Importaciones](imports.md)
 
 ## ¿Cómo respaldo toda la biblioteca?
 

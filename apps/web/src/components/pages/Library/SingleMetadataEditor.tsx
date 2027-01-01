@@ -184,7 +184,7 @@ export function SingleMetadataEditor({
       else if (precision === 'datetime') {
         if (!time) {
           setFieldErrors({ time: 'Indica la hora o elige la precisión Día.' });
-          setError('Revisa los valores marcados.');
+          setError('Corrige el campo «Hora» antes de guardar.');
           return;
         }
         const offset = captureOffset(item, date, time);
@@ -225,21 +225,25 @@ export function SingleMetadataEditor({
     }
     const result = mediaUpdateSchema.safeParse(changes);
     if (!result.success) {
-      setFieldErrors(
-        showFieldErrors(
-          event.currentTarget,
-          formIssues(result.error.issues).map((issue) => ({
-            ...issue,
-            path:
-              issue.path[0] === 'captureDate' || issue.path[0] === 'capturedAt'
-                ? ['date']
-                : issue.path[0] === 'location'
-                  ? [issue.path[1] ?? 'latitude']
-                  : issue.path,
-          })),
-        ),
+      const marked = showFieldErrors(
+        event.currentTarget,
+        formIssues(result.error.issues).map((issue) => ({
+          ...issue,
+          path:
+            issue.path[0] === 'captureDate' || issue.path[0] === 'capturedAt'
+              ? ['date']
+              : issue.path[0] === 'location'
+                ? [issue.path[1] ?? 'latitude']
+                : issue.path,
+        })),
       );
-      setError('Revisa los valores marcados.');
+      setFieldErrors(marked);
+      const count = Object.keys(marked).length;
+      setError(
+        count > 1
+          ? `Corrige los ${count} campos marcados en rojo antes de guardar.`
+          : 'Corrige el campo marcado en rojo antes de guardar.',
+      );
       return;
     }
     setError('');

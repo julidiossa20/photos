@@ -1,3 +1,4 @@
+import { useFormErrors } from '@photos/ui/useFormErrors';
 import { useEffect, useState } from 'react';
 import { api, errorMessage } from '../../../services/api';
 import { Button } from '../../core/Button';
@@ -21,6 +22,7 @@ function ShareDialog({ ids, onClose }: { ids: string[]; onClose(): void }) {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
+  const formErrors = useFormErrors();
   useEffect(() => {
     const active = new AbortController();
     void api.familyTree(active.signal).then(
@@ -34,18 +36,20 @@ function ShareDialog({ ids, onClose }: { ids: string[]; onClose(): void }) {
     );
     return () => active.abort();
   }, []);
-  async function save(values: string[]) {
+  async function save(form: HTMLFormElement) {
+    const values = new FormData(form).getAll('folder').map(String);
     if (!values.length) {
       setError('Elige al menos una carpeta principal.');
       return;
     }
     setBusy(true);
     setError('');
+    formErrors.clear();
     try {
       await api.shareFamilyPhotos(ids, values);
       setDone(true);
     } catch (failure) {
-      setError(errorMessage(failure));
+      setError(formErrors.show(form, failure) ?? errorMessage(failure));
     } finally {
       setBusy(false);
     }
@@ -64,9 +68,7 @@ function ShareDialog({ ids, onClose }: { ids: string[]; onClose(): void }) {
         <form
           onSubmit={(event) => {
             event.preventDefault();
-            void save(
-              new FormData(event.currentTarget).getAll('folder').map(String),
-            );
+            void save(event.currentTarget);
           }}
         >
           <p>

@@ -6,7 +6,11 @@ import type {
 } from '@photos/shared';
 import { ApiError } from './errors.js';
 import { createTransport } from './transport.js';
-import { sendWithProgress, type UploadProgress } from './upload.js';
+import {
+  retryWhileBusy,
+  sendWithProgress,
+  type UploadProgress,
+} from './upload.js';
 import { createWebSession } from './web-session.js';
 export interface SecureTokenStore {
   get(): Promise<string | null>;
@@ -205,25 +209,30 @@ export function createSession({
       signal = signal
         ? AbortSignal.any([signal, familyRequests.signal])
         : familyRequests.signal;
-    try {
-      return await sendWithProgress<T>(
+    const attempt = async () => {
+      try {
+        return await sendWithProgress<T>(
+          base + path,
+          body,
+          prepared(),
+          signal,
+          onProgress,
+        );
+      } catch (error) {
+        if (!(error instanceof ApiError) || error.status !== 401) throw error;
+      }
+      signal?.throwIfAborted();
+      await waitFor(renew(version), signal);
+      return sendWithProgress<T>(
         base + path,
         body,
         prepared(),
         signal,
         onProgress,
       );
-    } catch (error) {
-      if (!(error instanceof ApiError) || error.status !== 401) throw error;
-    }
-    signal?.throwIfAborted();
-    await waitFor(renew(version), signal);
-    return sendWithProgress<T>(
-      base + path,
-      body,
-      prepared(),
-      signal,
-      onProgress,
+    };
+    return retryWhileBusy(attempt, signal, () =>
+      onProgress?.(0, body.size, true),
     );
   }
 

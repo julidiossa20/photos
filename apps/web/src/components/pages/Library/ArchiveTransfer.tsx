@@ -1,6 +1,7 @@
 import type { TakeoutPreparation, TakeoutPreview } from '@photos/shared';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { ConfirmDialog } from '@photos/ui/ConfirmDialog';
+import { OperationProgress } from '@photos/ui/OperationProgress';
 import { api, errorMessage } from '../../../services/api';
 import { Button } from '../../core/Button';
 import { Feedback } from '../../core/Feedback';
@@ -340,34 +341,36 @@ export function ArchiveTransfer({
         </label>
       )}
       {saved && !sending && (
-        <div className={ui.archiveStats} role="status">
-          <progress
-            aria-label="Datos guardados"
-            max={saved.parts.reduce((n, p) => n + p.size, 0)}
-            value={saved.parts.reduce((n, p) => n + (p.uploaded ?? 0), 0)}
-          />
-          <p>
-            {saved.parts.filter((p) => p.received).length} de{' '}
-            {saved.parts.length} archivos ·{' '}
-            {Math.floor(
-              (100 * saved.parts.reduce((n, p) => n + (p.uploaded ?? 0), 0)) /
-                saved.parts.reduce((n, p) => n + p.size, 0),
-            )}{' '}
-            %
-          </p>
-          {saved.analysis && (
-            <strong>
-              {
-                {
+        <OperationProgress
+          operation={{
+            id: `saved-${saved.id}`,
+            name: saved.parts[0]?.name ?? 'Transferencia guardada',
+            icon: 'archive',
+            status:
+              saved.analysis === 'ready'
+                ? 'completed'
+                : saved.analysis === 'failed'
+                  ? 'failed'
+                  : saved.analysis === 'checking'
+                    ? 'running'
+                    : 'queued',
+            detail: saved.analysis
+              ? {
                   queued: 'Análisis en espera',
                   checking: 'Verificando los originales',
                   ready: 'Vista previa disponible',
                   failed: 'Revisión interrumpida. Puedes volver a analizar.',
                 }[saved.analysis]
-              }
-            </strong>
-          )}
-        </div>
+              : 'Transferencia en pausa',
+            completedItems: saved.parts.filter((p) => p.received).length,
+            totalItems: saved.parts.length,
+            transferredBytes: saved.parts.reduce(
+              (n, p) => n + (p.uploaded ?? 0),
+              0,
+            ),
+            totalBytes: saved.parts.reduce((n, p) => n + p.size, 0),
+          }}
+        />
       )}
       {saved && (
         <ul className={ui.archiveFiles}>
@@ -410,29 +413,28 @@ export function ArchiveTransfer({
         </label>
       )}
       {stats && (
-        <div className={ui.archiveStats} role="status">
-          <progress
-            max={stats.total}
-            value={stats.sent}
-            aria-label="Transferencia de ZIP"
-          />
-          <p>
-            {mb(stats.sent)} de {mb(stats.total)} ·{' '}
-            {Math.floor((stats.sent * 100) / stats.total)} % · {stats.done} de{' '}
-            {stats.count} archivos
-          </p>
-          {sending && stats.sent === stats.total ? (
-            <p>Verificando el contenido y preparando la vista previa…</p>
-          ) : (
-            sending &&
-            stats.rate > 0 && (
-              <p>
-                {mb(stats.rate)}/s · Unos{' '}
-                {Math.ceil((stats.total - stats.sent) / stats.rate)} s restantes
-              </p>
-            )
-          )}
-        </div>
+        <OperationProgress
+          operation={{
+            id: 'archive-transfer',
+            name: bundle ? 'Envío de la carpeta' : 'Envío de ZIP',
+            icon: 'upload',
+            status: sending ? 'running' : 'queued',
+            detail:
+              sending && stats.sent === stats.total
+                ? 'Verificando el contenido y preparando la vista previa…'
+                : sending
+                  ? 'Enviando. Si cierras la página, la transferencia queda en pausa y podrás continuarla.'
+                  : 'Transferencia en pausa',
+            completedItems: stats.done,
+            totalItems: stats.count,
+            transferredBytes: stats.sent,
+            totalBytes: stats.total,
+            bytesPerSecond:
+              sending && stats.sent < stats.total && stats.rate > 0
+                ? stats.rate
+                : undefined,
+          }}
+        />
       )}
       {saved && (
         <p>Guardado hasta {new Date(saved.expiresAt).toLocaleString('es')}.</p>

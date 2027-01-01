@@ -26,6 +26,7 @@
   gap: var(--space-3);
 }
 .documents-brand {
+  min-block-size: var(--control-height);
   color: var(--text-primary);
   font-size: 1.15rem;
   font-weight: 720;
@@ -52,6 +53,10 @@
   border-color: transparent;
   background: transparent;
 }
+.documents-search > button {
+  flex: none;
+  min-inline-size: var(--control-height);
+}
 .documents-account-menu {
   position: relative;
 }
@@ -60,8 +65,8 @@
   cursor: pointer;
   display: grid;
   place-items: center;
-  inline-size: 2.5rem;
-  block-size: 2.5rem;
+  inline-size: var(--control-height);
+  block-size: var(--control-height);
   border-radius: 50%;
   background: var(--primary-subtle);
   color: var(--on-primary-subtle);
@@ -86,6 +91,9 @@
   overflow-wrap: anywhere;
 }
 .documents-flyout a {
+  display: flex;
+  align-items: center;
+  min-block-size: var(--control-height);
   text-decoration: none;
 }
 .documents-identity-form {
@@ -161,6 +169,7 @@
 }
 .documents-main {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   align-content: start;
   gap: var(--space-6);
 }
@@ -265,7 +274,7 @@
 }
 .documents-filters summary {
   cursor: pointer;
-  min-block-size: 2.5rem;
+  min-block-size: var(--control-height);
 }
 .documents-filters :where(summary) svg {
   vertical-align: middle;

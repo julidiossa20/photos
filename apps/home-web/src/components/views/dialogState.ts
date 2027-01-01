@@ -6,6 +6,7 @@ export type DialogState =
   | { kind: 'remove'; group: Group; item: Item }
   | { kind: 'pay'; item: Item }
   | { kind: 'reverse'; item: Item }
+  | { kind: 'receipt'; item: Item }
   | { kind: 'history'; group: Group; item: Item }
   | { kind: 'copy' }
   | { kind: 'generate'; list: Item };

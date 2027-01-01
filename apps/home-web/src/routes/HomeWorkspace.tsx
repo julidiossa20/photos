@@ -84,7 +84,7 @@ export function HomeWorkspace() {
       'all',
     ].includes(params.get('bill') ?? '')
       ? String(params.get('bill'))
-      : 'pending';
+      : 'all';
   const {
     family,
     setFamily,
@@ -325,19 +325,21 @@ export function HomeWorkspace() {
                 ? 'Tu cuenta no tiene acceso a Home.'
                 : 'Consulta tu cuenta para abrir Home.'}
             </p>
-            <a href="/auth/">Ir a Mi espacio familiar</a>
-            {!family && error && (
-              <Button
-                variant="secondary"
-                onClick={() => {
-                  setSessionReady(false);
-                  setError('');
-                  retrySession((value) => value + 1);
-                }}
-              >
-                Reintentar sesión
-              </Button>
-            )}
+            <div className="home-actions home-access-actions">
+              <a href="/auth/">Ir a Mi espacio familiar</a>
+              {!family && error && (
+                <Button
+                  variant="secondary"
+                  onClick={() => {
+                    setSessionReady(false);
+                    setError('');
+                    retrySession((value) => value + 1);
+                  }}
+                >
+                  Reintentar sesión
+                </Button>
+              )}
+            </div>
           </Panel>
         ) : !snapshot || !data || loadedView !== current ? (
           error ? (
@@ -519,6 +521,7 @@ export function HomeWorkspace() {
                 setDialog={setDialog}
                 changed={changed}
                 cardName={cardName}
+                canLinkDocuments={applications.includes('documents')}
               />
             ))}
             <RecordDialogs

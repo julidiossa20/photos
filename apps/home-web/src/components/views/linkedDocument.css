@@ -20,3 +20,10 @@
 .home-linked-document small {
   color: var(--muted);
 }
+@media (max-width: 767px), (pointer: coarse) {
+  .home-linked-document a {
+    display: inline-flex;
+    align-items: center;
+    min-block-size: var(--control-height-touch);
+  }
+}

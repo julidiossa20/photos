@@ -1,6 +1,7 @@
 import { Button } from '@photos/ui/Button';
 import { Feedback } from '@photos/ui/Feedback';
 import { InputField } from '@photos/ui/InputField';
+import { useFormErrors } from '@photos/ui/useFormErrors';
 import { type FormEvent, useEffect, useState } from 'react';
 import { api, type Item, itemCurrency, message, today } from '../../client';
 import type { DialogState } from '../../components/views/dialogState';
@@ -49,17 +50,21 @@ export function ActionForm({
   }, [id, filter]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const formErrors = useFormErrors();
   async function send(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const values = Object.fromEntries(
-      new FormData(event.currentTarget),
-    ) as Record<string, string>;
+    const form = event.currentTarget;
+    const values = Object.fromEntries(new FormData(form)) as Record<
+      string,
+      string
+    >;
     setBusy(true);
     setError('');
+    formErrors.clear();
     try {
       await submit(values);
     } catch (failure) {
-      setError(message(failure));
+      setError(formErrors.show(form, failure) ?? message(failure));
     } finally {
       setBusy(false);
     }
@@ -156,6 +161,7 @@ export function ActionForm({
           )}
         </>
       )}
+      {formErrors.summary}
       {error && <Feedback error>{error}</Feedback>}
       <Button disabled={busy}>Confirmar</Button>
     </form>

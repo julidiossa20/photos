@@ -1,5 +1,6 @@
 import { createApi } from '@photos/api-client';
 import { API_PREFIX } from '@photos/shared';
+import { inputErrorMessage } from '@photos/ui/useFormErrors';
 import type { Group } from './RecordForm';
 
 export const api = createApi({ baseUrl: API_PREFIX, auth: { kind: 'web' } });
@@ -67,7 +68,10 @@ export function withLists(
   };
 }
 export const message = (cause: unknown) =>
-  cause instanceof Error ? cause.message : 'La operación no pudo completarse.';
+  inputErrorMessage(cause) ??
+  (cause instanceof Error
+    ? cause.message
+    : 'La operación no pudo completarse.');
 export const today = () =>
   new Date(Date.now() - new Date().getTimezoneOffset() * 60_000)
     .toISOString()

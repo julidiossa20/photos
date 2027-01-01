@@ -136,3 +136,33 @@ export type DocumentRelation = {
   note: string;
   editable: boolean;
 };
+
+/** Extensions Documents accepts; the server also checks the content of each file. */
+export const documentUploadExtensions = [
+  'pdf',
+  'jpg',
+  'jpeg',
+  'png',
+  'txt',
+  'csv',
+  'docx',
+  'xlsx',
+  'pptx',
+  'odt',
+  'ods',
+  'odp',
+] as const;
+export const documentFormatsText =
+  'PDF, imágenes JPG o PNG, documentos de Word, Excel o PowerPoint (DOCX, XLSX, PPTX), de OpenDocument (ODT, ODS, ODP) y texto TXT o CSV';
+
+/** Message for a file whose type Documents does not accept, or `undefined` when accepted. */
+export function unsupportedDocumentMessage(filename: string) {
+  const dot = filename.lastIndexOf('.');
+  const extension = dot > 0 ? filename.slice(dot + 1).toLowerCase() : '';
+  if ((documentUploadExtensions as readonly string[]).includes(extension))
+    return undefined;
+  const received = extension
+    ? `Los archivos .${extension.toUpperCase()}`
+    : 'Los archivos sin extensión';
+  return `${received} no se admiten. Puedes subir ${documentFormatsText}.`;
+}

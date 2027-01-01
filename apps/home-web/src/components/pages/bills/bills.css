@@ -55,8 +55,25 @@
   border-block-start: 1px solid var(--border);
   padding-block: var(--space-2);
 }
-.bill-series article strong {
-  flex: 1 1 11rem;
+.bill-series__when {
+  display: grid;
+  flex: 1 1 9rem;
+  min-inline-size: 0;
+}
+.bill-series__when small {
+  color: var(--text-secondary);
+}
+.bill-series__amount {
+  font-variant-numeric: tabular-nums;
+  font-weight: 650;
+  text-align: end;
+}
+.bill-series__amount:where([data-state='forecast'], [data-state='missing']) {
+  color: var(--text-secondary);
+  font-weight: 500;
+}
+.bill-series__row > :where(span:not([class]), div) {
+  flex-basis: 100%;
 }
 .bill-series fieldset {
   margin: 0;

@@ -93,6 +93,16 @@ it.skipIf(!url)(
         expect(
           (await agent.get(`${documents}/${id}`).expect(200)).body,
         ).toMatchObject({ folderId: inbox[0]?.id, organization: 'pending' });
+      // PostgreSQL rejects bound values the SQL does not use, such as an unused time zone.
+      for (const criterion of ['document', 'added', 'expiry']) {
+        const query = { criterion, timeZone: 'Europe/Madrid' };
+        for (const order of ['recent', 'date'])
+          await agent
+            .get(documents)
+            .query({ ...query, order })
+            .expect(200);
+        await agent.get(`${documents}/periods`).query(query).expect(200);
+      }
     } finally {
       await fixture.dispose();
       await template.dispose();

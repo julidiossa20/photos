@@ -9,7 +9,11 @@ import { PasswordChangeForm } from './PasswordChangeForm';
 
 type Accounts = Awaited<ReturnType<typeof api.familyAccounts>>;
 type Account = Accounts['accounts'][number];
-type Change = (action: () => Promise<void>, message?: string) => Promise<void>;
+type Change = (
+  action: () => Promise<void>,
+  message?: string,
+  form?: HTMLFormElement,
+) => Promise<void>;
 const status = {
   pending: 'Pendiente',
   active: 'Activa',
@@ -99,12 +103,14 @@ export function AccountGeneral({
             void change(
               () => api.changeFamilyRole(account.id, role),
               'Membresía familiar guardada.',
+              event.currentTarget,
             );
           }}
         >
           <label>
             Rol familiar
             <select
+              name="role"
               value={role}
               onChange={(event) =>
                 setRole(familyRoleSchema.parse(event.target.value))

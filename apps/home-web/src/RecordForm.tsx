@@ -3,9 +3,11 @@ import { homeCountryFor, nextBillDates } from '@photos/shared';
 import { Button } from '@photos/ui/Button';
 import { Feedback } from '@photos/ui/Feedback';
 import { revealField } from '@photos/ui/formFeedback';
+import { type FieldIssue, FormErrorSummary } from '@photos/ui/FormField';
 import { InputField } from '@photos/ui/InputField';
+import { OperationProgress } from '@photos/ui/OperationProgress';
 import { SelectField } from '@photos/ui/SelectField';
-import { type FormEvent, useState } from 'react';
+import { type FormEvent, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { type Data, decimal, type Item, message, today } from './client';
 import { IngredientEditor } from './components/pages/recipes/IngredientEditor';
@@ -82,6 +84,8 @@ export function RecordForm({
   const [error, setError] = useState('');
   const [recipeStep, setRecipeStep] = useState<RecipeStep>('basics');
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const [phase, setPhase] = useState('');
+  const formRef = useRef<HTMLFormElement>(null);
   const [recipeServings, setRecipeServings] = useState(
     String(item?.servings ?? 4),
   );
@@ -124,10 +128,19 @@ export function RecordForm({
     setFieldErrors({});
     setBusy(true);
     const ingredientRows: string[] = [];
+    const image = form.get('recipe-image');
+    const withImage =
+      group === 'recipes' && image instanceof File && image.size > 0;
     try {
-      await commit(
-        await readRecordPayload(form, group, ingredients, ingredientRows),
+      if (withImage) setPhase('Preparando la foto…');
+      const change = await readRecordPayload(
+        form,
+        group,
+        ingredients,
+        ingredientRows,
       );
+      if (withImage) setPhase('Guardando la receta y su foto…');
+      await commit(change);
     } catch (failure) {
       const issues = recordFieldErrors(failure, ingredientRows);
       setFieldErrors(Object.fromEntries(issues));
@@ -135,8 +148,25 @@ export function RecordForm({
         setError(message(failure));
     } finally {
       setBusy(false);
+      setPhase('');
     }
   }
+  function issueLabel(key: string) {
+    const ingredient = /^ingredient-(name|quantity|unit|category)-(.+)$/.exec(
+      key,
+    );
+    if (ingredient) {
+      const position = ingredients.findIndex(
+        ({ rowId }) => rowId === ingredient[2],
+      );
+      return `Ingrediente ${position >= 0 ? position + 1 : ''}`.trim();
+    }
+    if (key === 'recipe-image') return 'Foto de la receta';
+    return fields[group].find((spec) => spec.key === key)?.label ?? key;
+  }
+  const issues: FieldIssue[] = Object.entries(fieldErrors).map(
+    ([field, detail]) => ({ field, label: issueLabel(field), message: detail }),
+  );
   function renderField(spec: Field) {
     if (group === 'bills') {
       if (spec.key === 'recurrence' && item?.id) return null;
@@ -397,6 +427,12 @@ export function RecordForm({
               : spec.label
         }
         help={fieldHelp[spec.key]}
+        hint={
+          (spec.type === 'amount' || spec.type === 'opening') &&
+          fields[group].some((entry) => entry.key === 'currency')
+            ? `En ${selectedCurrency}`
+            : undefined
+        }
         error={fieldErrors[spec.key]}
         type={type}
         required={
@@ -451,6 +487,7 @@ export function RecordForm({
   }
   return (
     <form
+      ref={formRef}
       className="home-fields"
       data-unsaved={dirty || undefined}
       onChange={(event) => {
@@ -560,6 +597,25 @@ export function RecordForm({
         <p role="status">
           Próximos vencimientos programados: {dates.join(' · ')}
         </p>
+      )}
+      {issues.length > 1 && (
+        <FormErrorSummary
+          issues={issues}
+          onSelect={({ field }) => {
+            if (formRef.current) reveal(formRef.current, field);
+          }}
+        />
+      )}
+      {phase && (
+        <OperationProgress
+          operation={{
+            id: 'recipe-image',
+            name: 'Foto de la receta',
+            icon: 'photos',
+            status: 'running',
+            detail: phase,
+          }}
+        />
       )}
       {error && <Feedback error>{error}</Feedback>}
       <div className="home-form-save">

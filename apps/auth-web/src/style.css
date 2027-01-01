@@ -404,6 +404,11 @@
   text-decoration: none;
   color: var(--text-primary);
 }
+.auth-account-menu > div > a {
+  display: flex;
+  align-items: center;
+  min-block-size: var(--control-height);
+}
 .auth-people a:hover {
   background: var(--surface-hover);
 }

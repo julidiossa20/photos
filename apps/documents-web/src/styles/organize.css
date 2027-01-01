@@ -120,6 +120,7 @@
 .documents-organize-list,
 .documents-duplicates ul {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--space-1);
   margin: 0;
   padding: 0;
@@ -150,6 +151,21 @@
   color: var(--text-secondary);
   font-size: var(--font-small);
 }
+.documents-block-error {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  padding: var(--space-3);
+  border: 1px solid var(--danger);
+  border-radius: var(--radius);
+  background: var(--danger-subtle);
+}
+.documents-block-error p {
+  flex: 1 1 14rem;
+  min-width: 0;
+  margin: 0;
+}
 .documents-section-title {
   display: flex;
   justify-content: space-between;
@@ -177,7 +193,7 @@
   flex-wrap: wrap;
   gap: var(--space-2);
 }
-.documents-chips button {
+.documents-chips > button {
   display: inline-flex;
   align-items: center;
   gap: var(--space-2);
@@ -190,12 +206,15 @@
   font: inherit;
   cursor: pointer;
 }
-.documents-chips button[aria-pressed='true'] {
+.documents-chips > button:where(:hover) {
+  background: var(--surface-hover);
+}
+.documents-chips > button[aria-pressed='true'] {
   border-color: var(--primary);
   background: var(--primary-subtle);
   color: var(--on-primary-subtle);
 }
-.documents-chips span {
+.documents-chips > :where(button) > span {
   min-inline-size: 1.5rem;
   padding-inline: var(--space-1);
   border-radius: var(--radius-pill);
@@ -209,6 +228,14 @@
   align-items: center;
   gap: var(--space-3);
   margin-block-start: var(--space-3);
+}
+/* Long folder names must not widen the page on phones. */
+.documents-organize-scope label {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+.documents-organize-scope select {
+  max-inline-size: 100%;
 }
 .documents-organize-scope button {
   border: 0;
@@ -328,6 +355,10 @@
   padding: var(--space-4);
   border-radius: var(--radius);
   background: var(--surface-secondary);
+}
+/* surface-secondary needs the darker primary for a 4.5:1 link. */
+.documents-review-preview > :where(a) {
+  color: var(--primary-hover);
 }
 .documents-review-preview img {
   max-inline-size: 100%;

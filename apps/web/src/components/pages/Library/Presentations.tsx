@@ -1,11 +1,17 @@
-import { type Presentation, presentationSchema } from '@photos/shared';
+import {
+  type Presentation,
+  type PresentationEntry,
+  presentationConfig,
+  presentationSchema,
+} from '@photos/shared';
 import { ActionBar } from '@photos/ui/ActionBar';
 import { Card } from '@photos/ui/Card';
 import { ConfirmDialog } from '@photos/ui/ConfirmDialog';
 import { EmptyState } from '@photos/ui/EmptyState';
 import { FormField, FormGrid } from '@photos/ui/FormField';
 import { Switch } from '@photos/ui/Switch';
-import { useEffect, useState } from 'react';
+import { useFormErrors } from '@photos/ui/useFormErrors';
+import { useEffect, useRef, useState } from 'react';
 import { api, canManageLibrary, errorMessage } from '../../../services/api';
 import { Button } from '../../core/Button';
 import { Feedback } from '../../core/Feedback';
@@ -13,8 +19,8 @@ import { PageHeading } from '../../core/PageHeading';
 import { HelpLink } from '../Help/HelpLink';
 import { MediaImage } from './MediaImage';
 import { Memories } from './Memories';
-import { PresentationWizard } from './PresentationWizard';
 import styles from './Presentations.module.css';
+import { PresentationWizard } from './PresentationWizard';
 import { describeSchedule } from './presentationDraft';
 
 function createShow(normal: boolean): Presentation {
@@ -149,6 +155,8 @@ function NormalEditor({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [removing, setRemoving] = useState(false);
+  const formRef = useRef<HTMLFormElement>(null);
+  const formErrors = useFormErrors();
   const [collections, setCollections] = useState<
     { id: string; name: string }[]
   >([]);
@@ -179,29 +187,39 @@ function NormalEditor({
         seconds: 'Elige entre 2 y 120 segundos por foto.',
         count: 'Elige entre 1 y 100 fotos.',
         year: 'Indica un año válido.',
+        from: 'Indica una fecha inicial válida del intervalo de captura.',
+        to: 'La fecha final del intervalo de captura debe ser igual o posterior a la inicial.',
+        collection: 'Selecciona un álbum o una carpeta.',
       };
-      const field = String(parsed.error.issues[0]?.path[0] ?? '');
+      const issues = parsed.error.issues.flatMap(({ path }) => {
+        const field = String(path[0] ?? '');
+        const message = messages[field];
+        return message ? [{ path: [field], message }] : [];
+      });
       setError(
-        messages[field] ??
-          (['album', 'folder'].includes(config.criterion) && !config.collection
-            ? 'Selecciona un álbum o una carpeta.'
-            : 'Revisa el intervalo de captura. La fecha inicial debe ser anterior o igual a la final.'),
+        issues.length === parsed.error.issues.length
+          ? formErrors.showIssues(formRef.current, issues)
+          : 'No se pudo preparar la configuración. Recarga la página y vuelve a intentarlo.',
       );
       return;
     }
     setBusy(true);
     setError('');
+    formErrors.clear();
     try {
       await api.savePresentation(parsed.data, false);
       reload(config.id);
     } catch (failure) {
-      setError(errorMessage(failure));
+      setError(
+        formErrors.show(formRef.current, failure) ?? errorMessage(failure),
+      );
     } finally {
       setBusy(false);
     }
   }
   return (
     <form
+      ref={formRef}
       className={styles.editor}
       onSubmit={(event) => {
         event.preventDefault();
@@ -220,6 +238,7 @@ function NormalEditor({
               {(control) => (
                 <input
                   {...control}
+                  name="name"
                   required
                   maxLength={100}
                   value={config.name}
@@ -232,6 +251,7 @@ function NormalEditor({
                 <>
                   <input
                     {...control}
+                    name="zone"
                     list="zones"
                     value={config.zone}
                     onChange={(event) => update({ zone: event.target.value })}
@@ -248,6 +268,7 @@ function NormalEditor({
               {(control) => (
                 <textarea
                   {...control}
+                  name="description"
                   maxLength={400}
                   value={config.description}
                   onChange={(event) =>
@@ -264,6 +285,7 @@ function NormalEditor({
               {(control) => (
                 <select
                   {...control}
+                  name="criterion"
                   value={config.criterion}
                   onChange={(event) =>
                     update({
@@ -286,6 +308,7 @@ function NormalEditor({
                 {(control) => (
                   <input
                     {...control}
+                    name="year"
                     type="number"
                     min={1}
                     max={9999}
@@ -303,6 +326,7 @@ function NormalEditor({
                   {(control) => (
                     <input
                       {...control}
+                      name="from"
                       type="date"
                       value={config.from}
                       onChange={(event) => update({ from: event.target.value })}
@@ -313,6 +337,7 @@ function NormalEditor({
                   {(control) => (
                     <input
                       {...control}
+                      name="to"
                       type="date"
                       value={config.to}
                       onChange={(event) => update({ to: event.target.value })}
@@ -339,6 +364,7 @@ function NormalEditor({
                   {(control) => (
                     <select
                       {...control}
+                      name="collection"
                       value={config.collection ?? ''}
                       onChange={(event) =>
                         update({ collection: event.target.value || null })
@@ -359,6 +385,7 @@ function NormalEditor({
               {(control) => (
                 <input
                   {...control}
+                  name="count"
                   type="number"
                   min={1}
                   max={100}
@@ -373,6 +400,7 @@ function NormalEditor({
               {(control) => (
                 <select
                   {...control}
+                  name="order"
                   value={config.order}
                   onChange={(event) =>
                     update({
@@ -399,6 +427,7 @@ function NormalEditor({
               {(control) => (
                 <input
                   {...control}
+                  name="seconds"
                   type="number"
                   min={2}
                   max={120}
@@ -413,6 +442,7 @@ function NormalEditor({
               {(control) => (
                 <select
                   {...control}
+                  name="transition"
                   value={config.transition}
                   onChange={(event) =>
                     update({
@@ -451,6 +481,7 @@ function NormalEditor({
           ].join(':')}
           config={config}
         />
+        {formErrors.summary}
         {error && <Feedback error>{error}</Feedback>}
         <ActionBar
           start={
@@ -487,13 +518,13 @@ function NormalEditor({
   );
 }
 
-function stateLabel(item: Presentation) {
-  if ('state' in item && typeof item.state === 'string') return item.state;
+function stateLabel(item: PresentationEntry) {
+  if (item.state) return item.state;
   return item.enabled ? 'Activa' : 'Desactivada';
 }
 
 export function Presentations() {
-  const [list, setList] = useState<Presentation[]>([]);
+  const [list, setList] = useState<PresentationEntry[]>([]);
   const [draft, setDraft] = useState<Presentation>();
   const [error, setError] = useState('');
   const [refresh, setRefresh] = useState<{ target?: string | undefined }>({});
@@ -503,11 +534,10 @@ export function Presentations() {
       (result) => {
         if (request.signal.aborted) return;
         setList(result);
-        setDraft(
+        const chosen =
           result.find((item) => item.id === refresh.target) ??
-            result.find((item) => item.normal) ??
-            createShow(true),
-        );
+          result.find((item) => item.normal);
+        setDraft(chosen ? presentationConfig(chosen) : createShow(true));
       },
       (failure) => {
         if (!request.signal.aborted) setError(errorMessage(failure));
@@ -555,7 +585,9 @@ export function Presentations() {
             type="button"
             className={styles.option}
             aria-pressed={draft?.normal === true}
-            onClick={() => setDraft(normal ?? createShow(true))}
+            onClick={() =>
+              setDraft(normal ? presentationConfig(normal) : createShow(true))
+            }
           >
             <strong>En días normales</strong>
             <small>
@@ -575,7 +607,7 @@ export function Presentations() {
               key={item.id}
               className={styles.option}
               aria-pressed={draft?.id === item.id}
-              onClick={() => setDraft(item)}
+              onClick={() => setDraft(presentationConfig(item))}
             >
               {item.approved[0] && (
                 <MediaImage
@@ -607,7 +639,9 @@ export function Presentations() {
               key={draft.id}
               initial={draft}
               saved={list.some((item) => item.id === draft.id)}
-              onClose={() => setDraft(normal ?? createShow(true))}
+              onClose={() =>
+                setDraft(normal ? presentationConfig(normal) : createShow(true))
+              }
               onSaved={reload}
             />
           ))}

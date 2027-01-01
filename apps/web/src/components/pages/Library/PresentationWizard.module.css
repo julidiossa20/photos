@@ -137,3 +137,29 @@
   margin-top: 0.1rem;
   accent-color: var(--primary);
 }
+
+[data-invalid] > .notice {
+  border-color: var(--danger);
+}
+
+.suggestion {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-secondary);
+}
+
+.suggestion p {
+  flex: 1 1 16rem;
+  min-inline-size: 0;
+  margin: 0;
+  line-height: 1.5;
+}
+
+.stepError {
+  outline-offset: var(--space-1);
+}

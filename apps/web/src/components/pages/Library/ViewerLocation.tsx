@@ -4,6 +4,7 @@ import {
   type MediaUpdate,
   wrapLongitude,
 } from '@photos/shared';
+import { useFormErrors } from '@photos/ui/useFormErrors';
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { android, api, errorMessage } from '../../../services/api';
 import { Button, ButtonLink } from '../../core/Button';
@@ -255,6 +256,8 @@ function LocationEditor({
   const [command, setCommand] = useState<MapCommand>();
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const formErrors = useFormErrors();
+  const formRef = useRef<HTMLFormElement>(null);
   const color = useMapColor();
   const request = useRef<AbortController>(undefined);
   useEffect(() => () => request.current?.abort(), []);
@@ -264,6 +267,7 @@ function LocationEditor({
     request.current = active;
     setBusy(true);
     setError('');
+    formErrors.clear();
     try {
       const result = await api.editMedia(
         id,
@@ -272,7 +276,10 @@ function LocationEditor({
       );
       if (!active.signal.aborted) onSaved(result);
     } catch (failure) {
-      if (!active.signal.aborted) setError(errorMessage(failure));
+      if (!active.signal.aborted)
+        setError(
+          formErrors.show(formRef.current, failure) ?? errorMessage(failure),
+        );
     } finally {
       if (!active.signal.aborted) setBusy(false);
     }
@@ -318,6 +325,7 @@ function LocationEditor({
         />
       </Suspense>
       <form
+        ref={formRef}
         onSubmit={(event) => {
           event.preventDefault();
           const fields = new FormData(event.currentTarget);
@@ -367,6 +375,7 @@ function LocationEditor({
             />
           </label>
         </div>
+        {formErrors.summary}
         {error && <Feedback error>{error}</Feedback>}
         <div className={styles.locationActions}>
           <Button type="submit" disabled={busy}>

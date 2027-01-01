@@ -1,5 +1,7 @@
 import type { ApiFailure } from '@photos/shared';
 export class ApiError extends Error {
+  /** Seconds announced by a 429 Retry-After header, when readable. */
+  retryAfter?: number;
   constructor(
     public status: number,
     public code: string,

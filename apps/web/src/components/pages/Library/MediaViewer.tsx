@@ -509,8 +509,14 @@ function Viewer({
                 preload="metadata"
                 aria-label={title}
               />
-            ) : media?.processingStatus === 'ready' ? (
-              <MediaImage id={id} kind="preview" alt={title} />
+            ) : media?.processingStatus === 'ready' ||
+              (manage && media?.kind === 'photo' && !android) ? (
+              <MediaImage
+                id={id}
+                kind="preview"
+                alt={title}
+                original={manage}
+              />
             ) : (
               media && (
                 <Button variant="secondary" onClick={refresh}>

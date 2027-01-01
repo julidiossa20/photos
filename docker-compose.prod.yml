@@ -73,6 +73,7 @@ x-api: &api
     DATABASE_URL: ${PROD_DATABASE_URL:?Configura la URL interna de PostgreSQL}
     # Hereda solo ajustes explícitos. Los valores predeterminados pertenecen al servicio.
     DB_POOL_MAX:
+    DB_CONNECT_TIMEOUT_MS:
     JWT_SECRET: ${JWT_SECRET:?Configura un secreto único de producción}
     JWT_ISSUER:
     JWT_AUDIENCE:

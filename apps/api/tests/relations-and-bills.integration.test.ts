@@ -44,6 +44,7 @@ it.skipIf(!url)(
           'DocumentOrganization1760000055000',
           'MediaProcessingRecovery1760000056000',
           'DocumentAnnexes1760000057000',
+          'DocumentAnnexUnlink1760000058000',
         ]);
         expect(await read()).toEqual(before);
         expect(await db.runMigrations()).toEqual([]);

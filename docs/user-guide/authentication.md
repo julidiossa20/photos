@@ -25,7 +25,7 @@ Si todavía no tienes cuenta, usa **Solicitar acceso** debajo del formulario. La
 
 **Resultado.** Si habilitas Home para Ana, aparecerá entre sus aplicaciones. Al retirarle el acceso, su cuenta pierde la entrada al hogar.
 
-Si administras el espacio familiar, puedes editar las asignaciones de tu propia cuenta en esa misma ficha. Al pulsar **Mi perfil**, el portal muestra solo las aplicaciones habilitadas para tu uso personal. Si no has habilitado ninguna, verás el aviso de que la cuenta no tiene aplicaciones asignadas. **Modo Administrador** abre todas las aplicaciones y las herramientas de gestión. Las cuentas familiares no administradoras conservan Photos como acceso inicial hasta que se retire esa asignación.
+Si administras el espacio familiar, puedes editar las asignaciones de tu propia cuenta en esa misma ficha. Al pulsar **Mi perfil**, el portal muestra las aplicaciones habilitadas para tu uso personal. Como cualquier cuenta familiar, tu perfil tiene Photos desde el principio, así que tras la configuración inicial puedes abrirlo sin activar el modo Administrador; Documents y Home necesitan que te los asignes. Si retiras también Photos, el portal te ofrece **Activar modo Administrador**. **Modo Administrador** abre todas las aplicaciones y las herramientas de gestión.
 
 Para que Ana pueda leer facturas, crea una carpeta en Documents. Abre la ficha de Ana y elige **Administrar carpetas de Documents**. Selecciona **Consultar** junto a la carpeta y guarda. **Organizar** permite gestionar también el contenido y las subcarpetas según las reglas de herencia. Home concede acceso al hogar compartido.
 

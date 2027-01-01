@@ -17,6 +17,7 @@ import {
 import { type Group, recordName } from '../../RecordForm';
 
 import {
+  billAmountState,
   billStatus,
   billStatusLabels,
   billStatusTones,
@@ -247,6 +248,8 @@ export function Details({
             <>
               Facturado: <Amount value={value} currency={currency} />
             </>
+          ) : billAmountState(item) === 'forecast' ? (
+            'Prevista · importe por confirmar'
           ) : (
             'Importe por confirmar'
           )}

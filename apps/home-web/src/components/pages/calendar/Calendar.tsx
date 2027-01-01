@@ -5,6 +5,7 @@ import type { CSSProperties } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { cents, type Item, type Snapshot, today } from '../../../client';
 import { type Group, recordName } from '../../../RecordForm';
+import { billStatus, billStatusLabels } from '../../../utils/billStatus';
 
 import {
   slot,
@@ -188,11 +189,7 @@ export function Calendar({
               .filter((item) => smallDate(item.due) === date)
               .map((item) => ({
                 label: recordName(item),
-                kind: item.paid
-                  ? 'Factura pagada'
-                  : item.amount
-                    ? 'Factura recibida'
-                    : 'Factura programada',
+                kind: `Factura · ${billStatusLabels[billStatus(item)].toLowerCase()}`,
                 item,
                 group: 'bills' as const,
               })),

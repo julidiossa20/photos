@@ -1,8 +1,9 @@
 import { familyRoleSchema, historyLabel } from '@photos/shared';
-import { type ReactNode, useEffect, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
 import { ConfirmDialog } from '@photos/ui/ConfirmDialog';
 import { EmptyState } from '@photos/ui/EmptyState';
+import { useFormErrors } from '@photos/ui/useFormErrors';
+import { type ReactNode, useEffect, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import { api, errorMessage } from '../../services/api';
 import { Button } from '../core/Button';
 import { Feedback } from '../core/Feedback';
@@ -20,7 +21,11 @@ import {
 
 type Accounts = Awaited<ReturnType<typeof api.familyAccounts>>;
 type Account = Accounts['accounts'][number];
-type Change = (action: () => Promise<void>, message?: string) => Promise<void>;
+type Change = (
+  action: () => Promise<void>,
+  message?: string,
+  form?: HTMLFormElement,
+) => Promise<void>;
 const date = new Intl.DateTimeFormat('es', {
   dateStyle: 'medium',
   timeStyle: 'short',
@@ -211,6 +216,7 @@ function UploadSettings({
                 folder: value('folder'),
               }),
             'Límites de carga guardados.',
+            event.currentTarget,
           );
         }}
       >
@@ -295,6 +301,7 @@ function Requests({
                       role,
                     }),
                   'Solicitud aprobada.',
+                  event.currentTarget,
                 );
               }}
             >
@@ -410,6 +417,7 @@ export function FamilyAccounts({
   const [query, setQuery] = useSearchParams();
   const [dirty, setDirty] = useState(false);
   const { guard, dialog } = useUnsavedGuard(dirty);
+  const formErrors = useFormErrors();
   const sectionKeys: readonly string[] = [
     'usuarios',
     'solicitudes',
@@ -454,16 +462,18 @@ export function FamilyAccounts({
   async function change(
     action: () => Promise<void>,
     message = 'Cambio guardado.',
+    form?: HTMLFormElement,
   ) {
     setBusy(true);
     setError('');
     setNotice('');
+    formErrors.clear();
     try {
       await action();
       await reload();
       setNotice(message);
     } catch (failure) {
-      setError(errorMessage(failure));
+      setError(formErrors.show(form ?? null, failure) ?? errorMessage(failure));
     } finally {
       setBusy(false);
     }
@@ -524,6 +534,7 @@ export function FamilyAccounts({
       {data && !moderationOnly && (
         <UploadSettings data={data} busy={busy} change={change} />
       )}
+      {formErrors.summary}
       {error && <Feedback error>{error}</Feedback>}
       {notice && <Feedback>{notice}</Feedback>}
       {!data && !error && !moderationOnly && (

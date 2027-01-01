@@ -382,6 +382,64 @@ export const openApi = {
         },
       },
     },
+    '/documents/local-imports': {
+      get: {
+        ...documentSecurity,
+        summary: 'Lista los discos y carpetas del servidor importables',
+        description:
+          'Solo la cuenta TAKEOUT_INBOX_OWNER, como administradora de su biblioteca, recibe available=true, las fuentes de TAKEOUT_INBOX y sus trabajos recientes. Admite cookie web o Authorization: Bearer.',
+        responses: { '200': response('Fuentes y trabajos') },
+      },
+      post: {
+        ...documentSecurity,
+        summary: 'Importa documentos desde el servidor sin modificar el origen',
+        description:
+          'Cuerpo JSON {sources: id[] (1-128), mode: inbox|folder, folder?: uuid, preserveFolders?: boolean, batch?: uuid}. Con Authorization: Bearer no requiere cabeceras CSRF. Responde con el trabajo creado.',
+        requestBody: {
+          required: true,
+          content: { 'application/json': { schema: { type: 'object' } } },
+        },
+        responses: {
+          '202': response('Importación iniciada'),
+          '400': error,
+          '403': error,
+          '404': error,
+          '409': error,
+        },
+      },
+    },
+    '/documents/local-imports/{id}': {
+      parameters: [documentId],
+      get: {
+        ...documentSecurity,
+        summary: 'Estado de una importación desde el servidor',
+        description:
+          'status: scanning|running|completed|failed|cancelled, totales reales y procesados de archivos y bytes, resultados y hasta 1000 rechazos.',
+        responses: { '200': response('Estado del trabajo'), '404': error },
+      },
+    },
+    '/documents/local-imports/{id}/cancel': {
+      parameters: [documentId],
+      post: {
+        ...documentSecurity,
+        summary: 'Cancela una importación desde el servidor',
+        responses: { '202': response('Cancelación solicitada'), '404': error },
+      },
+    },
+    '/documents/local-imports/{id}/resume': {
+      parameters: [documentId],
+      post: {
+        ...documentSecurity,
+        summary: 'Reanuda una importación cancelada o fallida',
+        description:
+          'Recorre de nuevo las mismas fuentes con el mismo lote; los archivos ya importados no se repiten.',
+        responses: {
+          '202': response('Importación reanudada'),
+          '404': error,
+          '409': error,
+        },
+      },
+    },
     '/documents/batch': {
       patch: {
         ...documentSecurity,

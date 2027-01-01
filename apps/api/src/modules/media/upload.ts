@@ -104,12 +104,14 @@ export function uploadOriginal(
         'MEDIA_TOO_LARGE',
         'El archivo supera el límite de almacenamiento.',
       );
-    if (active >= 2)
+    if (active >= 2) {
+      res.set('Retry-After', '2');
       throw new HttpError(
         429,
         'UPLOAD_BUSY',
-        'Hay dos cargas en curso. Reintenta más tarde.',
+        'Hay dos cargas en curso. Espera unos segundos y vuelve a intentarlo.',
       );
+    }
 
     const controller = new AbortController();
     const abort = () => controller.abort();

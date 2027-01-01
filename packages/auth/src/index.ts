@@ -27,9 +27,9 @@ export async function allowedApplications(
   const access = new Map(
     rows.map(({ application, enabled }) => [application, enabled]),
   );
+  // Members and an administrator's personal profile get Photos unless it was
+  // explicitly revoked; every other application needs an explicit grant.
   return applicationIds.filter(
-    (application) =>
-      access.get(application) ??
-      (mode === 'member' && application === 'photos'),
+    (application) => access.get(application) ?? application === 'photos',
   );
 }

@@ -1,9 +1,14 @@
 import { randomBytes } from 'node:crypto';
+import express from 'express';
+import pino from 'pino';
 import request from 'supertest';
 import { describe, expect, it } from 'vitest';
+import { z } from 'zod';
 import { createApp } from '../src/app.js';
 import { readConfig } from '../src/config/env.js';
 import { makeDataSource } from '../src/database/data-source.js';
+import { errorHandler } from '../src/middlewares/error-handler.js';
+import { parseInput } from '../src/middlewares/validation.js';
 
 const prefix = '/api/v1';
 const origin = 'http://localhost:5173';
@@ -224,5 +229,54 @@ describe('API HTTP', () => {
       .set('Origin', 'https://localhost')
       .set('Access-Control-Request-Method', 'GET')
       .expect(204);
+  });
+
+  it('registra el motivo de un error interno sin enviarlo al cliente', async () => {
+    const lines: string[] = [];
+    const failing = express();
+    failing.get('/', () => {
+      throw Object.assign(new Error('fallo de conexión'), {
+        name: 'QueryFailedError',
+        query: 'SELECT secreto',
+        parameters: ['dato-sensible'],
+        driverError: { code: '08006' },
+      });
+    });
+    failing.use(errorHandler(pino({}, { write: (line) => lines.push(line) })));
+    const response = await request(failing).get('/').expect(500);
+    expect(JSON.stringify(response.body)).not.toContain('fallo de conexión');
+    const [entry] = lines.map((line) => JSON.parse(line));
+    expect(entry).toMatchObject({
+      errorType: 'QueryFailedError',
+      errorMessage: 'fallo de conexión',
+      errorCode: '08006',
+    });
+    expect(entry.stack).toContain('at ');
+    expect(lines.join('')).not.toMatch(/secreto|dato-sensible/);
+  });
+  it('indica en un 400 qué campos se rechazaron y por qué', async () => {
+    const form = express();
+    form.use(express.json());
+    form.post('/', (req) => {
+      parseInput(
+        z.strictObject({
+          name: z.string().trim().min(1).max(5),
+          seconds: z.number().int().min(3),
+        }),
+        req.body,
+      );
+    });
+    form.use(errorHandler(pino({ level: 'silent' })));
+    const { body } = await request(form)
+      .post('/')
+      .send({ name: '', seconds: 1 })
+      .expect(400);
+    expect(body.error).toMatchObject({
+      code: 'INVALID_INPUT',
+      issues: [
+        { path: ['name'], message: 'Completa este campo.' },
+        { path: ['seconds'], message: 'El mínimo permitido es 3.' },
+      ],
+    });
   });
 });

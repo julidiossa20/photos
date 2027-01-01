@@ -40,6 +40,7 @@ export function RecordCollection({
   setDialog,
   changed,
   cardName,
+  canLinkDocuments = false,
 }: {
   group: Group;
   records: Item[];
@@ -54,6 +55,7 @@ export function RecordCollection({
   setDialog: (dialog: DialogState) => void;
   changed: () => void;
   cardName: (group: Group, item: Item) => string;
+  canLinkDocuments?: boolean;
 }) {
   /** One visible main action per card; the rest go to the card menu. */
   function cardActions(item: Item) {
@@ -97,19 +99,26 @@ export function RecordCollection({
         </Button>,
       );
       menu.push({
-        label: 'Modificar vencimiento',
+        label: 'Editar vencimiento',
         icon: 'calendar',
         onSelect: editItem,
       });
     }
     if (group === 'bills' && open && item.amount)
       menu.push({ label: 'Editar factura', icon: 'edit', onSelect: editItem });
-    if (group === 'bills' && item.paid)
+    if (group === 'bills' && item.paid) {
+      if (canLinkDocuments)
+        menu.push({
+          label: item.document_id ? 'Cambiar recibo' : 'Adjuntar recibo',
+          icon: 'attach',
+          onSelect: () => setDialog({ kind: 'receipt', item }),
+        });
       menu.push({
         label: 'Corregir pago',
         icon: 'edit',
         onSelect: () => setDialog({ kind: 'reverse', item }),
       });
+    }
     if (group === 'debts')
       visible.push(<DebtPayments key="debt" debt={item} changed={changed} />);
     if (group === 'goals') {

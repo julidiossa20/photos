@@ -211,6 +211,10 @@
   .viewerBar h1 {
     font-size: 14px;
   }
+  /* The library menu keeps the access mode switch; here it would hide the title. */
+  .viewerBar > select {
+    display: none;
+  }
   .viewerActions {
     gap: 0;
   }

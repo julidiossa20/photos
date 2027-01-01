@@ -1,6 +1,8 @@
 import { Capacitor, registerPlugin } from '@capacitor/core';
 import { ApiError, createApi } from '@photos/api-client';
 import { API_PREFIX } from '@photos/shared';
+import { showFieldErrors } from '@photos/ui/formFeedback';
+import { inputErrorMessage } from '@photos/ui/useFormErrors';
 
 interface SecureSessionPlugin {
   read(): Promise<{ token: string | null }>;
@@ -57,9 +59,18 @@ export const api = createApi({
 });
 
 export function errorMessage(error: unknown) {
-  return error instanceof ApiError
-    ? error.message
-    : 'La solicitud se interrumpió. Inténtalo de nuevo.';
+  if (!(error instanceof ApiError))
+    return 'La solicitud se interrumpió. Inténtalo de nuevo.';
+  return inputErrorMessage(error) ?? error.message;
+}
+
+/** Marks the controls the server rejected and focuses the first one. */
+export function serverFieldErrors(
+  form: HTMLFormElement | null,
+  error: unknown,
+): Record<string, string> {
+  if (!form || !(error instanceof ApiError) || error.status !== 400) return {};
+  return showFieldErrors(form, error.issues ?? []);
 }
 
 export function libraryCapabilities() {

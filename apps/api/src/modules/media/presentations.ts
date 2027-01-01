@@ -1,4 +1,5 @@
 import {
+  formIssues,
   type Playback,
   type Presentation,
   presentationAllMatchesSchema,
@@ -209,14 +210,21 @@ export function mountPresentations(
   });
   router.post('/presentations', async (req, res) => {
     requireFamilyAdministrator();
-    const { config, confirm, remove } = parseInput(
-      z.strictObject({
+    const body = z
+      .strictObject({
         config: presentationSchema,
         confirm: z.boolean(),
         remove: z.boolean(),
-      }),
-      req.body,
-    );
+      })
+      .safeParse(req.body);
+    if (!body.success)
+      throw new HttpError(
+        400,
+        'INVALID_INPUT',
+        'La presentación tiene campos no válidos.',
+        formIssues(body.error.issues),
+      );
+    const { config, confirm, remove } = body.data;
     const owner = libraryOwner(res.locals);
     await db.transaction(async (manager) => {
       if (remove) {

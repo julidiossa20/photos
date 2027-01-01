@@ -5,6 +5,7 @@ import {
   type PhotoReference,
   photoGroupKinds,
 } from '@photos/shared';
+import { useFormErrors } from '@photos/ui/useFormErrors';
 import { useEffect, useState } from 'react';
 import { api, errorMessage } from '../../../services/api';
 import { Button } from '../../core/Button';
@@ -27,6 +28,7 @@ export function SimilarPhotos({
   const [error, setError] = useState('');
   const [feedback, setFeedback] = useState('');
   const [busy, setBusy] = useState(false);
+  const formErrors = useFormErrors();
   const [candidate, setCandidate] = useState<PhotoReference>();
   const [selected, setSelected] = useState<string[]>([]);
   const [kind, setKind] = useState<PhotoGroupKind>('similar');
@@ -57,17 +59,22 @@ export function SimilarPhotos({
     setAttempt((value) => value + 1);
   }
 
-  async function save(change: () => Promise<void>, message: string) {
+  async function save(
+    change: () => Promise<void>,
+    message: string,
+    form?: HTMLFormElement,
+  ) {
     setBusy(true);
     setError('');
     setFeedback('');
+    formErrors.clear();
     try {
       await change();
       setConfirmRemoval(false);
       setFeedback(message);
       reload();
     } catch (failure) {
-      setError(errorMessage(failure));
+      setError(formErrors.show(form ?? null, failure) ?? errorMessage(failure));
     } finally {
       setBusy(false);
     }
@@ -184,6 +191,7 @@ export function SimilarPhotos({
               void save(
                 () => api.changePhotoRepresentative(group.id, representative),
                 'Representante guardada.',
+                event.currentTarget,
               );
             else
               void save(
@@ -194,6 +202,7 @@ export function SimilarPhotos({
                     memberIds: [id, ...selected],
                   }),
                 'Grupo guardado.',
+                event.currentTarget,
               );
           }}
         >
@@ -201,6 +210,7 @@ export function SimilarPhotos({
             <label>
               Tipo de grupo
               <select
+                name="kind"
                 value={kind}
                 disabled={busy}
                 onChange={(event) =>
@@ -218,6 +228,7 @@ export function SimilarPhotos({
           <label>
             Foto representativa
             <select
+              name="representativeId"
               value={representative}
               disabled={busy}
               onChange={(event) => setRepresentative(event.target.value)}
@@ -230,6 +241,7 @@ export function SimilarPhotos({
               ))}
             </select>
           </label>
+          {formErrors.summary}
           <Button
             type="submit"
             disabled={busy || group?.representativeId === representative}

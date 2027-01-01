@@ -127,6 +127,12 @@
   color: inherit;
   font: inherit;
 }
+.documents-wizard
+  :where(select, textarea, input[type='search'])[aria-invalid='true'],
+.documents-relation-form
+  :where(select, textarea, input[type='search'])[aria-invalid='true'] {
+  border-color: var(--danger);
+}
 .documents-source-cards {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));

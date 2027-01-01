@@ -8,6 +8,7 @@ import { Button } from '@photos/ui/Button';
 import { Dialog } from '@photos/ui/Dialog';
 import { Feedback } from '@photos/ui/Feedback';
 import { StatusBadge } from '@photos/ui/StatusBadge';
+import { useFormErrors } from '@photos/ui/useFormErrors';
 import { type FormEvent, useContext, useEffect, useState } from 'react';
 import {
   api,
@@ -22,6 +23,8 @@ import {
 import { Amount, FinancialPrivacy } from '../../../FinancialPrivacy';
 import { recordName } from '../../../RecordForm';
 import {
+  billAmountState,
+  billPeriodLabel,
   billStatus,
   billStatusLabels,
   billStatusTones,
@@ -95,6 +98,7 @@ export function BillSeries({
   const [entries, setEntries] = useState<Entry[]>([]);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
+  const formErrors = useFormErrors();
   const [frequency, setFrequency] = useState(plan?.frequency ?? 1);
   const [anchor, setAnchor] = useState(() =>
     plan && plan.anchor >= today() ? plan.anchor : today(),
@@ -144,16 +148,21 @@ export function BillSeries({
       });
     return () => request.abort();
   }, [open, item.id]);
-  async function action(operation: 'schedule' | 'cancel', body: unknown) {
+  async function action(
+    operation: 'schedule' | 'cancel',
+    body: unknown,
+    form?: HTMLFormElement,
+  ) {
     if (saving) return;
     setSaving(true);
     setError('');
+    formErrors.clear();
     try {
       await api.home(`/bills/${item.id}/${operation}`, json('POST', body));
       setOpen(false);
       changed();
     } catch (reason) {
-      setError(message(reason));
+      setError(formErrors.show(form ?? null, reason) ?? message(reason));
     } finally {
       setSaving(false);
     }
@@ -167,7 +176,8 @@ export function BillSeries({
       )
     )
       return;
-    const values = new FormData(event.currentTarget);
+    const form = event.currentTarget;
+    const values = new FormData(form);
     const text = (key: string) => String(values.get(key) ?? '').trim();
     try {
       const schedule =
@@ -210,7 +220,7 @@ export function BillSeries({
                   : null),
               notes: plan?.notes ?? String(item.notes ?? ''),
             };
-      void action('schedule', { ...schedule, state });
+      void action('schedule', { ...schedule, state }, form);
     } catch (reason) {
       setError(message(reason));
     }
@@ -239,6 +249,68 @@ export function BillSeries({
               {countryNames[country as keyof typeof countryNames] ?? country} ·{' '}
               {currency}
             </p>
+            <details open>
+              <summary>Facturas por periodo</summary>
+              {entries.map((row) => (
+                <article key={row.id} className="bill-series__row">
+                  <span className="bill-series__when">
+                    <strong>{billPeriodLabel(row)}</strong>
+                    <small>Vence el {row.due}</small>
+                  </span>
+                  <span
+                    className="bill-series__amount"
+                    data-state={billAmountState(row)}
+                  >
+                    {row.amount ? (
+                      <Amount
+                        value={BigInt(row.amount)}
+                        currency={row.currency}
+                      />
+                    ) : billAmountState(row) === 'forecast' ? (
+                      'Prevista'
+                    ) : (
+                      'Sin importe'
+                    )}
+                  </span>
+                  <StatusBadge tone={billStatusTones[billStatus(row)]}>
+                    {billStatusLabels[billStatus(row)]}
+                  </StatusBadge>
+                  {row.expected_amount && (
+                    <span>
+                      {row.amount_type === 'fixed' ? 'Habitual' : 'Estimado'}:{' '}
+                      <Amount
+                        value={BigInt(row.expected_amount)}
+                        currency={row.currency}
+                      />
+                    </span>
+                  )}
+                  {row.issued && <span>Emisión: {row.issued}</span>}
+                  {row.received && <span>Recibida: {row.received}</span>}
+                  {row.paid && (
+                    <span>
+                      Pagada: {row.paid}
+                      {row.payment &&
+                        ` · ${row.payment.method || 'Sin método'} · ${row.payment.account ?? 'Sin cuenta'}`}
+                    </span>
+                  )}
+                  {row.document_id && (
+                    <LinkedDocument id={row.document_id} eager />
+                  )}
+                  {row.notes && <span>{row.notes}</span>}
+                  {!row.cancelled && !row.paid && (
+                    <Button
+                      variant="subtle"
+                      onClick={() => {
+                        setOpen(false);
+                        edit({ ...row, markReceived: true });
+                      }}
+                    >
+                      Abrir periodo
+                    </Button>
+                  )}
+                </article>
+              ))}
+            </details>
             {contexts.map((context) => {
               const matching = entries.filter(
                 (entry) =>
@@ -359,58 +431,6 @@ export function BillSeries({
                 </section>
               );
             })}
-            <details open>
-              <summary>Facturas por periodo</summary>
-              {entries.map((row) => (
-                <article key={row.id}>
-                  <strong>
-                    {row.period || 'Sin periodo facturado'} · {row.due}
-                  </strong>
-                  <StatusBadge tone={billStatusTones[billStatus(row)]}>
-                    {billStatusLabels[billStatus(row)]}
-                  </StatusBadge>
-                  {row.amount && (
-                    <Amount
-                      value={BigInt(row.amount)}
-                      currency={row.currency}
-                    />
-                  )}
-                  {row.expected_amount && (
-                    <span>
-                      {row.amount_type === 'fixed' ? 'Habitual' : 'Estimado'}:{' '}
-                      <Amount
-                        value={BigInt(row.expected_amount)}
-                        currency={row.currency}
-                      />
-                    </span>
-                  )}
-                  {row.issued && <span>Emisión: {row.issued}</span>}
-                  {row.received && <span>Recibida: {row.received}</span>}
-                  {row.paid && (
-                    <span>
-                      Pagada: {row.paid}
-                      {row.payment &&
-                        ` · ${row.payment.method || 'Sin método'} · ${row.payment.account ?? 'Sin cuenta'}`}
-                    </span>
-                  )}
-                  {row.document_id && (
-                    <LinkedDocument id={row.document_id} eager />
-                  )}
-                  {row.notes && <span>{row.notes}</span>}
-                  {!row.cancelled && !row.paid && (
-                    <Button
-                      variant="subtle"
-                      onClick={() => {
-                        setOpen(false);
-                        edit({ ...row, markReceived: true });
-                      }}
-                    >
-                      Abrir periodo
-                    </Button>
-                  )}
-                </article>
-              ))}
-            </details>
             {plan && (
               <details>
                 <summary>
@@ -431,6 +451,7 @@ export function BillSeries({
                     <label>
                       Estado
                       <select
+                        name="state"
                         value={state}
                         onChange={(event) =>
                           setState(event.target.value as Plan['state'])
@@ -466,6 +487,7 @@ export function BillSeries({
                       <label>
                         Categoría
                         <select
+                          name="category_id"
                           value={categoryId}
                           onChange={(event) =>
                             setCategoryId(event.target.value)
@@ -482,6 +504,7 @@ export function BillSeries({
                       <label>
                         País
                         <select
+                          name="country"
                           value={country}
                           onChange={(event) => setCountry(event.target.value)}
                           required
@@ -496,6 +519,7 @@ export function BillSeries({
                       <label>
                         Moneda
                         <select
+                          name="currency"
                           value={currency}
                           onChange={(event) => setCurrency(event.target.value)}
                           required
@@ -511,6 +535,7 @@ export function BillSeries({
                         Desde el vencimiento
                         <input
                           type="date"
+                          name="anchor"
                           min={today()}
                           value={anchor}
                           required
@@ -520,6 +545,7 @@ export function BillSeries({
                       <label>
                         Frecuencia
                         <select
+                          name="frequency"
                           value={frequency}
                           onChange={(event) =>
                             setFrequency(Number(event.target.value))
@@ -545,6 +571,7 @@ export function BillSeries({
                       <label>
                         Tipo de importe
                         <select
+                          name="type"
                           value={mode}
                           onChange={(event) =>
                             setMode(event.target.value as Plan['type'])
@@ -609,6 +636,7 @@ export function BillSeries({
                 Cancelar esta factura
               </Button>
             )}
+            {formErrors.summary}
             {error && <Feedback error>{error}</Feedback>}
           </div>
         </Dialog>

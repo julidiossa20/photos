@@ -164,6 +164,7 @@ export function Library({
     periodsQuery,
     revision,
     enabled: !start && level === 'documents',
+    scope: `${context}:${admin ? 'administrator' : 'member'}`,
   });
   const list = catalog.items ?? [];
   // biome-ignore lint/correctness/useExhaustiveDependencies: Mutations reload the folder tree.
@@ -581,7 +582,18 @@ export function Library({
           )}
           <FilterChips params={params} setParams={setParams} />
           {error && <Feedback error>{error}</Feedback>}
-          {catalog.error && <Feedback error>{catalog.error}</Feedback>}
+          {catalog.error && (
+            <EmptyState
+              tone="error"
+              title={
+                catalog.items
+                  ? 'No pudimos cargar más documentos'
+                  : 'No pudimos cargar los documentos'
+              }
+              description={`${catalog.error} Tus documentos no se han modificado. Vuelve a intentarlo; si el problema continúa, avisa a quien administra la biblioteca.`}
+              action={<Button onClick={catalog.retry}>Reintentar</Button>}
+            />
+          )}
           {notice && <Feedback>{notice}</Feedback>}
           {level !== 'documents' ? (
             <TimelineOverview
@@ -673,14 +685,19 @@ export function Library({
                   />
                 )}
               </div>
-              {!chronological && (
-                <Pagination
-                  offset={Number(params.get('offset')) || 0}
-                  nextOffset={catalog.nextOffset}
-                  onPage={(value) => select('offset', String(value))}
-                  summary={`${list.length} documentos en esta página`}
-                />
-              )}
+              {!chronological &&
+                (list.length > 0 || Number(params.get('offset')) > 0) && (
+                  <Pagination
+                    offset={Number(params.get('offset')) || 0}
+                    nextOffset={catalog.nextOffset}
+                    onPage={(value) => select('offset', String(value))}
+                    summary={
+                      list.length > 0
+                        ? `${list.length} ${list.length === 1 ? 'documento' : 'documentos'} en esta página`
+                        : undefined
+                    }
+                  />
+                )}
             </>
           )}
         </section>

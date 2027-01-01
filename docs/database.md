@@ -9,6 +9,8 @@ Compose ejecuta PostgreSQL 18 en su red interna. El volumen monta `/var/lib/post
 
 Las PK y el correo tienen índices propios. Se indexan las FK y el vencimiento de sesiones. Las restricciones viven en PostgreSQL. `synchronize` permanece en false.
 
+Cada proceso abre como máximo `DB_POOL_MAX` conexiones (10 por omisión). `DB_CONNECT_TIMEOUT_MS` (5000 por omisión, entre 1000 y 60000) limita tanto la apertura de una conexión como la espera de una conexión libre del pool. Cada consulta se corta a los 10 s. En Linux abrir una conexión tarda milisegundos y, con el límite de 300 peticiones por minuto y dos subidas simultáneas, 30 peticiones concurrentes esperan bastante menos de 5 s. En un PostgreSQL nativo de Windows cada conexión nueva puede tardar más de un segundo y abrirse en serie; si aparecen errores internos por `connection timeout`, sube `DB_CONNECT_TIMEOUT_MS` (por ejemplo a 15000) en ese entorno.
+
 Registra cada migración en `apps/api/src/database/data-source.ts`. Antes de aplicarla revisa SQL, bloqueos, rollback y compatibilidad. `npm run db:migrate` aplica las pendientes y `DB_ALLOW_REVERT=yes` habilita una reversión explícita desde npm. La primera reversión elimina las tablas. Prueba cambios que puedan perder datos en una copia antes de ejecutar.
 
 Para seeds configura `SEED_EMAIL`, `SEED_NAME` y `SEED_PASSWORD` solo en desarrollo y ejecuta `npm run db:seed`. El comando crea un USER mediante el hash de la API. Usa el [registro del administrador inicial](security.md#administrador-inicial) para dar de alta esa cuenta.

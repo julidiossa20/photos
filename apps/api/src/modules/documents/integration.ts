@@ -1,13 +1,19 @@
 import { join } from 'node:path';
 import { detectDocument, documentsRoutes } from '@photos/documents-api';
+import { documentFormatsText } from '@photos/shared';
 import type { NextFunction, Request, Response } from 'express';
 import type { DataSource } from 'typeorm';
 import { HttpError } from '../../common/errors.js';
 import type { Config } from '../../config/env.js';
 import { csrf, secureTransport } from '../../middlewares/security.js';
 import type { AuthService } from '../auth/service.js';
-import { authenticate } from '../auth/session-middleware.js';
+import { authenticate, currentUser } from '../auth/session-middleware.js';
 import { currentFamily, familyContext } from '../family/scope.js';
+import { listTakeoutInbox, resolveTakeoutSources } from '../imports/inbox.js';
+import {
+  takeoutInput,
+  verifiedTakeoutStream,
+} from '../imports/takeout-input.js';
 import { StorageError } from '../storage/errors.js';
 import { detectMediaFormat } from '../storage/formats.js';
 import { openOriginal, withValidatedOriginal } from '../storage/originals.js';
@@ -38,7 +44,11 @@ export function mountDocuments(
   return [
     secureTransport(config),
     (req: Request, res: Response, next: NextFunction) => {
-      if (req.method !== 'GET' && req.method !== 'HEAD')
+      // Private Server calls server imports with a bearer token, like the Photos Takeout inbox.
+      const serverImport =
+        req.path.startsWith('/local-imports') &&
+        req.get('authorization') !== undefined;
+      if (req.method !== 'GET' && req.method !== 'HEAD' && !serverImport)
         return csrf(config)(req, res, next);
       next();
     },
@@ -87,7 +97,7 @@ export function mountDocuments(
             throw new HttpError(
               422,
               'INVALID_DOCUMENT',
-              'El archivo está dañado o su formato no está admitido.',
+              `El archivo está dañado o su contenido no coincide con su extensión. Puedes subir ${documentFormatsText}.`,
             );
           if (failure.code === 'MEDIA_TOO_LARGE')
             throw new HttpError(413, failure.code, failure.message);
@@ -110,6 +120,38 @@ export function mountDocuments(
             'El original no está disponible.',
           );
         }
+      },
+      localImport: {
+        allowed() {
+          const scope = currentFamily();
+          return Boolean(
+            config.TAKEOUT_INBOX &&
+              scope?.role === 'administrator' &&
+              scope.actor === scope.authenticated &&
+              config.TAKEOUT_INBOX_OWNER ===
+                currentUser(scope.locals).email.toLowerCase(),
+          );
+        },
+        list: () => listTakeoutInbox(config.TAKEOUT_INBOX as string),
+        async resolve(ids) {
+          const root = config.TAKEOUT_INBOX as string;
+          const names = new Map(
+            (await listTakeoutInbox(root)).map((item) => [item.id, item.name]),
+          );
+          const paths = await resolveTakeoutSources(root, ids);
+          return paths.map((path, index) => ({
+            name: names.get(ids[index] as string) as string,
+            async *entries() {
+              for await (const entry of takeoutInput(path))
+                yield {
+                  path: entry.path,
+                  size: entry.size,
+                  identity: `${entry.identity ?? ''}:${entry.crc ?? ''}:${entry.size}`,
+                  open: () => verifiedTakeoutStream(entry),
+                };
+            },
+          }));
+        },
       },
       async page(owner, id, page) {
         try {

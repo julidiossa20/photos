@@ -2,18 +2,24 @@ import {
   describePresentationSearch,
   type Presentation,
   type PresentationMatch,
+  presentationConfig,
   presentationSchema,
 } from '@photos/shared';
 import { ActionBar } from '@photos/ui/ActionBar';
 import { Card } from '@photos/ui/Card';
 import { ChoiceCard, ChoiceGroup } from '@photos/ui/ChoiceCard';
 import { ConfirmDialog } from '@photos/ui/ConfirmDialog';
-import { FormField, FormGrid } from '@photos/ui/FormField';
+import {
+  FieldError,
+  FormErrorSummary,
+  FormField,
+  FormGrid,
+} from '@photos/ui/FormField';
 import { IconButton } from '@photos/ui/IconButton';
 import { Stepper } from '@photos/ui/Stepper';
 import { SummaryLayout } from '@photos/ui/SummaryLayout';
 import { Switch } from '@photos/ui/Switch';
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, errorMessage } from '../../../services/api';
 import { Button } from '../../core/Button';
 import { Feedback } from '../../core/Feedback';
@@ -31,8 +37,15 @@ import {
   buildSearch,
   composeAnnual,
   describeSchedule,
+  monthDayLabel,
+  type PresentationField,
+  type PresentationIssue,
+  presentationIssue,
+  presentationIssues,
   type SearchDraft,
+  saveFailure,
   searchDraft,
+  suggestedAnnual,
 } from './presentationDraft';
 
 const steps = ['Elegir fotos', 'Revisar selección', 'Programar'] as const;
@@ -246,6 +259,8 @@ function ScheduleStep({
   confirmed,
   onConfirmed,
   errors,
+  suggestion,
+  onSuggest,
 }: {
   config: Presentation;
   update(patch: Partial<Presentation>): void;
@@ -253,8 +268,25 @@ function ScheduleStep({
   onAnnual(window: AnnualWindow): void;
   confirmed: boolean;
   onConfirmed(value: boolean): void;
-  errors: Record<string, string>;
+  errors: Partial<Record<PresentationField, string>>;
+  suggestion: AnnualWindow | null;
+  onSuggest(window: AnnualWindow): void;
 }) {
+  const validPriority =
+    Number.isInteger(config.priority) &&
+    config.priority >= 0 &&
+    config.priority <= 100;
+  const validSeconds =
+    Number.isInteger(config.seconds) &&
+    config.seconds >= 2 &&
+    config.seconds <= 120;
+  const suggestionApplies =
+    suggestion &&
+    !(
+      config.schedule === 'annual' &&
+      annual.fromDay === suggestion.fromDay &&
+      annual.toDay === suggestion.toDay
+    );
   return (
     <>
       <Card title="Datos de la presentación" level={3}>
@@ -263,6 +295,7 @@ function ScheduleStep({
             {(control) => (
               <input
                 {...control}
+                data-field="name"
                 required
                 maxLength={100}
                 value={config.name}
@@ -272,15 +305,19 @@ function ScheduleStep({
           </FormField>
           <FormField
             label="Prioridad"
-            hint="Si coinciden varias, gana la mayor (0–100)."
+            hint="Número entero de 0 a 100. Si coinciden varias, gana la mayor."
+            hintTone={validPriority ? 'valid' : 'neutral'}
             error={errors.priority}
           >
             {(control) => (
               <input
                 {...control}
+                data-field="priority"
                 type="number"
+                inputMode="numeric"
                 min={0}
                 max={100}
+                step={1}
                 value={Number.isNaN(config.priority) ? '' : config.priority}
                 onChange={(event) =>
                   update({ priority: event.target.valueAsNumber })
@@ -288,10 +325,16 @@ function ScheduleStep({
               />
             )}
           </FormField>
-          <FormField label="Descripción" wide>
+          <FormField
+            label="Descripción"
+            hint="Opcional. Hasta 400 caracteres."
+            error={errors.description}
+            wide
+          >
             {(control) => (
               <textarea
                 {...control}
+                data-field="description"
                 maxLength={400}
                 value={config.description}
                 onChange={(event) =>
@@ -302,7 +345,24 @@ function ScheduleStep({
           </FormField>
         </FormGrid>
       </Card>
-      <ChoiceGroup legend="¿Cuándo se muestra?">
+      {suggestionApplies && (
+        <div className={styles.suggestion}>
+          <p>
+            Buscaste fotos de las mismas fechas de cada año (del{' '}
+            {monthDayLabel(suggestion.fromDay)} al{' '}
+            {monthDayLabel(suggestion.toDay)}). Puedes repetir también la
+            reproducción cada año en esas fechas.
+          </p>
+          <Button
+            type="button"
+            variant="secondary"
+            onClick={() => onSuggest(suggestion)}
+          >
+            Reproducir cada año en esas fechas
+          </Button>
+        </div>
+      )}
+      <ChoiceGroup legend="Fechas de reproducción: ¿cuándo se muestra?">
         <ChoiceCard
           name="presentation-schedule"
           value="now"
@@ -345,25 +405,43 @@ function ScheduleStep({
         />
       </ChoiceGroup>
       {config.schedule === 'once' && (
-        <Card title="Periodo" level={3}>
+        <Card
+          title="Fechas de reproducción"
+          description="Cuándo se muestra la presentación. No cambia qué fotos elegiste."
+          level={3}
+        >
           <FormGrid>
-            <FormField label="Inicio">
+            <FormField label="Inicio" error={errors.start}>
               {(control) => (
                 <input
                   {...control}
+                  data-field="start"
                   type="datetime-local"
+                  step={60}
                   value={config.start}
-                  onChange={(event) => update({ start: event.target.value })}
+                  onChange={(event) =>
+                    update({ start: event.target.value.slice(0, 16) })
+                  }
                 />
               )}
             </FormField>
-            <FormField label="Fin" error={errors.schedule}>
+            <FormField
+              label="Fin"
+              hint="Posterior al inicio."
+              hintTone={config.start < config.end ? 'valid' : 'neutral'}
+              error={errors.end}
+            >
               {(control) => (
                 <input
                   {...control}
+                  data-field="end"
                   type="datetime-local"
+                  step={60}
+                  min={config.start}
                   value={config.end}
-                  onChange={(event) => update({ end: event.target.value })}
+                  onChange={(event) =>
+                    update({ end: event.target.value.slice(0, 16) })
+                  }
                 />
               )}
             </FormField>
@@ -372,7 +450,7 @@ function ScheduleStep({
       )}
       {config.schedule === 'annual' && (
         <Card
-          title="Cada año"
+          title="Fechas de reproducción cada año"
           description="Si el final es anterior al inicio, el periodo cruza el fin de año."
           level={3}
         >
@@ -399,10 +477,11 @@ function ScheduleStep({
               value={annual.toDay}
               onChange={(toDay) => onAnnual({ ...annual, toDay })}
             />
-            <FormField label="A las" error={errors.schedule}>
+            <FormField label="A las" error={errors.annual}>
               {(control) => (
                 <input
                   {...control}
+                  data-field="annual"
                   type="time"
                   value={annual.toTime}
                   onChange={(event) =>
@@ -421,6 +500,7 @@ function ScheduleStep({
               <>
                 <input
                   {...control}
+                  data-field="zone"
                   list="presentation-zones"
                   value={config.zone}
                   onChange={(event) => update({ zone: event.target.value })}
@@ -433,13 +513,21 @@ function ScheduleStep({
               </>
             )}
           </FormField>
-          <FormField label="Segundos por foto" error={errors.seconds}>
+          <FormField
+            label="Segundos por foto"
+            hint="Número entero de 2 a 120."
+            hintTone={validSeconds ? 'valid' : 'neutral'}
+            error={errors.seconds}
+          >
             {(control) => (
               <input
                 {...control}
+                data-field="seconds"
                 type="number"
+                inputMode="numeric"
                 min={2}
                 max={120}
+                step={1}
                 value={Number.isNaN(config.seconds) ? '' : config.seconds}
                 onChange={(event) =>
                   update({ seconds: event.target.valueAsNumber })
@@ -447,10 +535,11 @@ function ScheduleStep({
               />
             )}
           </FormField>
-          <FormField label="Transición">
+          <FormField label="Transición" error={errors.transition}>
             {(control) => (
               <select
                 {...control}
+                data-field="transition"
                 value={config.transition}
                 onChange={(event) =>
                   update({
@@ -477,19 +566,31 @@ function ScheduleStep({
           onChange={(event) => update({ enabled: event.target.checked })}
         />
         {config.enabled && (
-          <label className={styles.notice}>
-            <input
-              type="checkbox"
-              required
-              checked={confirmed}
-              onChange={(event) => onConfirmed(event.target.checked)}
-            />
-            <span>
-              Las fotografías seleccionadas serán visibles para todos los
-              usuarios de Photos durante esta presentación, aunque no tengan
-              acceso a sus carpetas originales.
-            </span>
-          </label>
+          <div data-invalid={errors.confirm ? true : undefined}>
+            <label className={styles.notice}>
+              <input
+                type="checkbox"
+                data-field="confirm"
+                required
+                checked={confirmed}
+                aria-invalid={errors.confirm ? true : undefined}
+                aria-describedby={
+                  errors.confirm ? 'presentation-confirm-error' : undefined
+                }
+                onChange={(event) => onConfirmed(event.target.checked)}
+              />
+              <span>
+                Las fotografías seleccionadas serán visibles para todos los
+                usuarios de Photos durante esta presentación, aunque no tengan
+                acceso a sus carpetas originales.
+              </span>
+            </label>
+            {errors.confirm && (
+              <FieldError id="presentation-confirm-error">
+                {errors.confirm}
+              </FieldError>
+            )}
+          </div>
         )}
       </Card>
     </>
@@ -528,8 +629,17 @@ export function PresentationWizard({
   const [confirmed, setConfirmed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [issues, setIssues] = useState<PresentationIssue[]>([]);
+  const [focusField, setFocusField] = useState<PresentationField>();
   const [removing, setRemoving] = useState(false);
+  const saving = useRef(false);
+  const heading = useRef<HTMLHeadingElement>(null);
+  // On narrow screens the wizard opens below the list; bring it into view.
+  useEffect(() => {
+    const top = heading.current?.getBoundingClientRect().top ?? 0;
+    if (top > window.innerHeight / 2)
+      heading.current?.scrollIntoView?.({ block: 'start' });
+  }, []);
   const remember = useCallback((matches: PresentationMatch[]) => {
     setKnown((previous) => {
       if (matches.every((match) => previous.has(match.id))) return previous;
@@ -538,85 +648,149 @@ export function PresentationWizard({
       return next;
     });
   }, []);
+  useEffect(() => {
+    if (!focusField) return;
+    const target = document.querySelector<HTMLElement>(
+      `[data-field="${focusField}"]`,
+    );
+    if (!target) return;
+    target.focus();
+    target.scrollIntoView?.({ block: 'center' });
+    setFocusField(undefined);
+  });
+  function clearIssues(...fields: PresentationField[]) {
+    setIssues((previous) =>
+      previous.filter(
+        (issue) => issue.field !== 'general' && !fields.includes(issue.field),
+      ),
+    );
+  }
   function update(patch: Partial<Presentation>) {
     setConfirmed(false);
-    setErrors({});
+    setError('');
+    clearIssues(
+      ...(Object.keys(patch) as PresentationField[]),
+      ...(patch.enabled === false ? (['confirm'] as const) : []),
+    );
     setConfig((previous) => ({ ...previous, ...patch }));
   }
   function choose(ids: string[]) {
     setConfirmed(false);
+    clearIssues('selection');
     setSelected(ids);
+  }
+  function changeDraft(next: SearchDraft) {
+    clearIssues('search');
+    setDraft(next);
   }
   function changeAnnual(window: AnnualWindow) {
     setAnnual(window);
+    clearIssues('annual');
     const composed = composeAnnual(window);
     if (composed) update(composed);
-    else setErrors({ schedule: 'El inicio y el fin no pueden coincidir.' });
+    else
+      setIssues((previous) => [
+        ...previous,
+        presentationIssue(
+          'annual',
+          'El inicio y el fin de cada año no pueden coincidir.',
+        ),
+      ]);
+  }
+  function show(found: PresentationIssue[]) {
+    setIssues(found);
+    const first = found[0];
+    if (!first) return;
+    setStep(first.step);
+    setFocusField(first.field);
   }
   const search = buildSearch(draft);
+  const suggestion = suggestedAnnual(search);
   const final: Presentation = {
-    ...config,
+    ...presentationConfig(config),
     approved: selected,
     order,
     ...(search ? { search } : {}),
   };
-  function validate() {
-    const found: Record<string, string> = {};
-    if (!final.name.trim())
-      found.name = 'Escribe un nombre de 1 a 100 caracteres.';
+  function localIssues() {
+    const found: PresentationIssue[] = [];
+
+    if (final.enabled && !selected.length)
+      found.push(
+        presentationIssue(
+          'selection',
+          'Añade al menos una foto antes de activar la presentación.',
+        ),
+      );
+    if (!final.name.trim()) found.push(presentationIssue('name'));
     if (
       !Number.isInteger(final.priority) ||
       final.priority < 0 ||
       final.priority > 100
     )
-      found.priority = 'Indica una prioridad entera de 0 a 100.';
+      found.push(presentationIssue('priority'));
+    if (final.schedule === 'once' && !(final.start < final.end))
+      found.push(
+        presentationIssue(
+          'end',
+          'El fin de la reproducción debe ser posterior al inicio.',
+        ),
+      );
+    if (final.schedule === 'annual' && !composeAnnual(annual))
+      found.push(
+        presentationIssue(
+          'annual',
+          'El inicio y el fin de cada año no pueden coincidir.',
+        ),
+      );
+    if (!validZone(final.zone)) found.push(presentationIssue('zone'));
     if (
       !Number.isInteger(final.seconds) ||
       final.seconds < 2 ||
       final.seconds > 120
     )
-      found.seconds = 'Elige entre 2 y 120 segundos por foto.';
-    if (!validZone(final.zone))
-      found.zone =
-        'Indica una zona horaria válida, por ejemplo America/Bogota.';
-    if (final.schedule === 'once' && !(final.start < final.end))
-      found.schedule = 'El fin debe ser posterior al inicio.';
-    if (final.schedule === 'annual' && !composeAnnual(annual))
-      found.schedule = 'El inicio y el fin no pueden coincidir.';
-    setErrors(found);
-    return Object.keys(found).length === 0;
+      found.push(presentationIssue('seconds'));
+    if (final.enabled && !confirmed) found.push(presentationIssue('confirm'));
+    return found;
   }
   async function save() {
-    if (!validate()) return;
-    if (final.enabled && !selected.length) {
-      setError('Añade al menos una foto antes de activar la presentación.');
-      return;
-    }
-    if (final.enabled && !confirmed) {
-      setError('Confirma que las fotos serán visibles para toda la familia.');
-      return;
-    }
-    const parsed = presentationSchema.safeParse(final);
-    if (!parsed.success) {
-      setError('Revisa los datos de la presentación antes de guardar.');
-      return;
-    }
-    setBusy(true);
+    if (saving.current) return;
     setError('');
+    const local = localIssues();
+    const parsed = presentationSchema.safeParse(final);
+    const found = [
+      ...local,
+      ...(parsed.success
+        ? []
+        : presentationIssues(parsed.error.issues, final.schedule).filter(
+            (issue) => !local.some((known) => known.field === issue.field),
+          )),
+    ].sort((a, b) => a.step - b.step);
+    if (found.length || !parsed.success) {
+      show(found);
+      return;
+    }
+    saving.current = true;
+    setBusy(true);
     try {
       await api.savePresentation(parsed.data, confirmed);
       onSaved(parsed.data.id);
     } catch (failure) {
-      setError(errorMessage(failure));
+      const explained = saveFailure(failure, final.schedule);
+      setError(explained.message);
+      show(explained.issues);
     } finally {
+      saving.current = false;
       setBusy(false);
     }
   }
+  const fieldErrors: Partial<Record<PresentationField, string>> =
+    Object.fromEntries(issues.map((issue) => [issue.field, issue.message]));
   const canContinue = step === 0 ? selected.length > 0 : true;
   return (
     <section className={styles.wizard} aria-labelledby="presentation-wizard">
       <header className={styles.header}>
-        <h2 id="presentation-wizard">
+        <h2 id="presentation-wizard" ref={heading}>
           {saved ? config.name : 'Nueva presentación'}
         </h2>
         <Stepper
@@ -632,11 +806,11 @@ export function PresentationWizard({
             <dl className={styles.summary}>
               <dt>Fotos</dt>
               <dd>{selected.length} seleccionadas</dd>
-              <dt>Criterio</dt>
+              <dt>Buscar fotos de</dt>
               <dd>
                 {search ? describePresentationSearch(search) : 'Sin completar'}
               </dd>
-              <dt>Cuándo</dt>
+              <dt>Reproducción</dt>
               <dd>{describeSchedule(final)}</dd>
               <dt>Prioridad</dt>
               <dd>{Number.isNaN(final.priority) ? '—' : final.priority}</dd>
@@ -648,10 +822,21 @@ export function PresentationWizard({
       >
         <fieldset disabled={busy} className={styles.body}>
           <legend className="sr-only">{steps[step]}</legend>
+          {step < 2 && (fieldErrors.search || fieldErrors.selection) && (
+            <div
+              className={styles.stepError}
+              data-field={fieldErrors.search ? 'search' : 'selection'}
+              tabIndex={-1}
+            >
+              <FieldError>
+                {fieldErrors.search ?? fieldErrors.selection}
+              </FieldError>
+            </div>
+          )}
           {step === 0 && (
             <SearchStep
               draft={draft}
-              onDraft={setDraft}
+              onDraft={changeDraft}
               order={order}
               onOrder={setOrder}
               seed={seed}
@@ -677,10 +862,27 @@ export function PresentationWizard({
               annual={annual}
               onAnnual={changeAnnual}
               confirmed={confirmed}
-              onConfirmed={setConfirmed}
-              errors={errors}
+              onConfirmed={(value) => {
+                clearIssues('confirm');
+                setConfirmed(value);
+              }}
+              errors={fieldErrors}
+              suggestion={suggestion}
+              onSuggest={(window) => {
+                setAnnual(window);
+                const composed = composeAnnual(window);
+                if (composed) update({ schedule: 'annual', ...composed });
+              }}
             />
           )}
+          <FormErrorSummary
+            issues={issues}
+            focus={false}
+            onSelect={(issue) => {
+              setStep(issue.step);
+              setFocusField(issue.field);
+            }}
+          />
           {error && <Feedback error>{error}</Feedback>}
         </fieldset>
       </SummaryLayout>
@@ -720,8 +922,17 @@ export function PresentationWizard({
             Siguiente
           </Button>
         ) : (
-          <Button type="button" disabled={busy} onClick={() => void save()}>
-            {final.enabled ? 'Guardar y activar' : 'Guardar desactivada'}
+          <Button
+            type="button"
+            disabled={busy}
+            aria-busy={busy || undefined}
+            onClick={() => void save()}
+          >
+            {busy
+              ? 'Guardando…'
+              : final.enabled
+                ? 'Guardar y activar'
+                : 'Guardar desactivada'}
           </Button>
         )}
       </ActionBar>

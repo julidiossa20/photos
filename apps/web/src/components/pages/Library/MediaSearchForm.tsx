@@ -1,4 +1,8 @@
-import { type MediaSearch, mediaSearchSchema } from '@photos/shared';
+import {
+  formIssues,
+  type MediaSearch,
+  mediaSearchSchema,
+} from '@photos/shared';
 import { type FormEvent, useId, useState } from 'react';
 import { Button } from '../../core/Button';
 import { Feedback } from '../../core/Feedback';
@@ -64,7 +68,22 @@ export function MediaSearchForm({
     );
     const result = mediaSearchSchema.safeParse(data);
     if (!result.success) {
-      setError('Revisa los filtros, el orden de las fechas y las duraciones.');
+      const issue = formIssues(result.error.issues)[0];
+      const control =
+        typeof issue?.path[0] === 'string'
+          ? event.currentTarget.elements.namedItem(issue.path[0])
+          : null;
+      const label =
+        control instanceof HTMLInputElement ||
+        control instanceof HTMLSelectElement
+          ? control.labels?.[0]?.textContent?.trim()
+          : '';
+      if (control instanceof HTMLElement) control.focus();
+      setError(
+        issue && label
+          ? `Corrige el filtro «${label}»: ${issue.message}`
+          : 'Corrige los filtros: «Desde» no puede ser posterior a «Hasta» y la duración mínima no puede superar la máxima.',
+      );
       return;
     }
     if (editingRules && !Object.keys(result.data).length) {

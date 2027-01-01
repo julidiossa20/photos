@@ -359,10 +359,17 @@ export function createHomeServices({ db, scope, error }: Options) {
       ? `INSERT INTO home.${group}(owner_id,id,${keys.join(',')}) VALUES ($1,$2,${parameters.join(',')}) ON CONFLICT DO NOTHING RETURNING id`
       : `UPDATE home.${group} SET ${keys.map((key, index) => `${key}=${parameters[index]}`).join(',')}
           WHERE owner_id=$1 AND id=$2 AND deleted_at IS NULL RETURNING id`;
-    const [stored] = await manager.query(
-      `WITH stored AS (${statement}) SELECT id FROM stored`,
-      [owner, id, ...values],
-    );
+    const [stored] = await manager
+      .query(`WITH stored AS (${statement}) SELECT id FROM stored`, [
+        owner,
+        id,
+        ...values,
+      ])
+      .catch((failure: { driverError?: { code?: string } }) => {
+        if (failure.driverError?.code === '23505')
+          throw conflict('Ya existe un registro equivalente.');
+        throw failure;
+      });
     if (!stored) {
       if (creating) throw conflict('Ya existe un registro equivalente.');
       throw missing();
@@ -389,6 +396,7 @@ export function createHomeServices({ db, scope, error }: Options) {
     screen,
     log,
     requireLink,
+    reference,
     save,
   };
 }

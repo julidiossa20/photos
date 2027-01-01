@@ -3,6 +3,7 @@ import {
   type DocumentDateCriterion,
 } from '@photos/shared';
 import { Button } from '@photos/ui/Button';
+import { ContextMenu } from '@photos/ui/ContextMenu';
 import { Icon } from '@photos/ui/Icon';
 import { IconButton } from '@photos/ui/IconButton';
 import type { FormEvent } from 'react';
@@ -14,9 +15,9 @@ const levels: [Level, string][] = [
   ['documents', 'Documentos'],
 ];
 const densities: [Density, string][] = [
-  ['comfortable', 'Amplia'],
-  ['normal', 'Normal'],
-  ['compact', 'Compacta'],
+  ['comfortable', 'Tarjetas grandes'],
+  ['normal', 'Tarjetas normales'],
+  ['compact', 'Tarjetas pequeñas'],
 ];
 export type SearchScope = 'folder' | 'subfolders' | 'library';
 
@@ -170,21 +171,6 @@ export function LibraryToolbar({
             <span className="documents-count">{activeFilters}</span>
           )}
         </Button>
-        <label>
-          <span>Densidad</span>
-          <select
-            value={density}
-            onChange={(event) =>
-              setDensity(event.currentTarget.value as Density)
-            }
-          >
-            {densities.map(([key, label]) => (
-              <option key={key} value={key}>
-                {label}
-              </option>
-            ))}
-          </select>
-        </label>
         <fieldset className="documents-presentation">
           <legend className="visually-hidden">Presentación</legend>
           <IconButton
@@ -199,6 +185,16 @@ export function LibraryToolbar({
             aria-pressed={layout === 'list'}
             onClick={() => setLayout('list')}
           />
+          {layout === 'grid' && (
+            <ContextMenu
+              label="Tamaño de las tarjetas"
+              actions={densities.map(([key, label]) => ({
+                label,
+                icon: density === key ? 'check' : undefined,
+                onSelect: () => setDensity(key),
+              }))}
+            />
+          )}
         </fieldset>
         {canSelect && (
           <Button

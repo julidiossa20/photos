@@ -144,6 +144,31 @@ export function registerRecords(
       : input.addTags
         ? [...new Set([...item.tags, ...input.addTags])]
         : item.tags;
+    const documentDate =
+      input.documentDate === undefined ? item.documentDate : input.documentDate;
+    const expiresOn =
+      input.expiresOn === undefined
+        ? (item.expiresOn ?? null)
+        : input.expiresOn;
+    // Only edits that touch a date are checked, so older records stay editable.
+    if (
+      (input.documentDate !== undefined || input.expiresOn !== undefined) &&
+      documentDate &&
+      expiresOn &&
+      expiresOn < documentDate
+    )
+      throw error(
+        422,
+        'INVALID_INPUT',
+        `«${item.name}»: la fecha de vencimiento no puede ser anterior a la fecha del documento.`,
+        [
+          {
+            path: ['expiresOn'],
+            message:
+              'La fecha de vencimiento debe ser igual o posterior a la fecha del documento. Corrígela o deja el campo vacío.',
+          },
+        ],
+      );
     if (tags.length > 30)
       throw error(
         422,
@@ -165,9 +190,7 @@ export function registerRecords(
         id,
         input.name ?? item.name,
         input.description ?? item.description,
-        input.documentDate === undefined
-          ? item.documentDate
-          : input.documentDate,
+        documentDate,
         tags,
         input.folderId ?? item.folderId,
         action === 'approve'
@@ -177,9 +200,7 @@ export function registerRecords(
             : item.state,
         action ?? null,
         scope().owner,
-        input.expiresOn === undefined
-          ? (item.expiresOn ?? null)
-          : input.expiresOn,
+        expiresOn,
         input.organization ?? null,
         actor,
       ],

@@ -6,7 +6,7 @@ import {
 } from '@photos/shared';
 import { Button } from '@photos/ui/Button';
 import { ConfirmDialog } from '@photos/ui/ConfirmDialog';
-import { ContextMenu, type ContextAction } from '@photos/ui/ContextMenu';
+import { type ContextAction, ContextMenu } from '@photos/ui/ContextMenu';
 import { Dialog } from '@photos/ui/Dialog';
 import { Feedback } from '@photos/ui/Feedback';
 import { FieldHelp } from '@photos/ui/FieldHelp';
@@ -14,6 +14,7 @@ import { Icon } from '@photos/ui/Icon';
 import { InputField } from '@photos/ui/InputField';
 import { SelectField } from '@photos/ui/SelectField';
 import { StatusBadge } from '@photos/ui/StatusBadge';
+import { useFormErrors } from '@photos/ui/useFormErrors';
 import { type FormEvent, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api, json, message } from '../../../api';
@@ -47,12 +48,15 @@ function AnnexEditor({
   );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const formErrors = useFormErrors();
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy) return;
-    const form = new FormData(event.currentTarget);
+    const element = event.currentTarget;
+    const form = new FormData(element);
     setBusy(true);
     setError('');
+    formErrors.clear();
     try {
       await api.documents(
         `/${parent}/annexes/${annex.id}`,
@@ -69,7 +73,7 @@ function AnnexEditor({
       );
       onSaved();
     } catch (failure) {
-      setError(message(failure));
+      setError(formErrors.show(element, failure) ?? message(failure));
       setBusy(false);
     }
   }
@@ -85,6 +89,7 @@ function AnnexEditor({
         />
         <SelectField
           label="Tipo de anexo"
+          name="annexKind"
           value={kind}
           onChange={(event) => setKind(event.target.value as DocumentAnnexKind)}
         >
@@ -110,6 +115,7 @@ function AnnexEditor({
             defaultValue={annex.description}
           />
         </label>
+        {formErrors.summary}
         {error && <Feedback error>{error}</Feedback>}
         <Button disabled={busy}>Guardar anexo</Button>
       </form>
@@ -146,8 +152,9 @@ export function DocumentAnnexes({
           if (!controller.signal.aborted) setAnnexes(result);
         },
         (failure) => {
+          // Keep the list unknown: an empty list would claim there are no annexes.
           if (!controller.signal.aborted) {
-            setAnnexes([]);
+            setAnnexes(undefined);
             setError(message(failure));
           }
         },
@@ -277,8 +284,24 @@ export function DocumentAnnexes({
           </Button>
         )}
       </header>
-      {error && <Feedback error>{error}</Feedback>}
-      {!annexes ? (
+      {error && annexes && <Feedback error>{error}</Feedback>}
+      {!annexes && error ? (
+        <div className="documents-block-error" role="alert">
+          <p>
+            No pudimos cargar los anexos: {error} Los archivos no se han
+            modificado.
+          </p>
+          <Button
+            variant="subtle"
+            onClick={() => {
+              setError('');
+              reload((value) => value + 1);
+            }}
+          >
+            Reintentar
+          </Button>
+        </div>
+      ) : !annexes ? (
         <p role="status">Cargando anexos…</p>
       ) : annexes.length === 0 ? (
         <p className="document-annexes-empty">

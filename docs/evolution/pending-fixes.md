@@ -8,12 +8,17 @@ Registro único de correcciones y validaciones. Las evidencias y límites consta
 - Completar la fidelidad de tablas, fuentes y hojas de cálculo, además del recorrido con lector de pantalla y dispositivos físicos.
 - Verificar recuperación física y puesta en funcionamiento con configuración de producción tras la revisión independiente. [Ficha y evidencias de Documents](phase-12-documents.md)
 - Anexos y cronología ([ADR 029](../adr/029-anexos-y-cronologia-documental.md)): aplicar `DocumentAnnexes1760000057000` sobre una copia de la base y comprobar la reversión; ejecutar la suite de integración con PostgreSQL; abrir el ZIP en el Explorador de Windows, macOS y 7-Zip con nombres acentuados; comprobar con una cuenta miembro que los anexos de principales en Papelera no se ven ni se descargan; medir `GET /periods` y el cursor con decenas de miles de documentos; probar el criterio de incorporación con una zona horaria no reconocida (se usa UTC); revisar en Chromium la biblioteca en claro y oscuro, móvil y escritorio, incluido el índice temporal, la selección por lotes y el retorno desde el visor; y revisar en Home los anexos de una factura vinculada.
+- Estabilización de Documents: aplicar `DocumentAnnexUnlink1760000058000` sobre una copia de la base, comprobar su reversión y ejecutar `documents.integration.test.ts` y `relations-and-bills.integration.test.ts` con PostgreSQL; recorrer en Chromium Favoritos y Vencimientos con agrupación por fecha documental, el error con **Reintentar**, la barra de la biblioteca a 320 px y el arrastre de una carpeta de más de 5.000 archivos con **Preparar el siguiente lote**; comprobar al cambiar de cuenta o de contexto familiar que la biblioteca no muestra datos anteriores. La descarga ZIP usa el progreso nativo del navegador y la indexación muestra su estado real en el visor, sin barra compartida.
+- Simplificación de Documents: comprobar en Chromium el mensaje de formato no admitido, el estado **En cola** ante `429` y el menú **Tamaño de las tarjetas**. La espera la gestiona `retryWhileBusy` de `@photos/api-client`.
+- Importación documental desde el servidor ([ADR 033](../adr/033-importacion-documental-desde-el-servidor.md)): probar con un USB real montado en `TAKEOUT_INBOX` y PostgreSQL (bandeja de entrada, subcarpetas, duplicados, ZIP, archivo modificado durante la copia, disco retirado, cancelación y reanudación con el mismo `batch`); persistir el estado del trabajo si Private Server necesita consultarlo tras reiniciar la API; y añadir una pantalla en Documents si se quiere iniciar desde el navegador.
 
 ## Authentication y Home
 
 - Repetir los recorridos de inicio de sesión, accesos, representación y enlaces directos con TLS y el proxy de referencia. Los recorridos de Chromium se ejecutaron con Vite y Docker en loopback.
 - Facturas recurrentes: el propietario realizará las verificaciones en producción de recepción sin importe, documentos, pagos, idempotencia y separación por país y moneda. Esta entrega no modifica ni valida el entorno de producción.
 - Completar la matriz de accesibilidad con teclado, lectores de pantalla y dispositivos físicos. Medir carga y recuperación con recursos representativos. [Ficha de Home](phase-13-home.md)
+- Estabilización de Home: ejecutar con PostgreSQL `relations-and-bills.integration.test.ts` y `documents.integration.test.ts` (incluye el nuevo `PUT /bills/{id}/document`); recorrer en Chromium **Cerrar sesión**, **Facturas por periodo** a 320 px y el resumen de errores. Home no tiene importaciones ni exportaciones medibles: el CSV es una descarga directa del navegador.
+- `apps/documents-web/tests/browser-smoke.mjs` busca un botón **Anular** que ahora es una opción del menú **⋯**.
 
 ## Photos
 
@@ -87,3 +92,11 @@ Sobre la tecnología actual (MapLibre GL, marcadores HTML agrupados por `place-m
 - Ejecutar la integración con PostgreSQL de `POST /presentations/matches`, `/matches/all` y `/sort` con datos representativos, incluido el límite de 1000 coincidencias y fotos con fecha parcial. [ADR 032](../adr/032-sistema-de-diseno-y-criterios-de-presentacion.md)
 - Recorrer en Chromium el asistente, la edición individual y la presentación en claro y oscuro a 320, 360, 768, 1280 y 1600 px, con teclado y lector de pantalla, y comprobar que no hay desplazamiento horizontal.
 - Aplicar las primitivas compartidas a Documents y Home (los tokens ya se heredan) (los módulos de `apps/web` ya usan tokens de radio, color, sombra y capa). Quedan sin unificar en primitivas los botones con estilo de lista de algunas vistas, como la rejilla de grupos de Sugerencias y los segmentos de la cronología.
+
+## Estabilización de Photos
+
+- La cola de cargas reintenta `UPLOAD_BUSY` durante un máximo de 10 minutos con la espera de `Retry-After` (1–30 s). Comprobar en Chromium con tres pestañas subiendo a la vez.
+- Perfil de administración con Photos por defecto ([ADR 034](../adr/034-photos-por-defecto-en-el-perfil-de-administracion.md)): ejecutar con PostgreSQL `apps/api/tests/documents.integration.test.ts`, que cubre el recorrido perfil → modo Administrador → asignaciones.
+- Ejecutar con PostgreSQL `apps/api/tests/presentations.test.ts` completo y recorrer en Chromium el guardado de una presentación existente, la sugerencia anual y los errores por campo a 320 px.
+- Los trabajos de procesamiento fallidos no se reintentan solos; el Centro de control los reintenta por archivo o todos a la vez. Medir la regeneración de la cola con bibliotecas grandes.
+- `auth-web` queda fuera de esta pasada de diseño porque pertenece al agente de autenticación; revisar su rejilla de inicio de sesión a 320 px.

@@ -1,5 +1,6 @@
 import type { FileHandle } from 'node:fs/promises';
 import { extname } from 'node:path';
+import { documentUploadExtensions } from '@photos/shared';
 import { openPromise } from 'yauzl';
 
 const office = {
@@ -23,15 +24,7 @@ const office = {
   odp: ['application/vnd.oasis.opendocument.presentation', 'content.xml', null],
 } as const;
 
-export const documentExtensions = [
-  'pdf',
-  'jpg',
-  'jpeg',
-  'png',
-  'txt',
-  'csv',
-  ...Object.keys(office),
-];
+export const documentExtensions: readonly string[] = documentUploadExtensions;
 
 async function officeMime(
   path: string,

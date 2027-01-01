@@ -6,7 +6,7 @@ Guarda contratos, facturas, certificados y digitalizaciones en la misma cuenta f
 
 ## Página de inicio
 
-Al abrir Documents verás primero lo que necesita atención: la bandeja de entrada con su progreso, accesos a Favoritos, Recientes y Vencimientos, las carpetas principales con su número de documentos, los últimos documentos subidos agrupados por mes y los próximos vencimientos. Cada documento reciente muestra su formato y tamaño; el botón **⋮** permite abrirlo, ir a su carpeta o descargar el original. Al buscar o abrir una carpeta aparece la lista completa. Pulsa **Ver por fechas** para recorrer toda la biblioteca de la más reciente a la más antigua.
+Al abrir Documents verás primero lo que necesita atención: la bandeja de entrada con su progreso, accesos a Favoritos, Recientes y Vencimientos, las carpetas principales con su número de documentos, los últimos documentos subidos agrupados por mes y los próximos vencimientos. Cada documento reciente muestra su formato y tamaño; el botón **⋮** permite abrirlo, ir a su carpeta o descargar el original. Al buscar o abrir una carpeta aparece la lista completa. Pulsa **Ver por fechas** para recorrer toda la biblioteca de la más reciente a la más antigua. Si un bloque o una vista no se puede cargar, verás el motivo y el botón **Reintentar** en lugar de una lista vacía.
 
 ## Encontrar un documento por su fecha
 
@@ -19,7 +19,7 @@ En escritorio ancho, la columna de la derecha muestra los años y meses y resalt
 
 Al abrir un documento y volver, la lista recupera la posición. **Anterior** y **Siguiente** en el visor siguen el mismo orden de la lista desde la que entraste.
 
-**Ajustar la vista.** En **Orden** puedes cambiar a nombre, tamaño o tipo; la agrupación por fechas solo se mantiene con el orden cronológico. **Densidad** muestra tarjetas más grandes o más pequeñas, y los botones **Cuadrícula** y **Lista** cambian a una tabla que puedes ordenar por sus columnas. La aplicación recuerda estas preferencias en el navegador.
+**Ajustar la vista.** En **Orden** puedes cambiar a nombre, tamaño o tipo; la agrupación por fechas solo se mantiene con el orden cronológico. Los botones **Cuadrícula** y **Lista** cambian entre tarjetas y una tabla que puedes ordenar por sus columnas. En cuadrícula, el menú **Tamaño de las tarjetas** (⋮) las muestra grandes, normales o pequeñas. La aplicación recuerda estas preferencias en el navegador.
 
 **Filtrar.** Pulsa **Filtros** para acotar por formato, etiqueta, fechas del documento o de incorporación, favoritos, estado de organización o vencimiento. Los filtros activos aparecen como etiquetas sobre la lista; quita uno con su botón o todos con **Limpiar filtros**. Dentro de una carpeta, el buscador permite elegir si buscar en la carpeta, en la carpeta y sus subcarpetas o en toda la biblioteca.
 
@@ -32,11 +32,13 @@ Al abrir un documento y volver, la lista recupera la posición. **Anterior** y *
    - **Arrastrar y soltar** archivos o, si tu navegador lo permite, carpetas completas sobre la tarjeta.
 3. En **Carpeta de destino (opcional)** deja **Bandeja de entrada (sin carpeta)** o elige una carpeta. Si abres **Subir** desde una carpeta, aparece elegida.
 4. Pulsa **Subir** con el número de archivos. El resumen muestra el destino, el tamaño total y el progreso; cada archivo muestra su propio avance.
-5. Si algún archivo falla, el resto continúa. Lee el motivo junto al archivo y pulsa **Reintentar fallidos**. Puedes quitar un archivo de la lista antes de enviarlo.
+5. Si algún archivo falla, el resto continúa. Lee el motivo junto al archivo y pulsa **Reintentar fallidos**. Si el formato no se admite, el motivo indica la extensión recibida y los formatos que puedes subir; ese archivo no se envía. Si el servidor está ocupado, el archivo aparece **En cola** y se envía solo unos segundos después. Puedes quitar un archivo de la lista antes de enviarlo.
 
 **Resultado.** Al terminar verás cuántos archivos se guardaron. Con la bandeja de entrada, pulsa **Abrir la bandeja de entrada** para organizar solo esa importación. Cuando termina la lectura, puedes buscar cada documento por palabras del contenido.
 
 Sin carpeta, los documentos se guardan en la carpeta principal **Bandeja de entrada** y quedan pendientes de revisión. La primera subida del administrador la crea. Si tu cuenta no tiene acceso a esa carpeta, elige una carpeta en la que puedas aportar documentos.
+
+**Importaciones grandes.** Cada carga admite 5.000 archivos. Si eliges o sueltas más, la aplicación no omite ninguno: el resto queda **en espera** y el resumen muestra cuántos hay. Cuando termine la carga, pulsa **Preparar el siguiente lote** y después **Subir**. Si el navegador no deja leer algún archivo o carpeta soltados, verás su ruta y podrás volver a soltarlo o usar **Seleccionar carpeta**. El resumen distingue los archivos aceptados, en espera y rechazados.
 
 Los archivos vacíos se marcan al añadirlos y no se envían. Para continuar tras recargar la misma pestaña, abre **Subir** y vuelve a elegir los archivos: la aplicación comprueba las incorporaciones que ya quedaron guardadas.
 
@@ -48,6 +50,18 @@ Cuando eliges una carpeta, decide cómo llegan los documentos:
 
 - **Bandeja de entrada** (recomendado para importaciones grandes). Los documentos se guardan en la carpeta elegida y quedan pendientes de revisión en **Organizar**.
 - **Directamente a la carpeta**. Los documentos se dan por organizados desde el principio.
+
+### Importar desde un disco conectado al servidor
+
+Si tu Photos funciona en Private Server, puedes importar documentos de un USB o disco conectado al servidor sin pasar por el navegador. La importación la inicia Private Server y solo está disponible para la cuenta configurada para importar desde el servidor.
+
+- Los documentos llegan a la **Bandeja de entrada**, pendientes de organizar, salvo que Private Server indique una carpeta.
+- Se conservan las subcarpetas del disco y se anota de dónde viene cada archivo.
+- El disco no se modifica: se lee y se copia.
+- Los archivos que ya tienes en Documentos con el mismo contenido no se copian otra vez.
+- Los formatos no admitidos, los archivos vacíos, los demasiado grandes o dañados se apuntan como rechazados y el resto continúa.
+- Si la importación se detiene, puedes reanudarla: los archivos ya importados no se repiten.
+
 ## Organizar la bandeja de entrada
 
 1. Abre **Organizar** en el menú lateral, o pulsa **Organizar ahora** en la página de inicio de Documentos.
@@ -89,7 +103,7 @@ Para pasaportes, seguros, permisos de residencia o certificados:
 2. Rellena **Fecha de vencimiento (opcional)** y guarda.
 3. Consulta **Vencimientos** en el menú lateral. Los documentos aparecen ordenados del que vence antes al que vence después.
 
-Cada documento muestra una etiqueta: **Vigente**, **Próximo vencimiento** cuando faltan 60 días o menos, o **Vencido** cuando la fecha ya pasó. Para quitar el seguimiento, borra la fecha y guarda. Los documentos archivados o en Papelera no aparecen en Vencimientos.
+Cada documento muestra una etiqueta: **Vigente**, **Próximo vencimiento** cuando faltan 60 días o menos, o **Vencido** cuando la fecha ya pasó. Para quitar el seguimiento, borra la fecha y guarda. La fecha de vencimiento debe ser igual o posterior a la fecha del documento; si no lo es, el campo lo indica y no se guarda nada. Los documentos archivados o en Papelera no aparecen en Vencimientos.
 
 La ficha del documento muestra siempre el vencimiento, o **Sin fecha de vencimiento**. Si usas **Home**, puedes pedir un recordatorio en su agenda el mismo día del vencimiento o 30, 60 o 90 días antes. El recordatorio es opcional y no cambia el documento. La página de inicio de Documentos muestra los cinco próximos vencimientos.
 
@@ -114,6 +128,16 @@ Un anexo es un archivo que acompaña a otro documento: el justificante de pago d
 **Resultado.** El anexo queda en la carpeta del documento principal y la tarjeta de la lista muestra cuántos anexos tiene. Cada anexo se abre, se descarga y se busca como cualquier documento, e indica de qué documento forma parte.
 
 Desde el menú de cada anexo puedes editarlo, cambiar su posición en la lista, **Desvincular y enviar a la bandeja** para organizarlo aparte o **Convertir en documento independiente**. En ambos casos el archivo se conserva. **Descargar con anexos (ZIP)** guarda el documento principal y todos sus anexos en un solo archivo. Mientras el principal está en Papelera, sus anexos dejan de mostrarse y reaparecen al restaurarlo.
+
+**Qué pasa con los anexos** cuando actúas sobre el documento principal (la confirmación lo recuerda antes de continuar):
+
+- **Archivar o desarchivar** el principal no cambia sus anexos; siguen en la lista del visor.
+- **Enviar a Papelera** el principal oculta sus anexos a la familia sin borrarlos; **Restaurar** los vuelve a mostrar.
+- **Mover** el principal mueve también sus anexos a la nueva carpeta.
+- Un anexo no se archiva ni se mueve por separado: primero desvincúlalo o conviértelo en documento independiente.
+- Si restauras un anexo cuyo principal ya no está disponible, se restaura como documento independiente. Ningún anexo se borra sin aviso.
+
+Si la lista de anexos o de documentos relacionados no se puede cargar, el visor lo indica y ofrece **Reintentar**; no muestra una lista vacía.
 
 Home muestra los anexos que puedes consultar junto a la factura vinculada. Un justificante de pago es solo informativo: para marcar la factura como pagada, registra el pago en Home.
 

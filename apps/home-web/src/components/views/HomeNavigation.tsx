@@ -1,11 +1,16 @@
 import { applicationDetails } from '@photos/shared';
 import { AppSwitcher } from '@photos/ui/AppSwitcher';
+import { Button } from '@photos/ui/Button';
+import { Feedback } from '@photos/ui/Feedback';
 import { Icon } from '@photos/ui/Icon';
 import { SelectField } from '@photos/ui/SelectField';
 import { useAppearance } from '@photos/ui/useAppearance';
 import { NavigationGroup, WorkspaceRail } from '@photos/ui/WorkspaceNav';
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
+import { api, message } from '../../client';
 import { PrivacyToggle } from '../../FinancialPrivacy';
+import { contextEvent } from '../../utils/homePresentation';
 
 import type { ApplicationId } from '@photos/shared';
 import {
@@ -31,6 +36,22 @@ export function HomeNavigation({
   const [theme, setTheme] = useAppearance();
   const navSections = sections.filter(([key]) => key !== 'settings' || admin);
   const mobilePrimary = ['start', 'meals', 'shopping', 'money'];
+  const [leaving, setLeaving] = useState(false);
+  const [logoutError, setLogoutError] = useState('');
+  async function logout() {
+    if (leaving) return;
+    setLeaving(true);
+    setLogoutError('');
+    try {
+      await api.logout();
+      // Other open Home, Documents or Photos tabs reload and leave the session too.
+      localStorage.setItem(contextEvent, String(Date.now()));
+      window.location.replace('/auth/');
+    } catch (failure) {
+      setLogoutError(message(failure));
+      setLeaving(false);
+    }
+  }
   return (
     <>
       <header className="home-header">
@@ -87,6 +108,14 @@ export function HomeNavigation({
                 <option value="light">Claro</option>
                 <option value="dark">Oscuro</option>
               </SelectField>
+              <Button
+                variant="secondary"
+                disabled={leaving}
+                onClick={() => void logout()}
+              >
+                {leaving ? 'Cerrando sesión…' : 'Cerrar sesión'}
+              </Button>
+              {logoutError && <Feedback error>{logoutError}</Feedback>}
             </div>
           </details>
         </div>

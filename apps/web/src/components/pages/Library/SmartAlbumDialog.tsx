@@ -1,4 +1,5 @@
 import type { Album, MediaSearch } from '@photos/shared';
+import { useFormErrors } from '@photos/ui/useFormErrors';
 import { useState } from 'react';
 import { api, errorMessage } from '../../../services/api';
 import { Button } from '../../core/Button';
@@ -19,14 +20,16 @@ export function SmartAlbumDialog({
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  async function save(change: () => Promise<Album>) {
+  const formErrors = useFormErrors();
+  async function save(change: () => Promise<Album>, form?: HTMLFormElement) {
     if (busy) return;
     setBusy(true);
     setError('');
+    formErrors.clear();
     try {
       onSaved(await change());
     } catch (failure) {
-      setError(errorMessage(failure));
+      setError(formErrors.show(form ?? null, failure) ?? errorMessage(failure));
       setBusy(false);
     }
   }
@@ -53,9 +56,10 @@ export function SmartAlbumDialog({
         <form
           onSubmit={(event) => {
             event.preventDefault();
-            const name = new FormData(event.currentTarget).get('name');
+            const form = event.currentTarget;
+            const name = new FormData(form).get('name');
             if (typeof name === 'string')
-              void save(() => api.createAlbum({ name, rules }));
+              void save(() => api.createAlbum({ name, rules }), form);
           }}
         >
           <p>Los resultados se actualizan cuando cambia tu biblioteca.</p>

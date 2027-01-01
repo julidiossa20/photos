@@ -33,4 +33,26 @@ export type DocumentsDependencies = {
     sha256: string,
   ): Promise<{ stream: Readable; size: number }>;
   page(owner: string, document: string, page: number): Promise<Readable>;
+  /** Read-only server folder shared with the Photos local import, when enabled. */
+  localImport?: LocalImportSource;
+};
+
+/** One readable file inside a server import source, relative to that source. */
+export type LocalImportEntry = {
+  path: string;
+  size: number;
+  /** Stable identity of the original (device, inode and times, or archive checksum). */
+  identity: string;
+  /** Opens a stream that fails if the file changes while it is read. */
+  open(): Promise<Readable>;
+};
+export type LocalImportSource = {
+  /** Only the account configured for server imports, acting as administrator. */
+  allowed(): boolean;
+  list(): Promise<
+    { id: string; name: string; kind: 'folder' | 'zip'; disk?: boolean }[]
+  >;
+  resolve(
+    ids: string[],
+  ): Promise<{ name: string; entries(): AsyncIterable<LocalImportEntry> }[]>;
 };

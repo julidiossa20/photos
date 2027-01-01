@@ -23,9 +23,48 @@
   color: var(--text-secondary);
   font-size: var(--font-small);
 }
+.hint[data-tone='valid'] {
+  color: var(--success);
+}
 .error {
   color: var(--danger);
   font-size: var(--font-small);
+  font-weight: 500;
+}
+.field[data-invalid] > :where(input, select, textarea),
+.field[data-invalid] :where([aria-invalid='true']) {
+  border-color: var(--danger);
+  box-shadow: 0 0 0 1px var(--danger);
+}
+.summary {
+  display: grid;
+  gap: var(--space-1);
+  padding: var(--space-3);
+  border: 1px solid var(--danger);
+  border-radius: var(--radius-control);
+  background: var(--danger-subtle);
+  color: var(--text-primary);
+}
+.summary:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.summary strong {
+  color: var(--danger);
+}
+.summary ul {
+  margin: 0;
+  padding-inline-start: var(--space-4);
+}
+.summary button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  cursor: pointer;
 }
 @container (min-width: 36rem) {
   .grid {

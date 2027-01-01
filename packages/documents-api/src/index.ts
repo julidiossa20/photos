@@ -3,6 +3,7 @@ import { registerAnnexes } from './annexes.js';
 import { registerDelivery } from './delivery.js';
 import { registerFolders } from './folders.js';
 import { registerLinks } from './links.js';
+import { registerLocalImport } from './local-import.js';
 import { registerOrganize } from './organize.js';
 import { registerRecords } from './records.js';
 import { registerSearch } from './search.js';
@@ -11,7 +12,11 @@ import type { DocumentsDependencies } from './types.js';
 import { registerUpload } from './upload.js';
 
 export { detectDocument, documentExtensions } from './formats.js';
-export type { DocumentsDependencies } from './types.js';
+export type {
+  DocumentsDependencies,
+  LocalImportEntry,
+  LocalImportSource,
+} from './types.js';
 export function documentsRoutes(dependencies: DocumentsDependencies) {
   const router = Router();
   const services = createDocumentServices(dependencies);
@@ -22,6 +27,7 @@ export function documentsRoutes(dependencies: DocumentsDependencies) {
     });
     next();
   });
+  registerLocalImport(router, services, dependencies);
   registerFolders(router, services);
   registerSearch(router, services);
   registerUpload(router, services, dependencies);
