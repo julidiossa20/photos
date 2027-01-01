@@ -1,6 +1,24 @@
 name: photos-prod
 
-# Runtime requirements consumed by the orchestrator. Compose ignores this extension.
+# Optional, declarative deployment contract. Docker Compose ignores every `x-`
+# key, so this file runs the same on any Docker host (see docs/deployment.md).
+# An orchestrator such as Private Server may read it to automate the steps that
+# a manual installation performs by hand:
+# - profiles/web: permanent profile and the internal HTTP entry (web:8080).
+# - origins: variable that receives the public HTTPS origin.
+# - inputs: meaning of each variable. `automatic` is generated once at install
+#   time and kept on updates; the rest are entered by the administrator.
+# - proxy: private bridge whose addresses the orchestrator may reassign. It
+#   fills TRUSTED_PROXIES (web address) and PHOTOS_TLS_PROXY_IP (gateway).
+# - owners: UID that must own each persistent volume.
+# - postgres/tasks/migrationCheck/prepare: create the least-privileged role of
+#   PROD_DATABASE_URL, run `migrate`, apply the grants file and, only on the
+#   first install, initialise the media volume. All steps are idempotent.
+# Volumes: `db` and `media` are persistent; `document-jobs` is regenerable.
+# Contract version 1 (no `version` key). Every input declares its semantics, so
+# no orchestrator needs to infer them from names. Version 2 keys (`version`,
+# `temporary: [document-jobs]`, `postgres.migrations`) will be added once every
+# installation runs an engine that accepts them; older engines reject them.
 x-private-server:
   profiles: [processing]
   web: { service: web, target: 8080 }
@@ -19,6 +37,63 @@ x-private-server:
         help: Identifica el volumen persistente.,
         kind: uuid,
         automatic: uuid,
+      }
+    POSTGRES_PASSWORD:
+      {
+        label: PostgreSQL,
+        help: Contraseña interna del propietario de la base de datos.,
+        kind: secret,
+        automatic: database-owner,
+      }
+    PROD_MIGRATION_DATABASE_URL:
+      {
+        label: PostgreSQL,
+        help: Conexión interna del propietario para las migraciones.,
+        kind: secret,
+        automatic: database-migrations,
+      }
+    PROD_DATABASE_URL:
+      {
+        label: PostgreSQL,
+        help: Conexión interna de la aplicación sin permisos de migración.,
+        kind: secret,
+        automatic: database-app,
+      }
+    POSTGRES_USER:
+      {
+        label: Propietario de migraciones,
+        help: Identidad interna de PostgreSQL.,
+        kind: identifier,
+        automatic: local,
+      }
+    POSTGRES_DB:
+      {
+        label: Nombre de base de datos,
+        help: Identidad interna de PostgreSQL.,
+        kind: identifier,
+        automatic: local,
+      }
+    PHOTOS_ADMIN_EMAIL:
+      {
+        label: Correo del administrador,
+        help: Correo de la cuenta inicial. Úsalo al crear la cuenta.,
+        example: admin@example.com,
+        kind: email,
+        group: PHOTOS_ADMIN,
+      }
+    PHOTOS_ADMIN_PASSWORD:
+      {
+        label: Contraseña inicial,
+        help: Debe acompañar al correo de administración. Usa al menos 12 caracteres.,
+        kind: password,
+        min: 12,
+        group: PHOTOS_ADMIN,
+      }
+    PHOTOS_ADMIN_PASSWORD_FILE:
+      {
+        label: Fichero de contraseña inicial,
+        help: Opcional. Ruta de un archivo montado en la API. Déjalo vacío y usa la contraseña inicial.,
+        kind: file,
       }
     TAKEOUT_INBOX_OWNER:
       {
@@ -43,8 +118,9 @@ x-private-server:
     - service: api
       args: [node, apps/api/dist/modules/storage/cli.js, init]
 
-# Optional Private Server extension: it binds its read-only disk folder here
-# and sets the variable. Without it, TAKEOUT_INBOX stays empty.
+# Optional extension: an orchestrator may bind a read-only host folder here and
+# set the variable. Without it, TAKEOUT_INBOX stays empty and the server-side
+# import is disabled; browser imports keep working.
 x-private-server-imports:
   service: api
   target: /var/lib/photos/imports
@@ -81,7 +157,8 @@ x-api: &api
     REFRESH_TTL_SECONDS:
     WEB_ORIGINS: ${WEB_ORIGINS:?Configura el origen HTTPS}
     ANDROID_ORIGINS:
-    TRUSTED_PROXIES: ${TRUSTED_PROXIES:-172.30.106.10}
+    # Defaults match the `edge` network below; override all three together.
+    TRUSTED_PROXIES: ${TRUSTED_PROXIES:-${PHOTOS_WEB_IP:-172.30.106.10}}
     MEDIA_ROOT: ${MEDIA_VOLUME_ID:+/var/lib/photos/media}
     MEDIA_VOLUME_ID: ${MEDIA_VOLUME_ID:-}
     MEDIA_REQUIRE_MOUNT: '1'
@@ -220,7 +297,7 @@ services:
     restart: unless-stopped
     networks:
       edge:
-        ipv4_address: 172.30.106.10
+        ipv4_address: ${PHOTOS_WEB_IP:-172.30.106.10}
     healthcheck:
       test: ['CMD', 'wget', '-q', '--spider', 'http://127.0.0.1:8080/']
       interval: 10s
@@ -235,8 +312,10 @@ volumes:
 networks:
   data:
     internal: true
+  # Private bridge between the host TLS proxy, web and api. Docker-internal
+  # addresses only; change them if they collide with another network.
   edge:
     ipam:
       config:
-        - subnet: 172.30.106.0/24
-          gateway: 172.30.106.1
+        - subnet: ${PHOTOS_EDGE_SUBNET:-172.30.106.0/24}
+          gateway: ${PHOTOS_TLS_PROXY_IP:-172.30.106.1}

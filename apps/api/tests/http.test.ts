@@ -218,6 +218,31 @@ describe('API HTTP', () => {
       .expect(403);
   });
 
+  it('solo confía en los proxies configurados, sin direcciones predeterminadas', async () => {
+    const environment = {
+      NODE_ENV: 'production',
+      DATABASE_URL: config.DATABASE_URL,
+      JWT_SECRET: config.JWT_SECRET,
+      WEB_ORIGINS: 'https://photos.example.test',
+      LOG_LEVEL: 'silent',
+    };
+    const standalone = readConfig(environment);
+    expect(standalone.TRUSTED_PROXIES).toEqual([]);
+    expect(standalone.TAKEOUT_INBOX).toBeUndefined();
+    const client = request(
+      createApp(standalone, makeDataSource(standalone)).app,
+    );
+    await client
+      .post(`${prefix}/auth/android/refresh`)
+      .set('X-Forwarded-Proto', 'https')
+      .send({})
+      .expect(403);
+    expect(
+      readConfig({ ...environment, TRUSTED_PROXIES: ' 10.20.0.10, ,fd00::10 ' })
+        .TRUSTED_PROXIES,
+    ).toEqual(['10.20.0.10', 'fd00::10']);
+  });
+
   it('no habilita CORS para un origen desconocido', async () => {
     const denied = await request(app)
       .options(`${prefix}/users/me`)

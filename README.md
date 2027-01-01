@@ -49,9 +49,9 @@ Entra en `http://localhost:8082`. Para apagar ese entorno, sustituye `up -d --bu
 
 Usa `docker-compose.prod.yml` y un archivo de entorno dedicado. La [guía de producción](docs/deployment.md#producción-local-en-el-puerto-8080) incluye la preparación inicial y el comando de actualización.
 
-## Servidor doméstico
+## Servidor
 
-El Samsung con Debian es el único servidor. Instala y actualiza las aplicaciones desde [Private Server](https://private-server.lan/) en **Despliegues**. Su dirección en la oficina es `192.168.8.195` y en WireGuard es `10.1.0.6`. Consulta [cómo instalar Photos](docs/deployment.md#private-server-en-el-samsung). Los entornos del portátil sirven para desarrollo y pruebas locales.
+Photos funciona en cualquier anfitrión Linux con Docker Compose: en [Private Server](docs/deployment.md#en-private-server), en otro servidor o en un mini-PC, con el mismo `docker-compose.prod.yml`. No depende de un servidor, dominio, certificado o red concretos. Consulta [cómo instalar y actualizar Photos](docs/deployment.md). Los entornos del portátil sirven para desarrollo y pruebas locales.
 
 ## Guías
 

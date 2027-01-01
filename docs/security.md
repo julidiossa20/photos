@@ -34,7 +34,7 @@ Para autorizar cartografía o geocodificación, revisa [qué datos se envían a 
 
 ## Administrador inicial
 
-1. Define `PHOTOS_ADMIN_EMAIL` y `PHOTOS_ADMIN_PASSWORD` en el archivo de entorno de la API. Elige una contraseña nueva de 12 a 128 caracteres y ponla entre comillas simples si contiene caracteres como `$`. En [Private Server en el Samsung](deployment.md#private-server-en-el-samsung), introduce ambos datos en el formulario de la instalación inicial.
+1. Define `PHOTOS_ADMIN_EMAIL` y `PHOTOS_ADMIN_PASSWORD` en el archivo de entorno de la API. Elige una contraseña nueva de 12 a 128 caracteres y ponla entre comillas simples si contiene caracteres como `$`. En [Private Server](deployment.md#en-private-server), introduce ambos datos en el formulario de la instalación inicial.
 2. Aplica la configuración al mismo entorno donde vas a entrar. En desarrollo del portátil, vuelve a ejecutar `npm run dev` para aplicar el `.env` de la raíz. En producción, recrea el servicio API con el archivo de entorno de esa instancia. Con la sesión cerrada, abre **Crear cuenta** y usa el correo y la contraseña de ese archivo.
 3. **Crear cuenta** inicia sesión al validar los datos. En el siguiente acceso, usa **Iniciar sesión** con esa contraseña.
 

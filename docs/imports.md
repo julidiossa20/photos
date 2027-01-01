@@ -12,13 +12,13 @@ La recepción exige un tamaño declarado y verifica que el volumen tenga libre a
 
 ### Archivos en el servidor
 
-Para importar ZIP en varias partes desde el servidor, usa la [CLI de importación](#uso-de-la-cli). La bandeja opcional permite seleccionar en la web carpetas o ZIP que un operador ya copió al servidor. Un despliegue que la necesite debe configurar `TAKEOUT_INBOX` y `TAKEOUT_INBOX_OWNER` en la API y montar un directorio de solo lectura.
+Para importar ZIP en varias partes desde el servidor, usa la [CLI de importación](#uso-de-la-cli). La bandeja opcional permite seleccionar en la web carpetas o ZIP que un operador ya copió al servidor. Un despliegue que la necesite debe configurar `TAKEOUT_INBOX` y `TAKEOUT_INBOX_OWNER` en la API y montar un directorio de solo lectura. Fuera de Private Server, añade el montaje con un archivo de Compose propio. [Importar desde una carpeta del servidor](deployment.md#importar-desde-una-carpeta-del-servidor)
 
 #### Discos conectados mediante Private Server
 
-`docker-compose.prod.yml` declara la extensión `x-private-server-imports` (`service: api`, `target: /var/lib/photos/imports`, `key: TAKEOUT_INBOX`). Private Server la usa para añadir un montaje `bind` de solo lectura de `/srv/private-server/imports` con propagación `rslave` y asignar `TAKEOUT_INBOX`. Las versiones anteriores del panel ignoran la clave. `TAKEOUT_INBOX_OWNER` toma `PHOTOS_ADMIN_EMAIL` si no se indica otra cuenta.
+`docker-compose.prod.yml` declara la extensión opcional `x-private-server-imports` (`service: api`, `target: /var/lib/photos/imports`, `key: TAKEOUT_INBOX`). Photos solo indica la ruta interna y la variable. Private Server la usa para añadir un montaje `bind` de solo lectura de su carpeta de importaciones con propagación `rslave` y asignar `TAKEOUT_INBOX`. Las versiones anteriores del panel y Docker Compose ignoran la clave. `TAKEOUT_INBOX_OWNER` toma `PHOTOS_ADMIN_EMAIL` si no se indica otra cuenta.
 
-El operador monta cada disco desde **Almacenamiento → Importaciones locales**. Private Server lo monta en `/srv/private-server/imports/<etiqueta>-<uuid corto>` con `ro,nosuid,nodev,noexec` (y `noload` en ext3/ext4) y nunca ofrece el disco del sistema, el swap ni el almacenamiento registrado. Gracias a `rslave`, el disco aparece en el contenedor sin reiniciarlo.
+El operador monta cada disco desde **Almacenamiento → Importaciones locales**. Private Server lo monta en una subcarpeta `<etiqueta>-<uuid corto>` de su carpeta de importaciones con `ro,nosuid,nodev,noexec` (y `noload` en ext3/ext4) y nunca ofrece el disco del sistema, el swap ni el almacenamiento registrado. Gracias a `rslave`, el disco aparece en el contenedor sin reiniciarlo.
 
 - `listTakeoutInbox` identifica como disco cada carpeta de primer nivel con un dispositivo distinto al de la bandeja. Ofrece el disco completo (`disk: true`) y sus carpetas o ZIP de primer nivel como `Disco/Carpeta`, dentro del máximo de 128 fuentes.
 - `resolveTakeoutSources` rechaza con `409 TAKEOUT_SOURCE_OVERLAP` una selección que combine un disco y alguna de sus carpetas.
