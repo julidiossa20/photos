@@ -136,8 +136,6 @@ export function createHomeServices({ db, scope, error }: Options) {
         ).length === 0
       )
         throw conflict('La factura ya no se puede editar.');
-      if (!change.amount && change.received)
-        throw conflict('Falta el importe real de la factura.');
       if (change.amount && !change.received)
         change.received =
           change.issued ?? new Date().toISOString().slice(0, 10);

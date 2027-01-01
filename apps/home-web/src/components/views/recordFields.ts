@@ -290,7 +290,7 @@ export const fieldHelp: Record<string, string> = {
     'En el importe fijo se propone la misma cantidad cada vez. En el variable puedes dejarla sin definir.',
   reminder_days: 'Entre 0 y 365 días. Verás el aviso al consultar Home.',
   recurrence:
-    'Al registrar el pago, Home crea el próximo vencimiento según la frecuencia elegida.',
+    'Home prepara los próximos vencimientos según la frecuencia elegida. No hace falta pagar uno para que aparezca el siguiente.',
   opening_balance:
     'Escribe el saldo que tenía la cuenta antes de empezar a registrarla en Home. Para una tarjeta con deuda puedes usar un importe negativo.',
   installment:

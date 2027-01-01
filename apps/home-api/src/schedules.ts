@@ -1,11 +1,15 @@
 import { billMonths } from '@photos/shared';
 import type { EntityManager } from 'typeorm';
 import { z } from 'zod';
-import { day, word } from './schemas.js';
+import { countryCode, currencyCode } from './finance.js';
+import { day, uuid, word } from './schemas.js';
 
 export const scheduleInput = z.strictObject({
   name: z.string().trim().min(1).max(160),
   provider: word,
+  category_id: uuid.nullable(),
+  country: countryCode,
+  currency: currencyCode,
   frequency: z.literal(billMonths),
   anchor: day,
   type: z.enum(['fixed', 'variable']),
@@ -46,7 +50,8 @@ export async function expandBills(
   await manager.query(
     `${plannedDates}
  UPDATE home.bills b SET deleted_at=NULL,name=d.schedule->>'name',provider=d.schedule->>'provider',
- category_id=(d.schedule->>'category_id')::uuid,expected_amount=(d.schedule->>'estimate')::bigint,
+ category_id=(d.schedule->>'category_id')::uuid,country=d.schedule->>'country',currency=d.schedule->>'currency',
+ expected_amount=(d.schedule->>'estimate')::bigint,
  notes=d.schedule->>'notes',amount_type=d.schedule->>'type',reminder_days=(d.schedule->>'reminder')::int,
  repeat_day=d.reference_day,recurrence=d.step
  FROM dates d WHERE b.owner_id=d.owner_id AND b.series_id=d.id AND b.scheduled_due=d.planned
