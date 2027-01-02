@@ -312,4 +312,36 @@ describe('Cliente Fetch', () => {
       'https://api.example.test/api/v1/users/me',
     ]);
   });
+
+  it('Android delega la renovación en el almacén nativo y reintenta con el token nuevo', async () => {
+    const store = {
+      get: vi.fn(async () => 'refresco'),
+      set: vi.fn(async () => {}),
+      clear: vi.fn(async () => {}),
+    };
+    const refresh = vi.fn(async () => ({ accessToken: 'nativo' }));
+    const fetch = vi.fn<typeof globalThis.fetch>(async (_url, init) =>
+      new Headers(init?.headers).get('Authorization') === 'Bearer nativo'
+        ? Response.json({ id: 'u1' })
+        : new Response(null, { status: 401 }),
+    );
+    const api = createApi({
+      baseUrl: 'https://api.example.test/api/v1',
+      auth: { kind: 'android', store, refresh },
+      fetch,
+    });
+    await Promise.all([api.me(), api.me()]);
+    await api.familyStatus().catch(() => undefined);
+    expect(refresh).toHaveBeenCalledOnce();
+    expect(store.get).not.toHaveBeenCalled();
+    expect(store.clear).not.toHaveBeenCalled();
+    expect(
+      fetch.mock.calls.some(([url]) =>
+        String(url).endsWith('/auth/android/refresh'),
+      ),
+    ).toBe(false);
+    expect(
+      new Headers(fetch.mock.calls.at(-1)?.[1]?.headers).get('Authorization'),
+    ).toBe('Bearer nativo');
+  });
 });

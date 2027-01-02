@@ -1,6 +1,7 @@
 import { scaleIngredient } from '@photos/shared';
 import { useState } from 'react';
 import type { Item } from '../../../client';
+import { useWakeLock } from '../../../hooks/useWakeLock';
 import { text } from '../../../utils/homePresentation';
 import './recipes.css';
 export function Ingredients({ recipe }: { recipe: Item }) {
@@ -22,9 +23,24 @@ export function Ingredients({ recipe }: { recipe: Item }) {
     .split('\n')
     .map((line) => line.trim())
     .filter(Boolean);
+  const [open, setOpen] = useState(false);
+  const [cooking, setCooking] = useState(false);
+  useWakeLock(open && cooking);
   return (
-    <details className="home-recipe-view">
+    <details
+      className="home-recipe-view"
+      data-cooking={cooking || undefined}
+      onToggle={(event) => setOpen(event.currentTarget.open)}
+    >
       <summary>Ingredientes y preparación</summary>
+      <label className="home-check">
+        <input
+          type="checkbox"
+          checked={cooking}
+          onChange={(event) => setCooking(event.currentTarget.checked)}
+        />{' '}
+        Modo cocina: mantener la pantalla encendida
+      </label>
       <label>
         Raciones{' '}
         <input

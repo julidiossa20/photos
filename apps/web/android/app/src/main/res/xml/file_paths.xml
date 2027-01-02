@@ -1,5 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
-<paths xmlns:android="http://schemas.android.com/apk/res/android">
-    <external-path name="my_images" path="." />
-    <cache-path name="my_cache_images" path="." />
+<!-- Only the folders the app shares: pending uploads, temporary shares, update APKs and pre-Android 10 downloads. -->
+<paths>
+    <files-path name="outbox" path="outbox/" />
+    <cache-path name="share" path="share/" />
+    <cache-path name="update" path="update/" />
+    <external-files-path name="downloads" path="Download/" />
 </paths>

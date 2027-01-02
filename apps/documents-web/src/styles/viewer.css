@@ -19,6 +19,11 @@
   overflow: auto;
   min-block-size: 20rem;
   max-block-size: 73vh;
+  /* Sideways swipes change page and pinches change the zoom. */
+  touch-action: pan-y;
+}
+.documents-paper[data-zoomed='true'] {
+  touch-action: pan-x pan-y;
 }
 .documents-paper:fullscreen {
   max-block-size: none;
@@ -51,6 +56,21 @@
 }
 .documents-download:hover {
   background: var(--button-hover);
+}
+/* Android downloads through buttons that keep the look of the links. */
+button.documents-download,
+button.document-annex-button,
+button.document-annexes-bundle {
+  border: 0;
+  font: inherit;
+  cursor: pointer;
+}
+button.document-annex-button,
+button.document-annexes-bundle {
+  background: transparent;
+}
+button.document-annexes-bundle {
+  color: var(--primary);
 }
 .documents-facts {
   margin: 0;

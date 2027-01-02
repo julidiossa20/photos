@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import type { Readable } from 'node:stream';
 import {
   type DocumentAnnexKind,
   unsupportedDocumentMessage,
@@ -18,8 +19,8 @@ import {
   sourcePath,
   uuid,
 } from './schemas.js';
-import type { DocumentsDependencies } from './types.js';
 import type { DocumentServices } from './service.js';
+import type { DocumentsDependencies } from './types.js';
 
 /** Root folder that receives uploads sent without a destination. */
 export const inboxFolderName = 'Bandeja de entrada';
@@ -260,6 +261,46 @@ export function createIngest(
     return { id, pending };
   }
   return { commit };
+}
+
+/**
+ * Stages and stores one inbox upload outside the HTTP route, for resumable
+ * sessions. Same validation, quota, duplicate and idempotency rules as `/upload`.
+ */
+export function createInboxIngest(
+  services: DocumentServices,
+  dependencies: DocumentsDependencies,
+) {
+  const { commit } = createIngest(services, dependencies);
+  return async (
+    filename: string,
+    uploadId: string,
+    input: Readable,
+    length: number,
+    signal: AbortSignal,
+  ) => {
+    const checked = services.parse(name, filename);
+    const unsupported = unsupportedDocumentMessage(checked);
+    if (unsupported)
+      throw services.error(415, 'UNSUPPORTED_DOCUMENT_FORMAT', unsupported);
+    if (length > dependencies.maxBytes)
+      throw services.error(
+        413,
+        'MEDIA_TOO_LARGE',
+        'El documento supera el límite de carga.',
+      );
+    return dependencies.stage(
+      services.scope(),
+      checked,
+      input,
+      length,
+      signal,
+      (file, publish) =>
+        services.db.transaction((manager) =>
+          commit(manager, file, publish, checked, uploadId, { mode: 'inbox' }),
+        ),
+    );
+  };
 }
 
 export function registerUpload(

@@ -1,3 +1,4 @@
+import { isNative } from '@photos/native';
 import type {
   DocumentFolder,
   DocumentItem,
@@ -77,7 +78,8 @@ function RecentRow({ item }: { item: DocumentItem }) {
       onSelect: () => navigate(`/?folder=${item.folderId}`),
     },
   ];
-  if (item.state === 'published' && !item.trashed)
+  // Android downloads from the viewer, where progress and "Abrir" are shown.
+  if (item.state === 'published' && !item.trashed && !isNative())
     actions.push({
       label: 'Descargar original',
       icon: 'download',

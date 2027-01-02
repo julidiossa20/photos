@@ -9,9 +9,12 @@ import { registerRecords } from './records.js';
 import { registerSearch } from './search.js';
 import { createDocumentServices } from './service.js';
 import type { DocumentsDependencies } from './types.js';
-import { registerUpload } from './upload.js';
+import { createInboxIngest, registerUpload } from './upload.js';
 
 export { detectDocument, documentExtensions } from './formats.js';
+/** Inbox ingestion used by resumable upload sessions. */
+export const documentsInboxIngest = (dependencies: DocumentsDependencies) =>
+  createInboxIngest(createDocumentServices(dependencies), dependencies);
 export type {
   DocumentsDependencies,
   LocalImportEntry,

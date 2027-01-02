@@ -10,10 +10,8 @@ import {
   screen,
   waitFor,
 } from '@testing-library/react';
-import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { AuthForm } from '../components/pages/Auth/AuthForm';
-import { LoginPage } from '../components/pages/Auth/LoginPage';
 import { api } from '../services/api';
 import type { Session } from '../store/session-context';
 import { SessionContext } from '../store/session-context';
@@ -51,26 +49,6 @@ function deferred<T>() {
     resolve = settle;
   });
   return { promise, resolve };
-}
-
-/** The Android build keeps its own form; the web build uses /auth/. */
-function showAndroidForm(path: string) {
-  return render(
-    <MemoryRouter initialEntries={[path]}>
-      <SessionContext.Provider
-        value={{
-          session: { state: 'anonymous' },
-          reload: vi.fn(),
-          clear: vi.fn(),
-        }}
-      >
-        <Routes>
-          <Route path="login" element={<LoginPage />} />
-          <Route path="register" element={<AuthForm registering />} />
-        </Routes>
-      </SessionContext.Provider>
-    </MemoryRouter>,
-  );
 }
 
 describe('Rutas iniciales', () => {
@@ -481,8 +459,13 @@ describe('Rutas iniciales', () => {
           createdAt: '2025-01-01T00:00:00Z',
         },
       });
+      // The first visit compiles the lazy viewer and its native panels.
       fireEvent.click(
-        await screen.findByRole('button', { name: 'Más acciones' }),
+        await screen.findByRole(
+          'button',
+          { name: 'Más acciones' },
+          { timeout: 5000 },
+        ),
       );
       fireEvent.click(screen.getByRole('button', { name: action }));
       await screen.findByRole('button', {
@@ -678,9 +661,11 @@ describe('Rutas iniciales', () => {
         createdAt: '2025-01-01T00:00:00Z',
       },
     });
-    const selected = await screen.findByRole('radio', {
-      name: /Google Fotos — Carpeta exportada/,
-    });
+    const selected = await screen.findByRole(
+      'radio',
+      { name: /Google Fotos — Carpeta exportada/ },
+      { timeout: 5000 },
+    );
     expect(document.querySelectorAll('input[type="file"]')).toHaveLength(0);
     fireEvent.click(selected);
     expect(document.querySelectorAll('input[type="file"]')).toHaveLength(1);
@@ -770,32 +755,6 @@ describe('Rutas iniciales', () => {
       ).disabled,
     ).toBe(true);
   });
-  it('intenta iniciar sesión al registrar y explica un acceso rechazado', async () => {
-    const register = vi.spyOn(api, 'register').mockResolvedValue();
-    const login = vi
-      .spyOn(api, 'login')
-      .mockRejectedValue(
-        new ApiError(401, 'UNAUTHORIZED', 'Credenciales inválidas.'),
-      );
-    showAndroidForm('/register');
-    const name = await screen.findByLabelText('Nombre');
-    fireEvent.change(name, { target: { value: 'Ada' } });
-    fireEvent.change(screen.getByLabelText('Correo electrónico'), {
-      target: { value: 'ada@example.test' },
-    });
-    fireEvent.change(screen.getByLabelText('Contraseña'), {
-      target: { value: 'passphrase-test' },
-    });
-    fireEvent.click(screen.getByRole('button', { name: 'Crear cuenta' }));
-    expect((await screen.findByRole('alert')).textContent).toContain(
-      'contraseña anterior',
-    );
-    expect(register).toHaveBeenCalledOnce();
-    expect(login).toHaveBeenCalledWith({
-      email: 'ada@example.test',
-      password: 'passphrase-test',
-    });
-  });
   it('envía a inicio de sesión desde una ruta privada sin sesión', async () => {
     const leave = vi
       .spyOn(browserNavigation, 'replace')
@@ -811,73 +770,9 @@ describe('Rutas iniciales', () => {
     );
   });
 
-  it('conserva en Android el formulario propio con el destino de retorno', async () => {
-    showAndroidForm('/login');
-    expect(
-      await screen.findByRole('heading', { name: 'Inicia sesión' }),
-    ).toBeTruthy();
-    const email = screen.getByLabelText('Correo electrónico');
-    expect(email.getAttribute('autocapitalize')).toBe('none');
-    const password = screen.getByLabelText('Contraseña');
-    expect(password.getAttribute('autocomplete')).toBe('current-password');
-    expect(password.hasAttribute('aria-describedby')).toBe(false);
-    const toggle = screen.getByRole('button', { name: 'Mostrar contraseña' });
-    fireEvent.click(toggle);
-    expect(toggle.getAttribute('aria-pressed')).toBe('true');
-    expect(password.getAttribute('type')).toBe('text');
-  });
-
-  it('confirma una solicitud de cuenta pendiente sin mostrarla como error', async () => {
-    vi.spyOn(api, 'register').mockResolvedValue();
-    vi.spyOn(api, 'login').mockRejectedValue(
-      new ApiError(403, 'ACCOUNT_INACTIVE', 'Aprobación pendiente.'),
-    );
-    showAndroidForm('/register');
-    fireEvent.change(await screen.findByLabelText('Nombre'), {
-      target: { value: 'Ada' },
-    });
-    fireEvent.change(screen.getByLabelText('Correo electrónico'), {
-      target: { value: 'ada@example.test' },
-    });
-    fireEvent.change(screen.getByLabelText('Contraseña'), {
-      target: { value: 'passphrase-test' },
-    });
-    fireEvent.click(screen.getByRole('button', { name: 'Crear cuenta' }));
-    expect(await screen.findByText(/Solicitud recibida/)).toBeTruthy();
-    expect(screen.queryByRole('alert')).toBeNull();
-  });
-
   it('exhibe el estado de carga de una ruta privada', () => {
     show('/dashboard', { state: 'loading' });
     expect(screen.getByRole('status').textContent).toContain('Comprobando');
-  });
-
-  it('muestra el formulario de registro al navegar desde inicio de sesión', async () => {
-    showAndroidForm('/login');
-    fireEvent.click(screen.getByRole('link', { name: 'Crea una cuenta' }));
-
-    expect(
-      await screen.findByRole('heading', { name: 'Crea tu cuenta' }),
-    ).toBeTruthy();
-    const name = screen.getByLabelText('Nombre');
-    const email = screen.getByLabelText('Correo electrónico');
-    const password = screen.getByLabelText('Contraseña');
-    const hint = screen.getByText(/Usa al menos 4 caracteres/);
-    expect(password.getAttribute('aria-describedby')).toBe(hint.id);
-    expect(password.getAttribute('autocomplete')).toBe('new-password');
-    expect(password.getAttribute('minlength')).toBe('4');
-
-    fireEvent.change(name, { target: { value: 'Ada' } });
-    fireEvent.change(email, { target: { value: 'ada@example.test' } });
-    fireEvent.change(password, { target: { value: 'passphrase-test' } });
-    const form = name.closest('form');
-    if (!form) throw new Error('Falta el formulario de registro');
-    expect(Object.fromEntries(new FormData(form))).toEqual({
-      name: 'Ada',
-      email: 'ada@example.test',
-      password: 'passphrase-test',
-    });
-    expect(screen.getByRole('button', { name: 'Crear cuenta' })).toBeTruthy();
   });
 
   it('presenta el perfil de la cuenta autenticada', async () => {

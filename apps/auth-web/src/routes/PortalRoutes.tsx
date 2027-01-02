@@ -1,4 +1,12 @@
 import {
+  isNative,
+  moduleOrder,
+  modulePaths,
+  nativeServerOrigin,
+  pickModule,
+  readLastModule,
+} from '@photos/native';
+import {
   applicationIds,
   type FamilyStatus,
   returnApplication,
@@ -25,12 +33,33 @@ import { api, errorMessage } from '../client';
 
 import { AccessForm } from '../components/pages/access/AccessForm';
 import { accessIdentities } from '../components/pages/access/accessIdentity';
-import { AccountProfile } from '../components/pages/profile/AccountProfile';
+import { AndroidDownload } from '../components/pages/device/AndroidDownload';
+import { DeviceSettings } from '../components/pages/device/DeviceSettings';
+import { ServerSetup } from '../components/pages/device/ServerSetup';
 import { ApplicationPortal } from '../components/pages/portal/ApplicationPortal';
 import { RepresentationChooser } from '../components/pages/portal/RepresentationChooser';
+import { AccountProfile } from '../components/pages/profile/AccountProfile';
 import { usePortalSession } from '../hooks/usePortalSession';
 import { browser, claimReturn } from '../navigation';
+
 const HelpPage = lazy(() => import('../help/HelpPage'));
+
+/** Where the Android app goes after signing in without a return path. */
+export function nativeLanding() {
+  return modulePaths[
+    pickModule(readLastModule(nativeServerOrigin), moduleOrder)
+  ];
+}
+
+function signInExtra() {
+  if (!isNative()) return <AndroidDownload client={api} publicOnly />;
+  return (
+    <details className="auth-server-switch">
+      <summary>Servidor: {nativeServerOrigin}</summary>
+      <ServerSetup current={nativeServerOrigin} />
+    </details>
+  );
+}
 
 function mayOpen(path: string, family: FamilyStatus) {
   const application = returnApplication(path);
@@ -98,9 +127,12 @@ export function PortalRoutes() {
         identity={accessIdentities[returnTarget ?? 'portal']}
         returnPath={returnPath}
         problem={error}
+        extra={signInExtra()}
         complete={() => {
           const next = new URLSearchParams();
-          if (returnPath) next.set('return', returnPath);
+          const target =
+            returnPath ?? (isNative() && !view ? nativeLanding() : undefined);
+          if (target) next.set('return', target);
           browser.replace(
             showingHelp
               ? window.location.href
@@ -151,6 +183,26 @@ export function PortalRoutes() {
                     Perfil
                   </Link>
                 )}
+                <Link
+                  to="/?view=settings"
+                  onClick={(event) => {
+                    const menu = event.currentTarget.closest('details');
+                    if (menu) menu.open = false;
+                  }}
+                >
+                  Configuración
+                </Link>
+                {!isNative() && (
+                  <Link
+                    to="/?view=settings#aplicacion"
+                    onClick={(event) => {
+                      const menu = event.currentTarget.closest('details');
+                      if (menu) menu.open = false;
+                    }}
+                  >
+                    Descargar aplicación Android
+                  </Link>
+                )}
                 <label>
                   Apariencia{' '}
                   <select
@@ -191,6 +243,9 @@ export function PortalRoutes() {
                   <Icon name="person" /> Mi cuenta
                 </Link>
               )}
+              <Link to="/?view=settings" aria-current={active('settings')}>
+                <Icon name="settings" /> Configuración
+              </Link>
               <Link to="/help?section=account" aria-current={active('help')}>
                 <Icon name="help" /> Centro de ayuda
               </Link>
@@ -221,6 +276,13 @@ export function PortalRoutes() {
           {user.passwordTemporary ||
           (view === 'profile' && !family?.represented) ? (
             <AccountProfile user={user} returnApp={returnApp} />
+          ) : view === 'settings' ? (
+            <DeviceSettings
+              theme={theme}
+              setTheme={setTheme}
+              represented={!!family?.represented}
+              logout={() => void sessionChange(() => api.logout())}
+            />
           ) : showingHelp ? (
             <Routes>
               <Route

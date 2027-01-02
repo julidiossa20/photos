@@ -12,21 +12,22 @@ import { showFieldErrors } from '@photos/ui/formFeedback';
 import { Icon } from '@photos/ui/Icon';
 import { InputField } from '@photos/ui/InputField';
 import { Panel } from '@photos/ui/Panel';
+import { StatusBadge } from '@photos/ui/StatusBadge';
 import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
 import { api, json, message } from './api';
-import { DocumentActions } from './components/pages/viewer/DocumentActions';
-import { DocumentAnnexes } from './components/pages/viewer/DocumentAnnexes';
-import { DocumentPreview } from './components/pages/viewer/DocumentPreview';
-import { format, organizationLabels, sizeLabel } from './documentLabels';
-import { RelatedDocuments } from './RelatedDocuments';
-import { ExpiryReminder } from './components/pages/viewer/ExpiryReminder';
-import { StatusBadge } from '@photos/ui/StatusBadge';
 import {
   ExpiryBadge,
   expiryDate,
 } from './components/pages/library/ExpiryBadge';
 import { neighbours } from './components/pages/library/navigationMemory';
+import { DocumentActions } from './components/pages/viewer/DocumentActions';
+import { DocumentAnnexes } from './components/pages/viewer/DocumentAnnexes';
+import { DocumentPreview } from './components/pages/viewer/DocumentPreview';
+import { ExpiryReminder } from './components/pages/viewer/ExpiryReminder';
+import { DocumentDownload } from './components/views/DocumentDownload';
+import { format, organizationLabels, sizeLabel } from './documentLabels';
+import { RelatedDocuments } from './RelatedDocuments';
 
 const events: Record<string, string> = {
   link_add: 'Relación añadida',
@@ -312,13 +313,15 @@ function DocumentView({ id, admin }: { id: string; admin: boolean }) {
             <Icon name="help" />
           </a>
           {canDownload && (
-            <a
+            <DocumentDownload
+              id={id}
               className="documents-download"
-              href={api.documentUrl(id, 'original')}
-              download
+              fileName={item.originalName}
+              mimeType={item.mime}
+              share
             >
               <Icon name="download" /> Descargar original
-            </a>
+            </DocumentDownload>
           )}
         </div>
       </div>

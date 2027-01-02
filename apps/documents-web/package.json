@@ -1,4 +1,4 @@
-﻿{
+{
   "name": "@photos/documents-web",
   "version": "1.0.0",
   "private": true,
@@ -11,6 +11,7 @@
   },
   "dependencies": {
     "@photos/api-client": "1.0.0",
+    "@photos/native": "1.0.0",
     "@photos/shared": "1.0.0",
     "@photos/ui": "1.0.0",
     "react": "^19.2.0",

@@ -7,14 +7,11 @@ import {
   useSearchParams,
 } from 'react-router-dom';
 import { Feedback } from '../components/core/Feedback';
-import { LoginPage } from '../components/pages/Auth/LoginPage';
-import { RegisterPage } from '../components/pages/Auth/RegisterPage';
 import { LibraryPage } from '../components/pages/Library/LibraryPage';
 import { NotFoundPage } from '../components/pages/NotFoundPage';
 import { AuthLayout } from '../components/views/AuthLayout';
 import { LibraryLayout } from '../components/views/LibraryLayout';
 import { SiteLayout } from '../components/views/SiteLayout';
-import { android } from '../services/api';
 import { CentralSignIn } from './CentralSignIn';
 import { LibraryAccess } from './LibraryAccess';
 import { RequireSession } from './RequireSession';
@@ -90,11 +87,8 @@ export function AppRoutes() {
         <Route path="*" element={<NotFoundPage />} />
       </Route>
       <Route element={<AuthLayout />}>
-        <Route path="login" element={android ? <LoginPage /> : <WebSignIn />} />
-        <Route
-          path="register"
-          element={android ? <RegisterPage /> : <WebSignIn register />}
-        />
+        <Route path="login" element={<WebSignIn />} />
+        <Route path="register" element={<WebSignIn register />} />
       </Route>
       <Route element={<RequireSession />}>
         <Route index element={<Navigate to="/library" replace />} />

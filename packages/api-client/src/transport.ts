@@ -32,9 +32,7 @@ export function createTransport(
     if (
       channel === 'android' &&
       accessToken &&
-      /^\/(?:users|media|albums|takeout|family|auth\/sessions)(?:[/?]|$)/.test(
-        path,
-      )
+      !/^\/auth\/(?:android|web)(?:[/?]|$)/.test(path)
     ) {
       headers.set('Authorization', `Bearer ${accessToken}`);
     }

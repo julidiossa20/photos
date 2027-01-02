@@ -19,7 +19,16 @@ export interface SecureTokenStore {
 }
 export type Authentication =
   | { kind: 'web' }
-  | { kind: 'android'; store: SecureTokenStore };
+  | {
+      kind: 'android';
+      store: SecureTokenStore;
+      /**
+       * Native single-flight refresh shared with background work. It rotates
+       * the stored refresh token itself and rejects with a 401 ApiError when
+       * the session is no longer valid.
+       */
+      refresh?: () => Promise<{ accessToken: string }>;
+    };
 export interface ClientOptions {
   baseUrl: string;
   auth: Authentication;
@@ -135,6 +144,9 @@ export function createSession({
           throw restartSession();
         }
         webSession?.markPending(false);
+      } else if (auth.refresh) {
+        accessToken = undefined;
+        accessToken = (await auth.refresh()).accessToken;
       } else {
         const refreshToken = await auth.store.get();
         if (!refreshToken)
@@ -202,6 +214,8 @@ export function createSession({
     const prepared = () => {
       const result = new Headers(headers);
       if (auth.kind === 'web') result.set('X-CSRF-Protection', '1');
+      else if (accessToken)
+        result.set('Authorization', `Bearer ${accessToken}`);
       if (familyContext) result.set('X-Photos-Context', familyContext);
       return result;
     };

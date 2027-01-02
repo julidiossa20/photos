@@ -1,15 +1,9 @@
-import { Capacitor, registerPlugin } from '@capacitor/core';
+import { Capacitor } from '@capacitor/core';
 import { ApiError, createApi } from '@photos/api-client';
+import { apiClientOptions } from '@photos/native';
 import { API_PREFIX } from '@photos/shared';
 import { showFieldErrors } from '@photos/ui/formFeedback';
 import { inputErrorMessage } from '@photos/ui/useFormErrors';
-
-interface SecureSessionPlugin {
-  read(): Promise<{ token: string | null }>;
-  write(options: { token: string }): Promise<void>;
-  remove(): Promise<void>;
-}
-const storage = registerPlugin<SecureSessionPlugin>('SecureSession');
 
 export const android = Capacitor.getPlatform() === 'android';
 let effectiveAdmin = false;
@@ -42,21 +36,7 @@ export async function changeLibraryMode(admin: boolean, userId?: string) {
   }
   reloadLibraryContext();
 }
-export const api = createApi({
-  baseUrl: android
-    ? import.meta.env.VITE_ANDROID_API_ORIGIN + API_PREFIX
-    : API_PREFIX,
-  auth: android
-    ? {
-        kind: 'android',
-        store: {
-          get: async () => (await storage.read()).token,
-          set: async (token) => storage.write({ token }),
-          clear: async () => storage.remove(),
-        },
-      }
-    : { kind: 'web' },
-});
+export const api = createApi(await apiClientOptions(API_PREFIX));
 
 export function errorMessage(error: unknown) {
   if (!(error instanceof ApiError))

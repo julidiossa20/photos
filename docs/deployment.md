@@ -36,6 +36,7 @@ Los nombres de los volúmenes, los servicios y el proyecto `photos-prod` forman 
 | `WEB_PORT`                                                   | Opcional. Puerto de loopback para el proxy TLS.                                                                   |
 | `PHOTOS_EDGE_SUBNET`, `PHOTOS_TLS_PROXY_IP`, `PHOTOS_WEB_IP` | Opcionales. Red Docker interna entre el proxy, `web` y `api`. Cámbialas juntas solo si chocan con otra red.       |
 | `TAKEOUT_INBOX`, `TAKEOUT_INBOX_OWNER`                       | Opcionales. Importación desde una carpeta del servidor. Sin ellas, la función queda desactivada.                  |
+| `ANDROID_RELEASES_DIR`, `ANDROID_PUBLIC_DOWNLOAD`            | Opcionales. Publicación de la app Android. Consulta [Aplicación Android](#aplicación-android).                    |
 
 Genera los secretos y el UUID con `openssl rand -hex 32` y `cat /proc/sys/kernel/random/uuid`, o con Node: `node -p "require('node:crypto').randomBytes(32).toString('hex')"` y `node -p "require('node:crypto').randomUUID()"`. Las claves hexadecimales evitan tener que escapar caracteres en las URL de PostgreSQL. Conserva `POSTGRES_DB` y `POSTGRES_USER` con sus valores predeterminados: las concesiones publicadas usan el rol `photos_app`.
 
@@ -130,6 +131,28 @@ Define `TAKEOUT_INBOX=/var/lib/photos/imports` y, si la cuenta no es el administ
 ### Mover una instalación a otro equipo
 
 Instala Docker en el equipo nuevo, copia el archivo de entorno sin cambiar ningún valor y recupera el dump de PostgreSQL y el volumen `media` desde la copia coordinada antes del primer arranque. Conserva `MEDIA_VOLUME_ID`, que identifica la biblioteca. Después sigue el procedimiento de actualización. [Respaldos y recuperación](backup.md)
+
+## Aplicación Android
+
+Photos distribuye la app Android desde el propio servidor. El APK firmado se genera en GitHub Actions y se publica en el servidor; las apps instaladas consultan `GET /api/v1/android/release` y descargan `GET /api/v1/android/release/apk`. El proceso completo está en la [guía de Android](mobile.md#publicación).
+
+| Variable                  | Uso                                                                                                                                                                                                                                |
+| ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ANDROID_RELEASES_DIR`    | Opcional. Ruta absoluta dedicada dentro del contenedor donde se guardan los APK publicados y su manifiesto. Por omisión, `android-releases` dentro de `MEDIA_ROOT`, es decir, en el volumen `media` que ya incluyen los respaldos. |
+| `ANDROID_PUBLIC_DOWNLOAD` | Opcional, `false` por omisión. Con `true`, el manifiesto y el APK se descargan sin sesión. Actívalo solo si el servidor únicamente es accesible desde la red de casa o la VPN.                                                     |
+
+Para publicar desde el servidor, descomprime el artefacto de CI en el anfitrión y usa los valores de su `android-release.json`:
+
+```sh
+release="$HOME/photos-android-1.2.3"
+docker compose "${prod[@]}" run --rm --no-deps -v "$release:/release:ro" api \
+  node apps/api/dist/modules/android/cli.js publish \
+  --apk /release/photos-android-1.2.3.apk --version-name 1.2.3 --version-code 1002003 \
+  --min-supported 1 --min-sdk 24 --notes-file /release/release-notes.txt \
+  --git-revision <gitRevision> --signer-sha256 <signerSha256> --sha256 <sha256>
+```
+
+La subida del APK desde la administración y los fragmentos de las cargas reanudables pasan por el proxy TLS del anfitrión. Con el ejemplo anterior (`client_max_body_size 0`) no hay que cambiar nada. Si tu proxy limita el cuerpo de las peticiones, admite al menos el tamaño del APK en `/api/v1/android/releases` y el tamaño de fragmento que devuelve la API (`chunkSize`) en `/api/v1/uploads/sessions/`. El Nginx de `web` ya aplica sus propios límites por ruta.
 
 ## Producción local en el puerto 8080
 

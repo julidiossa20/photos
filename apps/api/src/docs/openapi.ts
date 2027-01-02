@@ -3,6 +3,8 @@ import {
   addToAlbumsSchema,
   albumInputSchema,
   albumUpdateSchema,
+  androidReleaseFieldsSchema,
+  androidReleaseManifestSchema,
   changePasswordSchema,
   folderInputSchema,
   folderUpdateSchema,
@@ -35,6 +37,9 @@ import {
   reviewStates,
   reviewUpdateSchema,
   tagRemovalSchema,
+  uploadChunkBytes,
+  uploadSessionInputSchema,
+  uploadTargets,
 } from '@photos/shared';
 import { z } from 'zod';
 import { archiveManifest } from '../modules/imports/archive-preparation.js';
@@ -56,6 +61,54 @@ const status = (value: string) => ({
 const session = response('Sesión Android', {
   $ref: '#/components/schemas/AndroidTokens',
 });
+const uploadSessionId = {
+  name: 'id',
+  in: 'path',
+  required: true,
+  schema: { type: 'string', format: 'uuid' },
+};
+const uploadResult = {
+  type: 'object',
+  required: ['target'],
+  properties: {
+    target: { enum: [...uploadTargets] },
+    id: { type: 'string', format: 'uuid' },
+    pending: { type: 'boolean' },
+    reused: { type: 'boolean' },
+    snapshotPending: { type: 'boolean' },
+    existing: { type: 'boolean' },
+    duplicate: { type: 'boolean' },
+    rejected: { type: 'boolean' },
+    processing: { enum: ['pending', 'running', 'ready', 'failed', 'review'] },
+  },
+};
+const uploadSession = {
+  type: 'object',
+  required: ['id', 'offset', 'size', 'chunkSize', 'status', 'expiresAt'],
+  properties: {
+    id: { type: 'string', format: 'uuid' },
+    offset: { type: 'integer', minimum: 0 },
+    size: { type: 'integer', minimum: 1 },
+    chunkSize: { const: uploadChunkBytes },
+    status: { enum: ['open', 'processing', 'completed', 'failed'] },
+    expiresAt: { type: 'string', format: 'date-time' },
+    result: uploadResult,
+  },
+};
+const uploadCompletion = {
+  type: 'object',
+  required: ['status'],
+  properties: {
+    status: { enum: ['completed', 'processing'] },
+    duplicate: { type: 'boolean' },
+    rejected: { type: 'boolean' },
+    result: uploadResult,
+  },
+};
+const androidManifest = z.toJSONSchema(androidReleaseManifestSchema);
+const androidFieldsSchema = z.toJSONSchema(androidReleaseFieldsSchema, {
+  io: 'input',
+}) as { required?: string[]; properties?: object };
 
 const authPaths = Object.fromEntries(
   ['web', 'android'].flatMap((channel) =>
@@ -2190,6 +2243,211 @@ export const openApi = {
           '416': error,
           '503': error,
           default: error,
+        },
+      },
+    },
+    '/uploads/sessions': {
+      post: {
+        summary: 'Crear o recuperar una carga reanudable',
+        description:
+          'Idempotente por clientUploadId: devuelve 200 con la sesión existente. Aplica los permisos, límites y cuotas de /media/upload o /documents/upload según target.',
+        tags: ['Cargas reanudables'],
+        security: collectionSecurity,
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: z.toJSONSchema(uploadSessionInputSchema, { io: 'input' }),
+            },
+          },
+        },
+        responses: {
+          '200': response('Sesión existente', uploadSession),
+          '201': response('Sesión creada', uploadSession),
+          '400': error,
+          '401': error,
+          '403': error,
+          '413': error,
+          '415': error,
+          '429': error,
+          '503': error,
+          '507': error,
+        },
+      },
+    },
+    '/uploads/sessions/{id}': {
+      parameters: [uploadSessionId],
+      get: {
+        summary: 'Consultar los bytes recibidos de una carga propia',
+        tags: ['Cargas reanudables'],
+        security: collectionSecurity,
+        responses: {
+          '200': response('Sesión', uploadSession),
+          '401': error,
+          '404': error,
+        },
+      },
+      put: {
+        summary: 'Añadir un fragmento en la posición actual',
+        description: `Cada fragmento admite como máximo ${uploadChunkBytes} bytes. Si Upload-Offset no coincide, responde 409 con { offset } y la cabecera Upload-Offset.`,
+        tags: ['Cargas reanudables'],
+        security: collectionSecurity,
+        parameters: [
+          {
+            name: 'Upload-Offset',
+            in: 'header',
+            required: true,
+            schema: { type: 'integer', minimum: 0 },
+          },
+          {
+            name: 'Content-Length',
+            in: 'header',
+            required: true,
+            schema: { type: 'integer', minimum: 1, maximum: uploadChunkBytes },
+          },
+        ],
+        requestBody: {
+          required: true,
+          content: { 'application/offset+octet-stream': {} },
+        },
+        responses: {
+          '200': response('Bytes guardados', {
+            type: 'object',
+            required: ['offset'],
+            properties: { offset: { type: 'integer' } },
+          }),
+          '400': error,
+          '401': error,
+          '404': error,
+          '409': error,
+          '411': error,
+          '413': error,
+          '415': error,
+          '507': error,
+        },
+      },
+      delete: {
+        summary: 'Cancelar una carga y borrar sus datos temporales',
+        tags: ['Cargas reanudables'],
+        security: collectionSecurity,
+        responses: {
+          '204': response('Carga cancelada'),
+          '401': error,
+          '404': error,
+        },
+      },
+    },
+    '/uploads/sessions/{id}/complete': {
+      parameters: [uploadSessionId],
+      post: {
+        summary: 'Incorporar el archivo recibido a Photos o Documents',
+        description:
+          'Idempotente. duplicate indica que el contenido ya existía; rejected, que se rechazó o eliminó antes y no se vuelve a importar. 202 con status processing mientras otra petición lo incorpora.',
+        tags: ['Cargas reanudables'],
+        security: collectionSecurity,
+        responses: {
+          '200': response('Carga completada', uploadCompletion),
+          '202': response('Incorporación en curso', uploadCompletion),
+          '401': error,
+          '403': error,
+          '404': error,
+          '409': error,
+          '413': error,
+          '415': error,
+          '422': error,
+          '429': error,
+          '507': error,
+        },
+      },
+    },
+    '/android/release': {
+      get: {
+        summary: 'Consultar la versión actual de la app Android',
+        description:
+          'Requiere sesión salvo con ANDROID_PUBLIC_DOWNLOAD=true, pensado solo para despliegues en red privada.',
+        tags: ['Android'],
+        security: [...collectionSecurity, {}],
+        responses: {
+          '200': response('Manifiesto', androidManifest),
+          '401': error,
+          '404': error,
+          '503': error,
+        },
+      },
+    },
+    '/android/release/apk': {
+      get: {
+        summary: 'Descargar el APK actual',
+        tags: ['Android'],
+        security: [...collectionSecurity, {}],
+        parameters: [
+          { name: 'Range', in: 'header', schema: { type: 'string' } },
+          { name: 'If-Range', in: 'header', schema: { type: 'string' } },
+        ],
+        responses: {
+          '200': {
+            description: 'APK firmado; ETag es su SHA-256',
+            content: { 'application/vnd.android.package-archive': {} },
+          },
+          '206': response('Rango de bytes'),
+          '304': response('Sin cambios'),
+          '401': error,
+          '404': error,
+          '416': error,
+          '503': error,
+        },
+      },
+    },
+    '/android/releases': {
+      post: {
+        summary: 'Publicar un APK firmado (administración)',
+        description:
+          'El servidor calcula el tamaño y la huella SHA-256 y rechaza las discrepancias con los valores enviados. Conserva la versión actual y la anterior.',
+        tags: ['Android'],
+        security: collectionSecurity,
+        requestBody: {
+          required: true,
+          content: {
+            'multipart/form-data': {
+              schema: {
+                ...androidFieldsSchema,
+                required: [...(androidFieldsSchema.required ?? []), 'apk'],
+                additionalProperties: false,
+                properties: {
+                  ...androidFieldsSchema.properties,
+                  apk: { type: 'string', format: 'binary' },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          '201': response('Versión publicada', androidManifest),
+          '400': error,
+          '401': error,
+          '403': error,
+          '409': error,
+          '413': error,
+          '415': error,
+          '422': error,
+          '503': error,
+        },
+      },
+    },
+    '/android/releases/previous': {
+      delete: {
+        summary: 'Retirar la versión anterior (administración)',
+        tags: ['Android'],
+        security: collectionSecurity,
+        responses: {
+          '200': response('Resultado', {
+            type: 'object',
+            required: ['removed'],
+            properties: { removed: { type: 'boolean' } },
+          }),
+          '401': error,
+          '403': error,
+          '409': error,
         },
       },
     },

@@ -550,3 +550,141 @@
     overflow: auto;
   }
 }
+
+/* Android app: server setup, Configuración and APK distribution. */
+.auth-server-page {
+  display: grid;
+  place-items: center;
+  min-block-size: 100dvh;
+  padding: max(var(--space-4), env(safe-area-inset-top))
+    max(var(--space-4), env(safe-area-inset-right))
+    max(var(--space-4), env(safe-area-inset-bottom))
+    max(var(--space-4), env(safe-area-inset-left));
+  background: var(--background);
+}
+.auth-server-card {
+  display: grid;
+  gap: var(--space-3);
+  inline-size: min(100%, 30rem);
+  padding: var(--space-5);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-large);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+.auth-server-card h1,
+.auth-server-card p {
+  margin: 0;
+}
+.auth-server-form {
+  display: grid;
+  gap: var(--space-3);
+}
+.auth-server-form p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.auth-server-form button[type='submit'] {
+  min-block-size: var(--control-height-touch);
+}
+.auth-server-switch {
+  inline-size: min(100%, 30rem);
+  margin-block-start: var(--space-3);
+  color: var(--text-secondary);
+}
+.auth-server-switch > summary {
+  min-block-size: var(--control-height-touch);
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.auth-settings {
+  display: grid;
+  gap: var(--space-4);
+  max-inline-size: var(--form-width);
+}
+.auth-settings h1,
+.auth-settings h2 {
+  margin: 0;
+}
+.auth-settings > section {
+  display: grid;
+  gap: var(--space-3);
+  scroll-margin-block-start: var(--space-4);
+}
+.auth-settings-index {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.auth-settings-index a:any-link,
+.auth-settings section a:any-link {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: var(--control-height-touch);
+}
+.auth-settings .auth-settings-index a:any-link {
+  padding-inline: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  color: var(--text-primary);
+  text-decoration: none;
+}
+.auth-settings-facts {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: var(--space-1) var(--space-3);
+  margin: 0;
+}
+.auth-settings-facts dt {
+  color: var(--text-secondary);
+}
+.auth-settings-facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.auth-android-download,
+.auth-android-release {
+  display: grid;
+  gap: var(--space-3);
+}
+.auth-android-download ol {
+  margin: 0;
+  padding-inline-start: 1.25rem;
+}
+.auth-android-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  justify-self: start;
+  min-block-size: var(--control-height-touch);
+  padding-inline: var(--space-4);
+  border-radius: var(--radius-control);
+  background: var(--primary);
+  color: var(--on-primary);
+  font-weight: 600;
+  text-decoration: none;
+}
+.auth-android-button:hover {
+  background: var(--primary-hover);
+}
+.auth-android-release textarea {
+  inline-size: 100%;
+  min-block-size: 6rem;
+  padding: var(--space-2);
+  border: 1px solid var(--control-border);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  color: var(--text-primary);
+  font: inherit;
+}
+.auth-android-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.auth-signin > .auth-server-switch,
+.auth-signin > section {
+  inline-size: min(100%, 60rem);
+}

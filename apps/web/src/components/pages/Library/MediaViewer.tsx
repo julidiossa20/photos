@@ -1,3 +1,8 @@
+import {
+  NativeFileStatus,
+  useNativeFile,
+  useTouchGestures,
+} from '@photos/native/panels';
 import type { MediaItem, ReviewState } from '@photos/shared';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
@@ -17,6 +22,7 @@ import { FamilyModeSelector } from '../../views/FamilyModeSelector';
 import { MediaActions } from './MediaActions';
 import { MediaImage } from './MediaImage';
 import styles from './MediaViewer.module.css';
+import { NativeVideo } from './NativeVideo';
 import {
   nextFilteredReview,
   type ReviewNavigation,
@@ -25,6 +31,7 @@ import {
 import { ViewerInfo, type ViewerTab } from './ViewerInfo';
 
 import { ViewerReviewControls } from './ViewerReviewControls';
+
 type ViewerPanel = 'info' | 'actions' | undefined;
 
 const compactQuery = '(max-width: 1023px)';
@@ -353,6 +360,25 @@ function Viewer({
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   });
+  useTouchGestures(frame, {
+    zoomed: zoom,
+    onSwipe(direction) {
+      const target = queue
+        ? undefined
+        : direction === 'previous'
+          ? previous
+          : next;
+      if (target)
+        navigate(`/library/${encodeURIComponent(target)}`, {
+          replace: true,
+          state,
+        });
+    },
+    onPinch(direction) {
+      if (media?.kind === 'photo') setZoom(direction === 'in');
+    },
+  });
+  const nativeFile = useNativeFile();
 
   function refresh() {
     setMedia(undefined);
@@ -461,6 +487,34 @@ function Viewer({
                 <Icon name="download" />
               </a>
             )}
+            {manage && android && (
+              <>
+                <IconButton
+                  icon="download"
+                  label="Descargar original"
+                  disabled={nativeFile.busy}
+                  onClick={() =>
+                    void nativeFile.download({
+                      url: api.mediaUrl(id, 'original'),
+                      fileName: media.originalName,
+                      mimeType: media.mime,
+                    })
+                  }
+                />
+                <IconButton
+                  icon="upload"
+                  label="Compartir"
+                  disabled={nativeFile.busy}
+                  onClick={() =>
+                    void nativeFile.share({
+                      url: api.mediaUrl(id, 'original'),
+                      fileName: media.originalName,
+                      mimeType: media.mime,
+                    })
+                  }
+                />
+              </>
+            )}
             <IconButton
               icon="info"
               label="Información"
@@ -482,6 +536,7 @@ function Viewer({
       </header>
       {manage && !(compact && panel && details) && reviewControls}
       {error && <Feedback error>{error}</Feedback>}
+      {android && <NativeFileStatus file={nativeFile} />}
       <div
         className={styles.viewerBody}
         data-panel={Boolean(panel && !compact)}
@@ -498,8 +553,12 @@ function Viewer({
                 <span role="status">Cargando archivo…</span>
               ))}
             {media?.kind === 'video' &&
-            !android &&
-            (manage || media.processingStatus === 'ready') ? (
+            android &&
+            media.processingStatus === 'ready' ? (
+              <NativeVideo id={id} title={title} />
+            ) : media?.kind === 'video' &&
+              !android &&
+              (manage || media.processingStatus === 'ready') ? (
               // biome-ignore lint/a11y/useMediaCaption: user-supplied videos may not include a caption track.
               <video
                 src={api.mediaUrl(id, manage ? 'original' : 'video')}

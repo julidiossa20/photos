@@ -9,6 +9,7 @@ import { TransferForm } from '../../Finance';
 import { type Group, RecordForm } from '../../RecordForm';
 import { ActionForm } from './ActionForm';
 import type { DialogState } from './dialogState';
+import { ReceiptCapture } from './ReceiptCapture';
 import { History } from './RecordHistory';
 import { LinkField } from './ReferenceField';
 
@@ -182,6 +183,7 @@ export function RecordDialogs({
                   }}
                   current={dialog.item.document_id}
                 />
+                <ReceiptCapture />
                 {error && <Feedback error>{error}</Feedback>}
                 <div className="home-form-save">
                   <Button

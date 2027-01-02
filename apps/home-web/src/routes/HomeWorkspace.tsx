@@ -1,4 +1,6 @@
 import { ApiError } from '@photos/api-client';
+import { isNative } from '@photos/native';
+import { NativeFileStatus, useNativeFile } from '@photos/native/panels';
 import { homeCountries, homeCurrencies } from '@photos/shared';
 import { Button } from '@photos/ui/Button';
 import { CheckboxField } from '@photos/ui/CheckboxField';
@@ -33,6 +35,7 @@ import { RecordDialogs } from '../components/views/RecordDialogs';
 import { Dashboard } from '../Dashboard';
 import { FinancialPrivacy, usePrivacyPreference } from '../FinancialPrivacy';
 import { useHomeSession } from '../hooks/useHomeSession';
+import { useNativeReminders } from '../hooks/useNativeReminders';
 import { type Group, labels } from '../RecordForm';
 import { monthLength, offset, weekStart } from '../utils/homePresentation';
 import { selectHomeRecords } from '../utils/selectHomeRecords';
@@ -268,6 +271,8 @@ export function HomeWorkspace() {
     await attempt(path, options);
   }
   const applications = family?.applications ?? [];
+  useNativeReminders({ allowed: !!allowed, applications, revision });
+  const ledgerFile = useNativeFile();
   const data = snapshot?.data;
   const selectedList =
     data?.shopping_lists.find((row) => row.id === list) ??
@@ -552,15 +557,22 @@ export function HomeWorkspace() {
           confirmLabel="Descargar CSV"
           onClose={() => setExportOpen(false)}
           onConfirm={() => {
-            window.location.assign(
-              api.homeLedgerUrl(period, {
-                country,
-                currency: selectedCurrency,
-              }),
-            );
+            const url = api.homeLedgerUrl(period, {
+              country,
+              currency: selectedCurrency,
+            });
+            // Android downloads with the Bearer session into Descargas.
+            if (isNative())
+              return ledgerFile.download({
+                url,
+                fileName: `movimientos-${period.slice(0, 7)}.csv`,
+                mimeType: 'text/csv',
+              });
+            window.location.assign(url);
           }}
         />
       )}
+      <NativeFileStatus file={ledgerFile} />
     </div>
   );
   return (

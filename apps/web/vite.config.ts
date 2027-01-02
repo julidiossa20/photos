@@ -1,4 +1,4 @@
-﻿import { fileURLToPath } from 'node:url';
+import { fileURLToPath } from 'node:url';
 import react from '@vitejs/plugin-react';
 import { defineConfig, loadEnv } from 'vite';
 import { helpContent } from './helpContent.ts';
@@ -7,14 +7,16 @@ const root = fileURLToPath(new URL('../..', import.meta.url));
 export default defineConfig(({ mode }) => {
   const values = loadEnv(mode, root, ['VITE_', 'PORT']);
   if (mode === 'android') {
+    // Optional: only pre-fills the server screen; the app stores the real one.
     const origin = values.VITE_ANDROID_API_ORIGIN;
     if (
-      !origin ||
-      new URL(origin).protocol !== 'https:' ||
-      new URL(origin).origin !== origin
+      origin &&
+      (!URL.canParse(origin) ||
+        new URL(origin).protocol !== 'https:' ||
+        new URL(origin).origin !== origin)
     ) {
       throw new Error(
-        'Configura VITE_ANDROID_API_ORIGIN como origen HTTPS sin ruta',
+        'VITE_ANDROID_API_ORIGIN debe ser un origen HTTPS sin ruta',
       );
     }
   }

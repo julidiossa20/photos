@@ -64,6 +64,15 @@ Registro único de correcciones y validaciones. Las evidencias y límites consta
 - **Mejoras opcionales futuras.** F05-004 conserva la medición del mapa en equipos modestos. F10-005 conserva la matriz completa con lector de pantalla. Se cubrieron recorridos representativos de teclado y el árbol de accesibilidad en Chromium. F08-005 y F09-001 siguen sujetos a configurar Photon privado o decidir el alcance de ZIP64. La atribución de eventos que carecen de procedencia queda fuera del historial hasta disponer de evidencia.
 - **Validaciones de Android.** F11-002 y la comprobación del Centro de control en un WebView físico quedan para la etapa posterior de Android.
 
+## Android
+
+- Primera ejecución de `.github/workflows/android.yml`: el código Java, el lint de Android y la firma solo se han revisado sin compilar. Crear el entorno `android-release` con sus secretos y variables ([Compilación en CI](../mobile.md#compilación-en-ci)).
+- Evidencias en dispositivo real de la [ficha de fase](phase-12-android.md#evidencias-pendientes), incluida F11-002.
+- Comprobar en un dispositivo con Android 10+ que las fotos respaldadas y subidas conservan la ubicación GPS con el permiso de ubicación de fotos concedido (`ACCESS_MEDIA_LOCATION` y `MediaStore.setRequireOriginal`, ver [Permisos](../mobile.md#permisos)).
+- Reproducir vídeos protegidos sin cargarlos completos en memoria en la app Android (hoy `useBlobUrl` descarga el archivo entero).
+- Emitir `426 Upgrade Required` desde la API para clientes incompatibles; la app ya lo interpreta, pero hoy solo actúa `minSupportedVersionCode`.
+- Capturas de la [guía de usuario de Android](../user-guide/android.md) con datos sintéticos.
+
 ## Correcciones funcionales e importación local
 
 - **Validación en ejecución (PH-3 a PH-6).** Ninguna corrección de este bloque se ha confirmado en ejecución. Quedan los recorridos indicados en [consolidación](consolidation.md) y aplicar la migración `MediaProcessingRecovery1760000056000` sobre una copia de la base.

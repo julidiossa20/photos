@@ -123,6 +123,26 @@ const schema = z
       optionalValue,
       positive(Number.MAX_SAFE_INTEGER).optional(),
     ),
+    // Signed APKs served by Photos. Defaults to `<MEDIA_ROOT>/android-releases`.
+    ANDROID_RELEASES_DIR: z.preprocess(
+      optionalValue,
+      z
+        .string()
+        .refine(
+          (value) => isAbsolute(value) && resolve(value) !== parse(value).root,
+          'Usa una ruta absoluta dedicada',
+        )
+        .transform((value) => resolve(value))
+        .optional(),
+    ),
+    // Only for deployments reachable from a private network.
+    ANDROID_PUBLIC_DOWNLOAD: z.preprocess(
+      optionalValue,
+      z
+        .enum(['true', 'false'])
+        .default('false')
+        .transform((value) => value === 'true'),
+    ),
 
     LOG_LEVEL: z
       .enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'])

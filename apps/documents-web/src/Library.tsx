@@ -1,4 +1,5 @@
 import { ApiError } from '@photos/api-client';
+import { isNative } from '@photos/native';
 import type {
   DocumentDateCriterion,
   DocumentFolder,
@@ -57,6 +58,7 @@ import {
   TimelineRail,
 } from './components/pages/library/Timeline';
 import { useDocumentCatalog } from './components/pages/library/useDocumentCatalog';
+import { NativeDocumentUpload } from './components/pages/upload/NativeDocumentUpload';
 import { Upload } from './Upload';
 
 const emptyDescriptions: Record<string, string> = {
@@ -702,19 +704,25 @@ export function Library({
           )}
         </section>
       </main>
-      {upload && (
-        <Upload
-          context={context}
-          folders={folders}
-          selected={current}
-          admin={admin}
-          close={() => setUpload(false)}
-          changed={() => reload((value) => value + 1)}
-          organize={(importBatch) =>
-            navigate(`/organize?batch=${importBatch}&review=1`)
-          }
-        />
-      )}
+      {upload &&
+        (isNative() ? (
+          <NativeDocumentUpload
+            close={() => setUpload(false)}
+            changed={() => reload((value) => value + 1)}
+          />
+        ) : (
+          <Upload
+            context={context}
+            folders={folders}
+            selected={current}
+            admin={admin}
+            close={() => setUpload(false)}
+            changed={() => reload((value) => value + 1)}
+            organize={(importBatch) =>
+              navigate(`/organize?batch=${importBatch}&review=1`)
+            }
+          />
+        ))}
       {folderDialog && (
         <Dialog
           title={folderDialog === 'new' ? 'Nueva carpeta' : 'Editar carpeta'}

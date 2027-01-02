@@ -1,11 +1,13 @@
+import { useTouchGestures } from '@photos/native/panels';
 import type { DocumentItem } from '@photos/shared';
 import { Button } from '@photos/ui/Button';
 import { Icon } from '@photos/ui/Icon';
-import { api } from '../../../api';
+import type { RefObject } from 'react';
 import { format } from '../../../documentLabels';
 import { TextPreview } from '../../../TextPreview';
+import { DocumentImage } from '../../views/DocumentImage';
 
-import type { RefObject } from 'react';
+const zoomSteps = [75, 100, 125, 150, 200];
 
 export function DocumentPreview({
   id,
@@ -34,6 +36,26 @@ export function DocumentPreview({
   busy: boolean;
   change: (input: unknown) => Promise<void>;
 }) {
+  useTouchGestures(frame, {
+    zoomed: zoom > 100,
+    onSwipe: (direction) => {
+      if (pages > 0) changePage(direction === 'next' ? 1 : -1);
+    },
+    onPinch: (direction) => {
+      const index = zoomSteps.indexOf(zoom);
+      const next =
+        zoomSteps[
+          Math.max(
+            0,
+            Math.min(
+              zoomSteps.length - 1,
+              (index < 0 ? 1 : index) + (direction === 'in' ? 1 : -1),
+            ),
+          )
+        ];
+      if (next !== undefined) setZoom(next);
+    },
+  });
   return (
     <div className="documents-reader-main">
       <div className="documents-page-tools documents-actions">
@@ -97,7 +119,7 @@ export function DocumentPreview({
           </>
         )}
       </div>
-      <div className="documents-paper" ref={frame}>
+      <div className="documents-paper" ref={frame} data-zoomed={zoom > 100}>
         {pages > 0 ? (
           <section
             aria-label="Vista previa del documento"
@@ -110,8 +132,9 @@ export function DocumentPreview({
               }
             }}
           >
-            <img
-              src={api.documentUrl(id, `pages/${page}`)}
+            <DocumentImage
+              id={id}
+              asset={`pages/${page}`}
               alt={`Página ${page} de ${item.name}`}
               width={`${zoom}%`}
             />

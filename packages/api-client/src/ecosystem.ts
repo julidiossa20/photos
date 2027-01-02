@@ -9,6 +9,27 @@ export function ecosystemClient({
   getFamilyContext,
 }: ReturnType<typeof createSession>) {
   return {
+    /** Protected document asset as a Blob (Android cannot send Bearer from <img>). */
+    documentBlob: (
+      id: string,
+      asset: 'original' | 'bundle.zip' | `pages/${number}`,
+      signal?: AbortSignal,
+    ) =>
+      authenticated<Blob>(
+        `/documents/${encodeURIComponent(id)}/${asset}`,
+        {},
+        signal,
+        120_000,
+        (response) => response.blob(),
+      ),
+    homeRecipeImageBlob: (id: string, signal?: AbortSignal) =>
+      authenticated<Blob>(
+        `/home/recipes/${encodeURIComponent(id)}/image`,
+        {},
+        signal,
+        60_000,
+        (response) => response.blob(),
+      ),
     applicationAccounts: (signal?: AbortSignal) =>
       authenticated<ApplicationAccount[]>(
         '/auth/applications/accounts',

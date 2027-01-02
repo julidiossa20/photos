@@ -1,4 +1,4 @@
-import { useLibraryReview } from './useLibraryReview';
+import { PhotosFiles } from '@photos/native';
 import {
   type Album,
   type FolderReference,
@@ -23,9 +23,13 @@ import { Feedback } from '../../core/Feedback';
 import { PageHeading } from '../../core/PageHeading';
 import { HelpLink } from '../Help/HelpLink';
 import { AlbumMediaPicker } from './AlbumMediaPicker';
+import { LibraryAlbumActions } from './LibraryAlbumActions';
+import { LibraryEmptyState } from './LibraryEmptyState';
 import styles from './LibraryPage.module.css';
+import { LibraryTimeline } from './LibraryTimeline';
 import { groupByMonth, MediaGrid } from './MediaGrid';
 import { MediaSearchForm } from './MediaSearchForm';
+import { Memories } from './Memories';
 import { OrganizationBreadcrumbs } from './OrganizationNavigation';
 import { needLabels, reviewLabels, reviewTitle } from './review-labels';
 import { reviewSelectionLimit } from './reviewSelection';
@@ -39,17 +43,13 @@ import {
   timelineYears,
 } from './TimelineNavigation';
 import timelineStyles from './TimelineNavigation.module.css';
-import { Memories } from './Memories';
+import { useLibraryReview } from './useLibraryReview';
 import { useMediaCatalog } from './useMediaCatalog';
 import {
   useGalleryDensity,
   useMediaTimeline,
   useVisiblePeriod,
 } from './useMediaTimeline';
-import { LibraryEmptyState } from './LibraryEmptyState';
-
-import { LibraryAlbumActions } from './LibraryAlbumActions';
-import { LibraryTimeline } from './LibraryTimeline';
 
 const titles: Record<MediaView, string> = {
   library: 'Fotografías',
@@ -498,10 +498,35 @@ function LibraryContent({
       if (period) timeline.reload();
     }
   }
-  function downloadSelection() {
+  async function downloadSelection() {
     const chosen = (page?.items ?? []).filter((item) =>
       selected.includes(item.id),
     );
+    if (android) {
+      let saved = 0;
+      for (const item of chosen) {
+        setAlbumFeedback(
+          `Descargando ${saved + 1} de ${chosen.length}: ${item.originalName}`,
+        );
+        try {
+          await PhotosFiles.download({
+            url: api.mediaUrl(item.id, 'original'),
+            fileName: item.originalName,
+            mimeType: item.mime,
+            authenticated: true,
+          });
+          saved += 1;
+        } catch {
+          // The summary below reports the files that could not be saved.
+        }
+      }
+      setAlbumFeedback(
+        saved === chosen.length
+          ? `${saved === 1 ? '1 archivo guardado' : `${saved} archivos guardados`} en Descargas.`
+          : `Se guardaron ${saved} de ${chosen.length} archivos en Descargas. Vuelve a intentarlo con los que faltan.`,
+      );
+      return;
+    }
     setAlbumFeedback(
       `Descarga iniciada: ${chosen.length === 1 ? '1 archivo' : `${chosen.length} archivos`}. El navegador muestra el progreso en sus descargas.`,
     );
@@ -876,10 +901,9 @@ function LibraryContent({
             onStopBatch={stopBatch}
             onDownload={
               !canManageLibrary() ||
-              android ||
               (scopedReview && selected.some((id) => !ids.includes(id)))
                 ? undefined
-                : downloadSelection
+                : () => void downloadSelection()
             }
             onAdded={(message, added) => {
               const addedIds = new Set(added);

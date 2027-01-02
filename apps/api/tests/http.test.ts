@@ -1,4 +1,7 @@
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import express from 'express';
 import pino from 'pino';
 import request from 'supertest';
@@ -303,5 +306,52 @@ describe('API HTTP', () => {
         { path: ['seconds'], message: 'El mínimo permitido es 3.' },
       ],
     });
+  });
+
+  it('protege las cargas reanudables y la distribución de Android', async () => {
+    await request(app)
+      .options(`${prefix}/uploads/sessions/${randomUUID()}`)
+      .set('Origin', 'https://localhost')
+      .set('Access-Control-Request-Method', 'PUT')
+      .set('Access-Control-Request-Headers', 'authorization,upload-offset')
+      .expect(204)
+      .expect('Access-Control-Allow-Methods', /PUT/)
+      .expect('Access-Control-Allow-Headers', /Upload-Offset/);
+    await request(app)
+      .post(`${prefix}/uploads/sessions`)
+      .set('Authorization', 'Bearer invalid')
+      .send({})
+      .expect(401);
+    const releases = await mkdtemp(join(tmpdir(), 'photos-android-http-'));
+    try {
+      const options = {
+        NODE_ENV: 'test',
+        DATABASE_URL: 'postgresql://test:test@127.0.0.1:1/photos_test',
+        JWT_SECRET: randomBytes(32).toString('base64url'),
+        WEB_ORIGINS: origin,
+        LOG_LEVEL: 'silent',
+        ANDROID_RELEASES_DIR: releases,
+      };
+      const closed = readConfig(options);
+      const privateApp = createApp(closed, makeDataSource(closed)).app;
+      await request(privateApp)
+        .get(`${prefix}/android/release`)
+        .expect(401)
+        .expect(({ body }) => expect(body.error.code).toBe('UNAUTHORIZED'));
+      await request(privateApp)
+        .get(`${prefix}/android/release/apk`)
+        .expect(401);
+      const open = readConfig({ ...options, ANDROID_PUBLIC_DOWNLOAD: 'true' });
+      const publicApp = createApp(open, makeDataSource(open)).app;
+      await request(publicApp)
+        .get(`${prefix}/android/release`)
+        .expect(404)
+        .expect(({ body }) =>
+          expect(body.error.code).toBe('ANDROID_RELEASE_NOT_FOUND'),
+        );
+      await request(publicApp).post(`${prefix}/android/releases`).expect(401);
+    } finally {
+      await rm(releases, { recursive: true, force: true });
+    }
   });
 });

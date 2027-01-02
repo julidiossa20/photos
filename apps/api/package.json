@@ -10,6 +10,7 @@
     "storage": "tsx src/modules/storage/cli.ts",
     "metadata": "tsx src/modules/metadata/cli.ts",
     "catalog": "tsx src/modules/media/cli.ts",
+    "android:publish": "tsx src/modules/android/cli.ts publish",
     "typecheck": "tsc --noEmit",
     "db:migrate": "tsx src/database/cli.ts run",
     "db:revert": "tsx src/database/cli.ts revert",

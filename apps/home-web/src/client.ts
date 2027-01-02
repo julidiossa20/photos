@@ -1,9 +1,10 @@
 import { createApi } from '@photos/api-client';
+import { apiClientOptions } from '@photos/native';
 import { API_PREFIX } from '@photos/shared';
 import { inputErrorMessage } from '@photos/ui/useFormErrors';
 import type { Group } from './RecordForm';
 
-export const api = createApi({ baseUrl: API_PREFIX, auth: { kind: 'web' } });
+export const api = createApi(await apiClientOptions(API_PREFIX));
 export type Item = { id: string; [key: string]: unknown };
 export type Data = Record<Group, Item[]>;
 export type Snapshot = {

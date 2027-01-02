@@ -22,6 +22,8 @@ import { beginLogin } from './login-throttle.js';
 import { hashPassword } from './password.js';
 
 export type Channel = 'web' | 'android';
+/** Window in which a consumed Android refresh token is still accepted. */
+export const refreshReuseGraceMs = 30_000;
 const claims = z.object({
   sub: z.uuid(),
   sid: z.uuid(),
@@ -199,11 +201,18 @@ export function authService(db: DataSource, config: Config) {
 
         const current = await manager.findOneBy(refreshTokens, { hash });
         if (!current) return null;
-        if (current.consumedAt) {
+        if (
+          current.consumedAt &&
+          (channel !== 'android' ||
+            Date.now() - current.consumedAt.getTime() > refreshReuseGraceMs)
+        ) {
           await manager.update(sessions, session.id, { revokedAt: new Date() });
           return null;
         }
-        await manager.update(refreshTokens, hash, { consumedAt: new Date() });
+        // Android refreshes from the WebView and from background uploads at
+        // the same time; a just-rotated token is accepted once more briefly.
+        if (!current.consumedAt)
+          await manager.update(refreshTokens, hash, { consumedAt: new Date() });
         const refreshToken = await issueRefresh(manager, session.id);
         return {
           accessToken: accessToken(

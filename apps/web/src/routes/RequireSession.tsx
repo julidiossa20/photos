@@ -1,11 +1,11 @@
-import { Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { Button } from '../components/core/Button';
 import { Feedback } from '../components/core/Feedback';
 import { Panel } from '../components/core/Panel';
 import { PasswordChangeForm } from '../components/pages/PasswordChangeForm';
 import { AuthLayout } from '../components/views/AuthLayout';
 import { useSession } from '../hooks/useSession';
-import { android, api } from '../services/api';
+import { api } from '../services/api';
 import { CentralSignIn } from './CentralSignIn';
 
 export function RequireSession() {
@@ -50,8 +50,6 @@ export function RequireSession() {
     );
   return session.state === 'authenticated' ? (
     <Outlet />
-  ) : android ? (
-    <Navigate to="/login" replace state={{ from }} />
   ) : (
     <CentralSignIn returnTo={from} />
   );

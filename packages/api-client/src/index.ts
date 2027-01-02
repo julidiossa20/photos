@@ -1,11 +1,14 @@
+import { accountsClient } from './accounts.js';
+import { albumsClient } from './albums.js';
+import { androidClient } from './android.js';
 import { ecosystemClient } from './ecosystem.js';
 import { familyClient } from './family.js';
-import { accountsClient } from './accounts.js';
-import { mediaClient } from './media.js';
-import { albumsClient } from './albums.js';
 import { importsClient } from './imports.js';
+import { mediaClient } from './media.js';
 import { placesClient } from './places.js';
 import { type ClientOptions, createSession } from './session.js';
+import { uploadsClient } from './uploads.js';
+
 export { ApiError } from './errors.js';
 export type { Authentication, SecureTokenStore } from './session.js';
 export function createApi(options: ClientOptions) {
@@ -25,5 +28,7 @@ export function createApi(options: ClientOptions) {
     ...albumsClient(session),
     ...importsClient(session),
     ...placesClient(session),
+    ...uploadsClient(session),
+    ...androidClient(session),
   };
 }

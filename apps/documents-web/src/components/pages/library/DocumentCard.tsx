@@ -2,8 +2,8 @@ import type { DocumentDateCriterion, DocumentItem } from '@photos/shared';
 import { Icon } from '@photos/ui/Icon';
 import { IconButton } from '@photos/ui/IconButton';
 import { Link } from 'react-router-dom';
-import { api } from '../../../api';
 import { format, sizeLabel } from '../../../documentLabels';
+import { DocumentImage } from '../../views/DocumentImage';
 import { relevantDate, shortDate } from './chronology';
 import { ExpiryBadge } from './ExpiryBadge';
 
@@ -35,8 +35,9 @@ export function DocumentThumb({
   return (
     <span className={`documents-preview format-${format(item).toLowerCase()}`}>
       {previewable(item, admin) ? (
-        <img
-          src={api.documentUrl(item.id, 'pages/1')}
+        <DocumentImage
+          id={item.id}
+          asset="pages/1"
           alt=""
           loading="lazy"
           decoding="async"

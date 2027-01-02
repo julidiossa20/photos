@@ -1,3 +1,4 @@
+import type { Readable } from 'node:stream';
 import type { Request, RequestHandler } from 'express';
 import type { DataSource } from 'typeorm';
 import { z } from 'zod';
@@ -32,7 +33,7 @@ function fileName(req: Request) {
   return parseInput(name, decoded);
 }
 
-function uploadError(error: unknown): never {
+export function uploadError(error: unknown): never {
   if (error instanceof StorageError) {
     if (error.code === 'MEDIA_TOO_LARGE')
       throw new HttpError(413, error.code, error.message);
@@ -60,6 +61,47 @@ function uploadError(error: unknown): never {
     );
   }
   throw error;
+}
+
+/**
+ * Legacy `/media/upload` ingestion for a file that is already on the server,
+ * with the same limits, idempotency key and response body.
+ */
+export async function ingestMediaUpload(
+  db: DataSource,
+  storage: StorageSettings,
+  locals: Record<string, unknown>,
+  upload: {
+    idempotencyKey: string;
+    originalName: string;
+    input: Readable;
+    expectedBytes: number;
+    signal: AbortSignal;
+  },
+) {
+  const originalName = parseInput(name, upload.originalName);
+  enforceSize(upload.expectedBytes, (await readLimits(db)).media, 'El archivo');
+  if (upload.expectedBytes > storage.maxBytes)
+    throw new HttpError(
+      413,
+      'MEDIA_TOO_LARGE',
+      'El archivo supera el límite de almacenamiento.',
+    );
+  try {
+    const result = await registerOriginal(db, storage, {
+      ownerId: libraryOwner(locals),
+      sourceKey: `upload:${upload.idempotencyKey}`,
+      originalName,
+      input: upload.input,
+      expectedBytes: upload.expectedBytes,
+      signal: upload.signal,
+    });
+    return currentFamily()?.role === 'reader'
+      ? { status: 202, body: { pending: true as const }, id: result.id }
+      : { status: 201, body: result, id: result.id };
+  } catch (error) {
+    uploadError(error);
+  }
 }
 
 export function uploadOriginal(

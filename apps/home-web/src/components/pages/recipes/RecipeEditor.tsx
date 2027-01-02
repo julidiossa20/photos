@@ -1,7 +1,8 @@
 import { Button } from '@photos/ui/Button';
 import { InputField } from '@photos/ui/InputField';
 import { type ReactNode, useState } from 'react';
-import { api, type Item } from '../../../client';
+import type { Item } from '../../../client';
+import { RecipeImage } from '../../views/RecipePhoto';
 import { type Field, fields } from '../../views/recordFields';
 import type { IngredientDraft } from './ingredients';
 import { ServingsPreview } from './ServingsPreview';
@@ -145,9 +146,8 @@ export function RecipeEditor({
         <>
           {item?.has_image === true && item.id && (
             <>
-              <img
-                className="home-recipe-image"
-                src={api.homeRecipeImageUrl(item.id)}
+              <RecipeImage
+                recipe={{ id: item.id, has_image: true }}
                 alt="Foto actual de la receta"
               />
               <label className="home-check">

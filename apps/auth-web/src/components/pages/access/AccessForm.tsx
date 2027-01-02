@@ -5,7 +5,7 @@ import { Feedback } from '@photos/ui/Feedback';
 import { showFieldErrors } from '@photos/ui/formFeedback';
 import { Icon } from '@photos/ui/Icon';
 import { InputField } from '@photos/ui/InputField';
-import { type FormEvent, useId, useState } from 'react';
+import { type FormEvent, type ReactNode, useId, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../../../client';
 import type { AccessIdentity } from './accessIdentity';
@@ -16,12 +16,15 @@ export function AccessForm({
   returnPath,
   problem,
   complete,
+  extra,
 }: {
   register: boolean;
   identity: AccessIdentity;
   returnPath?: string;
   problem?: string;
   complete(): void;
+  /** Shown below the sign-in card (server or Android download). */
+  extra?: ReactNode;
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -224,6 +227,7 @@ export function AccessForm({
           </p>
         </section>
       </div>
+      {extra}
     </main>
   );
 }

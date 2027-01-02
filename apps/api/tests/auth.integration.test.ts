@@ -1,4 +1,4 @@
-import { randomBytes, randomUUID } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -579,9 +579,21 @@ describe.skipIf(!url)('Sesiones con PostgreSQL', () => {
       client.post(endpoint('android', 'refresh')).send(payload),
       client.post(endpoint('android', 'refresh')).send(payload),
     ]);
-    expect(rotated.map(({ status }) => status).sort()).toEqual([200, 401]);
-    const successful = rotated.find(({ status }) => status === 200);
+    // The WebView and background uploads may refresh at the same time.
+    expect(rotated.map(({ status }) => status)).toEqual([200, 200]);
+    const [successful, concurrent] = rotated;
     expect(successful?.body.refreshToken).not.toBe(payload.refreshToken);
+    expect(concurrent?.body.refreshToken).not.toBe(
+      successful?.body.refreshToken,
+    );
+    await access(successful?.body.accessToken).expect(200);
+    await db.getRepository(refreshTokens).update(
+      {
+        hash: createHash('sha256').update(payload.refreshToken).digest('hex'),
+      },
+      { consumedAt: new Date(Date.now() - 31_000) },
+    );
+    await client.post(endpoint('android', 'refresh')).send(payload).expect(401);
     await access(successful?.body.accessToken).expect(401);
     await client
       .post(endpoint('android', 'refresh'))

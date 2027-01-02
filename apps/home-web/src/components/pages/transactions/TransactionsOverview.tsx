@@ -1,12 +1,13 @@
+import { isNative } from '@photos/native';
 import { Button } from '@photos/ui/Button';
 import { Icon } from '@photos/ui/Icon';
 import { Panel } from '@photos/ui/Panel';
 import { SearchField } from '@photos/ui/SearchField';
 import { SelectField } from '@photos/ui/SelectField';
+import type { SetURLSearchParams } from 'react-router-dom';
 import { cents, countryNames, type Snapshot } from '../../../client';
 import { Amount } from '../../../FinancialPrivacy';
 import { recordName } from '../../../RecordForm';
-import type { SetURLSearchParams } from 'react-router-dom';
 import { FlowComparison } from './FlowComparison';
 
 export function TransactionsOverview({
@@ -74,7 +75,7 @@ export function TransactionsOverview({
             </option>
           ))}
         </SelectField>
-        {hidden ? (
+        {hidden || isNative() ? (
           <Button variant="subtle" onClick={openExport}>
             <Icon name="download" />
             Exportar mes en CSV

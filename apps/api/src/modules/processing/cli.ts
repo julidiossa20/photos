@@ -9,6 +9,7 @@ import {
 } from '../imports/archive-analysis.js';
 import { processNextGeocode } from '../media/geocoding.js';
 import { storageSettings } from '../storage/settings.js';
+import { expireUploadSessions } from '../uploads/service.js';
 import { processNext } from './worker.js';
 
 try {
@@ -29,6 +30,7 @@ try {
       );
       await processArchiveAnalysis(db, storage);
       await expireStagedArchive(db, storage);
+      await expireUploadSessions(db, storage);
       await processNextGeocode(db, config.PHOTOS_PHOTON_URL);
       if (spool) await processDocuments(db, storage, spool);
     } else if (command === 'watch' && args.length <= 1) {
@@ -71,6 +73,22 @@ try {
             await delay(1500, undefined, { signal: controller.signal }).catch(
               () => undefined,
             );
+          }
+        })(),
+      );
+      workers.push(
+        (async () => {
+          while (!controller.signal.aborted) {
+            try {
+              await expireUploadSessions(db, storage);
+            } catch {
+              console.error(
+                'La limpieza de cargas reanudables se volverá a intentar.',
+              );
+            }
+            await delay(60_000, undefined, {
+              signal: controller.signal,
+            }).catch(() => undefined);
           }
         })(),
       );

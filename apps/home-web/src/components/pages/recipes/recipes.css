@@ -115,3 +115,9 @@
   color: var(--primary);
   font-weight: 700;
 }
+/* Cooking mode: larger steps that can be read from a distance. */
+.home-recipe-view[data-cooking] .home-recipe-method,
+.home-recipe-view[data-cooking] .home-list {
+  font-size: 1.125rem;
+  line-height: 1.6;
+}

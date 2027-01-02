@@ -81,6 +81,8 @@
   min-width: 0;
   overflow: auto;
   color: var(--viewer-controls);
+  /* Horizontal swipes and pinches reach the viewer gestures. */
+  touch-action: pan-y;
 }
 .stage img,
 .stage video {
@@ -105,6 +107,7 @@
 }
 .stage.zoom {
   display: block;
+  touch-action: pan-x pan-y;
 }
 .stage.zoom img {
   width: 150%;

@@ -285,6 +285,7 @@ export type TakeoutDestinations = {
   newAlbumName?: string;
   preserveFolders?: true;
 };
+export * from './android.js';
 export * from './auth-return.js';
 export * from './documents.js';
 export * from './ecosystem.js';
@@ -299,3 +300,4 @@ export * from './home-recurrence.js';
 export * from './media-organization.js';
 export * from './media-review.js';
 export * from './presentations.js';
+export * from './uploads.js';

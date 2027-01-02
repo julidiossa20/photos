@@ -356,6 +356,9 @@ form.documents-filters .documents-actions {
   box-shadow: var(--shadow-card);
   border-radius: var(--radius);
 }
+:root[data-native-shell] .documents-rail-button {
+  inset-block-end: calc(var(--native-nav-offset) + var(--space-4));
+}
 .documents-rail p {
   margin: 0 0 var(--space-2);
   color: var(--muted);

@@ -19,6 +19,7 @@ import { type FormEvent, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api, json, message } from '../../../api';
 import { format, sizeLabel } from '../../../documentLabels';
+import { DocumentDownload } from '../../views/DocumentDownload';
 import { AnnexUploadDialog } from './AnnexUploadDialog';
 
 type Confirm = {
@@ -363,15 +364,16 @@ export function DocumentAnnexes({
                     <Icon name="eye" />
                   </Link>
                   {(readable || admin) && (
-                    <a
+                    <DocumentDownload
+                      id={annex.id}
                       className="document-annex-button"
-                      href={api.documentUrl(annex.id, 'original')}
-                      download
+                      fileName={annex.originalName}
+                      mimeType={annex.mime}
                       title="Descargar anexo"
-                      aria-label={`Descargar ${annex.name}`}
+                      label={`Descargar ${annex.name}`}
                     >
                       <Icon name="download" />
-                    </a>
+                    </DocumentDownload>
                   )}
                   {menu.length > 0 && (
                     <ContextMenu
@@ -386,13 +388,15 @@ export function DocumentAnnexes({
         </ol>
       )}
       {annexes && annexes.length > 0 && parent.state === 'published' && (
-        <a
+        <DocumentDownload
+          id={parent.id}
+          asset="bundle.zip"
           className="document-annexes-bundle"
-          href={api.documentUrl(parent.id, 'bundle.zip')}
-          download
+          fileName={`${parent.name}.zip`}
+          mimeType="application/zip"
         >
           <Icon name="download" /> Descargar con anexos (ZIP)
-        </a>
+        </DocumentDownload>
       )}
       {adding && (
         <AnnexUploadDialog

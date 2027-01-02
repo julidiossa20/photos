@@ -32,9 +32,9 @@ Si ya hay dos cargas en curso (por ejemplo, desde otra pestaña o de otra person
 
 ### Detalles de Android
 
-En Android, **Archivos individuales** envía los archivos al pulsar **Subir archivos**. Si aparece **Conservar las cargas pendientes en este dispositivo**, puedes mantener la selección para continuar cuando vuelva la conexión. Los destinos del asistente se usan desde **Carpetas**.
+En la aplicación Android, **Subir** abre **Subir archivos**: **Elegir fotos y vídeos** abre la galería del teléfono y **Hacer foto** usa la cámara. Las subidas continúan aunque cierres la aplicación y, si se corta la conexión, siguen por donde iban: un vídeo grande no vuelve a empezar. Para que el teléfono suba solo las fotos nuevas, consulta [Photos en Android](android.md#respaldar-automáticamente-las-fotos-del-teléfono).
 
-Durante la subida verás el archivo que se está enviando y cuántos están completados, pendientes o con error. Un archivo con error no detiene el resto: al terminar, pulsa **Reintentar pendientes** para enviar solo los que faltan; los completados no se vuelven a subir.
+Durante la subida verás el archivo que se está enviando y cuántos están completados, pendientes o con error en **Configuración → Cargas del teléfono**. Un archivo con error no detiene el resto: pulsa **Reintentar errores** para enviar solo los que faltan; los completados no se vuelven a subir.
 
 ## Incorporar Google Takeout desde una carpeta
 
