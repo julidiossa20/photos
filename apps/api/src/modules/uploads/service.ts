@@ -1,7 +1,11 @@
 import { randomUUID } from 'node:crypto';
 import type { Readable } from 'node:stream';
 import { documentsInboxIngest } from '@photos/documents-api';
+import { linkReceipt, receiptTargetState } from '@photos/home-api';
 import {
+  type ReceiptLink,
+  type ReceiptLinkOutcome,
+  receiptLinkMessages,
   type UploadCompletion,
   type UploadResult,
   type UploadSession,
@@ -53,6 +57,8 @@ type Row = {
   lease_busy?: boolean;
   result: Receipt | null;
   expires_at: Date;
+  link_kind: ReceiptLink['kind'] | null;
+  link_id: string | null;
 };
 type Receipt = {
   itemId?: string;
@@ -63,6 +69,12 @@ type Input = z.output<typeof uploadSessionInputSchema>;
 type Locals = Record<string, unknown>;
 
 const columns = `*, writer_until > now() AS writer_busy, lease_until > now() AS lease_busy`;
+
+function sessionLink(row: Row): ReceiptLink | undefined {
+  return row.link_kind && row.link_id
+    ? { kind: row.link_kind, id: row.link_id }
+    : undefined;
+}
 
 export function sessionView(row: Row): UploadSession {
   return {
@@ -156,6 +168,39 @@ export function uploadSessions(
     return scope.owner;
   }
 
+  /** The record must exist and the person must reach Home and Documents. */
+  async function checkLink(link: ReceiptLink) {
+    const scope = currentFamily();
+    if (!scope)
+      throw new HttpError(403, 'FAMILY_ACCESS_DENIED', 'Acceso denegado.');
+    const state = await receiptTargetState(db, scope, link);
+    if (state === 'access_denied')
+      throw new HttpError(
+        403,
+        'RECEIPT_LINK_DENIED',
+        receiptLinkMessages.access_denied,
+      );
+    if (state === 'target_missing')
+      throw new HttpError(
+        404,
+        'RECEIPT_TARGET_NOT_FOUND',
+        receiptLinkMessages.target_missing,
+      );
+  }
+
+  /** Links an already stored document again, for duplicates and retries. */
+  async function relink(
+    row: Row,
+    documentId: string,
+  ): Promise<ReceiptLinkOutcome | undefined> {
+    const link = sessionLink(row);
+    const scope = currentFamily();
+    if (!link || !scope) return undefined;
+    return scoped.transaction((manager) =>
+      linkReceipt(manager, scope, link, documentId, row.id),
+    );
+  }
+
   async function create(locals: Locals, input: Input) {
     const user = currentUser(locals).id;
     const existing = async () => {
@@ -165,7 +210,10 @@ export function uploadSessions(
       );
       if (
         row &&
-        (row.target !== input.target || Number(row.size_bytes) !== input.size)
+        (row.target !== input.target ||
+          Number(row.size_bytes) !== input.size ||
+          (row.link_kind ?? null) !== (input.link?.kind ?? null) ||
+          (row.link_id ?? null) !== (input.link?.id ?? null))
       )
         throw new HttpError(
           409,
@@ -176,9 +224,11 @@ export function uploadSessions(
     };
     const previous = await existing();
     if (previous) return { created: false, session: sessionView(previous) };
-    const owner = await withFamilyScope(db, locals, input.target, () =>
-      checkAdmission(input.target, input),
-    );
+    const owner = await withFamilyScope(db, locals, input.target, async () => {
+      const admitted = await checkAdmission(input.target, input);
+      if (input.link) await checkLink(input.link);
+      return admitted;
+    });
     const [open]: { count: number }[] = await db.query(
       "SELECT count(*)::integer AS count FROM public.upload_sessions WHERE user_id=$1 AND status IN ('open','processing')",
       [user],
@@ -192,8 +242,8 @@ export function uploadSessions(
     await ensureFreeSpace(storage, input.size);
     const [row]: Row[] = await db.query(
       `INSERT INTO public.upload_sessions (id,user_id,library_id,client_upload_id,target,file_name,mime_type,
-         size_bytes,last_modified,client_sha256,expires_at)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,now() + ${inactivity})
+         size_bytes,last_modified,client_sha256,link_kind,link_id,expires_at)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,now() + ${inactivity})
        ON CONFLICT (user_id,client_upload_id) DO NOTHING
        RETURNING ${columns}`,
       [
@@ -207,6 +257,8 @@ export function uploadSessions(
         input.size,
         input.lastModified ?? null,
         input.sha256 ?? null,
+        input.link?.kind ?? null,
+        input.link?.id ?? null,
       ],
     );
     if (row) return { created: true, session: sessionView(row) };
@@ -391,7 +443,14 @@ export function uploadSessions(
         'La carga empezó en otra biblioteca. Vuelve a iniciarla.',
       );
     const previous = await previousDecision(row, sha256);
-    if (previous) return previous;
+    if (previous) {
+      if (row.target !== 'document' || previous.rejected || !previous.itemId)
+        return previous;
+      const link = await relink(row, previous.itemId);
+      return link && previous.result
+        ? { ...previous, result: { ...previous.result, link } }
+        : previous;
+    }
     const controller = new AbortController();
     const input = await openStaged(storage, row.id);
     try {
@@ -410,12 +469,26 @@ export function uploadSessions(
         };
         return { status: 'completed' as const, result, itemId: stored.id };
       }
+      const target = sessionLink(row);
+      const scope = currentFamily();
+      const linked: { outcome?: ReceiptLinkOutcome } = {};
       const stored = await documents(
         row.file_name,
         row.client_upload_id,
         input,
         Number(row.size_bytes),
         controller.signal,
+        target && scope
+          ? async (manager, document) => {
+              linked.outcome = await linkReceipt(
+                manager,
+                scope,
+                target,
+                document.id,
+                row.id,
+              );
+            }
+          : undefined,
       );
       const result: UploadResult = {
         target: 'document',
@@ -423,6 +496,7 @@ export function uploadSessions(
         pending: stored.pending,
         ...(stored.existing ? { existing: true, duplicate: true } : {}),
         ...(await processing('document', stored.id)),
+        ...(linked.outcome ? { link: linked.outcome } : {}),
       };
       return {
         status: 'completed' as const,

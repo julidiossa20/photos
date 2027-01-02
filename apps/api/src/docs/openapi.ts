@@ -3,6 +3,12 @@ import {
   addToAlbumsSchema,
   albumInputSchema,
   albumUpdateSchema,
+  androidBuilderHeartbeatSchema,
+  androidBuilderPairSchema,
+  androidBuildFailureSchema,
+  androidBuildProgressSchema,
+  androidIdentityExportSchema,
+  androidIdentityUpdateSchema,
   androidReleaseFieldsSchema,
   androidReleaseManifestSchema,
   changePasswordSchema,
@@ -190,6 +196,43 @@ const protectedEndpoint = (summary: string, result: object) => ({
 });
 
 const collectionSecurity = [{ webSession: [] }, { androidBearer: [] }];
+const builderRunnerSecurity = [{ builderRunner: [] }];
+const builderJobId = {
+  name: 'id',
+  in: 'path',
+  required: true,
+  schema: { type: 'string', format: 'uuid' },
+};
+const jsonBody = (schema: z.ZodType) => ({
+  required: true,
+  content: {
+    'application/json': { schema: z.toJSONSchema(schema, { io: 'input' }) },
+  },
+});
+const releaseForm = (extra: Record<string, object> = {}) => ({
+  required: true,
+  content: {
+    'multipart/form-data': {
+      schema: {
+        ...androidFieldsSchema,
+        required: ['apk'],
+        additionalProperties: false,
+        properties: {
+          ...androidFieldsSchema.properties,
+          apk: { type: 'string', format: 'binary' },
+          manifest: {
+            type: 'string',
+            description:
+              'Manifiesto `photos-<versión>.release.json` (opcional).',
+          },
+          ...extra,
+        },
+      },
+    },
+  },
+});
+const builderObject = (description: string) =>
+  response(description, { type: 'object' });
 const collectionId = {
   name: 'id',
   in: 'path',
@@ -379,6 +422,20 @@ export const openApi = {
         tags: ['Home'],
         summary: 'Exporta los movimientos del periodo',
         responses: { '200': response('Archivo CSV'), '403': error },
+      },
+    },
+    '/home/reminders': {
+      get: {
+        security: collectionSecurity,
+        tags: ['Home'],
+        summary: 'Recordatorios próximos para el teléfono',
+        description:
+          'Solo lectura. Admite today (YYYY-MM-DD, fecha local del dispositivo) y days (1-120, por defecto 62). Devuelve version (hash de items), today, days e items con id estable, kind, category, title, body sin importes, fireAt como hora local sin zona (YYYY-MM-DDTHH:mm) y rollForward para avisos vencidos. Incluye facturas pendientes, deudas con saldo, eventos y, con acceso a Documentos, vencimientos de documentos.',
+        responses: {
+          '200': response('Recordatorios próximos'),
+          '400': error,
+          '403': error,
+        },
       },
     },
     '/documents': {
@@ -2219,6 +2276,77 @@ export const openApi = {
         },
       },
     },
+    '/media/{id}/derivatives/video/link': {
+      parameters: [
+        {
+          name: 'id',
+          in: 'path',
+          required: true,
+          schema: { type: 'string', format: 'uuid' },
+        },
+      ],
+      get: {
+        summary: 'Crear un enlace firmado temporal para reproducir un vídeo',
+        description:
+          'Tras autorizar el elemento, devuelve una ruta relativa al prefijo de la API válida durante 10 minutos, ligada a la ruta del recurso, la sesión y el contexto familiar. Las vistas previas familiares (`/family/{my-contributions|my-removals|contributions|removals}/{id}/preview/video/link`) ofrecen el mismo par de rutas con sus permisos de revisión.',
+        tags: ['Multimedia'],
+        security: [{ webSession: [] }, { androidBearer: [] }],
+        responses: {
+          '200': {
+            description: 'Enlace firmado',
+            content: {
+              'application/json': {
+                schema: {
+                  type: 'object',
+                  required: ['path', 'expiresAt'],
+                  properties: {
+                    path: { type: 'string' },
+                    expiresAt: { type: 'string', format: 'date-time' },
+                  },
+                },
+              },
+            },
+          },
+          '401': error,
+          '404': error,
+          default: error,
+        },
+      },
+    },
+    '/media/{id}/derivatives/video/stream': {
+      parameters: [
+        {
+          name: 'id',
+          in: 'path',
+          required: true,
+          schema: { type: 'string', format: 'uuid' },
+        },
+        {
+          name: 'token',
+          in: 'query',
+          required: true,
+          schema: { type: 'string' },
+        },
+      ],
+      get: {
+        summary: 'Reproducir un vídeo con un enlace firmado',
+        description:
+          'Admite HEAD y Range. Revalida la sesión y el acceso en cada petición.',
+        tags: ['Multimedia'],
+        security: [],
+        responses: {
+          '200': { description: 'Vídeo MP4', content: { 'video/mp4': {} } },
+          '206': {
+            description: 'Rango parcial del vídeo',
+            content: { 'video/mp4': {} },
+          },
+          '401': error,
+          '404': error,
+          '416': error,
+          default: error,
+        },
+      },
+    },
     '/media/{id}/original': {
       parameters: [
         {
@@ -2399,28 +2527,30 @@ export const openApi = {
       },
     },
     '/android/releases': {
+      get: {
+        summary: 'Versiones publicadas: actual y anterior (administración)',
+        tags: ['Android'],
+        security: collectionSecurity,
+        responses: {
+          '200': builderObject('Versiones'),
+          '401': error,
+          '403': error,
+          '503': error,
+        },
+      },
       post: {
         summary: 'Publicar un APK firmado (administración)',
         description:
           'El servidor calcula el tamaño y la huella SHA-256 y rechaza las discrepancias con los valores enviados. Conserva la versión actual y la anterior.',
         tags: ['Android'],
         security: collectionSecurity,
-        requestBody: {
-          required: true,
-          content: {
-            'multipart/form-data': {
-              schema: {
-                ...androidFieldsSchema,
-                required: [...(androidFieldsSchema.required ?? []), 'apk'],
-                additionalProperties: false,
-                properties: {
-                  ...androidFieldsSchema.properties,
-                  apk: { type: 'string', format: 'binary' },
-                },
-              },
-            },
+        requestBody: releaseForm({
+          confirm: {
+            const: 'true',
+            description:
+              'Confirma la publicación tras revisar la verificación.',
           },
-        },
+        }),
         responses: {
           '201': response('Versión publicada', androidManifest),
           '400': error,
@@ -2431,6 +2561,292 @@ export const openApi = {
           '415': error,
           '422': error,
           '503': error,
+        },
+      },
+    },
+    '/android/releases/verify': {
+      post: {
+        summary: 'Verificar un APK sin publicarlo (administración)',
+        description:
+          'Recalcula paquete, versión, firma y huella desde el APK; el manifiesto enviado nunca se da por bueno.',
+        tags: ['Android'],
+        security: collectionSecurity,
+        requestBody: releaseForm(),
+        responses: {
+          '200': builderObject('Resultado de cada comprobación'),
+          '400': error,
+          '401': error,
+          '403': error,
+          '413': error,
+          '415': error,
+          '503': error,
+        },
+      },
+    },
+    '/android/builder': {
+      get: {
+        summary: 'Estado de la identidad Android y del equipo de compilación',
+        description:
+          'Identidad de la instancia, revisión desplegada, equipo emparejado, trabajo activo con sus etapas e historial reciente.',
+        tags: ['Android'],
+        security: collectionSecurity,
+        responses: {
+          '200': builderObject('AndroidBuilderStatus'),
+          '401': error,
+          '403': error,
+        },
+      },
+    },
+    '/android/builder/pairing': {
+      post: {
+        summary: 'Crear un código de emparejamiento de un solo uso (10 min)',
+        tags: ['Android'],
+        security: collectionSecurity,
+        responses: {
+          '201': builderObject('Código y caducidad'),
+          '401': error,
+          '403': error,
+        },
+      },
+    },
+    '/android/builder/jobs': {
+      post: {
+        summary: 'Generar y publicar el APK de la revisión desplegada',
+        description:
+          'Encola un trabajo; solo puede haber uno activo. Espera a que el equipo lo reclame.',
+        tags: ['Android'],
+        security: collectionSecurity,
+        responses: {
+          '201': builderObject('Trabajo creado'),
+          '401': error,
+          '403': error,
+          '409': error,
+        },
+      },
+    },
+    '/android/builder/jobs/{id}/cancel': {
+      post: {
+        summary: 'Cancelar el trabajo de compilación',
+        tags: ['Android'],
+        security: collectionSecurity,
+        parameters: [builderJobId],
+        responses: {
+          '200': builderObject('Trabajo cancelado'),
+          '401': error,
+          '403': error,
+          '404': error,
+          '409': error,
+        },
+      },
+    },
+    '/android/builder/jobs/{id}/log': {
+      get: {
+        summary: 'Final del registro saneado de un trabajo',
+        tags: ['Android'],
+        security: collectionSecurity,
+        parameters: [builderJobId],
+        responses: {
+          '200': {
+            description: 'Registro',
+            content: { 'text/plain': { schema: { type: 'string' } } },
+          },
+          '401': error,
+          '403': error,
+          '404': error,
+        },
+      },
+    },
+    '/android/builder/identity': {
+      patch: {
+        summary: 'Cambiar nombre visible, CA o paquete antes de bloquearlo',
+        tags: ['Android'],
+        security: collectionSecurity,
+        requestBody: jsonBody(androidIdentityUpdateSchema),
+        responses: {
+          '200': builderObject('Identidad'),
+          '400': error,
+          '401': error,
+          '403': error,
+          '409': error,
+        },
+      },
+    },
+    '/android/builder/identity/export': {
+      get: {
+        summary: 'Exportar la identidad Android de la instancia',
+        tags: ['Android'],
+        security: collectionSecurity,
+        responses: {
+          '200': response(
+            'Identidad exportable',
+            z.toJSONSchema(androidIdentityExportSchema, { io: 'input' }),
+          ),
+          '401': error,
+          '403': error,
+        },
+      },
+    },
+    '/android/builder/identity/import': {
+      post: {
+        summary: 'Importar la identidad Android (reinstalación)',
+        tags: ['Android'],
+        security: collectionSecurity,
+        requestBody: jsonBody(androidIdentityExportSchema),
+        responses: {
+          '200': builderObject('Identidad'),
+          '400': error,
+          '401': error,
+          '403': error,
+          '409': error,
+        },
+      },
+    },
+    '/android/builder/runner': {
+      delete: {
+        summary: 'Desemparejar el equipo de compilación y cancelar su trabajo',
+        tags: ['Android'],
+        security: collectionSecurity,
+        responses: {
+          '200': response('Resultado', {
+            type: 'object',
+            required: ['revoked'],
+            properties: { revoked: { type: 'boolean' } },
+          }),
+          '401': error,
+          '403': error,
+        },
+      },
+    },
+    '/android/builder/runner/pair': {
+      post: {
+        summary: 'Canjear el código de emparejamiento (equipo)',
+        description:
+          'Sin sesión y con límite de intentos. Devuelve el token del equipo una sola vez; el servidor guarda solo su hash.',
+        tags: ['Android builder'],
+        security: [],
+        requestBody: jsonBody(androidBuilderPairSchema),
+        responses: {
+          '201': builderObject('Token del equipo e identidad de la instancia'),
+          '400': error,
+          '401': error,
+          '409': error,
+          '429': error,
+        },
+      },
+    },
+    '/android/builder/runner/me': {
+      get: {
+        summary: 'Estado del equipo emparejado',
+        tags: ['Android builder'],
+        security: builderRunnerSecurity,
+        responses: { '200': builderObject('Equipo'), '401': error },
+      },
+      delete: {
+        summary: 'Desemparejar desde el equipo',
+        tags: ['Android builder'],
+        security: builderRunnerSecurity,
+        responses: { '200': builderObject('Resultado'), '401': error },
+      },
+    },
+    '/android/builder/runner/heartbeat': {
+      post: {
+        summary: 'Latido del equipo; reclama el trabajo en cola',
+        description:
+          'Con activeJobId mantiene vivo ese trabajo e informa de su estado. Con busy solo marca el equipo como conectado.',
+        tags: ['Android builder'],
+        security: builderRunnerSecurity,
+        requestBody: jsonBody(androidBuilderHeartbeatSchema),
+        responses: {
+          '200': builderObject('Trabajo reclamado o estado del activo'),
+          '400': error,
+          '401': error,
+        },
+      },
+    },
+    '/android/builder/runner/jobs/{id}/build-config': {
+      get: {
+        summary: 'Datos de compilación del trabajo (sin órdenes)',
+        tags: ['Android builder'],
+        security: builderRunnerSecurity,
+        parameters: [builderJobId],
+        responses: {
+          '200': builderObject('AndroidBuildConfig'),
+          '401': error,
+          '404': error,
+          '409': error,
+        },
+      },
+    },
+    '/android/builder/runner/jobs/{id}/progress': {
+      post: {
+        summary: 'Informar de la etapa y el porcentaje',
+        tags: ['Android builder'],
+        security: builderRunnerSecurity,
+        parameters: [builderJobId],
+        requestBody: jsonBody(androidBuildProgressSchema),
+        responses: {
+          '200': builderObject('Trabajo'),
+          '400': error,
+          '401': error,
+          '404': error,
+          '409': error,
+        },
+      },
+    },
+    '/android/builder/runner/jobs/{id}/fail': {
+      post: {
+        summary: 'Dar el trabajo por fallido',
+        tags: ['Android builder'],
+        security: builderRunnerSecurity,
+        parameters: [builderJobId],
+        requestBody: jsonBody(androidBuildFailureSchema),
+        responses: {
+          '200': builderObject('Trabajo'),
+          '400': error,
+          '401': error,
+          '404': error,
+          '409': error,
+        },
+      },
+    },
+    '/android/builder/runner/jobs/{id}/log': {
+      put: {
+        summary:
+          'Subir el final del registro (saneado de nuevo en el servidor)',
+        tags: ['Android builder'],
+        security: builderRunnerSecurity,
+        parameters: [builderJobId],
+        requestBody: {
+          required: true,
+          content: { 'text/plain': { schema: { type: 'string' } } },
+        },
+        responses: {
+          '204': response('Registro guardado'),
+          '400': error,
+          '401': error,
+          '404': error,
+          '413': error,
+        },
+      },
+    },
+    '/android/builder/runner/jobs/{id}/result': {
+      post: {
+        summary: 'Subir el APK y publicarlo con el versionCode asignado',
+        description:
+          'Misma verificación y publicación atómica que la subida manual. Si falla, la versión publicada no cambia.',
+        tags: ['Android builder'],
+        security: builderRunnerSecurity,
+        parameters: [builderJobId],
+        requestBody: releaseForm(),
+        responses: {
+          '201': builderObject('Trabajo publicado'),
+          '400': error,
+          '401': error,
+          '404': error,
+          '409': error,
+          '413': error,
+          '415': error,
+          '422': error,
         },
       },
     },
@@ -2457,6 +2873,12 @@ export const openApi = {
       webSession: { type: 'apiKey', in: 'cookie', name: 'photos_access' },
       webRefresh: { type: 'apiKey', in: 'cookie', name: 'photos_refresh' },
       androidBearer: { type: 'http', scheme: 'bearer', bearerFormat: 'JWT' },
+      builderRunner: {
+        type: 'http',
+        scheme: 'bearer',
+        description:
+          'Token del equipo de compilación; solo vale en /android/builder/runner.',
+      },
     },
     schemas: {
       AndroidTokens: {

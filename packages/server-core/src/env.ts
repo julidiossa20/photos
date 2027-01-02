@@ -55,7 +55,20 @@ const schema = z
     ACCESS_TTL_SECONDS: positive(900).default(300),
     REFRESH_TTL_SECONDS: positive(7776000).default(2592000),
     WEB_ORIGINS: list.pipe(z.array(origin).min(1)),
-    ANDROID_ORIGINS: list.pipe(z.array(origin)).default(['https://localhost']),
+    // Empty keeps the WebView origin; `none` disables Android clients.
+    ANDROID_ORIGINS: z
+      .preprocess(
+        (value) =>
+          value === undefined || (typeof value === 'string' && !value.trim())
+            ? 'https://localhost'
+            : value,
+        z.string(),
+      )
+      .transform((value) =>
+        value.trim().toLowerCase() === 'none' ? '' : value,
+      )
+      .pipe(list)
+      .pipe(z.array(origin)),
     TRUSTED_PROXIES: list.default([]),
     MEDIA_ROOT: z.preprocess(
       optionalValue,
@@ -123,7 +136,8 @@ const schema = z
       optionalValue,
       positive(Number.MAX_SAFE_INTEGER).optional(),
     ),
-    // Signed APKs served by Photos. Defaults to `<MEDIA_ROOT>/android-releases`.
+    // Signed APKs served by Photos. Production uses a dedicated volume; other
+    // environments fall back to `<MEDIA_ROOT>/android-releases`.
     ANDROID_RELEASES_DIR: z.preprocess(
       optionalValue,
       z
@@ -142,6 +156,27 @@ const schema = z
         .enum(['true', 'false'])
         .default('false')
         .transform((value) => value === 'true'),
+    ),
+    // Package name every published APK must declare.
+    ANDROID_APP_ID: z.preprocess(
+      optionalValue,
+      z
+        .string()
+        .regex(/^[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*)+$/)
+        .default('dev.julidiossa.photos'),
+    ),
+    // Allowed signing certificates (SHA-256, hex with or without colons). When
+    // empty, the signer of the current release is the only one accepted.
+    ANDROID_SIGNER_SHA256: z.preprocess(
+      (value) => (typeof value === 'string' ? value : ''),
+      list.pipe(
+        z.array(
+          z
+            .string()
+            .transform((value) => value.replaceAll(':', '').toLowerCase())
+            .pipe(z.string().regex(/^[0-9a-f]{64}$/, 'Usa huellas SHA-256')),
+        ),
+      ),
     ),
 
     LOG_LEVEL: z

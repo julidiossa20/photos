@@ -4,26 +4,25 @@ import { z } from 'zod';
 import { HttpError } from '../../common/errors.js';
 import { parseInput } from '../../middlewares/validation.js';
 import { currentUser } from '../auth/session-middleware.js';
-import { sendDerivative } from '../media/delivery.js';
 import type { StorageSettings } from '../storage/volume.js';
 import { requireRoot } from './permissions.js';
+import { registerPreview } from './previewRoutes.js';
 
 import {
-  distinctResourceIds as ids,
-  derivativeQuery,
-  derivativeKind,
-  ownPreviewContext,
-  key,
-  unavailable,
-  familyOwner,
   adminTransaction,
-  removalReferences,
   audit,
+  familyOwner,
+  distinctResourceIds as ids,
+  key,
+  ownPreviewContext,
+  removalReferences,
+  unavailable,
 } from './routeSupport.js';
 export function registerFamilyRemovals(
   router: Router,
   db: DataSource,
-  storage?: StorageSettings,
+  storage: StorageSettings | undefined,
+  streamKey: Buffer,
 ) {
   router.get('/my-removals', async (_req, res) => {
     res.json(
@@ -56,24 +55,23 @@ export function registerFamilyRemovals(
     );
   });
 
-  router.get('/removals/:id/preview', async (req, res) => {
-    const { id } = parseInput(key, req.params);
-    const kind = derivativeKind(parseInput(derivativeQuery, req.query));
-    if (!storage) throw unavailable();
-    const { owner, photo } = await adminTransaction(
-      db,
-      res.locals,
-      async (manager, owner) => {
+  registerPreview(
+    router,
+    '/removals/:id/preview',
+    storage,
+    streamKey,
+    async (req, res) => {
+      const { id } = parseInput(key, req.params);
+      return adminTransaction(db, res.locals, async (manager, owner) => {
         const [row] = await manager.query(
           "SELECT media_id FROM family_removals WHERE owner_id = $1 AND id = $2 AND state = 'pending'",
           [owner, id],
         );
         if (!row) throw unavailable();
         return { owner, photo: row.media_id as string };
-      },
-    );
-    await sendDerivative(req, res, storage, owner, photo, kind, unavailable);
-  });
+      });
+    },
+  );
 
   router.get('/removals/:id/references', async (req, res) => {
     const { id } = parseInput(key, req.params);

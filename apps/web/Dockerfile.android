@@ -17,10 +17,11 @@ COPY packages/api-client/package.json packages/api-client/
 COPY packages/documents-api/package.json packages/documents-api/
 COPY packages/ui/package.json packages/ui/
 COPY packages/native/package.json packages/native/
-RUN npm ci
+# `photos-stage=<stage>` markers let scripts/lib/android-release.mjs report progress (also when cached).
+RUN : photos-stage=web && npm ci
 COPY tsconfig.base.json ./
 COPY packages/ packages/
-COPY scripts/android-web.mjs scripts/
+COPY scripts/android-web.mjs scripts/android-env.mjs scripts/
 COPY apps/web/ apps/web/
 COPY apps/auth-web/ apps/auth-web/
 COPY apps/documents-web/ apps/documents-web/
@@ -29,23 +30,25 @@ COPY apps/auth-api/ apps/auth-api/
 COPY apps/home-api/ apps/home-api/
 COPY docs/user-guide/ docs/user-guide/
 COPY docs/evidence/ docs/evidence/
+# One instance per deployment: identity, name and server origin (VITE_ANDROID_API_ORIGIN is the legacy name).
+ARG ANDROID_API_ORIGIN
 ARG VITE_ANDROID_API_ORIGIN
 ARG ANDROID_APP_ID=dev.julidiossa.photos
-RUN npm run android:sync
+ARG ANDROID_APP_NAME=Photos
+ARG ANDROID_TRUSTED_DOMAINS
+RUN : photos-stage=web && npm run android:web
+# network_security_config: system CAs, plus the optional private CA only for the server domain.
+# The CA is public (it ships in the APK); the secret mount just keeps it out of build args:
+# docker build --secret id=android_trusted_ca,src=ca.pem
+RUN --mount=type=secret,id=android_trusted_ca,required=false \
+    : photos-stage=capacitor \
+    && npm run android:sync -w @photos/web \
+    && if [ -s /run/secrets/android_trusted_ca ]; then export ANDROID_TRUSTED_CA_FILE=/run/secrets/android_trusted_ca; fi \
+    && node scripts/android-env.mjs prepare
 
-# Docker only produces a debug APK and an unsigned AAB: the release keystore never enters the build context
-# (.dockerignore drops *.jks/*.keystore). Signed releases are built in CI with ANDROID_KEYSTORE_* variables.
-FROM eclipse-temurin:21-jdk-jammy AS android
+FROM eclipse-temurin:21-jdk-jammy AS sdk
 ARG ANDROID_ACCEPT_SDK_LICENSES
-ARG ANDROID_APP_ID=dev.julidiossa.photos
-ARG ANDROID_VERSION_CODE=1
-ARG ANDROID_VERSION_NAME
-ARG ANDROID_GIT_REVISION
-ENV ANDROID_HOME=/opt/android-sdk \
-    ANDROID_APP_ID=$ANDROID_APP_ID \
-    ANDROID_VERSION_CODE=$ANDROID_VERSION_CODE \
-    ANDROID_VERSION_NAME=$ANDROID_VERSION_NAME \
-    ANDROID_GIT_REVISION=$ANDROID_GIT_REVISION
+ENV ANDROID_HOME=/opt/android-sdk
 RUN test "$ANDROID_ACCEPT_SDK_LICENSES" = yes || { echo "Set ANDROID_ACCEPT_SDK_LICENSES=yes after reviewing the Android SDK terms"; exit 1; }
 RUN apt-get update && apt-get install -y --no-install-recommends curl unzip && rm -rf /var/lib/apt/lists/*
 RUN curl -fsSLo /tmp/android-tools.zip https://dl.google.com/android/repository/commandlinetools-linux-15859902_latest.zip \
@@ -56,14 +59,67 @@ RUN curl -fsSLo /tmp/android-tools.zip https://dl.google.com/android/repository/
 RUN yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null \
     && "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36' 'build-tools;36.0.0'
 
+# Default build (target artifacts): debug APK and unsigned AAB, without any signing material.
+FROM sdk AS android
+ARG ANDROID_APP_ID=dev.julidiossa.photos
+ARG ANDROID_VERSION_CODE
+ARG ANDROID_VERSION_NAME
+ARG ANDROID_GIT_REVISION
+ENV ANDROID_APP_ID=$ANDROID_APP_ID \
+    ANDROID_VERSION_CODE=$ANDROID_VERSION_CODE \
+    ANDROID_VERSION_NAME=$ANDROID_VERSION_NAME \
+    ANDROID_GIT_REVISION=$ANDROID_GIT_REVISION
 COPY --from=web /app /app
 WORKDIR /app/apps/web/android
-# Optional private CA for self-hosted servers: docker build --secret id=android_trusted_ca,src=ca.pem
-# (public certificate only; it is bundled in the APK, so a secret mount just keeps it out of build args).
-RUN --mount=type=secret,id=android_trusted_ca,required=false \
-    chmod +x gradlew \
-    && if [ -s /run/secrets/android_trusted_ca ]; then export ANDROID_TRUSTED_CA_FILE=/run/secrets/android_trusted_ca; fi \
-    && ./gradlew --no-daemon testDebugUnitTest assembleDebug bundleRelease
+RUN chmod +x gradlew && ./gradlew --no-daemon testDebugUnitTest assembleDebug bundleRelease
+
+# Signed release (target release-artifacts), started by `npm run android:release` on a trusted machine.
+# The keystore and its passwords are BuildKit secrets: they exist only inside this RUN, never in
+# layers, build args or logs. The stage always re-runs (--no-cache-filter release).
+FROM sdk AS release
+ARG ANDROID_APP_ID=dev.julidiossa.photos
+ARG ANDROID_APP_NAME=Photos
+ARG ANDROID_API_ORIGIN
+ARG ANDROID_VERSION_CODE
+ARG ANDROID_VERSION_NAME
+ARG ANDROID_GIT_REVISION
+ARG ANDROID_KEY_ALIAS=photos
+ARG ANDROID_KEYSTORE_TYPE=pkcs12
+ENV ANDROID_APP_ID=$ANDROID_APP_ID \
+    ANDROID_APP_NAME=$ANDROID_APP_NAME \
+    ANDROID_API_ORIGIN=$ANDROID_API_ORIGIN \
+    ANDROID_VERSION_CODE=$ANDROID_VERSION_CODE \
+    ANDROID_VERSION_NAME=$ANDROID_VERSION_NAME \
+    ANDROID_GIT_REVISION=$ANDROID_GIT_REVISION \
+    ANDROID_KEY_ALIAS=$ANDROID_KEY_ALIAS \
+    ANDROID_KEYSTORE_TYPE=$ANDROID_KEYSTORE_TYPE \
+    ANDROID_REQUIRE_SIGNING=true
+COPY --from=web /app /app
+WORKDIR /app/apps/web/android
+RUN --mount=type=secret,id=android_keystore,required=true \
+    --mount=type=secret,id=android_keystore_password,required=true \
+    --mount=type=secret,id=android_key_password,required=false \
+    set -eu; : photos-stage=gradle; \
+    if [ -z "$ANDROID_VERSION_NAME" ] || [ -z "$ANDROID_VERSION_CODE" ]; then echo 'Use npm run android:release' >&2; exit 1; fi; \
+    ANDROID_KEYSTORE_FILE=/run/secrets/android_keystore; \
+    ANDROID_KEYSTORE_PASSWORD="$(cat /run/secrets/android_keystore_password)"; \
+    ANDROID_KEY_PASSWORD="$ANDROID_KEYSTORE_PASSWORD"; \
+    if [ -s /run/secrets/android_key_password ]; then ANDROID_KEY_PASSWORD="$(cat /run/secrets/android_key_password)"; fi; \
+    export ANDROID_KEYSTORE_FILE ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_PASSWORD; \
+    chmod +x gradlew; \
+    ./gradlew --no-daemon --console=plain assembleRelease; \
+    unset ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_PASSWORD; \
+    apk=app/build/outputs/apk/release/app-release.apk; \
+    tools="$ANDROID_HOME/build-tools/36.0.0"; \
+    echo 'photos-stage=sign'; \
+    mkdir -p /out; \
+    "$tools/apksigner" verify --verbose --print-certs "$apk" > /out/apksigner.txt; \
+    "$tools/aapt2" dump badging "$apk" > /out/badging.txt; \
+    cp "$apk" /out/app-release.apk; \
+    rm -rf app/build build .gradle /root/.gradle/daemon
+
+FROM scratch AS release-artifacts
+COPY --from=release /out/ /
 
 FROM scratch AS artifacts
 COPY --from=android /app/apps/web/android/app/build/outputs/apk/debug/*.apk /apk/

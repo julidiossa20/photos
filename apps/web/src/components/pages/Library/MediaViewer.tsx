@@ -553,16 +553,13 @@ function Viewer({
                 <span role="status">Cargando archivo…</span>
               ))}
             {media?.kind === 'video' &&
-            android &&
-            media.processingStatus === 'ready' ? (
+            media.processingStatus === 'ready' &&
+            (android || !manage) ? (
               <NativeVideo id={id} title={title} />
-            ) : media?.kind === 'video' &&
-              !android &&
-              (manage || media.processingStatus === 'ready') ? (
+            ) : media?.kind === 'video' && !android && manage ? (
               // biome-ignore lint/a11y/useMediaCaption: user-supplied videos may not include a caption track.
               <video
-                src={api.mediaUrl(id, manage ? 'original' : 'video')}
-                controlsList={manage ? undefined : 'nodownload'}
+                src={api.mediaUrl(id, 'original')}
                 controls
                 playsInline
                 preload="metadata"

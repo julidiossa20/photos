@@ -175,6 +175,7 @@ export function FamilyContributions({
                   item.id,
                   item.kind === 'video',
                 )}
+                source={{ collection: 'contributions', id: item.id }}
               />
             )}
             <label className={styles.checkLine}>

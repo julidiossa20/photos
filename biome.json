@@ -9,6 +9,7 @@
       "!!**/dist",
       "!!**/coverage",
       "!!apps/web/android",
+      "!!apps/web/dist-android",
       "!!android-artifacts",
       "!!.npm-cache",
       "!!**/.env.*.mjs",

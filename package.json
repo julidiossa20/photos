@@ -54,6 +54,10 @@
     "android:apk:release": "npm run android:sync && node scripts/android.mjs assembleRelease --require-signing",
     "android:aab": "npm run android:sync && node scripts/android.mjs bundleRelease",
     "android:test": "node scripts/android.mjs testDebugUnitTest",
+    "android:signing": "node scripts/android-signing.mjs",
+    "android:config": "node scripts/android-config.mjs",
+    "android:release": "node scripts/android-release.mjs",
+    "android:builder": "node scripts/android-builder.mjs",
     "docker:up": "docker compose up -d --build --wait",
     "docker:down": "docker compose down",
     "dev:documents": "npm run build:packages && npm run dev -w @photos/documents-web"

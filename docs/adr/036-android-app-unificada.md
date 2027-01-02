@@ -2,6 +2,8 @@
 
 Estado propuesto, pendiente de aprobación del usuario.
 
+Ampliado por el [ADR 037](037-android-por-despliegue.md): el `applicationId` fijo, la firma en CI y la carga de vídeos en memoria quedan sustituidos por una identidad por despliegue, la compilación en un equipo local emparejado, la verificación del APK en el servidor y los enlaces de vídeo firmados. El resto de esta decisión sigue vigente.
+
 ## Contexto
 
 La app Android empaquetaba solo el frontend de Photos y dependía de la sesión web para Documents, Home y Authentication. El respaldo automático, las cargas grandes, el escaneo de documentos y las actualizaciones necesitan funciones del sistema que la WebView no ofrece: acceso persistente a la galería, trabajo en segundo plano que sobreviva al cierre de la app, cámara, notificaciones e instalación de paquetes. La familia usa un servidor privado, a veces con una CA propia y accesible por WireGuard, y no quiere depender de una tienda de aplicaciones ni de servicios de Google. No hay JDK ni SDK de Android en los equipos de desarrollo.

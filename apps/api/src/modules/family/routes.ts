@@ -1,5 +1,5 @@
 import { allowedApplications } from '@photos/auth';
-import { Router } from 'express';
+import { type RequestHandler, Router } from 'express';
 import type { DataSource } from 'typeorm';
 import { z } from 'zod';
 import type { Config } from '../../config/env.js';
@@ -7,6 +7,7 @@ import { csrf, secureTransport } from '../../middlewares/security.js';
 import { parseInput } from '../../middlewares/validation.js';
 import type { AuthService } from '../auth/service.js';
 import { authenticate, currentUser } from '../auth/session-middleware.js';
+import { mediaStreamKey, signedStreamSession } from '../media/stream-links.js';
 import type { StorageSettings } from '../storage/volume.js';
 import { registerFamilyAccounts } from './accountsRoutes.js';
 import { registerFamilyContributions } from './contributionRoutes.js';
@@ -28,7 +29,16 @@ export function familyRoutes(
 ) {
   const router = Router();
   const protect = csrf(config);
-  router.use(secureTransport(config), authenticate(auth), (req, res, next) => {
+  const streamKey = mediaStreamKey(config);
+  const session = authenticate(auth);
+  const signedSession = signedStreamSession(streamKey, auth);
+  // Signed video links stand in for the session credential; every later
+  // membership and preview check still applies.
+  const identify: RequestHandler = (req, res, next) =>
+    req.method === 'GET' && /\/preview\/video\/stream$/.test(req.path)
+      ? signedSession(req, res, next)
+      : session(req, res, next);
+  router.use(secureTransport(config), identify, (req, res, next) => {
     res.set('Cache-Control', 'private, no-store');
     if (
       req.method !== 'GET' &&
@@ -166,7 +176,7 @@ export function familyRoutes(
     res.sendStatus(204);
   });
   registerFamilyAccounts(router, db);
-  registerFamilyContributions(router, db, storage);
-  registerFamilyRemovals(router, db, storage);
+  registerFamilyContributions(router, db, storage, streamKey);
+  registerFamilyRemovals(router, db, storage, streamKey);
   return router;
 }

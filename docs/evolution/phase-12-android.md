@@ -2,7 +2,7 @@
 
 ## Estado
 
-En desarrollo. Los bloques se implementan en paralelo en `develop` y el código nativo solo se compila en GitHub Actions. Pendiente de la primera ejecución del flujo `Android`, de las pruebas en dispositivo real, de la revisión independiente y de la aprobación del usuario. La [tabla de progreso](progress.md) registra el estado.
+En desarrollo. La primera etapa (bloques 1 a 5) y la [segunda etapa](#segunda-etapa-una-app-por-despliegue) están implementadas en `develop`. Pendiente de la primera compilación real con el equipo de compilación, de las pruebas en dispositivo real, de la revisión independiente y de la aprobación del usuario. La [tabla de progreso](progress.md) registra el estado.
 
 ## Alcance
 
@@ -12,12 +12,12 @@ Fuera de alcance: notificaciones push, gestión de VPN dentro de la app, distrib
 
 ## Decisiones
 
-- `applicationId` `dev.julidiossa.photos`, sustituible con `ANDROID_APP_ID`. El paquete Java `dev.photos.starter` no cambia. La app de prueba anterior se instala como otra aplicación y se desinstala tras migrar.
+- Una app por despliegue con identidad permanente en PostgreSQL: `applicationId` propio (`dev.julidiossa.photos.i…`, o `dev.julidiossa.photos` adoptado si ya estaba publicado), nombre, origen y CA pública. El paquete Java `dev.photos.starter` no cambia. La app de prueba anterior se instala como otra aplicación y se desinstala tras migrar. [ADR 037](../adr/037-android-por-despliegue.md)
 - Una única app Capacitor con los cuatro frontends fusionados y plugins Java propios; solo se añaden AndroidX WorkManager y Biometric. [ADR 036](../adr/036-android-app-unificada.md)
-- Compilación nativa solo en CI. El APK firmado se genera en el entorno `android-release` con aprobación del propietario y se publica como artefacto privado, no como GitHub Release.
-- La CA privada del servidor se incluye en el APK como certificado público (`ANDROID_TRUSTED_CA_FILE`). Sin CA del usuario, sin tráfico sin cifrar.
-- `versionCode` se deriva de `X.Y.Z` como `X·1000000 + Y·1000 + Z`.
-- Distribución desde Photos: `GET /api/v1/android/release` y `/apk`, publicación por administración o CLI. Descarga pública opcional con `ANDROID_PUBLIC_DOWNLOAD`.
+- El APK firmado se compila en un equipo local emparejado (modelo _pull_, Docker) con una clave por identidad que nunca sale de ese equipo y su copia de recuperación. La CI compila solo el APK de depuración; la publicación firmada en CI queda desactivada salvo `ANDROID_CI_RELEASE`.
+- Con una CA privada, su certificado público se incluye en el APK (CA pública de la identidad o `ANDROID_TRUSTED_CA_FILE`). Sin CA del usuario, sin tráfico sin cifrar.
+- `versionName` sale de `apps/web/package.json`; el `versionCode` lo asigna el servidor y siempre crece.
+- Distribución desde Photos: `GET /api/v1/android/release` y `/apk`, publicación con el botón **Generar y publicar APK**, la publicación manual de emergencia o la CLI, siempre con verificación del APK en el servidor. Descarga pública opcional con `ANDROID_PUBLIC_DOWNLOAD`.
 
 ## Bloques
 
@@ -27,10 +27,40 @@ Fuera de alcance: notificaciones push, gestión de VPN dentro de la app, distrib
 4. **Funciones por aplicación.** Paneles de respaldo, transferencias, notificaciones y almacenamiento; subida, descarga y visor en Photos; captura, escaneo a PDF, subida y descarga en Documents; recordatorios y flujos rápidos en Home; ajustes responsive.
 5. **CI, publicación y documentación.** Flujo `.github/workflows/android.yml`, `scripts/android-release-manifest.mjs`, [guía técnica](../mobile.md), [guía de usuario](../user-guide/android.md), [despliegue](../deployment.md#aplicación-android) y este seguimiento.
 
+## Segunda etapa: una app por despliegue
+
+Implementada y pendiente de revisión independiente y de la aprobación del usuario. [ADR 037](../adr/037-android-por-despliegue.md) · [Guía técnica](../mobile.md) · [Guía de usuario](../user-guide/android.md#para-administradores)
+
+### Alcance entregado
+
+- **Identidad por despliegue.** Tabla `android_identity` con `instanceId`, `applicationId`, nombre, origen y CA pública; adopción de `dev.julidiossa.photos` si ya estaba publicado; `applicationId` bloqueado tras la primera publicación; exportación e importación sin secretos.
+- **Equipo de compilación.** `npm run android:builder` (`pair`, `run`, `once`, `status`, `unpair`), emparejamiento con código de un solo uso, token propio guardado como hash, trabajos por modelo _pull_ con latidos, cancelación y registros redactados; solo compila revisiones con `ci.yml` correcto.
+- **Firma por identidad.** `npm run android:signing` (`init`, `status`, `backup`, `restore`, `adopt`) con copia de recuperación cifrada; nunca se regenera una clave.
+- **Un botón.** **Generar y publicar APK** en **Configuración → Aplicación → Aplicación Android** (con el modo administrador activo), con 8 etapas, progreso, **Cancelar**, **Reintentar** y **Consultar registros**; la revisión desplegada llega como `APP_REVISION`/`APP_BRANCH` desde Private Server.
+- **Verificación en el servidor.** Lector ZIP/AXML y verificador de firmas v2/v3 en Node; una única función de verificación y publicación atómica para el botón, la publicación manual y la CLI.
+- **Almacenamiento.** Volumen `android-releases` temporal (contrato 2 de Private Server) con la versión actual y la anterior, límite de 300 MiB y limpieza automática.
+- **Vídeo.** Enlaces firmados de 10 minutos con reproducción por rangos en la web y en Android, sin cargar el vídeo en memoria.
+- **Recordatorios.** `GET /api/v1/home/reminders` con identificadores estables y sincronización nativa cada 6 horas y bajo demanda.
+- **Recibos.** Subida con vínculo a la factura o el movimiento (`link_kind`, `link_id`), reintento y descarte de vínculos pendientes.
+- **CI.** El flujo `Android` solo compila y prueba la depuración; la publicación firmada requiere `ANDROID_CI_RELEASE`.
+
+### Evidencias de la segunda etapa
+
+| Comprobación                                                | Resultado                                                                |
+| ----------------------------------------------------------- | ------------------------------------------------------------------------ |
+| Pruebas rápidas (`npm run test:quick`): API, web y paquetes | 70 archivos, 395 pruebas correctas                                       |
+| Pruebas de los scripts de compilación, firma y asistente    | 42 pruebas correctas                                                     |
+| Pruebas JVM de Android y análisis de las 48 clases Java     | 18 pruebas correctas                                                     |
+| Formato, lint, tipos, `build` y `android:web`               | Correctos                                                                |
+| Integración y migraciones con PostgreSQL                    | Pendiente de la CI (sin PostgreSQL ni Docker en el equipo de desarrollo) |
+| Compilación real con Docker y publicación                   | Pendiente                                                                |
+| Pruebas en dispositivo                                      | Pendiente                                                                |
+
 ## Criterios de aceptación
 
 - El flujo `Android` compila el APK de depuración en cada pull request, ejecuta las pruebas JVM y el lint, y el APK contiene los cuatro frontends.
-- El trabajo de publicación genera un APK firmado v2/v3 con el `applicationId`, `versionName` y `versionCode` esperados, no depurable, con manifiesto y SHA-256, y no deja el almacén de firma en el runner.
+- **Generar y publicar APK** genera en el equipo emparejado un APK firmado v2/v3 con el `applicationId` de la identidad, el `versionName` y el `versionCode` asignado, no depurable, y el servidor lo verifica antes de publicarlo. La CI no usa ningún almacén de firma salvo con `ANDROID_CI_RELEASE`.
+- Dos despliegues tienen apps distintas que conviven en el mismo teléfono, y un fallo en cualquier etapa deja servida la versión publicada.
 - La app se instala desde **Descargar aplicación Android**, se conecta al servidor por Wi-Fi de casa y por WireGuard con la CA privada, inicia sesión y conserva la sesión tras cerrarla.
 - El respaldo automático sube fotos y vídeos nuevos de las carpetas elegidas con la app cerrada y tras reiniciar, respeta Wi-Fi y carga, no repite elementos y nunca borra archivos del teléfono.
 - Un vídeo grande interrumpido continúa desde el último desplazamiento confirmado.
@@ -45,16 +75,23 @@ Documentados en [Android](../mobile.md#límites-conocidos) y, los que afectan al
 
 - Tras instalar esta versión cada persona inicia sesión una vez más: al fijar el servidor se borra el refresh token heredado de las versiones de prueba.
 - Si se rechaza el permiso de ubicación de fotos (`ACCESS_MEDIA_LOCATION`), las fotos leídas del teléfono llegan sin ubicación GPS.
-- Los vídeos protegidos se cargan completos en memoria antes de reproducirse.
-- Los recibos de Home llegan a la bandeja de Documents y se vinculan a mano.
-- Sin inicio de sesión por QR ni notificaciones push.
+- Un APK generado para un despliegue no permite cambiar de servidor.
+- Los recordatorios se revisan cada 6 horas como mínimo; Android puede retrasarlos.
+- El QR solo sirve para descargar el APK; sin inicio de sesión por QR ni notificaciones push.
+- La identidad Android y los vínculos de recibos pendientes no están en la copia portable por biblioteca, solo en la copia coordinada de PostgreSQL.
 - La API no emite todavía `426`; la compatibilidad se aplica con `minSupportedVersionCode`.
 
 ## Evidencias pendientes
 
-Ninguna de estas comprobaciones se ha hecho todavía; requieren la primera compilación de CI y un teléfono real:
+Ninguna de estas comprobaciones se ha hecho todavía; requieren Docker, el equipo de compilación y un teléfono real:
 
-- Primera ejecución correcta de los trabajos **APK de depuración** y **APK firmado**.
+- Primera ejecución correcta del trabajo **APK de depuración** en CI y primera publicación real con **Generar y publicar APK** en un equipo emparejado.
+- Dos despliegues con apps distintas instaladas a la vez en el mismo teléfono; actualización de una app adoptada desde `dev.julidiossa.photos`.
+- Rechazo en el servidor de un APK de depuración, de otra identidad y con otra firma; cancelación y reintento de una generación; equipo apagado mientras el trabajo espera.
+- Recuperación en otro equipo con **Importar identidad** y `android:signing restore`, publicando una actualización que los teléfonos aceptan.
+- Reproducción de un vídeo largo con saltos y renovación del enlace en Android y en la web.
+- Sincronización de recordatorios: pago desde el ordenador que retira el aviso, sin duplicados, y **Sincronizar ahora**.
+- Recibo adjuntado sin conexión que se vincula al volver la red, y vínculo pendiente de aprobación.
 - Matriz de dispositivos: al menos Android 7 (API 24), 10, 13, 14 con acceso parcial a fotos, y 15 o superior; un fabricante con optimización de batería agresiva.
 - Instalación, actualización de `N` a `N+1`, rechazo de un APK con otra firma y migración desde `dev.photos.starter`.
 - Conexión con la CA privada en Wi-Fi, WireGuard y red móvil sin VPN (error esperado), y mensajes de diagnóstico `dns`, `tls` y `unreachable`.

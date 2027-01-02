@@ -13,6 +13,7 @@ import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.regex.Pattern;
 import org.json.JSONObject;
 
 /** JS facade of the persistent upload queue; uploads keep running in WorkManager when the WebView is gone. */
@@ -20,6 +21,8 @@ import org.json.JSONObject;
 public class PhotosTransferPlugin extends Plugin {
     private static final List<String> TARGETS = Arrays.asList("media", "document");
     private static final List<String> SOURCES = Arrays.asList("manual", "backup", "share", "capture");
+    private static final List<String> LINKS = Arrays.asList("bill", "movement");
+    private static final Pattern UUID_PATTERN = Pattern.compile("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$");
     private static final int MAX_ITEMS = 500;
     private static volatile WeakReference<PhotosTransferPlugin> active = new WeakReference<>(null);
 
@@ -134,13 +137,20 @@ public class PhotosTransferPlugin extends Plugin {
         item.size = json.optLong("size", 0);
         item.target = json.optString("target", "");
         item.source = json.optString("source", "manual");
+        JSONObject link = json.optJSONObject("link");
+        if (link != null) {
+            item.linkKind = link.optString("kind", "");
+            item.linkId = link.optString("id", "").toLowerCase();
+        }
         Uri uri = Uri.parse(item.uri);
         boolean valid = "content".equals(uri.getScheme()) &&
             !item.name.isEmpty() && item.name.length() <= 255 &&
             !item.mime.isEmpty() && item.mime.length() <= 160 &&
             item.size > 0 &&
             TARGETS.contains(item.target) &&
-            SOURCES.contains(item.source);
+            SOURCES.contains(item.source) &&
+            (link == null || ("document".equals(item.target) && LINKS.contains(item.linkKind) &&
+                UUID_PATTERN.matcher(item.linkId).matches()));
         return valid ? item : null;
     }
 }

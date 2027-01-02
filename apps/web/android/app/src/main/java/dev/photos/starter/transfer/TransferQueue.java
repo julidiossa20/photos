@@ -60,6 +60,9 @@ public final class TransferQueue {
         public String source;
         public String mediaId;
         public long lastModified;
+        /** Home bill or movement a receipt belongs to; both null for plain uploads. */
+        public String linkKind;
+        public String linkId;
     }
 
     private final Context context;
@@ -97,6 +100,10 @@ public final class TransferQueue {
                 values.put("source", item.source);
                 values.put("status", status);
                 values.put("media_id", item.mediaId);
+                if (item.linkKind != null) {
+                    values.put("link_kind", item.linkKind);
+                    values.put("link_id", item.linkId);
+                }
                 if (item.lastModified > 0) values.put("last_modified", item.lastModified);
                 values.put("created_at", now);
                 values.put("updated_at", now);
@@ -133,6 +140,11 @@ public final class TransferQueue {
                     .put("status", status)
                     .put("updatedAt", transfer.updatedAt);
                 if (transfer.error != null) item.put("error", transfer.error);
+                if (transfer.linkKind != null) {
+                    JSObject link = new JSObject().put("kind", transfer.linkKind).put("id", transfer.linkId);
+                    if (transfer.linkStatus != null) link.put("status", transfer.linkStatus);
+                    item.put("link", link);
+                }
                 items.put(item);
                 count++;
                 if (FAILED.equals(transfer.status)) failed++;
@@ -348,6 +360,14 @@ public final class TransferQueue {
     synchronized String statusOf(String id) {
         Transfer transfer = find(id);
         return transfer == null ? CANCELLED : transfer.status;
+    }
+
+    /** Whether Home linked the receipt ("linked") or kept it pending ("pending"). */
+    synchronized void saveLinkStatus(String id, String status) {
+        if (status == null) return;
+        ContentValues values = new ContentValues();
+        values.put("link_status", status);
+        update(id, values);
     }
 
     synchronized void saveSession(String id, String sessionId) {

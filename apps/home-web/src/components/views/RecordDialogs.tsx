@@ -89,7 +89,9 @@ export function RecordDialogs({
                 : dialog.kind === 'history'
                   ? 'Historial'
                   : dialog.kind === 'receipt'
-                    ? 'Recibo de la factura'
+                    ? dialog.group === 'movements'
+                      ? 'Recibo del movimiento'
+                      : 'Recibo de la factura'
                     : dialog.kind === 'reverse'
                       ? 'Corregir pago'
                       : dialog.kind === 'pay'
@@ -147,7 +149,7 @@ export function RecordDialogs({
                   receiptErrors.clear();
                   void api
                     .home(
-                      `/bills/${dialog.item.id}/document`,
+                      `/${dialog.group ?? 'bills'}/${dialog.item.id}/document`,
                       json('PUT', {
                         document_id: choice === 'clear' ? null : choice,
                       }),
@@ -155,10 +157,14 @@ export function RecordDialogs({
                     .then(
                       () => {
                         changed();
+                        const unchanged =
+                          dialog.group === 'movements'
+                            ? 'El importe no cambia.'
+                            : 'El pago no cambia.';
                         setNotice(
                           choice === 'clear'
-                            ? 'Recibo desvinculado. El pago no cambia.'
-                            : 'Recibo adjuntado. El pago no cambia.',
+                            ? `Recibo desvinculado. ${unchanged}`
+                            : `Recibo adjuntado. ${unchanged}`,
                         );
                       },
                       (failure) =>
@@ -170,8 +176,10 @@ export function RecordDialogs({
                 }}
               >
                 <p>
-                  Vincula el recibo guardado en Documents. El importe, las
-                  fechas y el pago de la factura no cambian.
+                  Vincula el recibo guardado en Documents.{' '}
+                  {dialog.group === 'movements'
+                    ? 'El importe y la fecha del movimiento no cambian.'
+                    : 'El importe, las fechas y el pago de la factura no cambian.'}
                 </p>
                 <LinkField
                   spec={{
@@ -183,7 +191,16 @@ export function RecordDialogs({
                   }}
                   current={dialog.item.document_id}
                 />
-                <ReceiptCapture />
+                <ReceiptCapture
+                  target={{
+                    kind: dialog.group === 'movements' ? 'movement' : 'bill',
+                    id: dialog.item.id,
+                  }}
+                  onLinked={() => {
+                    changed();
+                    setNotice('Recibo guardado en Documents y vinculado.');
+                  }}
+                />
                 {error && <Feedback error>{error}</Feedback>}
                 <div className="home-form-save">
                   <Button

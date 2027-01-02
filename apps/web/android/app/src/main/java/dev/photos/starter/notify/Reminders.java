@@ -13,80 +13,87 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collection;
+import java.util.Collections;
 import java.util.List;
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
 /**
- * Locally scheduled reminders (bills, documents, calendar). The web app sends the full set; it is persisted in
- * no-backup storage and re-armed after a reboot or an app update. Alarms are inexact, so no exact-alarm permission.
+ * Locally scheduled reminders (bills, documents, calendar). The web app and the background sync both send the full
+ * set; it is diffed against the copy in no-backup storage, removed keys are cancelled and every kept alarm is re-armed
+ * (same PendingIntent per key, so nothing is duplicated). Alarms are inexact, so no exact-alarm permission.
  */
 public final class Reminders {
     static final String ACTION = "dev.photos.starter.action.REMINDER";
     private static final String FILE = "reminders.json";
-    private static final int MAX_REMINDERS = 200;
-    private static final long HORIZON = 400L * 24 * 60 * 60 * 1000;
-    private static final List<String> CATEGORIES = Arrays.asList(Notifier.CATEGORIES);
+    static final List<String> CATEGORIES = Arrays.asList(Notifier.BILLS, Notifier.DOCUMENTS, Notifier.CALENDAR);
 
     private Reminders() {}
 
-    /** Replaces the scheduled set; invalid or past entries are skipped. Returns how many were scheduled. */
-    public static synchronized int sync(Context context, JSONArray input) throws IOException {
-        JSONArray current = load(context);
-        for (int index = 0; index < current.length(); index++) {
-            JSONObject reminder = current.optJSONObject(index);
-            if (reminder != null) cancel(context, reminder.optString("key"));
+    /** Web-triggered replacement of the set; invalid or past entries are skipped. Returns how many are scheduled. */
+    public static int sync(Context context, JSONArray input) throws IOException {
+        List<ReminderPlan.Item> items = new ArrayList<>();
+        for (int index = 0; input != null && index < input.length(); index++) {
+            JSONObject reminder = input.optJSONObject(index);
+            if (reminder == null) continue;
+            ReminderPlan.Item item = ReminderPlan.sanitize(
+                reminder.optString("key", ""),
+                reminder.optString("category", ""),
+                reminder.optString("title", ""),
+                reminder.optString("body", ""),
+                Instants.parse(reminder.opt("at")),
+                CATEGORIES
+            );
+            if (item != null) items.add(item);
         }
-        JSONArray next = new JSONArray();
-        long now = System.currentTimeMillis();
-        for (int index = 0; input != null && index < input.length() && next.length() < MAX_REMINDERS; index++) {
-            JSONObject reminder = sanitize(input.optJSONObject(index), now);
-            if (reminder != null) next.put(reminder);
-        }
-        save(context, next);
-        for (int index = 0; index < next.length(); index++) schedule(context, next.optJSONObject(index));
-        return next.length();
+        return apply(context, items, null);
+    }
+
+    /**
+     * Diffs and stores the set. When {@code authoritative} is given (the server feed), shown notifications whose key
+     * is no longer listed (paid bill, moved date) are dismissed too.
+     */
+    static synchronized int apply(Context context, List<ReminderPlan.Item> items, Collection<String> authoritative)
+        throws IOException {
+        ReminderPlan.Result result = ReminderPlan.diff(load(context), items, System.currentTimeMillis());
+        for (String key : result.removed) cancel(context, key);
+        save(context, result.next);
+        for (ReminderPlan.Item item : result.next) schedule(context, item);
+        if (authoritative != null) Notifier.cancelRemindersExcept(context, authoritative);
+        return result.next.size();
     }
 
     /** Re-arms stored alarms after boot or update; past ones are dropped. */
     public static synchronized void rescheduleAll(Context context) {
-        JSONArray current = load(context);
-        JSONArray kept = new JSONArray();
-        long now = System.currentTimeMillis();
-        for (int index = 0; index < current.length(); index++) {
-            JSONObject reminder = current.optJSONObject(index);
-            if (reminder == null) continue;
-            if (reminder.optLong("at") < now - 60_000L) continue;
-            kept.put(reminder);
-            schedule(context, reminder);
-        }
+        List<ReminderPlan.Item> current = load(context);
         try {
-            save(context, kept);
+            apply(context, current, null);
         } catch (IOException ignored) {
             // The alarms are armed; the stale entries are retried next time.
         }
     }
 
+    /** Cancels every alarm, forgets the set and dismisses shown reminders (logout or server change). */
+    public static synchronized void clearAll(Context context) {
+        for (ReminderPlan.Item item : load(context)) cancel(context, item.key);
+        new File(context.getNoBackupFilesDir(), FILE).delete();
+        Notifier.cancelRemindersExcept(context, Collections.<String>emptySet());
+    }
+
+    static synchronized int count(Context context) {
+        return load(context).size();
+    }
+
     /** Shows the reminder for the given key and forgets it. */
     static synchronized void fire(Context context, String key) {
-        JSONArray current = load(context);
-        JSONArray kept = new JSONArray();
-        for (int index = 0; index < current.length(); index++) {
-            JSONObject reminder = current.optJSONObject(index);
-            if (reminder == null) continue;
-            if (key.equals(reminder.optString("key"))) {
-                Notifier.post(
-                    context,
-                    reminder.optString("category"),
-                    notificationId(key),
-                    reminder.optString("title"),
-                    reminder.optString("body")
-                );
-            } else {
-                kept.put(reminder);
-            }
+        List<ReminderPlan.Item> kept = new ArrayList<>();
+        for (ReminderPlan.Item item : load(context)) {
+            if (key.equals(item.key)) Notifier.postReminder(context, item.category, key, item.title, item.body);
+            else kept.add(item);
         }
         try {
             save(context, kept);
@@ -100,33 +107,11 @@ public final class Reminders {
         return data == null ? null : data.getSchemeSpecificPart();
     }
 
-    private static JSONObject sanitize(JSONObject input, long now) {
-        if (input == null) return null;
-        String key = input.optString("key", "").trim();
-        String category = input.optString("category", "");
-        String title = input.optString("title", "").trim();
-        String body = input.optString("body", "").trim();
-        long at = Instants.parse(input.opt("at"));
-        if (key.isEmpty() || key.length() > 128 || !CATEGORIES.contains(category)) return null;
-        if (title.isEmpty() || title.length() > 200 || body.length() > 1000) return null;
-        if (at < now || at > now + HORIZON) return null;
-        try {
-            return new JSONObject()
-                .put("key", key)
-                .put("category", category)
-                .put("title", title)
-                .put("body", body)
-                .put("at", at);
-        } catch (JSONException error) {
-            return null;
-        }
-    }
-
-    private static void schedule(Context context, JSONObject reminder) {
+    private static void schedule(Context context, ReminderPlan.Item item) {
         AlarmManager alarms = (AlarmManager) context.getSystemService(Context.ALARM_SERVICE);
-        if (alarms == null || reminder == null) return;
-        PendingIntent intent = pendingIntent(context, reminder.optString("key"), PendingIntent.FLAG_UPDATE_CURRENT);
-        if (intent != null) alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, reminder.optLong("at"), intent);
+        if (alarms == null) return;
+        PendingIntent intent = pendingIntent(context, item.key, PendingIntent.FLAG_UPDATE_CURRENT);
+        if (intent != null) alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, item.at, intent);
     }
 
     private static void cancel(Context context, String key) {
@@ -144,13 +129,10 @@ public final class Reminders {
         return PendingIntent.getBroadcast(context, 0, intent, flags | PendingIntent.FLAG_IMMUTABLE);
     }
 
-    private static int notificationId(String key) {
-        return 100_000 + (key.hashCode() & 0x3fffffff) % 1_000_000;
-    }
-
-    private static JSONArray load(Context context) {
+    private static List<ReminderPlan.Item> load(Context context) {
+        List<ReminderPlan.Item> items = new ArrayList<>();
         File file = new File(context.getNoBackupFilesDir(), FILE);
-        if (!file.isFile()) return new JSONArray();
+        if (!file.isFile()) return items;
         try (InputStream input = new FileInputStream(file)) {
             byte[] bytes = new byte[(int) Math.min(file.length(), 1024 * 1024)];
             int read = 0;
@@ -159,13 +141,42 @@ public final class Reminders {
                 if (count < 0) break;
                 read += count;
             }
-            return new JSONArray(new String(bytes, 0, read, StandardCharsets.UTF_8));
+            JSONArray stored = new JSONArray(new String(bytes, 0, read, StandardCharsets.UTF_8));
+            for (int index = 0; index < stored.length(); index++) {
+                JSONObject reminder = stored.optJSONObject(index);
+                if (reminder == null) continue;
+                ReminderPlan.Item item = ReminderPlan.sanitize(
+                    reminder.optString("key", ""),
+                    reminder.optString("category", ""),
+                    reminder.optString("title", ""),
+                    reminder.optString("body", ""),
+                    reminder.optLong("at", -1),
+                    CATEGORIES
+                );
+                if (item != null) items.add(item);
+            }
         } catch (IOException | JSONException error) {
-            return new JSONArray();
+            items.clear();
         }
+        return items;
     }
 
-    private static void save(Context context, JSONArray reminders) throws IOException {
+    private static void save(Context context, List<ReminderPlan.Item> items) throws IOException {
+        JSONArray reminders = new JSONArray();
+        try {
+            for (ReminderPlan.Item item : items) {
+                reminders.put(
+                    new JSONObject()
+                        .put("key", item.key)
+                        .put("category", item.category)
+                        .put("title", item.title)
+                        .put("body", item.body)
+                        .put("at", item.at)
+                );
+            }
+        } catch (JSONException error) {
+            throw new IOException("No se pudieron preparar los recordatorios", error);
+        }
         File file = new File(context.getNoBackupFilesDir(), FILE);
         File temp = new File(context.getNoBackupFilesDir(), FILE + ".tmp");
         try (OutputStream output = new FileOutputStream(temp)) {

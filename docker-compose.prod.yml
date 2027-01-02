@@ -15,11 +15,14 @@ name: photos-prod
 #   PROD_DATABASE_URL, run `migrate`, apply the grants file and, only on the
 #   first install, initialise the media volume. All steps are idempotent.
 # Volumes: `db` and `media` are persistent; `document-jobs` is regenerable.
-# Contract version 1 (no `version` key). Every input declares its semantics, so
-# no orchestrator needs to infer them from names. Version 2 keys (`version`,
-# `temporary: [document-jobs]`, `postgres.migrations`) will be added once every
-# installation runs an engine that accepts them; older engines reject them.
+# `android-releases` keeps the published APKs (current and previous) on the
+# internal disk: it is declared `temporary` (contract version 2), survives
+# updates and is removed with the definitive deletion of the project. After a
+# loss, publish the APK again. Every input declares its semantics, so no
+# orchestrator needs to infer them from names.
 x-private-server:
+  version: 2
+  temporary: [android-releases]
   profiles: [processing]
   web: { service: web, target: 8080 }
   origins: WEB_ORIGINS
@@ -165,7 +168,6 @@ x-api: &api
     MEDIA_MAX_BYTES:
     DOCUMENT_MAX_BYTES:
     MEDIA_QUOTA_BYTES: ${MEDIA_QUOTA_BYTES:-107374182400}
-    ANDROID_RELEASES_DIR: ${ANDROID_RELEASES_DIR:-}
     ANDROID_PUBLIC_DOWNLOAD: ${ANDROID_PUBLIC_DOWNLOAD:-}
 
   depends_on:
@@ -215,8 +217,16 @@ services:
       PHOTOS_ADMIN_PASSWORD: ${PHOTOS_ADMIN_PASSWORD:-}
       TAKEOUT_INBOX: ${TAKEOUT_INBOX:-}
       TAKEOUT_INBOX_OWNER: ${TAKEOUT_INBOX_OWNER:-${PHOTOS_ADMIN_EMAIL:-}}
+      # Dedicated volume on the internal disk, see `android-releases` above.
+      ANDROID_RELEASES_DIR: /var/lib/photos/android-releases
+      ANDROID_APP_ID: ${ANDROID_APP_ID:-}
+      ANDROID_SIGNER_SHA256: ${ANDROID_SIGNER_SHA256:-}
+      # Injected by Private Server on every deployment; empty on older engines.
+      APP_REVISION: ${PRIVATE_SERVER_SOURCE_COMMIT:-}
+      APP_BRANCH: ${PRIVATE_SERVER_SOURCE_REFERENCE:-}
     volumes:
       - media:/var/lib/photos/media
+      - android-releases:/var/lib/photos/android-releases
       - ./.photos-secrets:/run/photos-secrets:ro
     networks: [edge, data]
     restart: unless-stopped
@@ -310,6 +320,7 @@ volumes:
   db:
   media:
   document-jobs:
+  android-releases:
 
 networks:
   data:

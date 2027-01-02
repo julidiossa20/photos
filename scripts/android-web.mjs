@@ -4,6 +4,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { loadAndroidEnv } from './android-env.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const output = join(root, 'apps', 'web', 'dist-android');
@@ -14,8 +15,10 @@ const modules = [
   { workspace: '@photos/home-web', base: '/home/', dir: 'home' },
 ];
 
-const localEnv = join(root, '.env.android.local');
-if (existsSync(localEnv)) process.loadEnvFile(localEnv);
+// Exposes VITE_ANDROID_API_ORIGIN (from ANDROID_API_ORIGIN or .android/config.json) to the Vite builds.
+const { ANDROID_API_ORIGIN: origin, ANDROID_APP_ID: appId } = loadAndroidEnv();
+if (origin) process.env.VITE_ANDROID_API_ORIGIN = origin;
+process.env.ANDROID_APP_ID = appId;
 
 function npm(...args) {
   const windows = process.platform === 'win32';

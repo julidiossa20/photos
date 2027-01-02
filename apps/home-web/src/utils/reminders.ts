@@ -124,5 +124,30 @@ export function buildReminders({
       at: at(document.expiresOn),
     });
   }
-  return reminders.sort((a, b) => a.at - b.at).slice(0, reminderLimit);
+  return dedupeReminders(reminders);
+}
+
+/**
+ * One reminder per key (the earliest wins), nearest first, within the limit.
+ * The device diffs by key, so a repeated key would otherwise replace itself.
+ */
+export function dedupeReminders(reminders: readonly Reminder[]): Reminder[] {
+  const unique = new Map<string, Reminder>();
+  for (const reminder of reminders) {
+    const previous = unique.get(reminder.key);
+    if (!previous || reminder.at < previous.at)
+      unique.set(reminder.key, reminder);
+  }
+  return [...unique.values()]
+    .sort((a, b) => a.at - b.at || a.key.localeCompare(b.key))
+    .slice(0, reminderLimit);
+}
+
+/**
+ * The phone reads the server feed itself. The web-built set is only a fallback
+ * for servers without the feed or app versions without background sync;
+ * network failures keep the reminders already scheduled.
+ */
+export function shouldUseWebReminders(code: string | undefined) {
+  return code === undefined || code === 'not_found' || code === 'unavailable';
 }

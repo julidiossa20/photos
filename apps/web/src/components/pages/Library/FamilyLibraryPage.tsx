@@ -136,6 +136,7 @@ export default function FamilyLibraryPage() {
                             id,
                             kind,
                           )}
+                          source={{ collection: 'my-contributions', id }}
                         />
                       )}
                       <strong>{title}</strong>
@@ -180,6 +181,7 @@ export default function FamilyLibraryPage() {
                             'thumbnail',
                           )}
                           preview={api.familyPreview('my-removals', id, kind)}
+                          source={{ collection: 'my-removals', id }}
                         />
                       )}
                       <strong>{title}</strong>

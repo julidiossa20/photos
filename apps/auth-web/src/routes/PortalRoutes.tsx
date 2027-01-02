@@ -281,6 +281,7 @@ export function PortalRoutes() {
               theme={theme}
               setTheme={setTheme}
               represented={!!family?.represented}
+              admin={!!family?.admin}
               logout={() => void sessionChange(() => api.logout())}
             />
           ) : showingHelp ? (

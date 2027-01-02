@@ -1,232 +1,466 @@
-import type { ApiError } from '@photos/api-client';
-import {
-  type AndroidReleaseFields,
-  type AndroidReleaseManifest,
-  androidReleaseFieldsSchema,
+import type {
+  AndroidReleaseList,
+  AndroidReleaseManifest,
 } from '@photos/shared';
 import { Button } from '@photos/ui/Button';
 import { Card } from '@photos/ui/Card';
 import { ConfirmDialog } from '@photos/ui/ConfirmDialog';
+import { Dialog } from '@photos/ui/Dialog';
 import { Feedback } from '@photos/ui/Feedback';
-import { FilePicker } from '@photos/ui/FilePicker';
-import { FormField } from '@photos/ui/FormField';
-import { InputField } from '@photos/ui/InputField';
-import { ProgressBar } from '@photos/ui/ProgressBar';
-import { type FormEvent, useCallback, useEffect, useState } from 'react';
-import { AndroidDownload, type AndroidDownloadClient } from './AndroidDownload';
+import { Icon, type IconName } from '@photos/ui/Icon';
+import { StatusBadge } from '@photos/ui/StatusBadge';
+import { type ReactNode, useCallback, useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
+import {
+  type AndroidBuilderClient,
+  AndroidBuilderSetup,
+} from './AndroidBuilderSetup';
+import { AndroidBuildProgress, jobChip } from './AndroidBuildProgress';
+import {
+  AndroidIdentityAdmin,
+  type AndroidIdentityClient,
+} from './AndroidIdentityAdmin';
+import {
+  AndroidManualPublish,
+  type AndroidManualPublishClient,
+} from './AndroidManualPublish';
+import { AndroidQrCode, shareableUrl } from './AndroidQrCode';
+import {
+  type AndroidBuilderStatus,
+  type AndroidBuildJob,
+  activeJob,
+} from './androidBuilder';
 
-export interface AndroidReleaseClient extends AndroidDownloadClient {
-  publishAndroidRelease(
-    file: Blob,
-    fields: AndroidReleaseFields,
-    signal?: AbortSignal,
-    onProgress?: (loaded: number, total: number) => void,
-  ): Promise<AndroidReleaseManifest>;
+export interface AndroidReleaseClient
+  extends AndroidManualPublishClient,
+    AndroidBuilderClient,
+    AndroidIdentityClient {
+  listAndroidReleases(signal?: AbortSignal): Promise<AndroidReleaseList>;
+  androidReleaseDownloadUrl(): string;
   retirePreviousAndroidReleases(): Promise<unknown>;
 }
 
-type FieldName =
-  | 'apk'
-  | 'versionName'
-  | 'versionCode'
-  | 'minSupportedVersionCode'
-  | 'minAndroidSdk'
-  | 'releaseNotes';
+const dateFormat = new Intl.DateTimeFormat('es', {
+  dateStyle: 'medium',
+  timeStyle: 'short',
+});
+const formatDate = (value?: string | null) =>
+  value ? dateFormat.format(new Date(value)) : '';
+const formatSize = (bytes: number) =>
+  `${(bytes / 1024 ** 2).toLocaleString('es', { maximumFractionDigits: 1 })} MB`;
+const shortFingerprint = (value: string) =>
+  `${value.slice(0, 8)}…${value.slice(-8)}`.toUpperCase();
+/** A finished job stays visible for a while so its result can be read. */
+const resultWindow = 30 * 60_000;
 
-const messages: Record<Exclude<FieldName, 'apk'>, string> = {
-  versionName: 'Usa letras, números, puntos o guiones (máximo 40).',
-  versionCode: 'Escribe un número entero positivo.',
-  minSupportedVersionCode:
-    'Escribe un número entero positivo, no mayor que el código de versión.',
-  minAndroidSdk: 'Escribe un nivel de API entre 21 y 100.',
-  releaseNotes: 'Cada novedad admite 500 caracteres y hasta 50 líneas.',
-};
-
-/** Reads the form into release fields and per-field errors. */
-export function releaseForm(form: FormData) {
-  const errors: Partial<Record<FieldName, string>> = {};
-  const apk = form.get('apk');
-  if (!(apk instanceof File) || apk.size === 0)
-    errors.apk = 'Elige el archivo APK firmado.';
-  else if (!apk.name.toLowerCase().endsWith('.apk'))
-    errors.apk = 'El archivo debe tener la extensión .apk.';
-  const text = (name: string) => String(form.get(name) ?? '').trim();
-  const parsed = androidReleaseFieldsSchema.safeParse({
-    versionName: text('versionName'),
-    versionCode: text('versionCode'),
-    minSupportedVersionCode: text('minSupportedVersionCode'),
-    minAndroidSdk: text('minAndroidSdk'),
-    releaseNotes: text('releaseNotes')
-      .split('\n')
-      .map((line) => line.trim())
-      .filter(Boolean),
-  });
-  if (!parsed.success)
-    for (const issue of parsed.error.issues) {
-      const field = issue.path[0] as Exclude<FieldName, 'apk'>;
-      if (field in messages) errors[field] ??= messages[field];
-    }
-  else if (parsed.data.minSupportedVersionCode > parsed.data.versionCode)
-    errors.minSupportedVersionCode = messages.minSupportedVersionCode;
-  return {
-    errors,
-    apk: apk instanceof File ? apk : undefined,
-    fields: parsed.success ? parsed.data : undefined,
-  };
+function hostOf(origin?: string | null) {
+  try {
+    return new URL(origin ?? window.location.origin).host;
+  } catch {
+    return window.location.host;
+  }
 }
 
-/** Administration card to publish a signed APK and retire older ones. */
+function RunnerBadge({ status }: { status?: AndroidBuilderStatus }) {
+  if (!status?.runner)
+    return <StatusBadge tone="neutral">Sin configurar</StatusBadge>;
+  return status.runner.connected ? (
+    <StatusBadge tone="success">Conectado</StatusBadge>
+  ) : (
+    <StatusBadge tone="warning">Desconectado</StatusBadge>
+  );
+}
+
+function Disclosure({
+  icon,
+  title,
+  children,
+}: {
+  icon: IconName;
+  title: string;
+  children: ReactNode;
+}) {
+  return (
+    <details className="auth-android-disclosure">
+      <summary>
+        <span className="auth-android-disclosure-icon">
+          <Icon name={icon} />
+        </span>
+        <span className="auth-android-disclosure-title">{title}</span>
+        <span className="auth-android-chevron">
+          <Icon name="next" />
+        </span>
+      </summary>
+      <div className="auth-android-disclosure-body">{children}</div>
+    </details>
+  );
+}
+
+function ReleaseEntry({
+  title,
+  release,
+  action,
+}: {
+  title: string;
+  release: AndroidReleaseManifest;
+  action?: ReactNode;
+}) {
+  return (
+    <article className="auth-android-entry">
+      <h4>
+        {title}: {release.versionName}{' '}
+        <small>(código {release.versionCode})</small>
+      </h4>
+      <dl className="auth-settings-facts">
+        <dt>Fecha</dt>
+        <dd>{formatDate(release.publishedAt)}</dd>
+        <dt>Tamaño</dt>
+        <dd>{formatSize(release.sizeBytes)}</dd>
+        <dt>Firma</dt>
+        <dd>
+          {release.signerSha256 ? (
+            <code title={release.signerSha256}>
+              {shortFingerprint(release.signerSha256)}
+            </code>
+          ) : (
+            'Sin datos'
+          )}
+        </dd>
+        <dt>Verificación</dt>
+        <dd>
+          {release.validation
+            ? `Verificada el ${formatDate(release.validation.verifiedAt)}`
+            : 'Publicada sin verificación del servidor'}
+        </dd>
+      </dl>
+      {release.releaseNotes.length > 0 && (
+        <ul className="auth-android-notes">
+          {release.releaseNotes.map((note) => (
+            <li key={note}>{note}</li>
+          ))}
+        </ul>
+      )}
+      {action && <div className="auth-android-actions">{action}</div>}
+    </article>
+  );
+}
+
+/** Administration of this deployment's Android app. */
 export function AndroidReleaseAdmin({
   client,
 }: {
   client: AndroidReleaseClient;
 }) {
-  const [errors, setErrors] = useState<Partial<Record<FieldName, string>>>({});
+  const [releases, setReleases] = useState<AndroidReleaseList>();
+  const [builder, setBuilder] = useState<AndroidBuilderStatus>();
   const [problem, setProblem] = useState('');
   const [done, setDone] = useState('');
-  const [progress, setProgress] = useState<{ loaded: number; total: number }>();
-  const [busy, setBusy] = useState(false);
+  const [starting, setStarting] = useState(false);
   const [retiring, setRetiring] = useState(false);
+  const [showQr, setShowQr] = useState(false);
   const [generation, setGeneration] = useState(0);
+  const [published, setPublished] = useState(0);
   const refresh = useCallback(() => setGeneration((value) => value + 1), []);
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: generation forces a reload.
+  useEffect(() => {
+    const controller = new AbortController();
+    client.listAndroidReleases(controller.signal).then(setReleases, () => {
+      if (!controller.signal.aborted) setReleases({});
+    });
+    client.getAndroidBuilder(controller.signal).then(setBuilder, () => {
+      if (!controller.signal.aborted)
+        setProblem('No se pudo consultar el equipo de compilación.');
+    });
+    return () => controller.abort();
+  }, [client, generation]);
+
+  const job = builder?.job ?? undefined;
+  const running = activeJob(job);
+  useEffect(() => {
+    if (!running) return;
+    const timer = window.setTimeout(refresh, 2500);
+    return () => window.clearTimeout(timer);
+  }, [running, refresh]);
+
   useEffect(() => {
     if (!done) return;
     const timer = window.setTimeout(() => setDone(''), 8000);
     return () => window.clearTimeout(timer);
   }, [done]);
 
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  async function start() {
     setProblem('');
-    setDone('');
-    const form = event.currentTarget;
-    const result = releaseForm(new FormData(form));
-    setErrors(result.errors);
-    if (!result.apk || !result.fields || Object.keys(result.errors).length) {
-      form
-        .querySelector<HTMLElement>('[aria-invalid="true"], input[type=file]')
-        ?.focus();
-      return;
-    }
-    setBusy(true);
+    setStarting(true);
     try {
-      const manifest = await client.publishAndroidRelease(
-        result.apk,
-        result.fields,
-        undefined,
-        (loaded, total) => setProgress({ loaded, total }),
-      );
-      setDone(`Versión ${manifest.versionName} publicada.`);
-      form.reset();
+      await client.startAndroidBuild();
       refresh();
     } catch (failure) {
       setProblem(
-        (failure as ApiError | Error).message ||
-          'No se pudo publicar la versión.',
+        failure instanceof Error && failure.message
+          ? failure.message
+          : 'No se pudo iniciar la generación.',
       );
     } finally {
-      setBusy(false);
-      setProgress(undefined);
+      setStarting(false);
     }
   }
 
+  async function cancel(target: AndroidBuildJob) {
+    setProblem('');
+    try {
+      await client.cancelAndroidBuild(target.id);
+    } catch {
+      setProblem('No se pudo cancelar la generación.');
+    }
+    refresh();
+  }
+
+  const current = releases?.current;
+  const previous = releases?.previous;
+  const downloadUrl = current ? client.androidReleaseDownloadUrl() : undefined;
+  const qrUrl =
+    downloadUrl && shareableUrl(downloadUrl, builder?.identity.origin);
+  const last = builder?.history[0];
+  const recent =
+    last?.finishedAt && Date.now() - Date.parse(last.finishedAt) < resultWindow
+      ? last
+      : undefined;
+  const shown = job ?? recent;
+  const identity = builder?.identity;
+  const deployed = builder?.deployed;
+  const blocked = !builder
+    ? 'Consultando el equipo de compilación…'
+    : !builder.runner
+      ? 'Configura primero el equipo de compilación en «Configuración avanzada».'
+      : undefined;
+  const notes = [
+    builder?.runner && !builder.runner.connected
+      ? 'El equipo de compilación está desconectado: el trabajo esperará a que se encienda.'
+      : '',
+    deployed && !deployed.revision
+      ? 'No se conoce la revisión desplegada: se usará el último cambio aprobado de la rama.'
+      : '',
+  ].filter(Boolean);
+
   return (
-    <Card
-      title="Aplicación Android"
-      description="Publica el APK firmado que descargarán la web y la app. Solo administración."
-    >
-      <AndroidDownload key={generation} client={client} />
-      <form className="auth-android-release" noValidate onSubmit={submit}>
-        <FilePicker
-          label="APK firmado"
-          name="apk"
-          accept=".apk,application/vnd.android.package-archive"
-          hint={errors.apk ?? 'Archivo .apk de la versión release.'}
-          aria-invalid={errors.apk ? true : undefined}
-          required
-        />
-        {errors.apk && <Feedback error>{errors.apk}</Feedback>}
-        <InputField
-          label="Nombre de versión"
-          name="versionName"
-          required
-          maxLength={40}
-          placeholder="1.4.0"
-          error={errors.versionName}
-        />
-        <InputField
-          label="Código de versión"
-          name="versionCode"
-          type="number"
-          inputMode="numeric"
-          required
-          min={1}
-          step={1}
-          hint="Entero positivo; debe ser mayor que el publicado."
-          error={errors.versionCode}
-        />
-        <InputField
-          label="Código mínimo admitido"
-          name="minSupportedVersionCode"
-          type="number"
-          inputMode="numeric"
-          required
-          min={1}
-          step={1}
-          hint="Las apps instaladas por debajo de este código deberán actualizarse."
-          error={errors.minSupportedVersionCode}
-        />
-        <InputField
-          label="Android mínimo (nivel de API)"
-          name="minAndroidSdk"
-          type="number"
-          inputMode="numeric"
-          required
-          min={21}
-          max={100}
-          step={1}
-          defaultValue={24}
-          error={errors.minAndroidSdk}
-        />
-        <FormField
-          label="Novedades"
-          hint="Opcional. Una novedad por línea."
-          error={errors.releaseNotes}
-        >
-          {(control) => <textarea {...control} name="releaseNotes" rows={4} />}
-        </FormField>
-        {busy && progress && progress.total > 0 && (
-          <ProgressBar
-            value={progress.loaded}
-            max={progress.total}
-            label="Subida del APK"
-          />
-        )}
-        {problem && <Feedback error>{problem}</Feedback>}
-        {done && <Feedback>{done}</Feedback>}
-        <div className="auth-android-actions">
-          <Button type="submit" disabled={busy}>
-            {busy ? 'Publicando…' : 'Publicar versión'}
-          </Button>
-          <Button
-            type="button"
-            variant="secondary"
-            disabled={busy}
-            onClick={() => setRetiring(true)}
-          >
-            Retirar versiones anteriores
-          </Button>
+    <Card className="auth-android-card">
+      <header className="auth-android-header">
+        <Icon name="phone" />
+        <div>
+          <h2>Aplicación Android</h2>
+          {identity?.displayName && <p>{identity.displayName}</p>}
         </div>
-      </form>
+      </header>
+
+      <section className="auth-android-summary" aria-label="Estado actual">
+        <div className="auth-android-version">
+          <div>
+            <span>Versión publicada</span>
+            <strong>{current?.versionName ?? '—'}</strong>
+          </div>
+          {current ? (
+            <StatusBadge tone="success">Disponible</StatusBadge>
+          ) : (
+            <StatusBadge tone="neutral">Sin publicar</StatusBadge>
+          )}
+        </div>
+        <dl>
+          <div>
+            <dt>Dominio</dt>
+            <dd>{hostOf(identity?.origin)}</dd>
+          </div>
+          <div>
+            <dt>Rama</dt>
+            <dd>{deployed?.branch ?? 'Desconocida'}</dd>
+          </div>
+          <div>
+            <dt>Firma</dt>
+            <dd className={current?.validation ? 'auth-android-ok' : undefined}>
+              {!current
+                ? '—'
+                : current.validation
+                  ? 'Verificada'
+                  : 'Sin verificar'}
+            </dd>
+          </div>
+          <div>
+            <dt>Equipo de compilación</dt>
+            <dd>
+              <RunnerBadge status={builder} />
+            </dd>
+          </div>
+        </dl>
+      </section>
+
+      {shown ? (
+        <AndroidBuildProgress
+          job={shown}
+          cancel={() => cancel(shown)}
+          retry={start}
+          readLog={() => client.getAndroidBuildLog(shown.id)}
+        />
+      ) : null}
+
+      {!running && (
+        <section
+          className="auth-android-build"
+          aria-label="Publicar nueva versión"
+        >
+          <h3>Publicar nueva versión</h3>
+          <p>
+            Genera, firma y publica Android utilizando la revisión
+            correspondiente a este despliegue.
+          </p>
+          <div className="auth-android-primary">
+            <Button
+              disabled={Boolean(blocked) || starting}
+              onClick={() => void start()}
+            >
+              <Icon name="archive" />
+              {starting ? 'Iniciando…' : 'Generar y publicar APK'}
+            </Button>
+          </div>
+          {blocked && <p className="auth-android-hint">{blocked}</p>}
+          {notes.map((note) => (
+            <p key={note} className="auth-android-hint">
+              {note}
+            </p>
+          ))}
+        </section>
+      )}
+      {problem && <Feedback error>{problem}</Feedback>}
+      {done && <Feedback>{done}</Feedback>}
+
+      {downloadUrl && current && (
+        <div className="auth-android-downloads">
+          <a
+            className="auth-android-button"
+            href={downloadUrl}
+            download={`photos-${current.versionName}.apk`}
+          >
+            <Icon name="download" /> Descargar APK
+          </a>
+          {qrUrl && (
+            <Button variant="secondary" onClick={() => setShowQr(true)}>
+              <Icon name="phone" /> Instalar desde QR
+            </Button>
+          )}
+        </div>
+      )}
+
+      <div className="auth-android-list">
+        <Disclosure icon="clock" title="Historial de versiones">
+          {current ? (
+            <ReleaseEntry title="Actual" release={current} />
+          ) : (
+            <p>Todavía no hay ninguna versión publicada.</p>
+          )}
+          {previous && (
+            <ReleaseEntry
+              title="Anterior"
+              release={previous}
+              action={
+                <Button variant="subtle" onClick={() => setRetiring(true)}>
+                  Borrar versión anterior
+                </Button>
+              }
+            />
+          )}
+          {builder && builder.history.length > 0 && (
+            <>
+              <h4>Últimas generaciones</h4>
+              <ul className="auth-android-history">
+                {builder.history.map((entry) => (
+                  <li key={entry.id}>
+                    <span>{formatDate(entry.createdAt)}</span>
+                    <StatusBadge tone={jobChip(entry).tone}>
+                      {jobChip(entry).label}
+                    </StatusBadge>
+                    {entry.versionName && <span>{entry.versionName}</span>}
+                    {entry.notice && <small>{entry.notice}</small>}
+                    {entry.status === 'failed' && entry.error && (
+                      <small>{entry.error}</small>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+        </Disclosure>
+        <Disclosure icon="settings" title="Configuración avanzada">
+          <details className="auth-android-fields">
+            <summary>Equipo de compilación</summary>
+            <AndroidBuilderSetup
+              client={client}
+              status={builder}
+              onChange={refresh}
+            />
+          </details>
+          {identity && (
+            <details className="auth-android-fields">
+              <summary>Identidad de la aplicación</summary>
+              <AndroidIdentityAdmin
+                client={client}
+                identity={identity}
+                onChange={refresh}
+              />
+            </details>
+          )}
+          <details className="auth-android-fields">
+            <summary>Publicación manual de emergencia</summary>
+            <AndroidManualPublish
+              key={published}
+              client={client}
+              onPublished={(manifest) => {
+                setDone(`Versión ${manifest.versionName} publicada.`);
+                setPublished((value) => value + 1);
+                refresh();
+              }}
+            />
+          </details>
+        </Disclosure>
+        <Disclosure icon="help" title="Ayuda">
+          <ol className="auth-android-steps">
+            <li>
+              Configura una vez el equipo de compilación desde «Configuración
+              avanzada».
+            </li>
+            <li>
+              Pulsa «Generar y publicar APK». Si el ordenador está apagado, el
+              trabajo espera a que lo enciendas.
+            </li>
+            <li>
+              Si alguna etapa falla, la versión publicada no cambia; consulta
+              los registros y pulsa «Reintentar».
+            </li>
+            <li>
+              Los teléfonos con esta aplicación detectan la nueva versión y
+              ofrecen actualizarla.
+            </li>
+          </ol>
+          <Link to="/help/android">Ver la guía de Photos en Android</Link>
+        </Disclosure>
+      </div>
+
+      {showQr && qrUrl && (
+        <Dialog title="Instalar desde QR" onClose={() => setShowQr(false)}>
+          <AndroidQrCode
+            url={qrUrl}
+            label="Escanéalo con la cámara del teléfono para descargar el APK."
+          />
+        </Dialog>
+      )}
       {retiring && (
         <ConfirmDialog
-          title="¿Retirar versiones anteriores?"
-          message="Se borrarán del servidor los APK anteriores a la versión publicada. La versión actual sigue disponible."
-          confirmLabel="Retirar"
+          title="¿Borrar la versión anterior?"
+          message="Se borrará del servidor el APK de la versión anterior. La versión actual sigue disponible, pero ya no podrás volver a la anterior."
+          confirmLabel="Borrar"
           danger
           onConfirm={async () => {
             await client.retirePreviousAndroidReleases();
-            setDone('Versiones anteriores retiradas.');
+            setDone('Versión anterior borrada.');
+            refresh();
           }}
           onClose={() => setRetiring(false)}
         />

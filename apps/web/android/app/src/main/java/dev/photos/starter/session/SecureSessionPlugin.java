@@ -7,13 +7,12 @@ import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
-import dev.photos.starter.backup.BackupSettings;
 import dev.photos.starter.core.Background;
 import dev.photos.starter.core.CodedException;
 import dev.photos.starter.core.Instants;
 import dev.photos.starter.core.NetErrors;
 import dev.photos.starter.core.Origins;
-import dev.photos.starter.transfer.TransferQueue;
+import dev.photos.starter.notify.ReminderSync;
 import org.json.JSONObject;
 
 @CapacitorPlugin(name = "SecureSession")
@@ -41,6 +40,8 @@ public class SecureSessionPlugin extends Plugin {
         }
         try {
             store().writeToken(token);
+            // A new sign-in: reminders of the previous session go, the background sync starts for this one.
+            ReminderSync.onLogin(getContext());
             call.resolve();
         } catch (Exception error) {
             call.reject("No se pudo proteger la sesión", "SECURE_STORAGE_WRITE");
@@ -49,6 +50,7 @@ public class SecureSessionPlugin extends Plugin {
 
     @PluginMethod
     public void remove(PluginCall call) {
+        ReminderSync.reset(getContext());
         if (store().removeToken()) call.resolve();
         else call.reject("No se pudo borrar la sesión", "SECURE_STORAGE_DELETE");
     }
@@ -62,21 +64,30 @@ public class SecureSessionPlugin extends Plugin {
             call.reject("El servidor debe ser una dirección https sin ruta", NetErrors.INVALID);
             return;
         }
+        String fixed = ServerChange.fixedOrigin();
+        if (fixed != null && !fixed.equals(origin)) {
+            call.reject("Esta aplicación solo se conecta a " + fixed, NetErrors.INVALID);
+            return;
+        }
         Background.run(() -> {
-            String previous = store().getServer();
-            if (store().setServer(origin)) {
-                // Pending uploads and backup state belong to the previous server.
-                TransferQueue.get(getContext()).clearAll();
-                BackupSettings.resetForServerChange(getContext(), previous);
-            }
+            // Pending uploads and backup state belong to the previous server.
+            ServerChange.apply(getContext(), origin);
             call.resolve();
         });
     }
 
     @PluginMethod
     public void getServer(PluginCall call) {
+        String fixed = ServerChange.fixedOrigin();
+        if (fixed != null) {
+            Background.run(() -> {
+                ServerChange.adoptFixed(getContext());
+                call.resolve(new JSObject().put("origin", fixed).put("fixed", true));
+            });
+            return;
+        }
         String origin = store().getServer();
-        call.resolve(new JSObject().put("origin", origin == null ? JSONObject.NULL : origin));
+        call.resolve(new JSObject().put("origin", origin == null ? JSONObject.NULL : origin).put("fixed", false));
     }
 
     @PluginMethod

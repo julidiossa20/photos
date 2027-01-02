@@ -15,28 +15,29 @@ Tras actualizar una instalación, entra en Authentication como administrador par
 - Un archivo de entorno fuera del repositorio creado a partir de [`.env.prod.example`](../.env.prod.example).
 - Espacio persistente para los volúmenes:
 
-| Volumen         | Contenido                            | Tipo                                    |
-| --------------- | ------------------------------------ | --------------------------------------- |
-| `db`            | PostgreSQL 18                        | Persistente. Inclúyelo en los respaldos |
-| `media`         | Originales, derivados y documentos   | Persistente. Inclúyelo en los respaldos |
-| `document-jobs` | Trabajos temporales del renderizador | Regenerable                             |
+| Volumen            | Contenido                                  | Tipo                                                     |
+| ------------------ | ------------------------------------------ | -------------------------------------------------------- |
+| `db`               | PostgreSQL 18                              | Persistente. Inclúyelo en los respaldos                  |
+| `media`            | Originales, derivados y documentos         | Persistente. Inclúyelo en los respaldos                  |
+| `document-jobs`    | Trabajos temporales del renderizador       | Regenerable                                              |
+| `android-releases` | APK publicados (versión actual y anterior) | Regenerable. En el disco interno, fuera de los respaldos |
 
 Los nombres de los volúmenes, los servicios y el proyecto `photos-prod` forman parte de la identidad de los datos. No los cambies en una instalación existente.
 
 ### Variables
 
-| Variable                                                     | Uso                                                                                                               |
-| ------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------- |
-| `WEB_ORIGINS`                                                | Obligatoria. Origen HTTPS exacto de tu dominio, por ejemplo `https://photos.example.org`.                         |
-| `POSTGRES_PASSWORD`, `PROD_MIGRATION_DATABASE_URL`           | Obligatorias y sensibles. Propietario de la base (`photos_owner`) y su URL para migraciones. Usan la misma clave. |
-| `PROD_DATABASE_URL`                                          | Obligatoria y sensible. Rol `photos_app` sin permisos de migración, con otra clave.                               |
-| `JWT_SECRET`                                                 | Obligatoria y sensible. Secreto aleatorio de al menos 43 caracteres `A-Z a-z 0-9 _ -`.                            |
-| `MEDIA_VOLUME_ID`                                            | UUID generado una sola vez. Activa el volumen `media` y se conserva con los datos.                                |
-| `PHOTOS_ADMIN_EMAIL`, `PHOTOS_ADMIN_PASSWORD`                | Opcionales. Crean la primera cuenta de administración.                                                            |
-| `WEB_PORT`                                                   | Opcional. Puerto de loopback para el proxy TLS.                                                                   |
-| `PHOTOS_EDGE_SUBNET`, `PHOTOS_TLS_PROXY_IP`, `PHOTOS_WEB_IP` | Opcionales. Red Docker interna entre el proxy, `web` y `api`. Cámbialas juntas solo si chocan con otra red.       |
-| `TAKEOUT_INBOX`, `TAKEOUT_INBOX_OWNER`                       | Opcionales. Importación desde una carpeta del servidor. Sin ellas, la función queda desactivada.                  |
-| `ANDROID_RELEASES_DIR`, `ANDROID_PUBLIC_DOWNLOAD`            | Opcionales. Publicación de la app Android. Consulta [Aplicación Android](#aplicación-android).                    |
+| Variable                                                                                | Uso                                                                                                               |
+| --------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `WEB_ORIGINS`                                                                           | Obligatoria. Origen HTTPS exacto de tu dominio, por ejemplo `https://photos.example.org`.                         |
+| `POSTGRES_PASSWORD`, `PROD_MIGRATION_DATABASE_URL`                                      | Obligatorias y sensibles. Propietario de la base (`photos_owner`) y su URL para migraciones. Usan la misma clave. |
+| `PROD_DATABASE_URL`                                                                     | Obligatoria y sensible. Rol `photos_app` sin permisos de migración, con otra clave.                               |
+| `JWT_SECRET`                                                                            | Obligatoria y sensible. Secreto aleatorio de al menos 43 caracteres `A-Z a-z 0-9 _ -`.                            |
+| `MEDIA_VOLUME_ID`                                                                       | UUID generado una sola vez. Activa el volumen `media` y se conserva con los datos.                                |
+| `PHOTOS_ADMIN_EMAIL`, `PHOTOS_ADMIN_PASSWORD`                                           | Opcionales. Crean la primera cuenta de administración.                                                            |
+| `WEB_PORT`                                                                              | Opcional. Puerto de loopback para el proxy TLS.                                                                   |
+| `PHOTOS_EDGE_SUBNET`, `PHOTOS_TLS_PROXY_IP`, `PHOTOS_WEB_IP`                            | Opcionales. Red Docker interna entre el proxy, `web` y `api`. Cámbialas juntas solo si chocan con otra red.       |
+| `TAKEOUT_INBOX`, `TAKEOUT_INBOX_OWNER`                                                  | Opcionales. Importación desde una carpeta del servidor. Sin ellas, la función queda desactivada.                  |
+| `ANDROID_ORIGINS`, `ANDROID_PUBLIC_DOWNLOAD`, `ANDROID_APP_ID`, `ANDROID_SIGNER_SHA256` | Opcionales. App Android. Consulta [Aplicación Android](#aplicación-android).                                      |
 
 Genera los secretos y el UUID con `openssl rand -hex 32` y `cat /proc/sys/kernel/random/uuid`, o con Node: `node -p "require('node:crypto').randomBytes(32).toString('hex')"` y `node -p "require('node:crypto').randomUUID()"`. Las claves hexadecimales evitan tener que escapar caracteres en las URL de PostgreSQL. Conserva `POSTGRES_DB` y `POSTGRES_USER` con sus valores predeterminados: las concesiones publicadas usan el rol `photos_app`.
 
@@ -134,23 +135,33 @@ Instala Docker en el equipo nuevo, copia el archivo de entorno sin cambiar ning�
 
 ## Aplicación Android
 
-Photos distribuye la app Android desde el propio servidor. El APK firmado se genera en GitHub Actions y se publica en el servidor; las apps instaladas consultan `GET /api/v1/android/release` y descargan `GET /api/v1/android/release/apk`. El proceso completo está en la [guía de Android](mobile.md#publicación).
+Cada despliegue de Photos tiene su propia app Android, con una identidad permanente guardada en PostgreSQL, y la distribuye desde el propio servidor: las apps instaladas consultan `GET /api/v1/android/release` y descargan `GET /api/v1/android/release/apk`. La administración genera y publica cada versión con el botón **Generar y publicar APK**, que atiende un equipo de compilación emparejado. El servidor no compila ni firma: recibe el APK y lo verifica antes de publicarlo. El proceso completo está en la [guía de Android](mobile.md#generar-y-publicar-apk).
 
-| Variable                  | Uso                                                                                                                                                                                                                                |
-| ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ANDROID_RELEASES_DIR`    | Opcional. Ruta absoluta dedicada dentro del contenedor donde se guardan los APK publicados y su manifiesto. Por omisión, `android-releases` dentro de `MEDIA_ROOT`, es decir, en el volumen `media` que ya incluyen los respaldos. |
-| `ANDROID_PUBLIC_DOWNLOAD` | Opcional, `false` por omisión. Con `true`, el manifiesto y el APK se descargan sin sesión. Actívalo solo si el servidor únicamente es accesible desde la red de casa o la VPN.                                                     |
+> **Sin secretos de firma en el despliegue.** Las claves de firma viven solo en el equipo de compilación y en su copia de recuperación. No las pongas en el archivo de entorno, en el servidor ni en Private Server.
 
-Para publicar desde el servidor, descomprime el artefacto de CI en el anfitrión y usa los valores de su `android-release.json`:
+| Variable                  | Uso                                                                                                                                                                                                                                         |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ANDROID_ORIGINS`         | Opcional. Orígenes `https://` de la WebView, separados por comas. Vacía equivale a `https://localhost`; `none` desactiva el acceso desde la app. No puede repetir un origen de `WEB_ORIGINS`.                                               |
+| `ANDROID_PUBLIC_DOWNLOAD` | Opcional, `false` por omisión. Con `true`, el manifiesto y el APK se descargan sin sesión. Actívalo solo si el servidor únicamente es accesible desde la red de casa o la VPN.                                                              |
+| `ANDROID_APP_ID`          | Opcional, de compatibilidad. Identificador que adopta la identidad al crearse si no hay ya una versión publicada (en ese caso se adopta el de esa versión). Sin valor, se genera uno propio. No sirve para cambiar una identidad existente. |
+| `ANDROID_SIGNER_SHA256`   | Opcional. Huellas SHA-256 de firmante aceptadas. Vacía, la primera publicación fija el firmante.                                                                                                                                            |
+
+`docker-compose.prod.yml` fija además `ANDROID_RELEASES_DIR=/var/lib/photos/android-releases` sobre el volumen `android-releases`, y pasa a la API `APP_REVISION` y `APP_BRANCH` a partir de `PRIVATE_SERVER_SOURCE_COMMIT` y `PRIVATE_SERVER_SOURCE_REFERENCE`, para que el APK se compile con la misma revisión que la web desplegada. Fuera de Private Server puedes definir esas dos variables a mano; si quedan vacías, el equipo de compilación usa el último cambio aprobado de la rama.
+
+El volumen `android-releases` se declara en `x-private-server` como `temporary`, lo que requiere la versión 2 del contrato de Private Server: se conserva entre actualizaciones, no entra en los respaldos y se borra al eliminar el proyecto. Guarda como mucho la versión actual y la anterior. Tras perderlo, basta con volver a publicar. La identidad Android está en PostgreSQL y viaja con la copia de `db`.
+
+Para una publicación de emergencia desde el servidor, copia al anfitrión la carpeta que genera `npm run android:release` (el APK y su `.release.json`) y ejecuta:
 
 ```sh
 release="$HOME/photos-android-1.2.3"
 docker compose "${prod[@]}" run --rm --no-deps -v "$release:/release:ro" api \
   node apps/api/dist/modules/android/cli.js publish \
-  --apk /release/photos-android-1.2.3.apk --version-name 1.2.3 --version-code 1002003 \
-  --min-supported 1 --min-sdk 24 --notes-file /release/release-notes.txt \
-  --git-revision <gitRevision> --signer-sha256 <signerSha256> --sha256 <sha256>
+  --apk /release/photos-1.2.3-<versionCode>.apk \
+  --manifest /release/photos-1.2.3-<versionCode>.release.json \
+  --notes-file /release/release-notes.md
 ```
+
+El comando aplica las mismas comprobaciones que el botón y no cambia la versión publicada si alguna falla. `verify` comprueba sin publicar y `cleanup` borra los APK que ya no figuran en el índice.
 
 La subida del APK desde la administración y los fragmentos de las cargas reanudables pasan por el proxy TLS del anfitrión. Con el ejemplo anterior (`client_max_body_size 0`) no hay que cambiar nada. Si tu proxy limita el cuerpo de las peticiones, admite al menos el tamaño del APK en `/api/v1/android/releases` y el tamaño de fragmento que devuelve la API (`chunkSize`) en `/api/v1/uploads/sessions/`. El Nginx de `web` ya aplica sus propios límites por ruta.
 

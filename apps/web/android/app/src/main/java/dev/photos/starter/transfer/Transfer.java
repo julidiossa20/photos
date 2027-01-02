@@ -21,6 +21,9 @@ final class Transfer {
     final String mediaId;
     final long lastModified;
     final long updatedAt;
+    final String linkKind;
+    final String linkId;
+    final String linkStatus;
 
     Transfer(Cursor cursor) {
         id = text(cursor, "id");
@@ -40,6 +43,9 @@ final class Transfer {
         mediaId = text(cursor, "media_id");
         lastModified = number(cursor, "last_modified");
         updatedAt = number(cursor, "updated_at");
+        linkKind = text(cursor, "link_kind");
+        linkId = text(cursor, "link_id");
+        linkStatus = text(cursor, "link_status");
     }
 
     boolean isBackup() {

@@ -7,12 +7,12 @@ import {
   waitFor,
 } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { releaseForm } from './AndroidReleaseAdmin';
 import { ServerSetup } from './ServerSetup';
 
 const native = vi.hoisted(() => ({
   probeServerOrigin: vi.fn(),
   saveServerOrigin: vi.fn(),
+  serverIsFixed: vi.fn(() => false),
 }));
 vi.mock('@photos/native', async (original) => ({
   ...(await original<typeof import('@photos/native')>()),
@@ -31,6 +31,14 @@ function type(value: string) {
 }
 
 describe('Conexión con el servidor', () => {
+  it('muestra sin formulario el servidor fijado por la compilación', () => {
+    native.serverIsFixed.mockReturnValueOnce(true);
+    render(<ServerSetup current="https://fotos.example.com" />);
+    expect(screen.getByText(/configurada para este servidor/)).toBeTruthy();
+    expect(screen.queryByLabelText(/Dirección del servidor/)).toBeNull();
+    expect(screen.queryByRole('button')).toBeNull();
+  });
+
   it('marca el campo y no contacta con un origen inválido', async () => {
     render(<ServerSetup reload={vi.fn()} />);
     type('http://fotos.example.com');
@@ -85,37 +93,5 @@ describe('Conexión con el servidor', () => {
     );
     expect(leave).toHaveBeenCalledOnce();
     expect(reload).toHaveBeenCalledWith('/auth/');
-  });
-});
-
-describe('Publicación del APK', () => {
-  it('valida cada campo por separado', () => {
-    const form = new FormData();
-    form.set('versionName', '1.2.0');
-    form.set('versionCode', '5');
-    form.set('minSupportedVersionCode', '6');
-    form.set('minAndroidSdk', '24');
-    form.set('releaseNotes', 'Copia de seguridad\n\nMenos batería ');
-    const result = releaseForm(form);
-    expect(Object.keys(result.errors).sort()).toEqual([
-      'apk',
-      'minSupportedVersionCode',
-    ]);
-    expect(result.fields?.releaseNotes).toEqual([
-      'Copia de seguridad',
-      'Menos batería',
-    ]);
-  });
-
-  it('acepta un APK con campos válidos', () => {
-    const form = new FormData();
-    form.set('apk', new File(['apk'], 'photos.apk'));
-    form.set('versionName', '1.2.0');
-    form.set('versionCode', '5');
-    form.set('minSupportedVersionCode', '4');
-    form.set('minAndroidSdk', '24');
-    const result = releaseForm(form);
-    expect(result.errors).toEqual({});
-    expect(result.fields).toMatchObject({ versionCode: 5, minAndroidSdk: 24 });
   });
 });

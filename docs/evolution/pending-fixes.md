@@ -66,12 +66,14 @@ Registro único de correcciones y validaciones. Las evidencias y límites consta
 
 ## Android
 
-- Primera ejecución de `.github/workflows/android.yml`: el código Java, el lint de Android y la firma solo se han revisado sin compilar. Crear el entorno `android-release` con sus secretos y variables ([Compilación en CI](../mobile.md#compilación-en-ci)).
-- Evidencias en dispositivo real de la [ficha de fase](phase-12-android.md#evidencias-pendientes), incluida F11-002.
+- Primera ejecución de `.github/workflows/android.yml`: el código Java y el lint de Android solo se han revisado sin compilar; el trabajo de depuración debe compilar Gradle y pasar `testDebugUnitTest` en CI ([Compilación en CI](../mobile.md#compilación-en-ci)).
+- Primera generación real con **Generar y publicar APK** en un equipo emparejado con Docker: imagen `Dockerfile.android`, firma por identidad, subida y verificación en el servidor. El recorrido completo todavía no se ha ejecutado de extremo a extremo.
+- Evidencias en dispositivo real de la [ficha de fase](phase-12-android.md#evidencias-pendientes), incluida F11-002: instalación y actualización de la app por despliegue, dos apps en el mismo teléfono, vídeo por enlace firmado, recordatorios sincronizados y recibos vinculados.
 - Comprobar en un dispositivo con Android 10+ que las fotos respaldadas y subidas conservan la ubicación GPS con el permiso de ubicación de fotos concedido (`ACCESS_MEDIA_LOCATION` y `MediaStore.setRequireOriginal`, ver [Permisos](../mobile.md#permisos)).
-- Reproducir vídeos protegidos sin cargarlos completos en memoria en la app Android (hoy `useBlobUrl` descarga el archivo entero).
+- Recibos pendientes de aprobación: cuando un administrador aprueba el documento, el vínculo no se completa solo; hay que tocar **Reintentar vínculo**. Evaluar vincularlo automáticamente tras la aprobación.
+- La identidad Android (`android_identity`) y los vínculos de recibos (`link_kind`, `link_id`) no están en la copia portable por biblioteca, solo en la copia coordinada de PostgreSQL. Evaluar incluirlos o documentar la exportación de la identidad como paso obligatorio.
 - Emitir `426 Upgrade Required` desde la API para clientes incompatibles; la app ya lo interpreta, pero hoy solo actúa `minSupportedVersionCode`.
-- Capturas de la [guía de usuario de Android](../user-guide/android.md) con datos sintéticos.
+- Capturas de la [guía de usuario de Android](../user-guide/android.md) con datos sintéticos, incluida la sección para administradores.
 
 ## Correcciones funcionales e importación local
 
