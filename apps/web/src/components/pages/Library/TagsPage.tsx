@@ -192,6 +192,7 @@ function TagDialog({
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [nameError, setNameError] = useState('');
   const title =
     action.type === 'create' ? 'Crear etiqueta' : 'Renombrar etiqueta';
   const formErrors = useFormErrors();
@@ -201,11 +202,12 @@ function TagDialog({
     const data = new FormData(form);
     setBusy(true);
     setError('');
+    setNameError('');
     formErrors.clear();
     try {
       const name = mediaTagInputSchema.safeParse({ name: data.get('name') });
       if (!name.success) {
-        setError('Escribe un nombre válido de hasta 80 caracteres.');
+        setNameError('Escribe un nombre de entre 1 y 80 caracteres.');
         return;
       }
       await api.saveTag(
@@ -228,6 +230,7 @@ function TagDialog({
           required
           maxLength={80}
           defaultValue={action.type === 'rename' ? action.tag.name : ''}
+          error={nameError}
         />
         {error && <Feedback error>{error}</Feedback>}
         <div className={styles.actions}>

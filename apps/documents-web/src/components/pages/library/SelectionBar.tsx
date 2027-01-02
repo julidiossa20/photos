@@ -3,6 +3,7 @@ import { Button } from '@photos/ui/Button';
 import { Dialog } from '@photos/ui/Dialog';
 import { Feedback } from '@photos/ui/Feedback';
 import { FieldHelp } from '@photos/ui/FieldHelp';
+import { FieldError } from '@photos/ui/FormField';
 import { type FormEvent, useState } from 'react';
 import { api, json } from '../../../api';
 import { selectionLimit } from './DocumentGroups';
@@ -192,13 +193,16 @@ export function SelectionBar({
                     maxLength={2500}
                     placeholder="impuestos, 2024"
                     aria-invalid={tagError ? true : undefined}
+                    aria-describedby={tagError ? 'batch-tags-error' : undefined}
                   />
                 </label>
+                {tagError && (
+                  <FieldError id="batch-tags-error">{tagError}</FieldError>
+                )}
                 <FieldHelp
                   label="etiquetas"
                   text="Separa las etiquetas con comas. Se añaden a las que ya tiene cada documento; ninguna se borra."
                 />
-                {tagError && <Feedback error>{tagError}</Feedback>}
               </>
             ) : batch === 'organized' ? (
               <p>
@@ -214,7 +218,12 @@ export function SelectionBar({
               <p>La selección contiene {count} documentos.</p>
             )}
             {error && <Feedback error>{error}</Feedback>}
-            <Button disabled={busy}>Confirmar</Button>
+            <Button
+              disabled={busy}
+              variant={batch === 'trash' ? 'danger' : undefined}
+            >
+              {titles[batch]}
+            </Button>
           </form>
         </Dialog>
       )}

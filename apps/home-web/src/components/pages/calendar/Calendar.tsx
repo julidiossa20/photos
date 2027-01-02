@@ -8,12 +8,13 @@ import { type Group, recordName } from '../../../RecordForm';
 import { billStatus, billStatusLabels } from '../../../utils/billStatus';
 
 import {
+  mealName,
+  monthLength,
+  offset,
+  shiftMonth,
   slot,
   smallDate,
-  offset,
   weekStart,
-  shiftMonth,
-  monthLength,
 } from '../../../utils/homePresentation';
 import { ShortList } from '../../views/ShortList';
 export function Calendar({
@@ -228,7 +229,8 @@ export function Calendar({
               <ShortList
                 empty="Sin comidas"
                 items={meals.map(
-                  (item) => `${slot(item.slot)} · ${item.title}`,
+                  (item) =>
+                    `${slot(item.slot, item.slot_label)} · ${mealName(item, data.recipes)}`,
                 )}
               />
               {mode === 'calendar' && (

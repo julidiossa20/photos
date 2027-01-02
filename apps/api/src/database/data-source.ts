@@ -6,6 +6,7 @@ import { DocumentAnnexUnlink1760000058000 } from './document-annex-unlink.js';
 import { DocumentAnnexes1760000057000 } from './document-annexes.js';
 import { DocumentExpiry1760000054000 } from './document-expiry.js';
 import { DocumentOrganization1760000055000 } from './document-organization.js';
+import { HomeMealMoments1760000062000 } from './home-meal-moments.js';
 import { MediaProcessingRecovery1760000056000 } from './media-processing-recovery.js';
 import { ReceiptLinks1760000060000 } from './receipt-links.js';
 import { RelationsAndBills1760000051000 } from './relations-and-bills.js';
@@ -43,6 +44,7 @@ export function makeDataSource(
       UploadSessions1760000059000,
       ReceiptLinks1760000060000,
       AndroidBuilder1760000061000,
+      HomeMealMoments1760000062000,
     ],
   });
 }

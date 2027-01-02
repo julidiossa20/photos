@@ -197,7 +197,7 @@ const householdRows = [
   ],
   [
     'home_meal',
-    `SELECT id, title, to_char(day, 'YYYY-MM-DD') AS day, slot, recipe_id, servings, notes, favorite, deleted_at
+    `SELECT id, title, to_char(day, 'YYYY-MM-DD') AS day, slot, slot_label, recipe_id, servings, notes, favorite, deleted_at
       FROM home.meals WHERE owner_id = $1 ORDER BY day, id`,
   ],
   [

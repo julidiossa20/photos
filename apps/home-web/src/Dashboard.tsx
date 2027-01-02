@@ -17,12 +17,13 @@ import {
 import { RecipeImage } from './components/views/RecipePhoto';
 import styles from './Dashboard.module.css';
 import { Amount, FinancialProgress, PrivacyToggle } from './FinancialPrivacy';
-import { type Group, mealSlots } from './RecordForm';
+import type { Group } from './RecordForm';
 import {
   billStatus,
   billStatusLabels,
   billStatusTones,
 } from './utils/billStatus';
+import { mealName, slot, slotRank } from './utils/homePresentation';
 import { shoppingItemBody } from './utils/shoppingMerge';
 
 const dateLabel = new Intl.DateTimeFormat('es', {
@@ -34,9 +35,7 @@ const byDate = (key: 'day' | 'due') => (left: Item, right: Item) =>
 const date = (value: unknown) => String(value).slice(0, 10);
 const shortDate = (value: unknown) =>
   dateLabel.format(new Date(`${date(value)}T12:00:00Z`));
-const slotOrder = Object.keys(mealSlots);
-const slotName = (meal: Item) =>
-  mealSlots[meal.slot as keyof typeof mealSlots] ?? 'Comida';
+const slotName = (meal: Item) => slot(meal.slot, meal.slot_label);
 const quantity = (item: Item) =>
   [
     item.quantity === null || item.quantity === undefined
@@ -105,10 +104,7 @@ export function Dashboard({
     .sort(byDate('day'));
   const mealsToday = meals
     .filter((meal) => date(meal.day) === moment)
-    .sort(
-      (a, b) =>
-        slotOrder.indexOf(String(a.slot)) - slotOrder.indexOf(String(b.slot)),
-    );
+    .sort((a, b) => slotRank(a.slot) - slotRank(b.slot));
   const featuredMeal =
     mealsToday.find((meal) => meal.slot === 'lunch') ?? mealsToday[0];
   const featuredRecipe = data.recipes.find(
@@ -220,7 +216,7 @@ export function Dashboard({
                   </span>
                 )}
                 <div>
-                  <strong>{String(featuredMeal.title)}</strong>
+                  <strong>{mealName(featuredMeal, data.recipes)}</strong>
                   <small>
                     {slotName(featuredMeal)}
                     {featuredMeal.servings
@@ -237,7 +233,7 @@ export function Dashboard({
                 {otherMeals.map((meal) => (
                   <li key={meal.id}>
                     <small>{slotName(meal)}</small>
-                    <strong>{String(meal.title)}</strong>
+                    <strong>{mealName(meal, data.recipes)}</strong>
                   </li>
                 ))}
               </ul>
@@ -248,7 +244,7 @@ export function Dashboard({
                 <ul className={styles.rows}>
                   {comingMeals.map((meal) => (
                     <li key={meal.id}>
-                      <strong>{String(meal.title)}</strong>
+                      <strong>{mealName(meal, data.recipes)}</strong>
                       <small>{shortDate(meal.day)}</small>
                     </li>
                   ))}

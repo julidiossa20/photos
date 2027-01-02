@@ -7,11 +7,14 @@ import { useFormErrors } from '@photos/ui/useFormErrors';
 import { api, type Item, json, message, type Snapshot } from '../../client';
 import { TransferForm } from '../../Finance';
 import { type Group, RecordForm } from '../../RecordForm';
+import { CopyMeals } from '../pages/meals/CopyMeals';
+import { MealShopping } from '../pages/meals/MealShopping';
 import { ActionForm } from './ActionForm';
 import type { DialogState } from './dialogState';
 import { ReceiptCapture } from './ReceiptCapture';
 import { History } from './RecordHistory';
 import { LinkField } from './ReferenceField';
+import { formTitles } from './recordFields';
 
 export function RecordDialogs({
   dialog,
@@ -79,13 +82,7 @@ export function RecordDialogs({
           <Dialog
             title={
               dialog.kind === 'edit'
-                ? dialog.group === 'transfers'
-                  ? 'Transferir entre cuentas'
-                  : dialog.item?.id
-                    ? 'Editar registro'
-                    : dialog.group === 'recipes'
-                      ? 'Nueva receta'
-                      : 'Nuevo registro'
+                ? formTitles[dialog.group][dialog.item?.id ? 1 : 0]
                 : dialog.kind === 'history'
                   ? 'Historial'
                   : dialog.kind === 'receipt'
@@ -97,8 +94,8 @@ export function RecordDialogs({
                       : dialog.kind === 'pay'
                         ? 'Registrar pago'
                         : dialog.kind === 'copy'
-                          ? 'Copiar planificación'
-                          : 'Generar compras'
+                          ? 'Copiar menú'
+                          : 'Lista de compras desde el menú'
             }
             onClose={() => setDialog(undefined)}
             confirmUnsaved={dialog.kind === 'edit' || dialog.kind === 'pay'}
@@ -256,26 +253,39 @@ export function RecordDialogs({
                   Confirmar corrección
                 </Button>
               </form>
+            ) : dialog.kind === 'copy' ? (
+              <CopyMeals
+                view={dialog.view}
+                anchor={dialog.anchor}
+                onCancel={() => setDialog(undefined)}
+                onDone={(text) => {
+                  changed();
+                  setNotice(text);
+                }}
+              />
+            ) : dialog.kind === 'generate' ? (
+              <MealShopping
+                lists={data.shopping_lists ?? []}
+                list={dialog.list}
+                view={dialog.view}
+                anchor={dialog.anchor}
+                onCancel={() => setDialog(undefined)}
+                onDone={(text) => {
+                  changed();
+                  setNotice(text);
+                }}
+              />
             ) : (
               <ActionForm
                 state={dialog}
                 submit={(values) =>
                   action(
-                    dialog.kind === 'pay'
-                      ? `/bills/${dialog.item.id}/pay`
-                      : dialog.kind === 'copy'
-                        ? '/meals/copy'
-                        : `/shopping_lists/${dialog.list.id}/from-meals`,
-                    json(
-                      'POST',
-                      dialog.kind === 'pay'
-                        ? {
-                            ...values,
-                            account_id: values.account_id || null,
-                            movement_id: values.movement_id || null,
-                          }
-                        : values,
-                    ),
+                    `/bills/${dialog.item.id}/pay`,
+                    json('POST', {
+                      ...values,
+                      account_id: values.account_id || null,
+                      movement_id: values.movement_id || null,
+                    }),
                   )
                 }
               />

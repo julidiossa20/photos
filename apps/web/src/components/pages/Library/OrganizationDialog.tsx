@@ -215,7 +215,7 @@ export function OrganizationDialog({
               )}
             </label>
             <label>
-              Descripción{' '}
+              Descripción (opcional){' '}
               <textarea
                 name="description"
                 rows={3}
@@ -251,7 +251,7 @@ export function OrganizationDialog({
             {error && <Feedback error>{error}</Feedback>}
             <div className={styles.actions}>
               <Button type="submit" disabled={busy}>
-                {operation.action === 'create' ? title : 'Guardar'}
+                {operation.action === 'create' ? title : 'Guardar cambios'}
               </Button>
               <Button
                 type="button"

@@ -141,7 +141,7 @@ it('exige una carpeta si la cuenta no puede usar la bandeja general', async () =
         .disabled,
     ).toBe(true),
   );
-  fireEvent.change(screen.getByLabelText('Carpeta de destino (opcional)'), {
+  fireEvent.change(screen.getByLabelText('Carpeta de destino'), {
     target: { value: 'f' },
   });
   expect(

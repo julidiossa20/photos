@@ -32,24 +32,46 @@ Puedes escribir cantidades como **0,5**, **1/2** o **1 1/2**. Deja la cantidad v
 ## Planificar comidas
 
 1. Abre **Recetas** y guarda una receta con sus raciones, ingredientes y pasos.
-2. En **Menús**, pulsa **Planificar** en el día deseado. Elige el momento, la receta y las raciones. En la vista **Día**, cada momento (desayuno, almuerzo, cena u otro) tiene su propio botón **Añadir**.
-3. Para repetir un menú, pulsa **Copiar menú por fechas** e indica el destino.
+2. En **Menús**, pulsa **Planificar comida** o el botón **+** de un día. La fecha ya viene puesta cuando empiezas desde un día.
+3. Elige el momento: **Desayuno**, **Media mañana**, **Almuerzo**, **Merienda / Algo**, **Cena**, **Tentempié nocturno** u **Otro**. Con **Otro** puedes escribir, si quieres, un nombre como _Picnic_.
+4. Elige una receta y revisa las raciones. La comida toma el nombre de la receta. Si no usas receta, escribe en **¿Qué vamos a comer?** algo como _Pizza casera_, o déjalo vacío.
 
-**Resultado.** Una receta de arroz para cuatro personas aparece como almuerzo en la fecha elegida. Si la planificas para hoy, también aparece en **Inicio**, con su foto cuando esté disponible. Puedes copiarla a la semana siguiente.
+**Resultado.** Una receta de arroz para cuatro personas aparece como almuerzo en la fecha elegida, ordenada con el resto de comidas del día. Si la planificas para hoy, también aparece en **Inicio**, con su foto cuando esté disponible.
 
-Por ejemplo, puedes copiar un plan de lunes a domingo para la semana siguiente. En el menú **⋯** de una comida, usa **Reutilizar otro día** para copiar solo esa comida. Cambia entre **Semana** y **Día**, y desplázate con las flechas, con **Hoy** o eligiendo cualquier fecha. La vista semanal muestra siempre los siete días completos, incluso cuando la semana cruza de un mes al siguiente. En el móvil, toca un día de la tira superior para ver sus comidas.
+Las comidas guardadas antes de este cambio conservan su nombre. Si una tenía un nombre distinto del de su receta, al editarla verás **Nombre en el menú**; déjalo vacío para usar el de la receta.
+
+### Cambiar de vista
+
+Elige **Día**, **Semana**, **Quincena** o **Mes**. Usa las flechas para ir al periodo anterior o al siguiente, pulsa **Hoy** para volver a la fecha actual o elige cualquier fecha en el selector. Home recuerda la última vista que usaste.
+
+- **Día** agrupa las comidas por momento, con un botón **Añadir** en cada uno.
+- **Semana** va de lunes a domingo. En el móvil, toca un día de la tira superior para ver sus comidas.
+- **Quincena** muestra del 1 al 15 o del 16 al último día del mes, con una fila compacta por día.
+- **Mes** muestra un calendario con el número de comidas de cada día. Toca un día para ver su detalle y planificar desde él.
+
+En cualquier vista, toca el nombre de un día para abrirlo en **Día**.
+
+### Copiar un menú
+
+1. Pulsa **Copiar menú**. En **Copiar desde**, el periodo que estás viendo aparece como origen; puedes cambiarlo o elegir **Intervalo personalizado** (hasta 31 días).
+2. En **Primer día del destino**, elige desde qué fecha quieres pegarlo. Home propone el periodo siguiente.
+3. Revisa el resumen. Si el destino ya tiene comidas, elige **Conservarlas y añadir las que falten** o **Sustituirlas por las del origen**. Para sustituir, marca también la confirmación.
+
+**Resultado.** Por ejemplo, puedes copiar la semana actual a la siguiente. Las comidas idénticas no se duplican y, salvo que confirmes la sustitución, nada se borra. Para repetir solo una comida, abre su menú **⋯** y elige **Repetir otro día**.
 
 ## Preparar la lista de compras
 
-1. En **Compras**, pulsa **Nueva lista** o selecciona una lista existente.
-2. Pulsa **Generar desde menús** y selecciona las fechas que has planificado.
-3. Revisa las cantidades y añade a mano lo que haga falta con el formulario rápido: producto, cantidad, unidad y sección.
+1. En **Menús**, pulsa **Lista de compras**. También puedes ir a **Compras**, abrir una lista y pulsar **Generar desde menús**.
+2. Elige el periodo en **Comidas planificadas**: día, semana, quincena, mes o **Intervalo personalizado**. Por defecto es el que estás viendo.
+3. Revisa los ingredientes calculados. Cambia una cantidad si lo necesitas o desmarca lo que ya tienes en casa.
+4. En **Añadir a**, elige una lista existente o **Una lista nueva** y pulsa **Añadir**.
 
-**Resultado.** Una receta con 200 g para dos personas aporta 400 g si se planifica para cuatro. Las unidades diferentes se mantienen en entradas distintas.
+**Resultado.** Una receta con 200 g para dos personas aporta 400 g si se planifica para cuatro. Los gramos se suman con los kilogramos y los mililitros con los litros. El peso, el volumen y las unidades nunca se convierten entre sí: quedan en entradas distintas.
 
+Si generas otra vez la lista del mismo periodo, Home actualiza las cantidades de los productos generados en lugar de duplicarlos. Los productos añadidos a mano y los que ya compraste no se tocan. También puedes añadir productos a mano con el formulario rápido: producto, cantidad, unidad y sección.
 Si añades un producto que ya está en la lista, Home te lo indica antes de guardarlo. Elige **Sumar a la existente** para reunir las cantidades (por ejemplo, 500 g más 1 kg suman 1,5 kg), **Añadir por separado** o **Cancelar**. Solo se suman medidas compatibles.
 
-Los productos pendientes se agrupan por sección y los comprados pasan a **Comprados**, al final. Marca cada producto al comprarlo; la barra de progreso muestra cuántos llevas. Si cambias la planificación y vuelves a generar la lista, las cantidades se recalculan con las raciones nuevas: los productos generados que ya no están planificados se retiran, los productos añadidos a mano se conservan y el estado de compra no se pierde. En el menú **⋯** de la lista puedes **Duplicar**, **Cambiar nombre** o **Retirar**. Usa **Tab** para recorrer los controles y la barra espaciadora para alternar una casilla enfocada.
+Los productos pendientes se agrupan por sección y los comprados pasan a **Comprados**, al final. Marca cada producto al comprarlo; la barra de progreso muestra cuántos llevas. En el menú **⋯** de la lista puedes **Duplicar**, **Cambiar nombre** o **Retirar**. Usa **Tab** para recorrer los controles y la barra espaciadora para alternar una casilla enfocada.
 
 ## Registrar gastos e ingresos
 

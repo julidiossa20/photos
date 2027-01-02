@@ -264,7 +264,7 @@ function NormalEditor({
                 </>
               )}
             </FormField>
-            <FormField label="Descripción" wide>
+            <FormField label="Descripción (opcional)" wide>
               {(control) => (
                 <textarea
                   {...control}
@@ -497,7 +497,7 @@ function NormalEditor({
           }
         >
           <Button type="submit">
-            {config.enabled ? 'Guardar' : 'Guardar desactivada'}
+            {config.enabled ? 'Guardar y activar' : 'Guardar desactivada'}
           </Button>
         </ActionBar>
       </fieldset>

@@ -473,7 +473,7 @@ export function Upload({
             <section className="documents-wizard-card">
               <h3>2. Elige el destino</h3>
               <label className="documents-wizard-field">
-                Carpeta de destino (opcional)
+                Carpeta de destino{inboxAvailable ? ' (opcional)' : ''}
                 <select
                   value={destination}
                   disabled={locked}

@@ -173,9 +173,9 @@ export function NativeDocumentUpload({
               ))}
             </ol>
             <InputField
-              label="Nombre del documento"
+              label="Nombre del documento (opcional)"
               name="scanName"
-              hint="Opcional. Si lo dejas vacío, se usa la fecha."
+              hint="Si lo dejas vacío, se usa la fecha."
               maxLength={120}
               value={name}
               disabled={busy}

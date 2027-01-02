@@ -65,6 +65,7 @@ export function registerSnapshot(
             ? 'due'
             : undefined);
         const moment = selected.today ?? shiftDay(windowStart(), 0);
+        const explicit = Boolean(selected.from && selected.to);
         let clause = '';
         if (
           group === 'recipes' &&
@@ -88,7 +89,15 @@ export function registerSnapshot(
             (group === 'meals' || group === 'events')
               ? { from: moment, to: shiftDay(moment, 35) }
               : selected.from && selected.to
-                ? { from: selected.from, to: shiftDay(selected.to, 1) }
+                ? {
+                    from: selected.from,
+                    // Meal windows hold at most 62 days so one page covers a month.
+                    to:
+                      group === 'meals' &&
+                      shiftDay(selected.to, 1) > shiftDay(selected.from, 62)
+                        ? shiftDay(selected.from, 62)
+                        : shiftDay(selected.to, 1),
+                  }
                 : calendar
                   ? {
                       from: shiftDay(selected.month, -6),
@@ -106,7 +115,7 @@ export function registerSnapshot(
           (
             {
               meals:
-                "day,CASE slot WHEN 'breakfast' THEN 0 WHEN 'lunch' THEN 1 WHEN 'dinner' THEN 2 ELSE 3 END,title,id",
+                "day,CASE slot WHEN 'breakfast' THEN 0 WHEN 'midmorning' THEN 1 WHEN 'lunch' THEN 2 WHEN 'snack' THEN 3 WHEN 'dinner' THEN 4 WHEN 'late_snack' THEN 5 ELSE 6 END,title,id",
               movements: 'day DESC,id',
               bills: 'due,id',
               events: 'day,title,id',
@@ -278,14 +287,16 @@ export function registerSnapshot(
           );
         const offset = selected.group ? selected.offset : 0;
         const bounded = bind(offset);
+        const size =
+          group === 'meals' && explicit && selected.view !== 'start' ? 400 : 60;
         const result: { item: unknown }[] = await manager.query(
           `SELECT ${object} AS item FROM home.${group} item
           WHERE owner_id=$1 ${group === 'debt_payments' || group === 'transfers' ? '' : 'AND deleted_at IS NULL'} ${clause} ${matching}
-          ${filters.map((condition) => `AND ${condition}`).join(' ')} ORDER BY ${order} LIMIT 61 OFFSET ${bounded}`,
+          ${filters.map((condition) => `AND ${condition}`).join(' ')} ORDER BY ${order} LIMIT ${size + 1} OFFSET ${bounded}`,
           parameters,
         );
-        rows[group] = result.slice(0, 60).map(({ item }) => item);
-        if (result.length > 60) nextOffsets[group] = offset + 60;
+        rows[group] = result.slice(0, size).map(({ item }) => item);
+        if (result.length > size) nextOffsets[group] = offset + size;
       }
       return {
         data: rows,

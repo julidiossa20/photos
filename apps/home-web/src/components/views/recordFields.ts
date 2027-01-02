@@ -94,10 +94,14 @@ export type Group =
   | 'transfers'
   | 'debts'
   | 'debt_payments';
+/** Moments of the day in their natural order; the order drives every meal list. */
 export const mealSlots = {
   breakfast: 'Desayuno',
+  midmorning: 'Media mañana',
   lunch: 'Almuerzo',
+  snack: 'Merienda / Algo',
   dinner: 'Cena',
+  late_snack: 'Tentempié nocturno',
   other: 'Otro',
 };
 export const labels: Record<Group, string> = {
@@ -116,6 +120,24 @@ export const labels: Record<Group, string> = {
   transfers: 'Transferencias',
   debts: 'Deudas',
   debt_payments: 'Pagos de deuda',
+};
+/** Dialog titles that say what the form does: [create, edit]. */
+export const formTitles: Record<Group, [string, string]> = {
+  recipes: ['Nueva receta', 'Editar receta'],
+  meals: ['Planificar comida', 'Editar comida'],
+  shopping_lists: ['Nueva lista de compras', 'Cambiar nombre de la lista'],
+  shopping_items: ['Añadir producto', 'Editar producto'],
+  categories: ['Nueva categoría', 'Editar categoría'],
+  movements: ['Registrar gasto o ingreso', 'Editar movimiento'],
+  bills: ['Nueva factura', 'Editar factura'],
+  budgets: ['Nuevo presupuesto', 'Editar presupuesto'],
+  goals: ['Nueva meta', 'Editar meta'],
+  contributions: ['Registrar aportación', 'Editar aportación'],
+  events: ['Nuevo evento', 'Editar evento'],
+  accounts: ['Nueva cuenta', 'Editar cuenta'],
+  transfers: ['Transferir entre cuentas', 'Transferir entre cuentas'],
+  debts: ['Nueva deuda', 'Editar deuda'],
+  debt_payments: ['Registrar pago de deuda', 'Editar pago de deuda'],
 };
 const date = () => field('day', 'Fecha', 'date');
 const notes = () => field('notes', 'Notas', 'notes', true);
@@ -147,10 +169,11 @@ export const fields: Record<Group, Field[]> = {
     field('favorite', 'Favorita', 'check'),
   ],
   meals: [
-    field('title', 'Nombre'),
     date(),
     choice('slot', 'Momento', mealSlots),
+    field('slot_label', '¿Qué momento?', 'text', true),
     relation('recipe_id', 'Receta', 'recipes', true),
+    field('title', '¿Qué vamos a comer?', 'text', true),
     field('servings', 'Raciones', 'number'),
     notes(),
     field('favorite', 'Favorita', 'check'),
@@ -280,7 +303,8 @@ export const fieldHelp: Record<string, string> = {
   category:
     'Escribe una categoría para encontrar la receta más fácilmente, por ejemplo, Desayunos o Platos principales.',
   recipe_id:
-    'Elige una receta guardada en Home. Sus ingredientes se pueden añadir a la lista de compras desde el menú.',
+    'Elige una receta guardada en Home. La comida toma su nombre y sus ingredientes se pueden añadir a la lista de compras.',
+  slot_label: 'Opcional. Por ejemplo, Picnic o Antes del partido.',
   category_id:
     'Elige una categoría creada en Gastos e ingresos para agrupar operaciones del mismo tipo.',
   method: 'Selecciona el medio utilizado para el pago.',

@@ -18,6 +18,7 @@ Registro único de correcciones y validaciones. Las evidencias y límites consta
 - Facturas recurrentes: el propietario realizará las verificaciones en producción de recepción sin importe, documentos, pagos, idempotencia y separación por país y moneda. Esta entrega no modifica ni valida el entorno de producción.
 - Completar la matriz de accesibilidad con teclado, lectores de pantalla y dispositivos físicos. Medir carga y recuperación con recursos representativos. [Ficha de Home](phase-13-home.md)
 - Estabilización de Home: ejecutar con PostgreSQL `relations-and-bills.integration.test.ts` y `documents.integration.test.ts` (incluye el nuevo `PUT /bills/{id}/document`); recorrer en Chromium **Cerrar sesión**, **Facturas por periodo** a 320 px y el resumen de errores. Home no tiene importaciones ni exportaciones medibles: el CSV es una descarga directa del navegador.
+- Menús por periodos: recorrer en Chromium y Android las vistas Día, Semana, Quincena y Mes en claro y oscuro, de 320 px a escritorio, con teclado y táctil; probar **Lista de compras** y **Copiar menú** con datos reales; aplicar `HomeMealMoments1760000062000` sobre una copia de la base y comprobar su reversión (los momentos nuevos vuelven a **Otro**); ejecutar `documents.integration.test.ts` con ExifTool y FFprobe (incluye el nuevo contrato de `from-meals`).
 - `apps/documents-web/tests/browser-smoke.mjs` busca un botón **Anular** que ahora es una opción del menú **⋯**.
 
 ## Photos

@@ -1,9 +1,22 @@
-import { mealSlots } from '../RecordForm';
+import type { Item } from '../client';
+import { mealSlots } from '../components/views/recordFields';
 
-export const slot = (value: unknown) =>
-  mealSlots[value as keyof typeof mealSlots] ?? 'Comida';
 export const text = (value: unknown) =>
   typeof value === 'string' ? value : '';
+/** Moment name; «Otro» shows its custom label when there is one. */
+export const slot = (value: unknown, label?: unknown) =>
+  (value === 'other' && text(label).trim()) ||
+  (mealSlots[value as keyof typeof mealSlots] ?? 'Comida');
+const slotKeys = Object.keys(mealSlots);
+export const slotRank = (value: unknown) => {
+  const rank = slotKeys.indexOf(String(value));
+  return rank < 0 ? slotKeys.length : rank;
+};
+/** Saved name, otherwise the recipe name, otherwise the moment of the day. */
+export const mealName = (meal: Partial<Item>, recipes: Item[] = []) =>
+  text(meal.title).trim() ||
+  text(recipes.find(({ id }) => id === meal.recipe_id)?.name).trim() ||
+  slot(meal.slot, meal.slot_label);
 export const smallDate = (value: unknown) => text(value).slice(0, 10);
 export const contextEvent = 'photos-family-context-change';
 export const offset = (date: string, days: number) => {

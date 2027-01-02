@@ -246,6 +246,16 @@ export function createHomeServices({ db, scope, error }: Options) {
     await reference(manager, 'documents', change.document_id);
     await requireLink(manager, 'categories', change.category_id);
     await requireLink(manager, 'recipes', change.recipe_id);
+    if (group === 'meals') {
+      if (change.slot !== 'other') change.slot_label = '';
+      if (!change.title && typeof change.recipe_id === 'string') {
+        const [recipe] = await manager.query(
+          'SELECT name FROM home.recipes WHERE owner_id=$1 AND id=$2 AND deleted_at IS NULL',
+          [owner, change.recipe_id],
+        );
+        if (recipe) change.title = recipe.name;
+      }
+    }
     await requireLink(manager, 'shopping_lists', change.list_id);
     await requireLink(manager, 'goals', change.goal_id);
     if (group === 'contributions') {

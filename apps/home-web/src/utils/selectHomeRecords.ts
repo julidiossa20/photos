@@ -1,7 +1,7 @@
 import { type Item, type Snapshot, today } from '../client';
 import { type Group, recordName } from '../RecordForm';
 
-import { smallDate, text } from './homePresentation';
+import { mealName, smallDate, text } from './homePresentation';
 
 export function selectHomeRecords({
   data,
@@ -64,6 +64,7 @@ export function selectHomeRecords({
     return rows;
   }
   function cardName(group: Group, item: Item) {
+    if (group === 'meals') return mealName(item, data?.recipes);
     if (group === 'transfers')
       return `Transferencia del ${smallDate(item.day)}`;
     if (group === 'budgets')
