@@ -46,15 +46,16 @@ Implementada y pendiente de revisión independiente y de la aprobación del usua
 
 ### Evidencias de la segunda etapa
 
-| Comprobación                                                | Resultado                                                                |
-| ----------------------------------------------------------- | ------------------------------------------------------------------------ |
-| Pruebas rápidas (`npm run test:quick`): API, web y paquetes | 70 archivos, 395 pruebas correctas                                       |
-| Pruebas de los scripts de compilación, firma y asistente    | 42 pruebas correctas                                                     |
-| Pruebas JVM de Android y análisis de las 48 clases Java     | 18 pruebas correctas                                                     |
-| Formato, lint, tipos, `build` y `android:web`               | Correctos                                                                |
-| Integración y migraciones con PostgreSQL                    | Pendiente de la CI (sin PostgreSQL ni Docker en el equipo de desarrollo) |
-| Compilación real con Docker y publicación                   | Pendiente                                                                |
-| Pruebas en dispositivo                                      | Pendiente                                                                |
+| Comprobación                                                | Resultado                                                                                       |
+| ----------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| Pruebas rápidas (`npm run test:quick`): API, web y paquetes | 70 archivos, 395 pruebas correctas                                                              |
+| Pruebas de los scripts de compilación, firma y asistente    | 42 pruebas correctas                                                                            |
+| Pruebas JVM de Android y análisis de las 48 clases Java     | 18 pruebas correctas                                                                            |
+| Formato, lint, tipos, `build` y `android:web`               | Correctos                                                                                       |
+| Integración y migraciones con PostgreSQL                    | CI (`38ea53e`): 79 archivos, 466 pruebas correctas; `ReceiptLinks` y `AndroidBuilder` aplicadas |
+| Compilación Gradle, lint Android y APK de depuración        | CI correcta                                                                                     |
+| Compilación real con Docker y publicación                   | Pendiente                                                                                       |
+| Pruebas en dispositivo                                      | Pendiente                                                                                       |
 
 ## Criterios de aceptación
 
