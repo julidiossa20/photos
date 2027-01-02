@@ -107,11 +107,19 @@ export function defaultServerOrigin(): string | undefined {
   return check.ok ? check.origin : undefined;
 }
 
-/** The server the user confirmed on this device, if any. */
+let fixedServer = false;
+
+/** True once storedServerOrigin() found a server fixed by the build: it cannot be changed. */
+export function serverIsFixed() {
+  return fixedServer;
+}
+
+/** The server the user confirmed on this device (or the one fixed by the build), if any. */
 export async function storedServerOrigin(): Promise<string | null> {
   if (!isNative()) return null;
   try {
-    const { origin } = await SecureSession.getServer();
+    const { origin, fixed } = await SecureSession.getServer();
+    fixedServer = Boolean(fixed && origin);
     if (!origin) return null;
     const check = validateServerOrigin(origin);
     return check.ok ? check.origin : null;

@@ -4,26 +4,25 @@ import { z } from 'zod';
 import { HttpError } from '../../common/errors.js';
 import { parseInput } from '../../middlewares/validation.js';
 import { currentUser } from '../auth/session-middleware.js';
-import { sendDerivative } from '../media/delivery.js';
 import type { StorageSettings } from '../storage/volume.js';
 import { requireRoot } from './permissions.js';
+import { registerPreview } from './previewRoutes.js';
 
 import {
-  distinctResourceIds as ids,
-  derivativeQuery,
-  derivativeKind,
-  publishedReference,
-  ownPreviewContext,
-  key,
-  unavailable,
-  familyOwner,
   adminTransaction,
   audit,
+  familyOwner,
+  distinctResourceIds as ids,
+  key,
+  ownPreviewContext,
+  publishedReference,
+  unavailable,
 } from './routeSupport.js';
 export function registerFamilyContributions(
   router: Router,
   db: DataSource,
-  storage?: StorageSettings,
+  storage: StorageSettings | undefined,
+  streamKey: Buffer,
 ) {
   router.get('/my-contributions', async (req, res) => {
     const { before } = parseInput(
@@ -53,10 +52,8 @@ export function registerFamilyContributions(
     ['/my-removals/:id/preview', 'family_removals'],
     ['/my-contributions/:id/preview', 'family_contributions'],
   ] as const) {
-    router.get(path, async (req, res) => {
+    registerPreview(router, path, storage, streamKey, async (req, res) => {
       const { id } = parseInput(key, req.params);
-      const kind = derivativeKind(parseInput(derivativeQuery, req.query));
-      if (!storage) throw unavailable();
       const owner = await familyOwner(db);
       const photo = await db.transaction(async (manager) => {
         const actor = await ownPreviewContext(manager, owner, res.locals);
@@ -81,7 +78,7 @@ export function registerFamilyContributions(
         if (!item) throw unavailable();
         return item.id as string;
       });
-      await sendDerivative(req, res, storage, owner, photo, kind, unavailable);
+      return { owner, photo };
     });
   }
 
@@ -175,24 +172,23 @@ export function registerFamilyContributions(
     );
   });
 
-  router.get('/contributions/:id/preview', async (req, res) => {
-    const { id } = parseInput(key, req.params);
-    const kind = derivativeKind(parseInput(derivativeQuery, req.query));
-    const { owner, photo } = await adminTransaction(
-      db,
-      res.locals,
-      async (manager, owner) => {
+  registerPreview(
+    router,
+    '/contributions/:id/preview',
+    storage,
+    streamKey,
+    async (req, res) => {
+      const { id } = parseInput(key, req.params);
+      return adminTransaction(db, res.locals, async (manager, owner) => {
         const [row] = await manager.query(
           `SELECT media_id FROM family_contributions WHERE owner_id = $1 AND id = $2 AND state = 'pending'`,
           [owner, id],
         );
         if (!row) throw unavailable();
         return { owner, photo: row.media_id as string };
-      },
-    );
-    if (!storage) throw unavailable();
-    await sendDerivative(req, res, storage, owner, photo, kind, unavailable);
-  });
+      });
+    },
+  );
 
   router.post('/contributions/review', async (req, res) => {
     const data = parseInput(

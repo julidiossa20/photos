@@ -2,6 +2,7 @@ import {
   defaultServerOrigin,
   probeServerOrigin,
   saveServerOrigin,
+  serverIsFixed,
   validateServerOrigin,
 } from '@photos/native';
 import { Button } from '@photos/ui/Button';
@@ -12,7 +13,8 @@ import { type FormEvent, useState } from 'react';
 
 /**
  * Chooses the Photos server used by the Android app. The server is probed
- * before it is saved, so no credentials reach an unverified origin.
+ * before it is saved, so no credentials reach an unverified origin. An APK built for
+ * one deployment (fixed server) only shows it.
  */
 export function ServerSetup({
   current,
@@ -28,6 +30,14 @@ export function ServerSetup({
   const [problem, setProblem] = useState('');
   const [busy, setBusy] = useState(false);
   const [pending, setPending] = useState<string>();
+
+  if (current && serverIsFixed())
+    return (
+      <p>
+        Servidor: <strong>{current}</strong>. Esta aplicación está configurada
+        para este servidor.
+      </p>
+    );
 
   async function save(origin: string) {
     if (current) await leave?.().catch(() => undefined);

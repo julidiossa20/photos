@@ -2,14 +2,15 @@ import type { ApplicationId } from '@photos/shared';
 import { homeCountryFor, nextBillDates } from '@photos/shared';
 import { Button } from '@photos/ui/Button';
 import { Feedback } from '@photos/ui/Feedback';
-import { revealField } from '@photos/ui/formFeedback';
 import { type FieldIssue, FormErrorSummary } from '@photos/ui/FormField';
+import { revealField } from '@photos/ui/formFeedback';
 import { InputField } from '@photos/ui/InputField';
 import { OperationProgress } from '@photos/ui/OperationProgress';
 import { SelectField } from '@photos/ui/SelectField';
 import { type FormEvent, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { type Data, decimal, type Item, message, today } from './client';
+import { MealFields } from './components/pages/meals/MealFields';
 import { IngredientEditor } from './components/pages/recipes/IngredientEditor';
 import type { Ingredient } from './components/pages/recipes/ingredients';
 import {
@@ -364,13 +365,7 @@ export function RecordForm({
                     );
                     if (!recipe) return;
                     const form = event.currentTarget.form;
-                    const title = form?.elements.namedItem('title');
                     const servings = form?.elements.namedItem('servings');
-                    if (
-                      title instanceof HTMLInputElement &&
-                      !title.value.trim()
-                    )
-                      title.value = recordName(recipe);
                     if (
                       servings instanceof HTMLInputElement &&
                       (!servings.value ||
@@ -589,6 +584,13 @@ export function RecordForm({
           setPreviewServings={setPreviewServings}
           canLinkPhotos={applications.includes('photos')}
           imageError={fieldErrors['recipe-image']}
+        />
+      ) : group === 'meals' ? (
+        <MealFields
+          item={item}
+          data={data}
+          errors={fieldErrors}
+          renderField={renderField}
         />
       ) : (
         fields[group].map(renderField)

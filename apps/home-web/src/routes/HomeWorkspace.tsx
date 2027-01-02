@@ -24,6 +24,7 @@ import { BillFilters } from '../components/pages/bills/BillFilters';
 import { Calendar } from '../components/pages/calendar/Calendar';
 import { DebtsSearch } from '../components/pages/debts/DebtsSearch';
 import { MealPlanner } from '../components/pages/meals/MealPlanner';
+import { readMealView } from '../components/pages/meals/mealView';
 import { Settings } from '../components/pages/settings/Settings';
 import { ShoppingView } from '../components/pages/shopping/ShoppingView';
 import { TransactionsOverview } from '../components/pages/transactions/TransactionsOverview';
@@ -38,6 +39,7 @@ import { useHomeSession } from '../hooks/useHomeSession';
 import { useNativeReminders } from '../hooks/useNativeReminders';
 import { type Group, labels } from '../RecordForm';
 import { monthLength, offset, weekStart } from '../utils/homePresentation';
+import { isMealView, type MealView, periodRange } from '../utils/periods';
 import { selectHomeRecords } from '../utils/selectHomeRecords';
 import { groups, sections } from './navigation';
 export function HomeWorkspace() {
@@ -103,10 +105,15 @@ export function HomeWorkspace() {
       : undefined,
   );
   // Meals always load a bounded window so weeks that cross months stay complete.
-  const rangeParam =
-    current === 'meals' && !['day', 'week'].includes(params.get('range') ?? '')
-      ? 'week'
-      : params.get('range');
+  const mealIdentity =
+    account && family
+      ? `${account.id}:${family.represented?.id ?? account.id}`
+      : undefined;
+  const requestedRange = params.get('range');
+  const mealView: MealView = isMealView(requestedRange)
+    ? requestedRange
+    : readMealView(mealIdentity);
+  const rangeParam = current === 'meals' ? mealView : requestedRange;
   const requestedDate = /^\d{4}-\d{2}-\d{2}$/.test(params.get('date') ?? '')
     ? String(params.get('date'))
     : today();
@@ -115,23 +122,27 @@ export function HomeWorkspace() {
     ? requestedDate
     : period;
   const mealWindow =
-    ['meals', 'calendar'].includes(current) &&
-    ['day', 'week', 'month'].includes(rangeParam ?? '')
-      ? rangeParam === 'day'
-        ? { from: anchorDate, to: anchorDate }
-        : rangeParam === 'week'
-          ? {
-              from: weekStart(anchorDate),
-              to: offset(weekStart(anchorDate), 6),
-            }
-          : {
-              from: `${period.slice(0, 7)}-01`,
-              to: offset(
-                `${period.slice(0, 7)}-01`,
-                monthLength(period.slice(0, 7)) - 1,
-              ),
-            }
-      : undefined;
+    current === 'meals'
+      ? (({ start, end }) => ({ from: start, to: end }))(
+          periodRange(mealView, anchorDate),
+        )
+      : current === 'calendar' &&
+          ['day', 'week', 'month'].includes(rangeParam ?? '')
+        ? rangeParam === 'day'
+          ? { from: anchorDate, to: anchorDate }
+          : rangeParam === 'week'
+            ? {
+                from: weekStart(anchorDate),
+                to: offset(weekStart(anchorDate), 6),
+              }
+            : {
+                from: `${period.slice(0, 7)}-01`,
+                to: offset(
+                  `${period.slice(0, 7)}-01`,
+                  monthLength(period.slice(0, 7)) - 1,
+                ),
+              }
+        : undefined;
   // biome-ignore lint/correctness/useExhaustiveDependencies: Mutations reload the current period.
   useEffect(() => {
     if (!allowed) return;
@@ -386,8 +397,9 @@ export function HomeWorkspace() {
             ) : (
               <div className="home-toolbar">
                 <h1>{title}</h1>
-                {!['recipes', 'shopping', 'settings'].includes(current) &&
-                  filterControls}
+                {!['recipes', 'shopping', 'settings', 'meals'].includes(
+                  current,
+                ) && filterControls}
               </div>
             )}
             {current === 'debts' && (
@@ -428,9 +440,29 @@ export function HomeWorkspace() {
                   </Button>
                   <Button
                     variant="secondary"
-                    onClick={() => setDialog({ kind: 'copy' })}
+                    onClick={() =>
+                      setDialog({
+                        kind: 'generate',
+                        view: mealView,
+                        anchor: anchorDate,
+                      })
+                    }
                   >
-                    Copiar menú por fechas
+                    <Icon name="check" />
+                    Lista de compras
+                  </Button>
+                  <Button
+                    variant="secondary"
+                    onClick={() =>
+                      setDialog({
+                        kind: 'copy',
+                        view: mealView,
+                        anchor: anchorDate,
+                      })
+                    }
+                  >
+                    <Icon name="copy" />
+                    Copiar menú
                   </Button>
                   <CheckboxField
                     label="Solo favoritas"
@@ -442,6 +474,8 @@ export function HomeWorkspace() {
                 </div>
                 <MealPlanner
                   anchor={anchorDate}
+                  view={mealView}
+                  identity={mealIdentity}
                   meals={display('meals')}
                   recipes={data.recipes}
                   edit={edit}

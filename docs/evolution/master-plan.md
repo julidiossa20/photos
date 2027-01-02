@@ -435,7 +435,7 @@ Alcance:
 - Reproducción y descarga.
 - Pruebas en dispositivos reales.
 
-En desarrollo como una única app Capacitor con los cuatro frontends, plugins Java propios, compilación y firma en GitHub Actions y distribución desde el servidor de Photos. La [ficha de fase](phase-12-android.md) recoge las decisiones, los bloques, los criterios de aceptación y las evidencias pendientes. [ADR 036](../adr/036-android-app-unificada.md)
+En desarrollo como una única app Capacitor con los cuatro frontends y plugins Java propios, una app por despliegue con identidad permanente, compilación y firma en un equipo local emparejado y distribución desde el servidor de Photos, que verifica cada APK. La [ficha de fase](phase-12-android.md) recoge las decisiones, los bloques, los criterios de aceptación y las evidencias pendientes. [ADR 036](../adr/036-android-app-unificada.md) · [ADR 037](../adr/037-android-por-despliegue.md)
 
 ### Posterior — Inteligencia multimedia local
 

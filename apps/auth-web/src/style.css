@@ -658,6 +658,7 @@
   align-items: center;
   justify-content: center;
   justify-self: start;
+  gap: var(--space-2);
   min-block-size: var(--control-height-touch);
   padding-inline: var(--space-4);
   border-radius: var(--radius-control);
@@ -683,6 +684,354 @@
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
+}
+.auth-android-card {
+  display: grid;
+  gap: var(--space-4);
+}
+.auth-android-header {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--primary);
+}
+.auth-android-header h2 {
+  margin: 0;
+  color: var(--text-primary);
+  font-size: var(--font-section);
+}
+.auth-android-summary {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-secondary);
+}
+.auth-android-version {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+.auth-android-version span {
+  color: var(--text-secondary);
+  font-size: var(--font-small);
+}
+.auth-android-version strong {
+  display: block;
+  font-size: var(--font-title);
+  line-height: 1.2;
+}
+.auth-android-summary dl {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+}
+.auth-android-summary dl > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding-block-start: var(--space-2);
+  border-block-start: 1px solid var(--border);
+}
+.auth-android-summary dt {
+  color: var(--text-secondary);
+}
+.auth-android-summary dd {
+  margin: 0;
+  font-weight: 600;
+}
+.auth-android-ok {
+  color: var(--success);
+}
+.auth-android-build {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border: 1px solid color-mix(in srgb, var(--success) 35%, var(--border));
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--success-subtle) 45%, var(--surface));
+}
+.auth-android-build h3,
+.auth-android-build p {
+  margin: 0;
+}
+.auth-android-primary > button {
+  inline-size: 100%;
+  min-block-size: var(--control-height-touch);
+  gap: var(--space-2);
+}
+.auth-android-hint {
+  color: var(--text-secondary);
+  font-size: var(--font-small);
+}
+.auth-android-list {
+  display: grid;
+  border-block-start: 1px solid var(--border);
+}
+.auth-android-disclosure {
+  border-block-end: 1px solid var(--border);
+}
+.auth-android-disclosure > summary {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-block-size: var(--control-height-touch);
+  padding-block: var(--space-2);
+  cursor: pointer;
+  list-style: none;
+  font-weight: 600;
+}
+.auth-android-disclosure > summary::-webkit-details-marker {
+  display: none;
+}
+.auth-android-disclosure-title {
+  flex: 1;
+}
+.auth-android-disclosure-icon,
+.auth-android-chevron {
+  display: inline-flex;
+  color: var(--text-secondary);
+}
+.auth-android-chevron {
+  transition: transform var(--ease-ui);
+}
+.auth-android-disclosure[open] .auth-android-chevron {
+  transform: rotate(90deg);
+}
+.auth-android-disclosure-body {
+  display: grid;
+  gap: var(--space-4);
+  padding-block: var(--space-2) var(--space-4);
+}
+.auth-android-fields {
+  display: grid;
+  gap: var(--space-3);
+}
+.auth-android-fields > summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.auth-android-fields[open] {
+  padding-block-end: var(--space-2);
+}
+.auth-android-entry,
+.auth-android-builder,
+.auth-android-pairing {
+  display: grid;
+  gap: var(--space-2);
+}
+.auth-android-entry h4 {
+  margin: 0;
+}
+.auth-android-notes,
+.auth-android-steps {
+  margin: 0;
+  padding-inline-start: 1.25rem;
+}
+.auth-android-history,
+.auth-android-checks {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.auth-android-history li,
+.auth-android-checks li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+.auth-android-checks li > span {
+  display: grid;
+  flex: 1;
+  min-inline-size: 12rem;
+}
+.auth-android-checks small,
+.auth-android-history small {
+  color: var(--text-secondary);
+}
+.auth-android-code {
+  font-family: ui-monospace, monospace;
+  font-size: var(--font-section);
+  letter-spacing: 0.08em;
+}
+.auth-android-pairing pre {
+  margin: 0;
+  padding: var(--space-2);
+  overflow-x: auto;
+  border-radius: var(--radius-small);
+  background: var(--surface-secondary);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.auth-android-qr {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-2);
+  margin: 0;
+}
+.auth-android-qr svg {
+  inline-size: min(12rem, 100%);
+  block-size: auto;
+  border-radius: var(--radius-small);
+}
+.auth-android-qr figcaption {
+  color: var(--text-secondary);
+  font-size: var(--font-small);
+}
+.auth-android-header p {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: var(--font-small);
+}
+.auth-android-downloads {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.auth-android-downloads > * {
+  flex: 1 1 12rem;
+  justify-content: center;
+}
+.auth-android-identity {
+  display: grid;
+  gap: var(--space-3);
+}
+.auth-android-job {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-secondary);
+}
+.auth-android-job > header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+.auth-android-job h3,
+.auth-android-job p {
+  margin: 0;
+}
+.auth-android-stages {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.auth-android-stages li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--text-secondary);
+}
+.auth-android-stage-mark {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  inline-size: 1.5rem;
+  block-size: 1.5rem;
+  border: 2px solid var(--border);
+  border-radius: 50%;
+}
+.auth-android-stage-mark svg {
+  inline-size: 1rem;
+  block-size: 1rem;
+}
+.auth-android-stages li[data-state='done'] {
+  color: var(--text-primary);
+}
+.auth-android-stages li[data-state='done'] .auth-android-stage-mark {
+  border-color: var(--success);
+  background: var(--success);
+  color: var(--surface);
+}
+.auth-android-stages li[data-state='current'] {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+.auth-android-stages li[data-state='current'] .auth-android-stage-mark {
+  border-color: var(--primary);
+  border-inline-end-color: transparent;
+  animation: auth-android-spin 0.9s linear infinite;
+}
+.auth-android-stages li[data-state='failed'] {
+  color: var(--danger);
+  font-weight: 600;
+}
+.auth-android-stages li[data-state='failed'] .auth-android-stage-mark {
+  border-color: var(--danger);
+  background: var(--danger);
+  color: var(--surface);
+}
+.auth-android-bar {
+  position: relative;
+  block-size: 0.5rem;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--border);
+}
+.auth-android-bar-fill {
+  display: block;
+  block-size: 100%;
+  border-radius: inherit;
+  background: var(--primary);
+  transition: width var(--ease-ui);
+}
+.auth-android-bar[data-indeterminate] .auth-android-bar-fill {
+  inline-size: 40%;
+  animation: auth-android-slide 1.4s ease-in-out infinite;
+}
+.auth-android-notice {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  color: var(--warning);
+  font-weight: 600;
+}
+.auth-android-log {
+  max-block-size: 20rem;
+  margin: 0;
+  padding: var(--space-2);
+  overflow: auto;
+  border-radius: var(--radius-small);
+  background: var(--surface);
+  font-size: var(--font-small);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+@keyframes auth-android-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes auth-android-slide {
+  from {
+    transform: translateX(-100%);
+  }
+  to {
+    transform: translateX(250%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .auth-android-stages li[data-state='current'] .auth-android-stage-mark,
+  .auth-android-bar[data-indeterminate] .auth-android-bar-fill {
+    animation: none;
+  }
+  .auth-android-bar[data-indeterminate] .auth-android-bar-fill {
+    inline-size: 100%;
+    opacity: 0.5;
+  }
 }
 .auth-signin > .auth-server-switch,
 .auth-signin > section {

@@ -183,8 +183,9 @@ export function Details({
   if (group === 'meals')
     return (
       <p>
-        {smallDate(item.day)} · {slot(item.slot)} · {String(item.servings)}{' '}
-        raciones{recipe ? ` · ${recordName(recipe)}` : ''}
+        {smallDate(item.day)} · {slot(item.slot, item.slot_label)} ·{' '}
+        {String(item.servings)} raciones
+        {recipe ? ` · ${recordName(recipe)}` : ''}
       </p>
     );
   if (group === 'movements')

@@ -1,16 +1,31 @@
 apply plugin: 'com.android.application'
 
+// Each value comes from a Gradle property (-PANDROID_APP_ID=...) or the environment; empty means unset.
 def env = { String name ->
-    def value = System.getenv(name)
+    def value = project.findProperty(name)?.toString() ?: System.getenv(name)
     value != null && !value.trim().isEmpty() ? value.trim() : null
 }
 
+// One instance per Photos deployment: its own applicationId (installable side by side) and name.
 def appId = env('ANDROID_APP_ID') ?: 'dev.julidiossa.photos'
-if (!(appId ==~ /^[a-zA-Z][a-zA-Z0-9_]*(\.[a-zA-Z][a-zA-Z0-9_]*)+$/)) {
+if (!(appId ==~ /^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$/)) {
     throw new GradleException("ANDROID_APP_ID no es un identificador de aplicación válido: ${appId}")
 }
+def appName = env('ANDROID_APP_NAME') ?: 'Photos'
+if (!(appName ==~ /^[\p{L}\p{N} ._()-]{1,50}$/) || appName.startsWith('.') || appName.startsWith(' ')) {
+    throw new GradleException("ANDROID_APP_NAME no es un nombre válido: ${appName}")
+}
+// Release builds connect only to this server (the app skips the server screen); debug builds ask for it.
+def serverOrigin = env('ANDROID_API_ORIGIN') ?: ''
+if (!(serverOrigin ==~ /^(https:\/\/[a-z0-9.-]+(:[0-9]{1,5})?)?$/)) {
+    throw new GradleException("ANDROID_API_ORIGIN debe ser https://dominio[:puerto]: ${serverOrigin}")
+}
+// Single source: apps/web/package.json. scripts/android.mjs resolves both values; direct Gradle runs derive them here.
 def appVersionName = env('ANDROID_VERSION_NAME') ?: (new groovy.json.JsonSlurper().parse(file('../../package.json')).version ?: '1.0.0')
-def appVersionCodeText = env('ANDROID_VERSION_CODE') ?: '1'
+def versionParts = (appVersionName =~ /^(\d{1,4})\.(\d{1,3})\.(\d{1,3})(?:-.*)?$/)
+def derivedVersionCode = versionParts.matches() ?
+    (versionParts.group(1).toLong() * 1000000L + versionParts.group(2).toLong() * 1000L + versionParts.group(3).toLong()).toString() : '1'
+def appVersionCodeText = env('ANDROID_VERSION_CODE') ?: derivedVersionCode
 if (!(appVersionCodeText ==~ /^[1-9][0-9]{0,9}$/) || appVersionCodeText.toLong() > 2100000000L) {
     throw new GradleException("ANDROID_VERSION_CODE debe ser un entero entre 1 y 2100000000")
 }
@@ -20,38 +35,35 @@ if (!(gitRevision ==~ /^[0-9a-fA-F]{0,64}$/)) {
 }
 
 // Release signing comes only from the environment; a missing keystore leaves the release unsigned.
+// PKCS12 keeps one password: the key password defaults to the store password and the alias to "photos".
 def keystorePath = env('ANDROID_KEYSTORE_FILE')
-def releaseSigningReady = keystorePath != null && file(keystorePath).isFile() &&
-    env('ANDROID_KEYSTORE_PASSWORD') != null && env('ANDROID_KEY_ALIAS') != null && env('ANDROID_KEY_PASSWORD') != null
+def releaseStorePassword = env('ANDROID_KEYSTORE_PASSWORD')
+def releaseKeyAlias = env('ANDROID_KEY_ALIAS') ?: 'photos'
+def releaseKeyPassword = env('ANDROID_KEY_PASSWORD') ?: releaseStorePassword
+def releaseStoreType = env('ANDROID_KEYSTORE_TYPE') ?: (keystorePath?.toLowerCase()?.endsWith('.jks') ? 'jks' : 'pkcs12')
+def releaseSigningReady = keystorePath != null && file(keystorePath).isFile() && releaseStorePassword != null
 def requireSigning = env('ANDROID_REQUIRE_SIGNING') == 'true' || project.hasProperty('requireSigning')
 
-// Network security config is generated so the private CA is bundled only when ANDROID_TRUSTED_CA_FILE is set.
-// It is written at configuration time outside build/ so `clean` in the same invocation cannot remove it.
+// scripts/android.mjs (and Dockerfile.android) run `node scripts/android-env.mjs prepare`, which writes
+// the network security config: system CAs only, plus the private CA limited to the server domain.
+// Direct Gradle runs without that step get a system-CA-only config.
 def securityRes = file('generated/security/res')
-delete securityRes
-def trustedCaPath = env('ANDROID_TRUSTED_CA_FILE')
-def trustedCaAnchor = ''
-if (trustedCaPath != null) {
-    def caFile = file(trustedCaPath)
-    if (!caFile.isFile()) throw new GradleException("ANDROID_TRUSTED_CA_FILE no existe: ${trustedCaPath}")
-    def pem = caFile.getText('US-ASCII')
-    if (!pem.contains('-----BEGIN CERTIFICATE-----') || pem.contains('PRIVATE KEY')) {
-        throw new GradleException('ANDROID_TRUSTED_CA_FILE debe contener solo el certificado público PEM de la CA')
+def securityConfig = file("${securityRes}/xml/network_security_config.xml")
+if (!securityConfig.isFile()) {
+    if (env('ANDROID_TRUSTED_CA_FILE') != null) {
+        throw new GradleException('ANDROID_TRUSTED_CA_FILE requiere node scripts/android-env.mjs prepare (lo ejecuta scripts/android.mjs)')
     }
-    file("${securityRes}/raw").mkdirs()
-    file("${securityRes}/raw/private_ca.pem").setText(pem, 'US-ASCII')
-    trustedCaAnchor = '\n            <certificates src="@raw/private_ca" />'
-}
-file("${securityRes}/xml").mkdirs()
-file("${securityRes}/xml/network_security_config.xml").setText("""<?xml version="1.0" encoding="utf-8"?>
+    securityConfig.parentFile.mkdirs()
+    securityConfig.setText("""<?xml version="1.0" encoding="utf-8"?>
 <network-security-config>
     <base-config cleartextTrafficPermitted="false">
         <trust-anchors>
-            <certificates src="system" />${trustedCaAnchor}
+            <certificates src="system" />
         </trust-anchors>
     </base-config>
 </network-security-config>
 """, 'UTF-8')
+}
 
 android {
     namespace = "dev.photos.starter"
@@ -63,6 +75,9 @@ android {
         versionCode appVersionCodeText.toInteger()
         versionName appVersionName
         buildConfigField "String", "GIT_REVISION", "\"${gitRevision}\""
+        buildConfigField "String", "SERVER_ORIGIN", "\"\""
+        resValue "string", "app_name", appName
+        resValue "string", "title_activity_main", appName
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -82,10 +97,10 @@ android {
         if (releaseSigningReady) {
             release {
                 storeFile = file(keystorePath)
-                storeType = keystorePath.toLowerCase().endsWith('.jks') ? 'jks' : 'pkcs12'
-                storePassword = env('ANDROID_KEYSTORE_PASSWORD')
-                keyAlias = env('ANDROID_KEY_ALIAS')
-                keyPassword = env('ANDROID_KEY_PASSWORD')
+                storeType = releaseStoreType
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
             }
         }
     }
@@ -95,6 +110,7 @@ android {
             minifyEnabled true
             shrinkResources true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            buildConfigField "String", "SERVER_ORIGIN", "\"${serverOrigin}\""
             if (releaseSigningReady) {
                 signingConfig signingConfigs.release
             }
@@ -108,7 +124,7 @@ tasks.register('verifyReleaseSigning') {
     description = 'Falla si faltan las variables de firma de release.'
     doLast {
         if (!releaseSigningReady) {
-            throw new GradleException('Firma de release no configurada: define ANDROID_KEYSTORE_FILE (ruta existente), ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS y ANDROID_KEY_PASSWORD.')
+            throw new GradleException('Firma de release no configurada: ejecuta npm run android:signing o define ANDROID_KEYSTORE_FILE (ruta existente) y ANDROID_KEYSTORE_PASSWORD.')
         }
     }
 }

@@ -277,11 +277,16 @@ it.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
       const generated = await createHome('shopping_lists', {
         name: 'Medidas compatibles',
       });
+      const mealShopping = await admin.agent
+        .post(`${home}/meals/shopping`)
+        .set(headers)
+        .send({ start: day, end: day })
+        .expect(200);
       await admin.agent
         .post(`${home}/shopping_lists/${generated}/from-meals`)
         .set(headers)
-        .send({ start: day, end: day })
-        .expect(204);
+        .send({ start: day, end: day, items: mealShopping.body.items })
+        .expect(200, { added: 2, updated: 0, skipped: 0 });
       expect(
         await db.query(
           'SELECT quantity::text,unit FROM home.shopping_items WHERE list_id=$1 ORDER BY unit',

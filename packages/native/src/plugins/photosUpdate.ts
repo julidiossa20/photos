@@ -22,6 +22,8 @@ export interface PhotosUpdatePlugin {
     sha256: string;
     sizeBytes: number;
     versionCode: number;
+    /** Must match the installed app: native code refuses another instance's APK. */
+    applicationId: string;
   }): Promise<{ status: 'installer_opened' | 'permission_required' }>;
   addListener(
     event: 'updateProgress',

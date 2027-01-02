@@ -9,6 +9,8 @@
 **/android/capacitor.settings.gradle
 **/android/app/capacitor.build.gradle
 android-artifacts
+.android
+**/android/app/generated
 takeout-inbox
 .photos-secrets
 .git

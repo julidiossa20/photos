@@ -9,6 +9,8 @@ import type {
   MediaOrganization,
   MediaPage,
   MediaSearch,
+  MediaStreamKind,
+  MediaStreamLink,
   MediaTag,
   MediaTagPage,
   MediaTimeline,
@@ -39,6 +41,7 @@ import { retryWhileBusy, type UploadProgress } from './upload.js';
 export function mediaClient({
   authenticated,
   authenticatedUpload,
+  baseUrl,
   contextualUrl,
 }: ReturnType<typeof createSession>) {
   return {
@@ -406,6 +409,18 @@ export function mediaClient({
       contextualUrl(
         `/media/${encodeURIComponent(id)}/${variant === 'original' ? variant : `derivatives/${variant}`}`,
       ),
+    /** Short-lived URL a media element can play without the session header. */
+    async streamLink(id: string, kind: MediaStreamKind, signal?: AbortSignal) {
+      const link = await authenticated<MediaStreamLink>(
+        `/media/${encodeURIComponent(id)}/derivatives/${kind}/link`,
+        {},
+        signal,
+      );
+      return {
+        url: baseUrl.replace(/\/+$/, '') + link.path,
+        expiresAt: Date.parse(link.expiresAt),
+      };
+    },
     async getDerivative(
       id: string,
       kind: MediaDerivative,

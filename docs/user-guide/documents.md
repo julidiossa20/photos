@@ -147,7 +147,7 @@ Relaciona dos documentos independientes que conviene consultar juntos, como un c
 
 1. Abre uno de los documentos y, en **Documentos relacionados**, pulsa **Relacionar documento**. Necesitas poder organizar las carpetas de ambos.
 2. Busca el otro documento por nombre, etiquetas o contenido. Marca **Buscar en archivados** si no aparece.
-3. Elige el documento en la lista, el **Tipo de relación** y, si quieres, escribe una **Nota opcional**.
+3. Elige el documento en la lista, el **Tipo de relación** y, si quieres, escribe una **Nota (opcional)**.
 4. Pulsa **Guardar relación**.
 
 **Resultado.** El vínculo aparece en los dos documentos. Desde **Opciones del vínculo** puedes editarlo o pulsar **Retirar relación**; ambos documentos se conservan.

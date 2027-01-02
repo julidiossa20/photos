@@ -92,6 +92,28 @@ export async function buildManifest({
   return manifest;
 }
 
+const applicationIdPattern =
+  /^[a-zA-Z][a-zA-Z0-9_]*(\.[a-zA-Z][a-zA-Z0-9_]*)+$/;
+
+/** Publication fields (photos-<version>.release.json): androidReleaseFieldsSchema plus applicationId. */
+export async function buildReleaseFields({ applicationId, ...options }) {
+  if (!applicationIdPattern.test(String(applicationId ?? '')))
+    throw new Error('applicationId no es válido.');
+  const manifest = await buildManifest(options);
+  return {
+    applicationId,
+    versionName: manifest.versionName,
+    versionCode: manifest.versionCode,
+    minSupportedVersionCode: manifest.minSupportedVersionCode,
+    minAndroidSdk: manifest.minAndroidSdk,
+    releaseNotes: manifest.releaseNotes,
+    ...(manifest.gitRevision && { gitRevision: manifest.gitRevision }),
+    ...(manifest.signerSha256 && { signerSha256: manifest.signerSha256 }),
+    sha256: manifest.sha256,
+    sizeBytes: manifest.sizeBytes,
+  };
+}
+
 async function main() {
   const { values } = parseArgs({
     options: {
@@ -104,6 +126,7 @@ async function main() {
       'git-revision': { type: 'string' },
       'signer-sha256': { type: 'string' },
       'min-sdk': { type: 'string', default: '24' },
+      'application-id': { type: 'string' },
       output: { type: 'string' },
     },
     strict: true,
@@ -113,7 +136,14 @@ async function main() {
   const notes = values['notes-file']
     ? await readFile(values['notes-file'], 'utf8')
     : values.notes;
-  const manifest = await buildManifest({
+  const build = values['application-id']
+    ? (options) =>
+        buildReleaseFields({
+          ...options,
+          applicationId: values['application-id'],
+        })
+    : buildManifest;
+  const manifest = await build({
     apk: values.apk,
     versionName: values['version-name'],
     versionCode: values['version-code'],

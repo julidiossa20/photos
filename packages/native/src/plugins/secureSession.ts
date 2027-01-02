@@ -12,7 +12,8 @@ export interface SecureSessionPlugin {
   write(options: { token: string }): Promise<void>;
   remove(): Promise<void>;
   setServer(options: { origin: string }): Promise<void>;
-  getServer(): Promise<{ origin: string | null }>;
+  /** fixed: the build connects only to this server (one APK per deployment). */
+  getServer(): Promise<{ origin: string | null; fixed?: boolean }>;
   refresh(): Promise<{ accessToken: string; expiresAt: string | number }>;
   setBiometricLock(options: { enabled: boolean }): Promise<void>;
   getLockState(): Promise<LockState>;

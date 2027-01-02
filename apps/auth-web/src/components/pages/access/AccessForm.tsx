@@ -204,7 +204,9 @@ export function AccessForm({
             {notice && <Feedback>{notice}</Feedback>}
             <Button disabled={busy}>
               {busy
-                ? 'Entrando…'
+                ? register
+                  ? 'Enviando solicitud…'
+                  : 'Entrando…'
                 : register
                   ? 'Enviar solicitud'
                   : 'Iniciar sesión'}

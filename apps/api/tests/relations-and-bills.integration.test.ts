@@ -46,6 +46,9 @@ it.skipIf(!url)(
           'DocumentAnnexes1760000057000',
           'DocumentAnnexUnlink1760000058000',
           'UploadSessions1760000059000',
+          'ReceiptLinks1760000060000',
+          'AndroidBuilder1760000061000',
+          'HomeMealMoments1760000062000',
         ]);
         expect(await read()).toEqual(before);
         expect(await db.runMigrations()).toEqual([]);

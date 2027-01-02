@@ -3,13 +3,15 @@ import { Card } from '@photos/ui/Card';
 import { Feedback } from '@photos/ui/Feedback';
 import { Switch } from '@photos/ui/Switch';
 import { useEffect, useState } from 'react';
-import { isNative } from '../plugins/core';
+import { isNative, nativeErrorCode } from '../plugins/core';
 import {
   type NotificationCategories,
   type NotificationCategory,
   PhotosNotifications,
+  type ReminderSyncStatus,
 } from '../plugins/photosNotifications';
 import styles from './Panels.module.css';
+import { reminderSyncError, reminderSyncLabel } from './reminderSync';
 
 const storageKey = 'photos-notification-categories';
 
@@ -47,6 +49,9 @@ export function NotificationSettings() {
   const [selected, setSelected] = useState(storedCategories);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [sync, setSync] = useState<ReminderSyncStatus>();
+  const [syncing, setSyncing] = useState(false);
+  const [syncError, setSyncError] = useState('');
 
   useEffect(() => {
     if (!isNative()) return;
@@ -54,9 +59,26 @@ export function NotificationSettings() {
       ({ granted: value }) => setGranted(value),
       () => setGranted(false),
     );
+    // Older app versions lack the status; the line is then simply hidden.
+    PhotosNotifications.getSyncStatus().then(setSync, () => undefined);
   }, []);
 
   if (!isNative()) return null;
+
+  async function syncNow() {
+    setSyncing(true);
+    setSyncError('');
+    try {
+      setSync(await PhotosNotifications.syncNow());
+    } catch (reason) {
+      setSyncError(
+        reminderSyncError(nativeErrorCode(reason)) ||
+          'No se pudieron sincronizar los recordatorios.',
+      );
+    } finally {
+      setSyncing(false);
+    }
+  }
 
   async function request() {
     setBusy(true);
@@ -64,8 +86,10 @@ export function NotificationSettings() {
     try {
       const { granted: value } = await PhotosNotifications.requestPermission();
       setGranted(value);
-      if (value) await PhotosNotifications.setCategories(selected);
-      else
+      if (value) {
+        await PhotosNotifications.setCategories(selected);
+        void syncNow();
+      } else
         setError(
           'Las notificaciones están bloqueadas. Puedes permitirlas en los ajustes del teléfono.',
         );
@@ -117,6 +141,17 @@ export function NotificationSettings() {
               onChange={(event) => void toggle(category, event.target.checked)}
             />
           ))}
+        {granted && sync && (
+          <>
+            <p className={styles.facts} aria-live="polite">
+              {reminderSyncLabel(sync.lastSyncAt)}
+            </p>
+            {syncError && <Feedback error>{syncError}</Feedback>}
+            <Button disabled={syncing} onClick={() => void syncNow()}>
+              {syncing ? 'Sincronizando…' : 'Sincronizar ahora'}
+            </Button>
+          </>
+        )}
       </div>
     </Card>
   );

@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { financeRecords, moneyContext } from './finance.js';
 
 export const uuid = z.uuid();
-const title = z.string().trim().min(1).max(160);
+export const title = z.string().trim().min(1).max(160);
 const notes = z.string().trim().max(8000).default('');
 export const word = z.string().trim().max(160).default('');
 export const day = z.iso.date();
@@ -12,7 +12,7 @@ export const link = uuid.nullable().optional();
 const parent = uuid.nullable().default(null);
 const count = z.number().int().min(1).max(1000);
 const amount = z.string().regex(/^[1-9]\d{0,14}$/);
-const quantity = z.string().regex(/^(?:0|[1-9]\d{0,8})(?:\.\d{1,3})?$/);
+export const quantity = z.string().regex(/^(?:0|[1-9]\d{0,8})(?:\.\d{1,3})?$/);
 export const month = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])-01$/);
 const ingredient = z.strictObject({
   name: title,
@@ -36,9 +36,18 @@ export const screens = {
     favorite: z.boolean().default(false),
   }),
   meals: z.strictObject({
-    title,
+    title: z.string().trim().max(160).default(''),
     day,
-    slot: z.enum(['breakfast', 'lunch', 'dinner', 'other']),
+    slot: z.enum([
+      'breakfast',
+      'midmorning',
+      'lunch',
+      'snack',
+      'dinner',
+      'late_snack',
+      'other',
+    ]),
+    slot_label: z.string().trim().max(60).default(''),
     recipe_id: parent,
     servings: count,
     notes,

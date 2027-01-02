@@ -21,7 +21,6 @@ import { StorageOverviewPanel } from '@photos/ui/StorageOverview';
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { api, errorMessage } from './client';
-import { AndroidReleaseAdmin } from './components/pages/device/AndroidReleaseAdmin';
 
 type Directory = Awaited<ReturnType<typeof api.familyAccounts>>;
 type Person = Directory['accounts'][number];
@@ -177,13 +176,7 @@ export function ControlCenter({
   const save = (work: () => Promise<unknown>) => {
     void change(work).catch(() => undefined);
   };
-  if (view === 'storage')
-    return (
-      <>
-        <StorageOverviewPanel api={api} portal />
-        <AndroidReleaseAdmin client={api} />
-      </>
-    );
+  if (view === 'storage') return <StorageOverviewPanel api={api} portal />;
   if (view === 'backups') return <BackupCenter />;
   if (error && !directory)
     return (

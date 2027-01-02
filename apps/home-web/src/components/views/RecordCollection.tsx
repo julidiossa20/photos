@@ -11,8 +11,9 @@ import { text } from '../../utils/homePresentation';
 import { BillSeries } from '../pages/bills/BillSeries';
 import type { DialogState } from './dialogState';
 import { LinkedDocument } from './LinkedDocument';
-import { Details } from './RecordDetails';
+import { PendingReceiptLinks } from './PendingReceiptLinks';
 import { RecipeImage } from './RecipePhoto';
+import { Details } from './RecordDetails';
 
 const financeGroups = ['accounts', 'movements', 'transfers', 'debts', 'bills'];
 const historyGroups = [
@@ -111,7 +112,7 @@ export function RecordCollection({
         menu.push({
           label: item.document_id ? 'Cambiar recibo' : 'Adjuntar recibo',
           icon: 'attach',
-          onSelect: () => setDialog({ kind: 'receipt', item }),
+          onSelect: () => setDialog({ kind: 'receipt', item, group: 'bills' }),
         });
       menu.push({
         label: 'Corregir pago',
@@ -121,6 +122,13 @@ export function RecordCollection({
     }
     if (group === 'debts')
       visible.push(<DebtPayments key="debt" debt={item} changed={changed} />);
+    if (group === 'movements' && canLinkDocuments)
+      menu.push({
+        label: item.document_id ? 'Cambiar recibo' : 'Adjuntar recibo',
+        icon: 'attach',
+        onSelect: () =>
+          setDialog({ kind: 'receipt', item, group: 'movements' }),
+      });
     if (group === 'goals') {
       visible.push(
         <Button
@@ -214,6 +222,13 @@ export function RecordCollection({
             Generar desde menús
           </Button>
         </div>
+      )}
+      {canLinkDocuments && (group === 'bills' || group === 'movements') && (
+        <PendingReceiptLinks
+          kind={group === 'bills' ? 'bill' : 'movement'}
+          refresh={snapshot}
+          changed={changed}
+        />
       )}
       {records.length === 0 && (
         <EmptyState

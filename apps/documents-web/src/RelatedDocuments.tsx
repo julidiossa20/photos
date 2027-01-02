@@ -199,19 +199,21 @@ export function RelatedDocuments({
               );
             }}
           >
-            <div className="documents-relation-help">
-              <p>
-                <strong>Relacionar documento</strong> vincula dos documentos
-                independientes, como un contrato y su renovación. Cada uno
-                conserva su carpeta, sus fechas y sus permisos, y el vínculo se
-                ve desde los dos.
-              </p>
-              <p>
-                Si el archivo forma parte de este documento, como un
-                justificante o una página extra, usa{' '}
-                <strong>Añadir anexo</strong>.
-              </p>
-            </div>
+            {!editor && (
+              <div className="documents-relation-help">
+                <p>
+                  <strong>Relacionar documento</strong> vincula dos documentos
+                  independientes, como un contrato y su renovación. Cada uno
+                  conserva su carpeta, sus fechas y sus permisos, y el vínculo
+                  se ve desde los dos.
+                </p>
+                <p>
+                  Si el archivo forma parte de este documento, como un
+                  justificante o una página extra, usa{' '}
+                  <strong>Añadir anexo</strong>.
+                </p>
+              </div>
+            )}
             {editor ? (
               <strong>{editor.name}</strong>
             ) : (
@@ -312,7 +314,7 @@ export function RelatedDocuments({
               </select>
             </label>
             <label>
-              Nota opcional
+              Nota (opcional)
               <textarea
                 name="note"
                 maxLength={1000}

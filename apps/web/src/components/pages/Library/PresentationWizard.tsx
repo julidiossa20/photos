@@ -326,8 +326,8 @@ function ScheduleStep({
             )}
           </FormField>
           <FormField
-            label="Descripción"
-            hint="Opcional. Hasta 400 caracteres."
+            label="Descripción (opcional)"
+            hint="Hasta 400 caracteres."
             error={errors.description}
             wide
           >

@@ -55,7 +55,7 @@ COPY --from=build /app/packages/server-core/dist/ packages/server-core/dist/
 COPY --from=build /app/packages/storage/dist/ packages/storage/dist/
 COPY --from=build /app/apps/auth-api/dist/ apps/auth-api/dist/
 COPY --from=build /app/apps/home-api/dist/ apps/home-api/dist/
-RUN install -d -o node -g node -m 0700 /var/lib/photos/media /var/lib/photos/document-jobs
+RUN install -d -o node -g node -m 0700 /var/lib/photos/media /var/lib/photos/document-jobs /var/lib/photos/android-releases
 USER node
 EXPOSE 3000
 CMD ["node", "apps/api/dist/server.js"]

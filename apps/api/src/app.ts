@@ -12,9 +12,11 @@ import { configureHttp } from './middlewares/http.js';
 import { requestLog } from './middlewares/request-log.js';
 import { csrf, secureTransport } from './middlewares/security.js';
 import { albumRoutes } from './modules/albums/routes.js';
+import { androidBuilder } from './modules/android/builder/index.js';
 import {
   androidReleases,
   androidReleasesDirectory,
+  releasePolicy,
 } from './modules/android/releases.js';
 import { androidRoutes } from './modules/android/routes.js';
 import { authRoutes } from './modules/auth/routes.js';
@@ -114,15 +116,16 @@ export function createApp(config: Config, db: DataSource) {
     `${API_PREFIX}/uploads`,
     uploadRoutes(db, familyDb, auth, config, storage),
   );
+  const builder = androidBuilder(db, auth, config);
   const releasesDirectory = androidReleasesDirectory(config);
-  app.use(
-    `${API_PREFIX}/android`,
-    androidRoutes(
-      auth,
-      config,
-      releasesDirectory ? androidReleases(releasesDirectory) : undefined,
-    ),
-  );
+  const releases = releasesDirectory
+    ? androidReleases(
+        releasesDirectory,
+        releasePolicy(config, builder.identity),
+      )
+    : undefined;
+  app.use(`${API_PREFIX}/android/builder`, builder.routes(releases));
+  app.use(`${API_PREFIX}/android`, androidRoutes(auth, config, releases));
   if (storage) {
     app.use(
       `${API_PREFIX}/media`,

@@ -43,6 +43,25 @@ async function issueRefresh(manager: EntityManager, sessionId: string) {
 export function authService(db: DataSource, config: Config) {
   const jwtKey = Buffer.from(config.JWT_SECRET, 'base64url');
   let dummyHash: Promise<string> | undefined;
+  async function activeSession(
+    userId: string,
+    sessionId: string,
+    channel: Channel,
+  ) {
+    const session = await db.getRepository(sessions).findOneBy({
+      id: sessionId,
+      userId,
+      channel,
+      revokedAt: IsNull(),
+      expiresAt: MoreThan(new Date()),
+    });
+    if (!session) throw unauthorized();
+    const user = await db
+      .getRepository(users)
+      .findOneBy({ id: session.userId });
+    if (user?.state !== 'active') throw unauthorized();
+    return { user: profile(user), sessionId: session.id };
+  }
   function accessToken(
     userId: string,
     sessionId: string,
@@ -254,19 +273,11 @@ export function authService(db: DataSource, config: Config) {
       } catch {
         throw unauthorized();
       }
-      const session = await db.getRepository(sessions).findOneBy({
-        id: identity.sid,
-        userId: identity.sub,
-        channel,
-        revokedAt: IsNull(),
-        expiresAt: MoreThan(new Date()),
-      });
-      if (!session) throw unauthorized();
-      const user = await db
-        .getRepository(users)
-        .findOneBy({ id: session.userId });
-      if (user?.state !== 'active') throw unauthorized();
-      return { user: profile(user), sessionId: session.id };
+      return activeSession(identity.sub, identity.sid, channel);
+    },
+    /** Revalidates a session without an access token (signed media links). */
+    resumeSession(userId: string, sessionId: string, channel: Channel) {
+      return activeSession(userId, sessionId, channel);
     },
     listSessions(userId: string, current: string) {
       return db.query(

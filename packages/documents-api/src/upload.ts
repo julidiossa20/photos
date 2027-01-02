@@ -266,6 +266,7 @@ export function createIngest(
 /**
  * Stages and stores one inbox upload outside the HTTP route, for resumable
  * sessions. Same validation, quota, duplicate and idempotency rules as `/upload`.
+ * `linked` runs in the same transaction once the catalog row exists.
  */
 export function createInboxIngest(
   services: DocumentServices,
@@ -278,6 +279,10 @@ export function createInboxIngest(
     input: Readable,
     length: number,
     signal: AbortSignal,
+    linked?: (
+      manager: EntityManager,
+      stored: { id: string; pending: boolean },
+    ) => Promise<void>,
   ) => {
     const checked = services.parse(name, filename);
     const unsupported = unsupportedDocumentMessage(checked);
@@ -296,9 +301,18 @@ export function createInboxIngest(
       length,
       signal,
       (file, publish) =>
-        services.db.transaction((manager) =>
-          commit(manager, file, publish, checked, uploadId, { mode: 'inbox' }),
-        ),
+        services.db.transaction(async (manager) => {
+          const stored = await commit(
+            manager,
+            file,
+            publish,
+            checked,
+            uploadId,
+            { mode: 'inbox' },
+          );
+          await linked?.(manager, stored);
+          return stored;
+        }),
     );
   };
 }

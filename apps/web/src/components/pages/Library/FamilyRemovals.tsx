@@ -44,6 +44,7 @@ function RemovalPreview({ item }: { item: Removal }) {
       kind={item.kind}
       thumbnail={api.familyPreview('removals', item.id, 'thumbnail')}
       preview={api.familyPreview('removals', item.id, item.kind)}
+      source={{ collection: 'removals', id: item.id }}
     />
   ) : (
     <p className={styles.previewUnavailable}>Vista previa no disponible</p>

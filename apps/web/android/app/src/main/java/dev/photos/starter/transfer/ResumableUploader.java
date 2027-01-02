@@ -102,7 +102,7 @@ final class ResumableUploader {
                 String phase = state.optString("status", "open");
                 if ("completed".equals(phase)) {
                     forgetSource(sessionId);
-                    return outcome(state.optJSONObject("result"), state);
+                    return finish(transfer, state.optJSONObject("result"), state);
                 }
                 if ("failed".equals(phase)) throw new Failure(NetErrors.INVALID, false, "El servidor rechazó el archivo");
                 boolean ready = "processing".equals(phase);
@@ -138,7 +138,7 @@ final class ResumableUploader {
                     }
                     if (done.status == 200) {
                         forgetSource(sessionId);
-                        return outcome(done.body.optJSONObject("result"), done.body);
+                        return finish(transfer, done.body.optJSONObject("result"), done.body);
                     }
                     if (done.status == 409 && done.body.has("offset")) {
                         state = fetch(sessionId);
@@ -263,6 +263,9 @@ final class ResumableUploader {
             input.put("mimeType", transfer.mime);
             input.put("size", transfer.size);
             if (transfer.lastModified > 0) input.put("lastModified", Instants.toIso(transfer.lastModified));
+            if (transfer.linkKind != null) {
+                input.put("link", new JSONObject().put("kind", transfer.linkKind).put("id", transfer.linkId));
+            }
         } catch (JSONException error) {
             throw new Failure(NetErrors.INVALID, false, "Datos de carga no válidos");
         }
@@ -343,6 +346,13 @@ final class ResumableUploader {
             NetErrors.transientStatus(status),
             "El servidor respondió " + status
         );
+    }
+
+    /** Keeps the Home link result of a receipt before reporting the outcome. */
+    private String finish(Transfer transfer, JSONObject result, JSONObject response) throws Failure {
+        JSONObject link = result == null ? null : result.optJSONObject("link");
+        if (link != null) queue.saveLinkStatus(transfer.id, link.optString("status", null));
+        return outcome(result, response);
     }
 
     private static String outcome(JSONObject result, JSONObject response) throws Failure {

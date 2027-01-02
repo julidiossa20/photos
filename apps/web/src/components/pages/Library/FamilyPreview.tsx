@@ -1,25 +1,31 @@
 import { useEffect, useState } from 'react';
+import { api } from '../../../services/api';
 import { Button } from '../../core/Button';
 import { Dialog } from '../../core/Dialog';
 import { Feedback } from '../../core/Feedback';
 import { Icon } from '../../core/Icon';
 import styles from './LibraryUpload.module.css';
+import { NativeVideo } from './NativeVideo';
 
 type PreviewProps = {
   title: string;
   kind: 'photo' | 'video';
   thumbnail: string;
   preview: string;
+  /** Family collection and request id used to stream the video. */
+  source: {
+    collection: Parameters<typeof api.familyStreamLink>[0];
+    id: string;
+  };
 };
 
 export function FamilyPreview(props: PreviewProps) {
   return <Preview key={`${props.thumbnail}:${props.preview}`} {...props} />;
 }
 
-function Preview({ title, kind, thumbnail, preview }: PreviewProps) {
+function Preview({ title, kind, thumbnail, preview, source }: PreviewProps) {
   const [unavailable, setUnavailable] = useState(false);
   const [attempt, setAttempt] = useState(0);
-  const [videoAttempt, setVideoAttempt] = useState(0);
   useEffect(() => {
     if (!unavailable || attempt >= 2) return;
     const timer = window.setTimeout(
@@ -74,35 +80,22 @@ function Preview({ title, kind, thumbnail, preview }: PreviewProps) {
       )}
       {opened && (
         <Dialog title={title} onClose={() => setOpened(false)}>
-          {error ? (
+          {kind === 'video' ? (
+            <NativeVideo
+              id={source.id}
+              title={title}
+              className={styles.previewFull}
+              link={(signal) =>
+                api.familyStreamLink(source.collection, source.id, signal)
+              }
+            />
+          ) : error ? (
             <Feedback error>
               La vista previa no está disponible.
-              <Button
-                variant="subtle"
-                onClick={() => {
-                  setVideoAttempt(videoAttempt + 1);
-                  setError(false);
-                }}
-              >
+              <Button variant="subtle" onClick={() => setError(false)}>
                 Reintentar
               </Button>
             </Feedback>
-          ) : kind === 'video' ? (
-            // biome-ignore lint/a11y/useMediaCaption: user-supplied videos may not include a caption track.
-            <video
-              key={videoAttempt}
-              className={styles.previewFull}
-              controls
-              preload="metadata"
-              aria-label={title}
-              onError={() => setError(true)}
-            >
-              <source
-                src={preview}
-                type="video/mp4"
-                onError={() => setError(true)}
-              />
-            </video>
           ) : (
             <img
               className={styles.previewFull}

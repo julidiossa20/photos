@@ -725,7 +725,7 @@ export function Library({
         ))}
       {folderDialog && (
         <Dialog
-          title={folderDialog === 'new' ? 'Nueva carpeta' : 'Editar carpeta'}
+          title={folderDialog === 'new' ? 'Crear carpeta' : 'Editar carpeta'}
           onClose={() => setFolderDialog(undefined)}
           confirmUnsaved
         >
@@ -740,7 +740,7 @@ export function Library({
             />
             <InputField
               name="description"
-              label="Descripción"
+              label="Descripción (opcional)"
               error={folderErrors.description}
               maxLength={2048}
               defaultValue={
@@ -776,7 +776,9 @@ export function Library({
               text="Elige la carpeta que contendrá esta carpeta. Biblioteca la coloca en el nivel principal. La ubicación influye en el acceso heredado."
             />
             {error && <Feedback error>{error}</Feedback>}
-            <Button disabled={busy}>Guardar</Button>
+            <Button disabled={busy}>
+              {folderDialog === 'new' ? 'Crear carpeta' : 'Guardar cambios'}
+            </Button>
           </form>
         </Dialog>
       )}

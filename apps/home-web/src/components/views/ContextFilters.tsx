@@ -64,7 +64,7 @@ export function ContextFilters({
           </SelectField>
         </div>
       )}
-      {!['accounts', 'debts', 'goals'].includes(current) && (
+      {!['accounts', 'debts', 'goals', 'meals'].includes(current) && (
         <label>
           Periodo
           <input

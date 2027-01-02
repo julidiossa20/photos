@@ -519,24 +519,24 @@ function DocumentView({ id, admin }: { id: string; admin: boolean }) {
               />
               <InputField
                 name="description"
-                label="Descripción"
+                label="Descripción (opcional)"
                 error={fieldErrors.description}
                 maxLength={2048}
                 defaultValue={item.description}
               />
               <InputField
                 name="tags"
-                label="Etiquetas separadas por comas"
+                label="Etiquetas (opcional)"
                 error={fieldErrors.tags}
-                help="Usa palabras que ayuden a encontrar el documento, como vivienda, electricidad o garantía."
+                help="Sepáralas con comas. Usa palabras que ayuden a encontrar el documento, como vivienda, electricidad o garantía."
                 defaultValue={item.tags.join(', ')}
               />
               <InputField
                 name="documentDate"
                 type="date"
-                label="Fecha documental"
+                label="Fecha del documento (opcional)"
                 error={fieldErrors.documentDate}
-                help="Usa la fecha que figura en el documento, por ejemplo, la de emisión de una factura. Puedes dejarla vacía si no la conoces."
+                help="Usa la fecha que figura en el documento, por ejemplo, la de emisión de una factura. Déjala vacía si no la conoces."
                 defaultValue={item.documentDate ?? ''}
               />
               <InputField
@@ -581,7 +581,7 @@ function DocumentView({ id, admin }: { id: string; admin: boolean }) {
                 >
                   Cancelar
                 </Button>
-                <Button disabled={busy}>Guardar</Button>
+                <Button disabled={busy}>Guardar cambios</Button>
               </div>
             </form>
           )}

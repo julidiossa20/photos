@@ -46,7 +46,7 @@ it('muestra bajo la nota el motivo del rechazo y conserva lo escrito', async () 
   fireEvent.click(
     await screen.findByRole('button', { name: 'Editar relación' }),
   );
-  const note = screen.getByLabelText('Nota opcional') as HTMLTextAreaElement;
+  const note = screen.getByLabelText('Nota (opcional)') as HTMLTextAreaElement;
   fireEvent.change(note, { target: { value: 'Renovada en enero' } });
   fireEvent.click(screen.getByRole('button', { name: 'Guardar relación' }));
 

@@ -1,6 +1,10 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { buildReminders } from './reminders';
+import {
+  buildReminders,
+  dedupeReminders,
+  shouldUseWebReminders,
+} from './reminders';
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -62,5 +66,28 @@ describe('buildReminders', () => {
         at: new Date(2027, 0, 11, 9).getTime(),
       }),
     ]);
+  });
+});
+
+describe('dedupeReminders', () => {
+  it('keeps one reminder per key, the earliest, nearest first', () => {
+    const base = { category: 'bills' as const, title: 'Factura', body: 'Luz' };
+    expect(
+      dedupeReminders([
+        { ...base, key: 'bill:b:due', at: 30 },
+        { ...base, key: 'event:e', at: 20 },
+        { ...base, key: 'bill:b:due', at: 10 },
+      ]).map(({ key, at }) => [key, at]),
+    ).toEqual([
+      ['bill:b:due', 10],
+      ['event:e', 20],
+    ]);
+  });
+
+  it('builds the web set only when the phone cannot read the feed', () => {
+    expect(shouldUseWebReminders('not_found')).toBe(true);
+    expect(shouldUseWebReminders(undefined)).toBe(true);
+    expect(shouldUseWebReminders('network')).toBe(false);
+    expect(shouldUseWebReminders('auth')).toBe(false);
   });
 });

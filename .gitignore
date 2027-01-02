@@ -14,6 +14,8 @@ local.properties
 .gradle/
 .idea/
 android-artifacts/
+# Android build config (origin, CA) and optional signing folder: scripts/android-config.mjs
+/.android/
 /takeout-inbox/
 /.photos-secrets/
 !.env.prod.example

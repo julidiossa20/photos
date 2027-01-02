@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+
+import { ApiError } from '@photos/api-client';
 import {
   cleanup,
   fireEvent,
@@ -6,7 +8,6 @@ import {
   screen,
   waitFor,
 } from '@testing-library/react';
-import { ApiError } from '@photos/api-client';
 import { afterEach, expect, it, vi } from 'vitest';
 import { today, withLists } from './client';
 import { RecordForm } from './RecordForm';
@@ -102,4 +103,65 @@ it('lists every rejected field and takes the person to each one', async () => {
   ).toBe('Electricidad');
   fireEvent.click(screen.getByRole('button', { name: 'Proveedor' }));
   expect(document.activeElement?.getAttribute('name')).toBe('provider');
+});
+
+it('names a meal after its recipe and only asks for a label with «Otro»', async () => {
+  const snapshot = withLists({
+    data: {
+      recipes: [
+        { id: 'recipe-1', name: 'Lentejas', servings: 3, ingredients: [] },
+      ],
+    },
+    summary: [],
+    byCategory: [],
+    available: [],
+    balances: [],
+    goalTotals: [],
+    currency: 'EUR',
+    nextOffsets: {},
+  });
+  const commit = vi.fn(async () => {});
+  render(
+    <RecordForm
+      group="meals"
+      item={{ day: '2028-02-29' }}
+      data={snapshot.data}
+      period="2028-02-01"
+      currency="EUR"
+      applications={[]}
+      commit={commit}
+      onCancel={() => {}}
+    />,
+  );
+
+  expect((screen.getByLabelText('Fecha') as HTMLInputElement).value).toBe(
+    '2028-02-29',
+  );
+  expect(screen.getByLabelText(/¿Qué vamos a comer\?/)).toBeTruthy();
+  expect(screen.queryByLabelText(/¿Qué momento\?/)).toBeNull();
+
+  fireEvent.change(screen.getByLabelText(/Momento/, { selector: 'select' }), {
+    target: { value: 'other' },
+  });
+  fireEvent.change(screen.getByLabelText(/¿Qué momento\?/), {
+    target: { value: 'Picnic' },
+  });
+  fireEvent.change(screen.getByLabelText(/Receta/, { selector: 'select' }), {
+    target: { value: 'recipe-1' },
+  });
+  expect(screen.queryByLabelText(/¿Qué vamos a comer\?/)).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Guardar' }));
+
+  await waitFor(() =>
+    expect(commit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        day: '2028-02-29',
+        slot: 'other',
+        slot_label: 'Picnic',
+        recipe_id: 'recipe-1',
+        title: '',
+        servings: 3,
+      }),
+    ),
+  );
 });

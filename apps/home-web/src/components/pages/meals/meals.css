@@ -127,6 +127,180 @@
 .home-planner-day > button {
   justify-self: start;
 }
+.home-meal-fields {
+  display: contents;
+}
+
+/* Compact meal lines used by the fortnight and month views. */
+.home-meal-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.home-meal-chip {
+  max-width: 100%;
+  overflow: hidden;
+  padding: 2px var(--space-2);
+  border: 0;
+  border-radius: var(--radius-small);
+  background: var(--surface-secondary);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: var(--font-small);
+  text-align: start;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.home-meal-chip:hover {
+  background: var(--surface-hover);
+}
+.home-planner .home-meal-chip small {
+  color: var(--text-secondary);
+}
+.home-fortnight {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.home-fortnight > li {
+  display: grid;
+  grid-template-columns: 3.5rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-small);
+  background: var(--surface);
+}
+.home-fortnight > li[data-today] {
+  border-color: var(--primary);
+  box-shadow: inset 3px 0 0 var(--primary);
+}
+.home-fortnight > li > .home-muted {
+  font-size: var(--font-small);
+}
+.home-fortnight-day {
+  display: grid;
+  justify-items: center;
+  padding: var(--space-1);
+  border: 0;
+  border-radius: var(--radius-small);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.home-fortnight-day:hover {
+  background: var(--surface-hover);
+}
+.home-fortnight .home-fortnight-day small {
+  color: var(--text-secondary);
+  text-transform: capitalize;
+}
+.home-month {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: var(--space-1);
+  min-width: 0;
+}
+.home-month-weekday {
+  padding-block: var(--space-1);
+  color: var(--text-secondary);
+  font-size: var(--font-small);
+  text-align: center;
+  text-transform: capitalize;
+}
+.home-month-day {
+  display: grid;
+  align-content: start;
+  gap: var(--space-1);
+  min-width: 0;
+  min-height: 6.5rem;
+  padding: var(--space-1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-small);
+  background: var(--surface);
+}
+.home-month-day:first-of-type {
+  grid-column-start: var(--home-first-day, 1);
+}
+.home-month-day[data-empty] {
+  background: var(--surface-secondary);
+}
+.home-month-day[data-today] {
+  border-color: var(--primary);
+}
+.home-month-day[data-selected] {
+  box-shadow: inset 0 0 0 2px var(--primary);
+}
+.home-month-day .home-meal-chips {
+  display: grid;
+}
+.home-month-day .home-meal-chips .home-muted {
+  font-size: var(--font-small);
+}
+.home-month-open {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-1);
+  padding: 2px var(--space-1);
+  border: 0;
+  border-radius: var(--radius-small);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.home-month-open:hover {
+  background: var(--surface-hover);
+}
+.home-month-count {
+  min-width: 1.4rem;
+  padding-inline: var(--space-1);
+  border-radius: 999px;
+  background: var(--primary-subtle);
+  color: var(--on-primary-subtle);
+  font-size: var(--font-small);
+  font-weight: 600;
+  text-align: center;
+}
+.home-planner .home-month-detail > h3 {
+  margin: 0;
+  font-size: var(--font-body);
+}
+.home-month-detail > h3::first-letter {
+  text-transform: uppercase;
+}
+.home-month-detail {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+.home-month-detail ul {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.home-month-detail .home-planner-slot h3 {
+  margin: 0;
+  font-size: var(--font-body);
+}
+.home-month-detail > button {
+  justify-self: start;
+}
 
 /* Narrow desktop week columns keep the meal name; photos return on wide screens. */
 @media (min-width: 1021px) and (max-width: 1439px) {
@@ -141,6 +315,24 @@
 }
 /* The calendar smoke test expects one visible day up to 700 px and seven above. */
 @media (max-width: 700px) {
+  /* Phones keep the month legible: day numbers and a counter, details below. */
+  .home-month-day {
+    min-height: 3rem;
+  }
+  .home-month-day .home-meal-chips {
+    display: none;
+  }
+  .home-month-open {
+    flex-direction: column;
+    justify-content: center;
+    min-height: var(--control-height-touch);
+    padding: 0;
+  }
+  .home-month-count {
+    min-width: 0;
+    padding-inline: 0.35rem;
+    font-size: 0.7rem;
+  }
   .home-day-strip {
     display: grid;
     grid-template-columns: repeat(7, minmax(0, 1fr));
@@ -187,5 +379,49 @@
   }
   .home-planner-grid-week .home-planner-day:not([data-selected]) {
     display: none;
+  }
+}
+
+/* Copy and shopping dialogs. */
+.home-period-custom {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+  gap: var(--space-2);
+}
+.home-copy-summary p {
+  margin: 0;
+}
+.home-shopping-review {
+  display: grid;
+  gap: var(--space-2);
+  max-height: min(50vh, 28rem);
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+.home-shopping-review > li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(7rem, 10rem);
+  align-items: end;
+  gap: var(--space-2);
+  padding-block-end: var(--space-2);
+  border-block-end: 1px solid var(--border);
+}
+.home-shopping-review > li[data-excluded] strong {
+  color: var(--text-secondary);
+  text-decoration: line-through;
+}
+.home-shopping-review label.home-check span {
+  display: inline-grid;
+  min-width: 0;
+}
+.home-shopping-review label.home-check small {
+  color: var(--text-secondary);
+  font-size: var(--font-small);
+}
+@media (max-width: 480px) {
+  .home-shopping-review > li {
+    grid-template-columns: 1fr;
   }
 }

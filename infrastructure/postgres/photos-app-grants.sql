@@ -49,9 +49,13 @@ GRANT SELECT, INSERT ON home.activity TO photos_app;
 GRANT SELECT, INSERT, UPDATE ON home.accounts,home.transfers,home.debts,home.debt_payments TO photos_app;
 GRANT SELECT ON home.cashflow TO photos_app;
 GRANT SELECT, INSERT, UPDATE ON home.recipe_images TO photos_app;
+GRANT SELECT, INSERT, UPDATE, DELETE ON home.receipt_links TO photos_app;
 GRANT SELECT, INSERT, DELETE ON public.document_folder_retirements TO photos_app;
 GRANT SELECT,INSERT,DELETE ON public.similarity_queue,public.similarity_links TO photos_app;
 GRANT UPDATE (media_id) ON public.similarity_queue TO photos_app;
 GRANT SELECT,INSERT ON public.library_decisions TO photos_app;
 GRANT SELECT, INSERT, UPDATE, DELETE ON public.upload_sessions TO photos_app;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.android_identity,
+  public.android_build_pairings,
+  public.android_build_runners, public.android_build_jobs TO photos_app;
 COMMIT;

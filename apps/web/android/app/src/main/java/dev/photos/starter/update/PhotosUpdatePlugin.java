@@ -72,11 +72,17 @@ public class PhotosUpdatePlugin extends Plugin {
         final String sha256 = call.getString("sha256");
         final long size = call.getData().optLong("sizeBytes", 0);
         final long versionCode = call.getData().optLong("versionCode", 0);
+        final String applicationId = call.getString("applicationId");
         if (url == null || !Hex.isSha256(sha256) || size <= 0 || size > MAX_APK_BYTES || versionCode <= 0) {
             call.reject("Datos de actualización no válidos", NetErrors.INVALID);
             return;
         }
         Context context = getContext();
+        // Each deployment has its own app: never install another instance's APK over this one.
+        if (applicationId == null || !applicationId.equals(context.getPackageName())) {
+            call.reject("La actualización es de otra aplicación", NetErrors.INVALID);
+            return;
+        }
         if (Build.VERSION.SDK_INT >= 26 && !context.getPackageManager().canRequestPackageInstalls()) {
             Intent settings = new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES)
                 .setData(Uri.parse("package:" + context.getPackageName()))

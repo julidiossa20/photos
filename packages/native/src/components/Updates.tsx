@@ -121,6 +121,7 @@ export function useUpdateInstaller() {
         sha256: manifest.sha256,
         sizeBytes: manifest.sizeBytes,
         versionCode: manifest.versionCode,
+        applicationId: manifest.applicationId ?? '',
       });
       if (status === 'permission_required') setNeedsPermission(true);
       else

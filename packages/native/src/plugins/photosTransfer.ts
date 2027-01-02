@@ -3,6 +3,7 @@ import {
   registerPlugin,
   WebPlugin,
 } from '@capacitor/core';
+import type { ReceiptLink } from '@photos/shared';
 import { unavailable } from './core';
 
 export type TransferTarget = 'media' | 'document';
@@ -24,6 +25,8 @@ export interface TransferRequest {
   size: number;
   target: TransferTarget;
   source: TransferSource;
+  /** Home bill or movement the receipt is linked to once uploaded. */
+  link?: ReceiptLink;
 }
 export interface TransferItem {
   id: string;
@@ -34,6 +37,7 @@ export interface TransferItem {
   source: TransferSource;
   status: TransferStatus;
   error?: string;
+  link?: ReceiptLink & { status?: 'linked' | 'pending' };
   updatedAt: string | number;
 }
 export interface TransferTotals {

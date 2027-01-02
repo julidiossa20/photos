@@ -7,11 +7,14 @@ import { useFormErrors } from '@photos/ui/useFormErrors';
 import { api, type Item, json, message, type Snapshot } from '../../client';
 import { TransferForm } from '../../Finance';
 import { type Group, RecordForm } from '../../RecordForm';
+import { CopyMeals } from '../pages/meals/CopyMeals';
+import { MealShopping } from '../pages/meals/MealShopping';
 import { ActionForm } from './ActionForm';
 import type { DialogState } from './dialogState';
 import { ReceiptCapture } from './ReceiptCapture';
 import { History } from './RecordHistory';
 import { LinkField } from './ReferenceField';
+import { formTitles } from './recordFields';
 
 export function RecordDialogs({
   dialog,
@@ -79,24 +82,20 @@ export function RecordDialogs({
           <Dialog
             title={
               dialog.kind === 'edit'
-                ? dialog.group === 'transfers'
-                  ? 'Transferir entre cuentas'
-                  : dialog.item?.id
-                    ? 'Editar registro'
-                    : dialog.group === 'recipes'
-                      ? 'Nueva receta'
-                      : 'Nuevo registro'
+                ? formTitles[dialog.group][dialog.item?.id ? 1 : 0]
                 : dialog.kind === 'history'
                   ? 'Historial'
                   : dialog.kind === 'receipt'
-                    ? 'Recibo de la factura'
+                    ? dialog.group === 'movements'
+                      ? 'Recibo del movimiento'
+                      : 'Recibo de la factura'
                     : dialog.kind === 'reverse'
                       ? 'Corregir pago'
                       : dialog.kind === 'pay'
                         ? 'Registrar pago'
                         : dialog.kind === 'copy'
-                          ? 'Copiar planificación'
-                          : 'Generar compras'
+                          ? 'Copiar menú'
+                          : 'Lista de compras desde el menú'
             }
             onClose={() => setDialog(undefined)}
             confirmUnsaved={dialog.kind === 'edit' || dialog.kind === 'pay'}
@@ -147,7 +146,7 @@ export function RecordDialogs({
                   receiptErrors.clear();
                   void api
                     .home(
-                      `/bills/${dialog.item.id}/document`,
+                      `/${dialog.group ?? 'bills'}/${dialog.item.id}/document`,
                       json('PUT', {
                         document_id: choice === 'clear' ? null : choice,
                       }),
@@ -155,10 +154,14 @@ export function RecordDialogs({
                     .then(
                       () => {
                         changed();
+                        const unchanged =
+                          dialog.group === 'movements'
+                            ? 'El importe no cambia.'
+                            : 'El pago no cambia.';
                         setNotice(
                           choice === 'clear'
-                            ? 'Recibo desvinculado. El pago no cambia.'
-                            : 'Recibo adjuntado. El pago no cambia.',
+                            ? `Recibo desvinculado. ${unchanged}`
+                            : `Recibo adjuntado. ${unchanged}`,
                         );
                       },
                       (failure) =>
@@ -170,8 +173,10 @@ export function RecordDialogs({
                 }}
               >
                 <p>
-                  Vincula el recibo guardado en Documents. El importe, las
-                  fechas y el pago de la factura no cambian.
+                  Vincula el recibo guardado en Documents.{' '}
+                  {dialog.group === 'movements'
+                    ? 'El importe y la fecha del movimiento no cambian.'
+                    : 'El importe, las fechas y el pago de la factura no cambian.'}
                 </p>
                 <LinkField
                   spec={{
@@ -183,7 +188,16 @@ export function RecordDialogs({
                   }}
                   current={dialog.item.document_id}
                 />
-                <ReceiptCapture />
+                <ReceiptCapture
+                  target={{
+                    kind: dialog.group === 'movements' ? 'movement' : 'bill',
+                    id: dialog.item.id,
+                  }}
+                  onLinked={() => {
+                    changed();
+                    setNotice('Recibo guardado en Documents y vinculado.');
+                  }}
+                />
                 {error && <Feedback error>{error}</Feedback>}
                 <div className="home-form-save">
                   <Button
@@ -239,26 +253,39 @@ export function RecordDialogs({
                   Confirmar corrección
                 </Button>
               </form>
+            ) : dialog.kind === 'copy' ? (
+              <CopyMeals
+                view={dialog.view}
+                anchor={dialog.anchor}
+                onCancel={() => setDialog(undefined)}
+                onDone={(text) => {
+                  changed();
+                  setNotice(text);
+                }}
+              />
+            ) : dialog.kind === 'generate' ? (
+              <MealShopping
+                lists={data.shopping_lists ?? []}
+                list={dialog.list}
+                view={dialog.view}
+                anchor={dialog.anchor}
+                onCancel={() => setDialog(undefined)}
+                onDone={(text) => {
+                  changed();
+                  setNotice(text);
+                }}
+              />
             ) : (
               <ActionForm
                 state={dialog}
                 submit={(values) =>
                   action(
-                    dialog.kind === 'pay'
-                      ? `/bills/${dialog.item.id}/pay`
-                      : dialog.kind === 'copy'
-                        ? '/meals/copy'
-                        : `/shopping_lists/${dialog.list.id}/from-meals`,
-                    json(
-                      'POST',
-                      dialog.kind === 'pay'
-                        ? {
-                            ...values,
-                            account_id: values.account_id || null,
-                            movement_id: values.movement_id || null,
-                          }
-                        : values,
-                    ),
+                    `/bills/${dialog.item.id}/pay`,
+                    json('POST', {
+                      ...values,
+                      account_id: values.account_id || null,
+                      movement_id: values.movement_id || null,
+                    }),
                   )
                 }
               />

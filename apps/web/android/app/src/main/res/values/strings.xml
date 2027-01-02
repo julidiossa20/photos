@@ -1,7 +1,6 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">Photos</string>
-    <string name="title_activity_main">Photos</string>
+    <!-- app_name and title_activity_main come from ANDROID_APP_NAME (app/build.gradle resValue). -->
     <string name="package_name">dev.photos.starter</string>
     <string name="custom_url_scheme">dev.photos.starter</string>
 </resources>

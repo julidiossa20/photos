@@ -43,12 +43,12 @@ import {
   mediaDetail,
 } from './catalog.js';
 import { sendDerivative, sendMedia } from './delivery.js';
-import { editMedia, removeFromCatalog } from './manage.js';
 import {
   mediaMaintenance,
   retryFailedMedia,
   scanDerivatives,
 } from './maintenance.js';
+import { editMedia, removeFromCatalog } from './manage.js';
 import { mountMaps, placesFilters } from './map-routes.js';
 import {
   mediaRequestLimit,
@@ -69,6 +69,11 @@ import {
   updateReview,
 } from './review.js';
 import { similarPhotos } from './similarity.js';
+import {
+  issueStreamLink,
+  mediaStreamKey,
+  signedStreamSession,
+} from './stream-links.js';
 import { summarizeMediaTimeline } from './timeline.js';
 import { uploadOriginal } from './upload.js';
 
@@ -125,6 +130,41 @@ export function mediaRoutes(
   familyDb?: DataSource,
 ) {
   const router = Router();
+  const streamKey = mediaStreamKey(config);
+  const unavailable = () =>
+    new HttpError(
+      404,
+      'DERIVATIVE_NOT_AVAILABLE',
+      'La vista previa todavía no está disponible.',
+    );
+  async function readyMedia(owner: string, id: string) {
+    const media = await findMedia(db, owner, id);
+    if (media.processing_status !== 'ready') throw unavailable();
+    return media;
+  }
+  // Signed links replace the session credential, so they are routed before
+  // `authenticate`; the session and family context are still revalidated.
+  router.get(
+    '/:id/derivatives/video/stream',
+    secureTransport(config),
+    signedStreamSession(streamKey, auth),
+    ...(familyDb ? [familyContext(familyDb)] : []),
+    async (req, res) => {
+      const { id } = parseInput(params, req.params);
+      const owner = libraryOwner(res.locals);
+      await readyMedia(owner, id);
+      await sendDerivative(
+        req,
+        res,
+        storage,
+        owner,
+        id,
+        'video',
+        unavailable,
+        db,
+      );
+    },
+  );
   router.use(secureTransport(config), authenticate(auth), (_req, res, next) => {
     res.set('Cache-Control', 'private, no-store');
     next();
@@ -602,15 +642,15 @@ export function mediaRoutes(
     );
     parseInput(empty, req.query);
     const owner = libraryOwner(res.locals);
-    const media = await findMedia(db, owner, id);
-    const unavailable = () =>
-      new HttpError(
-        404,
-        'DERIVATIVE_NOT_AVAILABLE',
-        'La vista previa todavía no está disponible.',
-      );
-    if (media.processing_status !== 'ready') throw unavailable();
+    await readyMedia(owner, id);
     await sendDerivative(req, res, storage, owner, id, kind, unavailable, db);
+  });
+
+  router.get('/:id/derivatives/video/link', async (req, res) => {
+    const { id } = parseInput(params, req.params);
+    parseInput(empty, req.query);
+    await readyMedia(libraryOwner(res.locals), id);
+    res.json(issueStreamLink(streamKey, req, res));
   });
 
   router.get('/:id/original', async (req, res) => {

@@ -34,6 +34,9 @@ describe('API HTTP', () => {
       .expect(200)
       .expect(({ body }) => {
         expect(body.paths['/auth/android/refresh']).toBeDefined();
+        expect(
+          body.paths['/android/builder/runner/heartbeat'].post.security,
+        ).toEqual([{ builderRunner: [] }]);
       });
     await request(app).get(`${prefix}/docs/`).expect(200);
   });

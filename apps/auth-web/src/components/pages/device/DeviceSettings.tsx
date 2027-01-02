@@ -16,6 +16,7 @@ import { lazy, type ReactNode, Suspense, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../../../client';
 import { AndroidDownload } from './AndroidDownload';
+import { AndroidReleaseAdmin } from './AndroidReleaseAdmin';
 import { ServerSetup } from './ServerSetup';
 
 const panels = () => import('@photos/native/panels');
@@ -142,11 +143,14 @@ export function DeviceSettings({
   theme,
   setTheme,
   represented,
+  admin = false,
   logout,
 }: {
   theme: string;
   setTheme(value: string): void;
   represented: boolean;
+  /** Administration mode: publishes the Android app instead of only downloading it. */
+  admin?: boolean;
   logout(): void;
 }) {
   const native = isNative();
@@ -219,6 +223,8 @@ export function DeviceSettings({
           <Card level={3} title="Actualizaciones">
             <UpdatesPanel client={api} />
           </Card>
+        ) : admin ? (
+          <AndroidReleaseAdmin client={api} />
         ) : (
           <AndroidDownload client={api} />
         )}

@@ -9,10 +9,12 @@ import type {
   FamilyRole,
   FamilyStatus,
   FolderReference,
+  MediaStreamLink,
 } from '@photos/shared';
 import type { createSession } from './session.js';
 export function familyClient({
   authenticated,
+  baseUrl,
   contextualUrl,
 }: ReturnType<typeof createSession>) {
   return {
@@ -218,6 +220,25 @@ export function familyClient({
               ? '?video=1'
               : ''),
       ),
+    async familyStreamLink(
+      collection:
+        | 'my-removals'
+        | 'my-contributions'
+        | 'removals'
+        | 'contributions',
+      id: string,
+      signal?: AbortSignal,
+    ) {
+      const link = await authenticated<MediaStreamLink>(
+        `/family/${collection}/${encodeURIComponent(id)}/preview/video/link`,
+        {},
+        signal,
+      );
+      return {
+        url: baseUrl.replace(/\/+$/, '') + link.path,
+        expiresAt: Date.parse(link.expiresAt),
+      };
+    },
     myRemovals: (signal?: AbortSignal) =>
       authenticated<
         {
