@@ -40,6 +40,7 @@ let replace: ReturnType<typeof vi.spyOn>;
 beforeEach(() => {
   replace = vi.spyOn(browser, 'replace').mockImplementation(() => undefined);
   vi.spyOn(api, 'setFamilyContext').mockImplementation(() => undefined);
+  vi.spyOn(api, 'getAndroidRelease').mockReturnValue(new Promise(() => {}));
   vi.stubGlobal(
     'matchMedia',
     vi.fn(() => ({
