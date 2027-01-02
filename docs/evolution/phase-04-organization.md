@@ -1,5 +1,9 @@
 # Fase 04 · Centro de organización
 
+## Ampliación en revisión
+
+El panel de sugerencias comparte la página con las necesidades existentes. Utiliza el catálogo, sus orígenes, los derivados y el estado de Papelera. La decisión de conservar o descartar una propuesta se registra por biblioteca y par de identificadores. [Pruebas y capturas](../evidence/memories/README.md) · [Decisión técnica](../adr/028-presentaciones-y-sugerencias.md).
+
 **Estado** · Cierre técnico validado. **Versión objetivo** · `v0.5.0`. [Plan maestro](master-plan.md#5-plan-maestro-aprobado) · [Seguimiento](progress.md)
 
 ## Pantalla y flujo

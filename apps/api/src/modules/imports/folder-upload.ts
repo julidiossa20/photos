@@ -216,6 +216,7 @@ export async function receiveTakeoutFolder(
   req: Request,
   storage: StorageSettings,
   job: string,
+  batch = { append: false, more: false, previous: 0 },
 ) {
   if (
     !req.is('multipart/form-data') ||
@@ -253,7 +254,7 @@ export async function receiveTakeoutFolder(
     const form = formidable({
       uploadDir: directory,
       maxFiles: takeoutLimits.entries,
-      maxTotalFileSize: maxFolderBytes,
+      maxTotalFileSize: maxFolderBytes - batch.previous,
       maxFileSize: Math.min(storage.maxBytes, takeoutLimits.entryBytes),
       maxFields: 0,
       allowEmptyFiles: true,
@@ -278,7 +279,7 @@ export async function receiveTakeoutFolder(
       throw invalidFolder();
     });
     const manifestPath = join(directory, 'files.partial');
-    const manifest = await open(manifestPath, 'wx', 0o600);
+    const manifest = await open(manifestPath, batch.append ? 'a' : 'wx', 0o600);
     try {
       let count = 0;
       for (const [field, values] of Object.entries(files)) {
@@ -323,7 +324,8 @@ export async function receiveTakeoutFolder(
     } finally {
       await manifest.close();
     }
-    await rename(manifestPath, join(directory, 'files.ndjson'));
+    if (!batch.more)
+      await rename(manifestPath, join(directory, 'files.ndjson'));
     await syncDirectory(directory);
   } catch (error) {
     if (hasCode(error, 'ENOSPC') || hasCode(error, 'EDQUOT'))

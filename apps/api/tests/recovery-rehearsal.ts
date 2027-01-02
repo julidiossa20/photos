@@ -75,7 +75,6 @@ const config = readConfig({
   MEDIA_MAX_BYTES: String(storage.maxBytes),
   PHOTOS_ADMIN_EMAIL: credentials.email,
   PHOTOS_ADMIN_PASSWORD: credentials.password,
-  REGISTRATION_ENABLED: '1',
 });
 const db = await makeDataSource(config).initialize();
 const started = performance.now();

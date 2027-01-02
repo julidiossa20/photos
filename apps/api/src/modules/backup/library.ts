@@ -116,9 +116,11 @@ const householdRows = [
     'document',
     `SELECT item.id, item.sha256, item.folder_id, item.submitted_by, item.upload_id, item.original_name,
       item.mime, object.size_bytes::text AS size_bytes, item.source_path, item.name, item.description,
-      to_char(item.document_date, 'YYYY-MM-DD') AS document_date, item.tags, item.state, item.created_at, item.updated_at, item.archived_at, item.trashed_at
+      to_char(item.document_date, 'YYYY-MM-DD') AS document_date, item.tags, item.state, item.created_at, item.updated_at, item.archived_at, item.trashed_at,
+      to_char(item.expires_on, 'YYYY-MM-DD') AS expires_on, item.organization, item.organized_at,
+      item.annex_of, item.annex_kind, item.annex_label, item.annex_position
       FROM documents item JOIN media_objects object ON object.owner_id=item.owner_id AND object.sha256=item.sha256
-      WHERE item.owner_id = $1 ORDER BY item.id`,
+      WHERE item.owner_id = $1 ORDER BY item.annex_of IS NOT NULL, item.id`,
   ],
   [
     'document_processing',
@@ -137,6 +139,12 @@ const householdRows = [
     `SELECT request.document_id, request.user_id, request.state, request.created_at FROM document_removals request
       JOIN documents item ON item.id=request.document_id AND item.owner_id=$1
       ORDER BY request.document_id, request.user_id`,
+  ],
+  [
+    'document_link',
+    `SELECT link.first_id,link.second_id,link.kind AS relation,link.note FROM public.document_links link
+      JOIN public.documents a ON a.id=link.first_id AND a.owner_id=$1
+      JOIN public.documents b ON b.id=link.second_id AND b.owner_id=$1 ORDER BY link.first_id,link.second_id`,
   ],
   [
     'document_history',
@@ -203,6 +211,7 @@ const householdRows = [
   [
     'home_bill',
     `SELECT id, series_id, name, category_id, provider, amount::text AS amount, period,
+        expected_amount::text AS expected_amount,amount_type,reminder_days,received::text AS received,cancelled,customized,external_payment,scheduled_due::text AS scheduled_due,schedule,
       to_char(issued, 'YYYY-MM-DD') AS issued, to_char(due, 'YYYY-MM-DD') AS due, to_char(paid, 'YYYY-MM-DD') AS paid,
       notes, document_id, recurrence, repeat_day, generated_from,${deletedAt},country,currency FROM home.bills
       WHERE owner_id = $1 ORDER BY due, id`,

@@ -1,5 +1,6 @@
 export function revealField(form: HTMLFormElement, name: string) {
-  const control = form.elements.namedItem(name);
+  const item = form.elements.namedItem(name);
+  const control = item instanceof RadioNodeList ? item[0] : item;
   if (!(control instanceof HTMLElement)) return false;
   for (
     let section = control.closest('details');
@@ -7,7 +8,9 @@ export function revealField(form: HTMLFormElement, name: string) {
     section = section.parentElement?.closest('details') ?? null
   )
     section.open = true;
-  control.focus();
+  // Centre the control so sticky headers and action bars do not cover it.
+  control.focus({ preventScroll: true });
+  control.scrollIntoView?.({ block: 'center' });
   return true;
 }
 

@@ -4,6 +4,23 @@
 
 Encuentra tus fotos por nombre o fecha, ábrelas y recupera las que apartaste.
 
+## Ver una presentación de recuerdos
+
+En **Fotografías**, abre la vista **Fotos** de toda la biblioteca. Si hay fotos preparadas, verás una presentación encima de la cronología. Con la biblioteca vacía o sin fotos disponibles, puedes seguir navegando por la galería.
+
+1. Pulsa **Pausar** para detenerte. Con **Continuar** vuelves a la reproducción automática.
+2. Desliza hacia los lados o pulsa **Anterior** y **Siguiente**. Con el foco en los controles puedes usar las flechas izquierda y derecha, Inicio y Fin.
+3. Pulsa **Mostrar miniaturas** para elegir una foto. Desliza la cinta para ver más. **Ocultar miniaturas** conserva la foto y el ritmo de reproducción. Photos recuerda tu elección por perfil en este navegador si permite almacenamiento local.
+4. Usa **Alternar pantalla completa** para ampliar. Los controles se ocultan tras unos segundos. Toca la imagen o mueve el puntero para recuperarlos. Pulsa Esc para salir en escritorio. Si has pedido menos movimiento en el dispositivo, la reproducción comienza en pausa.
+
+En días normales se usan tus permisos y tus favoritos. Una celebración puede compartir temporalmente miniaturas y una vista previa de fotos que no ves en tus carpetas. Cuando termina, vuelven los recuerdos habituales. [Cómo preparar un cumpleaños](organize.md#preparar-una-presentación).
+
+## Cargar la siguiente foto sin interrumpir la reproducción
+
+Cuando Photos reproduce una presentación, prepara la siguiente imagen mientras miras la actual. Si la red tarda, mantén la vista abierta o pulsa **Pausar**. Al volver a la pestaña se actualiza la autorización. Puedes deslizar el dedo hacia la izquierda para avanzar o hacia la derecha para volver. Si has elegido reducir el movimiento, usa **Continuar** para empezar. Si una foto no se puede cargar, la presentación la salta y sigue con la siguiente.
+
+Si una foto no se puede mostrar, el aviso indica el motivo: ya no está autorizada para ese recuerdo, ya no está disponible, el servidor no pudo preparar la vista previa, no hay conexión o el formato no se puede mostrar. La reproducción automática la salta y continúa con la siguiente. Con **Anterior** y **Siguiente** puedes volver a ella para reintentarlo. Si ninguna foto se puede mostrar, verás **No hay recuerdos disponibles en este momento** y podrás pulsar **Volver a intentar**.
+
 ## Explorar y encontrar recuerdos
 
 Si recuerdas el nombre de una foto, usa **Buscar**. También puedes encontrarla por su título o descripción.

@@ -1,0 +1,284 @@
+.banner {
+  --tint: var(--viewer-overlay);
+  --gap: clamp(1rem, 3vw, 3rem);
+  --thumb: clamp(3rem, 5vw, 4.6rem);
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background: var(--viewer-background);
+  color: var(--frame-ink);
+  border-radius: var(--radius-large);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: end;
+  height: clamp(18rem, 25vw, 31rem);
+  font-variant-numeric: tabular-nums;
+  touch-action: auto;
+  margin-bottom: clamp(1rem, 2vw, 2rem);
+}
+.banner[data-strip='false'] {
+  height: clamp(19rem, 30vw, 37rem);
+}
+.banner > img,
+.banner::before {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.banner > img {
+  object-fit: contain;
+  z-index: -2;
+}
+.banner > img:where([aria-hidden]) {
+  object-fit: cover;
+  filter: blur(32px) brightness(0.66);
+  transform: scale(1.15);
+  z-index: -3;
+}
+.banner > img:where([data-shape='wide']) {
+  object-fit: cover;
+}
+.banner::before {
+  content: '';
+  background:
+    linear-gradient(0deg, var(--viewer-overlay), transparent 58%),
+    linear-gradient(46deg, var(--viewer-overlay), transparent 48%);
+  z-index: -1;
+}
+.banner > header {
+  display: grid;
+  gap: 0.22rem;
+  position: absolute;
+  left: var(--gap);
+  bottom: 4.7rem;
+  max-width: 85%;
+  text-shadow: 0 2px 6px var(--viewer-overlay);
+}
+.banner small {
+  text-transform: uppercase;
+  letter-spacing: 0.18em;
+  font-weight: 650;
+  font-size: 0.81rem;
+}
+.banner strong {
+  font:
+    500 clamp(1.65rem, 3vw, 3.55rem) / 1.07 Georgia,
+    serif;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.banner time {
+  font-size: clamp(0.94rem, 1.3vw, 1.14rem);
+}
+.banner fieldset {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  margin: 0;
+  padding: 0.6rem 1rem 1rem;
+  border: 0;
+  gap: 0.55rem;
+  justify-content: end;
+}
+.banner button {
+  color: var(--frame-ink);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  background: var(--tint);
+  border-radius: 50%;
+  border: 1px solid var(--viewer-line);
+  min-width: 44px;
+  min-height: 44px;
+  font-size: 1.25rem;
+}
+.banner > fieldset > button:hover,
+.banner > fieldset > button:focus-visible {
+  background: var(--active);
+  outline: 2px solid var(--frame-ink);
+}
+.banner > fieldset > button:first-child,
+.banner > fieldset > button:last-child {
+  font-size: 1.55rem;
+}
+.banner fieldset {
+  justify-content: center;
+}
+.banner progress {
+  order: 0;
+  margin-left: auto;
+  max-width: 35%;
+  width: 32%;
+  min-width: 0;
+  height: 0.5rem;
+  accent-color: var(--frame-ink);
+}
+.banner fieldset span {
+  order: 0;
+  margin-right: 0;
+  font-size: 0.95rem;
+  font-weight: 650;
+  white-space: nowrap;
+}
+.toggle svg {
+  width: 21px;
+  height: 21px;
+}
+.strip {
+  position: relative;
+  display: flex;
+  align-items: center;
+  overflow-x: auto;
+  gap: 8px;
+  scrollbar-width: thin;
+  scroll-snap-type: x proximity;
+  scroll-padding-inline: 0.8rem;
+  padding: 0.45rem 0.8rem;
+  background: var(--viewer-overlay);
+  touch-action: pan-x;
+  overscroll-behavior-inline: contain;
+}
+.banner nav.strip button {
+  width: calc(var(--thumb) * 1.5);
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  padding: 0;
+  box-sizing: border-box;
+  border: 3px solid transparent;
+  flex: 0 0 calc(var(--thumb) * 1.5);
+  height: var(--thumb);
+  border-radius: var(--radius-small);
+  opacity: 0.72;
+  background: var(--viewer-surface);
+  scroll-snap-align: center;
+}
+.banner nav.strip button:hover,
+.banner nav.strip button:focus-visible {
+  opacity: 1;
+  outline: 2px solid var(--frame-ink);
+  outline-offset: 1px;
+}
+.banner nav.strip button[aria-current='true'] {
+  border: 3px solid var(--viewer-accent);
+  opacity: 1;
+}
+.banner .strip span,
+.banner .strip img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+/* Loading or failure texts never spill over a thumbnail; the button keeps its label. */
+.banner .strip span {
+  font-size: 0;
+}
+.banner[data-strip='true'] > header {
+  bottom: calc(6rem + var(--thumb));
+}
+.banner[data-strip='true'] > img:not([aria-hidden]) {
+  height: calc(100% - var(--thumb) - 1rem);
+}
+.banner:fullscreen,
+.banner[data-expanded='true'] {
+  position: fixed;
+  inset: 0;
+  z-index: var(--z-dialog);
+  width: 100%;
+  height: 100dvh;
+  border-radius: 0;
+  margin: 0;
+  padding-bottom: env(safe-area-inset-bottom);
+}
+.banner:fullscreen > img[data-shape],
+.banner[data-expanded='true'] > img[data-shape] {
+  object-fit: contain;
+}
+.banner[data-quiet='true'] :is(header, nav, fieldset) {
+  opacity: 0;
+  pointer-events: none;
+}
+.banner > p,
+.banner[data-strip] > span {
+  position: absolute;
+  top: 25%;
+  width: 100%;
+  text-align: center;
+  padding: 1rem;
+}
+.banner[data-strip] > span[data-notice] {
+  top: 1rem;
+  inset-inline: 0;
+  width: fit-content;
+  max-width: calc(100% - 2rem);
+  margin-inline: auto;
+  padding: 0.35rem 0.85rem;
+  border-radius: var(--radius-pill);
+  background: var(--viewer-overlay);
+  color: var(--frame-ink);
+  font-size: 0.875rem;
+}
+@media (max-width: 767px) {
+  .banner {
+    --thumb: 2.8rem;
+  }
+  .banner,
+  .banner[data-strip='false'] {
+    height: clamp(17rem, 79vw, 29rem);
+    border-radius: 0;
+    margin-inline: -12px;
+  }
+  .banner[data-strip='true'] {
+    height: clamp(20rem, 88vw, 32rem);
+  }
+
+  .banner[data-strip='true'] > header {
+    bottom: calc(5rem + var(--thumb));
+  }
+  .banner[data-strip='false'] > header {
+    bottom: 3.85rem;
+    max-width: 93%;
+  }
+  .banner small {
+    font-size: 0.69rem;
+  }
+  .banner fieldset {
+    flex-wrap: wrap;
+    padding: 0.5rem;
+    gap: 0.25rem;
+  }
+  .banner progress {
+    max-width: 100%;
+    width: 0;
+    flex: 1;
+  }
+
+  .banner:fullscreen,
+  .banner[data-expanded='true'] {
+    margin: 0;
+    height: 100dvh;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .banner:not([data-transition='none']) > img[data-shape] {
+    animation: fadeIn var(--duration-slow) var(--ease-standard);
+  }
+  .banner :is(header, nav, fieldset) {
+    transition: opacity var(--duration-base) var(--ease-standard);
+  }
+  @keyframes fadeIn {
+    from {
+      filter: brightness(0.7);
+    }
+    to {
+      filter: brightness(1);
+    }
+  }
+}

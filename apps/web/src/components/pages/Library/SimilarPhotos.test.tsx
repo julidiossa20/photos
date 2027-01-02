@@ -1,10 +1,12 @@
 // @vitest-environment jsdom
+import { ApiError } from '@photos/api-client';
 import type { MediaItem } from '@photos/shared';
 import {
   cleanup,
   fireEvent,
   render,
   screen,
+  waitFor,
   within,
 } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
@@ -99,4 +101,68 @@ it('compara dos fotos y guarda tipo y representante solo al confirmar', async ()
     representativeId: version.id,
     memberIds: [reference.id, version.id],
   });
+});
+
+it('marca los campos que rechaza el servidor y conserva la selección', async () => {
+  vi.spyOn(api, 'getSimilarPhotos').mockResolvedValue({
+    available: true,
+    group: null,
+    items: [
+      {
+        id: version.id,
+        title: version.title,
+        originalName: version.originalName,
+        possibleBurst: false,
+        possibleVersion: true,
+        grouped: false,
+      },
+    ],
+  });
+  vi.spyOn(api, 'createPhotoGroup').mockRejectedValue(
+    new ApiError(400, 'INVALID_INPUT', 'Revisa los datos enviados.', 'req', [
+      { path: ['kind'], message: 'Elige un tipo de grupo de la lista.' },
+      {
+        path: ['representativeId'],
+        message: 'Elige una foto del grupo como representativa.',
+      },
+    ]),
+  );
+  render(
+    <MemoryRouter>
+      <SimilarPhotos item={reference} />
+    </MemoryRouter>,
+  );
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Buscar fotos similares' }),
+  );
+  fireEvent.click(
+    await screen.findByRole('checkbox', {
+      name: 'Incluir Recorte en el grupo',
+    }),
+  );
+  fireEvent.change(screen.getByLabelText('Foto representativa'), {
+    target: { value: version.id },
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Guardar grupo' }));
+
+  const summary = await screen.findByText('Corrige 2 campos antes de guardar.');
+  const kind = screen.getByLabelText('Tipo de grupo');
+  const representative = screen.getByLabelText(
+    'Foto representativa',
+  ) as HTMLSelectElement;
+  await waitFor(() => expect(document.activeElement).toBe(kind));
+  expect(kind.getAttribute('aria-invalid')).toBe('true');
+  expect(
+    document.getElementById(kind.getAttribute('aria-describedby') ?? '')
+      ?.textContent,
+  ).toBe('Elige un tipo de grupo de la lista.');
+  expect(representative.getAttribute('aria-invalid')).toBe('true');
+  expect(representative.value).toBe(version.id);
+  expect(screen.queryByText(/Revisa los datos/)).toBeNull();
+  fireEvent.click(
+    within(summary.parentElement as HTMLElement).getByRole('button', {
+      name: 'Foto representativa',
+    }),
+  );
+  expect(document.activeElement).toBe(representative);
 });

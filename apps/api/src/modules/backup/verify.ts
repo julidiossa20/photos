@@ -132,6 +132,7 @@ async function verifyCatalog(library: PortableLibrary, index: DatabaseSync) {
       case 'document':
         requireReference(
           has('document_folder', row.folder_id) &&
+            (!row.annex_of || has('document', row.annex_of)) &&
             file.get(`originals/${row.sha256}`)?.bytes ===
               Number(row.size_bytes),
         );
@@ -145,6 +146,14 @@ async function verifyCatalog(library: PortableLibrary, index: DatabaseSync) {
       case 'document_removal':
         requireReference(has('document', row.document_id));
         remember(row.kind, `${row.document_id}:${row.user_id}`);
+        break;
+      case 'document_link':
+        requireReference(
+          row.first_id.toLowerCase() < row.second_id.toLowerCase() &&
+            has('document', row.first_id) &&
+            has('document', row.second_id),
+        );
+        remember(row.kind, `${row.first_id}:${row.second_id}`);
         break;
       case 'document_history':
         requireReference(has('document', row.document_id));

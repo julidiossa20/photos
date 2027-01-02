@@ -1,14 +1,68 @@
 apply plugin: 'com.android.application'
 
+def env = { String name ->
+    def value = System.getenv(name)
+    value != null && !value.trim().isEmpty() ? value.trim() : null
+}
+
+def appId = env('ANDROID_APP_ID') ?: 'dev.julidiossa.photos'
+if (!(appId ==~ /^[a-zA-Z][a-zA-Z0-9_]*(\.[a-zA-Z][a-zA-Z0-9_]*)+$/)) {
+    throw new GradleException("ANDROID_APP_ID no es un identificador de aplicación válido: ${appId}")
+}
+def appVersionName = env('ANDROID_VERSION_NAME') ?: (new groovy.json.JsonSlurper().parse(file('../../package.json')).version ?: '1.0.0')
+def appVersionCodeText = env('ANDROID_VERSION_CODE') ?: '1'
+if (!(appVersionCodeText ==~ /^[1-9][0-9]{0,9}$/) || appVersionCodeText.toLong() > 2100000000L) {
+    throw new GradleException("ANDROID_VERSION_CODE debe ser un entero entre 1 y 2100000000")
+}
+def gitRevision = env('ANDROID_GIT_REVISION') ?: ''
+if (!(gitRevision ==~ /^[0-9a-fA-F]{0,64}$/)) {
+    throw new GradleException("ANDROID_GIT_REVISION debe ser un hash hexadecimal")
+}
+
+// Release signing comes only from the environment; a missing keystore leaves the release unsigned.
+def keystorePath = env('ANDROID_KEYSTORE_FILE')
+def releaseSigningReady = keystorePath != null && file(keystorePath).isFile() &&
+    env('ANDROID_KEYSTORE_PASSWORD') != null && env('ANDROID_KEY_ALIAS') != null && env('ANDROID_KEY_PASSWORD') != null
+def requireSigning = env('ANDROID_REQUIRE_SIGNING') == 'true' || project.hasProperty('requireSigning')
+
+// Network security config is generated so the private CA is bundled only when ANDROID_TRUSTED_CA_FILE is set.
+// It is written at configuration time outside build/ so `clean` in the same invocation cannot remove it.
+def securityRes = file('generated/security/res')
+delete securityRes
+def trustedCaPath = env('ANDROID_TRUSTED_CA_FILE')
+def trustedCaAnchor = ''
+if (trustedCaPath != null) {
+    def caFile = file(trustedCaPath)
+    if (!caFile.isFile()) throw new GradleException("ANDROID_TRUSTED_CA_FILE no existe: ${trustedCaPath}")
+    def pem = caFile.getText('US-ASCII')
+    if (!pem.contains('-----BEGIN CERTIFICATE-----') || pem.contains('PRIVATE KEY')) {
+        throw new GradleException('ANDROID_TRUSTED_CA_FILE debe contener solo el certificado público PEM de la CA')
+    }
+    file("${securityRes}/raw").mkdirs()
+    file("${securityRes}/raw/private_ca.pem").setText(pem, 'US-ASCII')
+    trustedCaAnchor = '\n            <certificates src="@raw/private_ca" />'
+}
+file("${securityRes}/xml").mkdirs()
+file("${securityRes}/xml/network_security_config.xml").setText("""<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false">
+        <trust-anchors>
+            <certificates src="system" />${trustedCaAnchor}
+        </trust-anchors>
+    </base-config>
+</network-security-config>
+""", 'UTF-8')
+
 android {
     namespace = "dev.photos.starter"
     compileSdk = rootProject.ext.compileSdkVersion
     defaultConfig {
-        applicationId (System.getenv('ANDROID_APP_ID') ?: 'dev.photos.starter')
+        applicationId appId
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 1
-        versionName "1.0"
+        versionCode appVersionCodeText.toInteger()
+        versionName appVersionName
+        buildConfigField "String", "GIT_REVISION", "\"${gitRevision}\""
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -16,12 +70,50 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
-    buildTypes {
-        release {
-            minifyEnabled false
-            proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+    buildFeatures {
+        buildConfig = true
+    }
+    sourceSets {
+        main {
+            res.srcDir securityRes
         }
     }
+    signingConfigs {
+        if (releaseSigningReady) {
+            release {
+                storeFile = file(keystorePath)
+                storeType = keystorePath.toLowerCase().endsWith('.jks') ? 'jks' : 'pkcs12'
+                storePassword = env('ANDROID_KEYSTORE_PASSWORD')
+                keyAlias = env('ANDROID_KEY_ALIAS')
+                keyPassword = env('ANDROID_KEY_PASSWORD')
+            }
+        }
+    }
+    buildTypes {
+        release {
+            debuggable false
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            if (releaseSigningReady) {
+                signingConfig signingConfigs.release
+            }
+        }
+    }
+
+}
+
+tasks.register('verifyReleaseSigning') {
+    group = 'verification'
+    description = 'Falla si faltan las variables de firma de release.'
+    doLast {
+        if (!releaseSigningReady) {
+            throw new GradleException('Firma de release no configurada: define ANDROID_KEYSTORE_FILE (ruta existente), ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS y ANDROID_KEY_PASSWORD.')
+        }
+    }
+}
+tasks.matching { it.name == 'preReleaseBuild' }.configureEach {
+    if (requireSigning) dependsOn 'verifyReleaseSigning'
 }
 
 repositories {
@@ -35,6 +127,8 @@ dependencies {
     implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
     implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
     implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
+    implementation "androidx.work:work-runtime:$androidxWorkVersion"
+    implementation "androidx.biometric:biometric:$androidxBiometricVersion"
     implementation project(':capacitor-android')
     testImplementation "junit:junit:$junitVersion"
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"

@@ -22,7 +22,11 @@ const categories: {
   icon: IconName;
   entries: HelpArticleId[];
 }[] = [
-  { title: 'Primeros pasos', icon: 'settings', entries: ['account'] },
+  {
+    title: 'Primeros pasos',
+    icon: 'settings',
+    entries: ['account', 'android'],
+  },
   {
     title: 'Mi espacio familiar',
     icon: 'settings',
@@ -85,7 +89,7 @@ const sections: {
     title: 'Mi cuenta',
     icon: 'settings',
     searchExample: 'cerrar una sesión',
-    entries: ['authentication', 'account'],
+    entries: ['authentication', 'account', 'android'],
   },
 ];
 

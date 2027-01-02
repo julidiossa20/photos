@@ -1,9 +1,11 @@
-import { familyRoleSchema, familyRoles, historyLabel } from '@photos/shared';
+import { familyRoleSchema, historyLabel } from '@photos/shared';
+import { ConfirmDialog } from '@photos/ui/ConfirmDialog';
+import { EmptyState } from '@photos/ui/EmptyState';
+import { useFormErrors } from '@photos/ui/useFormErrors';
 import { type ReactNode, useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { api, errorMessage } from '../../services/api';
 import { Button } from '../core/Button';
-import { Dialog } from '../core/Dialog';
 import { Feedback } from '../core/Feedback';
 import { Icon, type IconName } from '../core/Icon';
 import { Panel } from '../core/Panel';
@@ -16,18 +18,14 @@ import {
   FamilyUserPicker,
   matchesFamilyUser,
 } from './Library/FamilyUserPicker';
-import { familyRoleLabels } from './Library/familyState';
-import { PasswordChangeForm } from './PasswordChangeForm';
 
 type Accounts = Awaited<ReturnType<typeof api.familyAccounts>>;
 type Account = Accounts['accounts'][number];
-type Change = (action: () => Promise<void>, message?: string) => Promise<void>;
-const status = {
-  pending: 'Pendiente',
-  active: 'Activa',
-  suspended: 'Suspendida',
-  rejected: 'Rechazada',
-};
+type Change = (
+  action: () => Promise<void>,
+  message?: string,
+  form?: HTMLFormElement,
+) => Promise<void>;
 const date = new Intl.DateTimeFormat('es', {
   dateStyle: 'medium',
   timeStyle: 'short',
@@ -41,256 +39,32 @@ const sections = [
 ] as const;
 const accountTabs = ['General', 'Permisos', 'Seguridad'] as const;
 
-function RoleOptions({
-  protectedAccount = false,
-}: {
-  protectedAccount?: boolean;
-}) {
-  return familyRoles.map((role) => (
-    <option
-      key={role}
-      value={role}
-      disabled={protectedAccount && role !== 'administrator'}
-    >
-      {familyRoleLabels[role]}
-    </option>
-  ));
+/** Asks before leaving unsaved permission changes. */
+function useUnsavedGuard(dirty: boolean) {
+  const [pending, setPending] = useState<{ message: string; run(): void }>();
+  function guard(message: string, run: () => void) {
+    if (dirty) setPending({ message, run });
+    else run();
+  }
+  const dialog = pending && (
+    <ConfirmDialog
+      title="Permisos sin guardar"
+      message={pending.message}
+      confirmLabel="Salir sin guardar"
+      cancelLabel="Seguir editando"
+      danger
+      onConfirm={pending.run}
+      onClose={() => setPending(undefined)}
+    />
+  );
+  return { guard, dialog };
 }
 
-function AccountGeneral({
-  account,
-  busy,
-  change,
-}: {
-  account: Account;
-  busy: boolean;
-  change: Change;
-}) {
-  const [role, setRole] = useState(
-    account.protected ? 'administrator' : (account.role ?? 'reader'),
-  );
-  return (
-    <>
-      <dl className={styles.facts}>
-        <div>
-          <dt>Nombre</dt>
-          <dd>{account.name}</dd>
-        </div>
-        <div>
-          <dt>Correo</dt>
-          <dd>{account.email}</dd>
-        </div>
-        <div>
-          <dt>Estado</dt>
-          <dd>{status[account.state]}</dd>
-        </div>
-        <div>
-          <dt>Último acceso</dt>
-          <dd>
-            {account.lastAccess
-              ? date.format(new Date(account.lastAccess))
-              : 'Sin registrar'}
-          </dd>
-        </div>
-        <div>
-          <dt>Rol de instalación</dt>
-          <dd>
-            {account.installationRole === 'ADMIN'
-              ? 'Administrador principal'
-              : 'Cuenta de usuario'}
-          </dd>
-        </div>
-        <div>
-          <dt>Rol familiar</dt>
-          <dd>
-            {account.role && account.accepted
-              ? familyRoleLabels[account.role]
-              : account.role
-                ? 'Invitación pendiente'
-                : 'Sin rol'}
-          </dd>
-        </div>
-      </dl>
-      {account.state === 'active' && (
-        <form
-          className={styles.inline}
-          onSubmit={(event) => {
-            event.preventDefault();
-            void change(
-              () => api.changeFamilyRole(account.id, role),
-              'Membresía familiar guardada.',
-            );
-          }}
-        >
-          <label>
-            Rol familiar
-            <select
-              value={role}
-              onChange={(event) =>
-                setRole(familyRoleSchema.parse(event.target.value))
-              }
-              disabled={
-                busy || (account.protected && account.role === 'administrator')
-              }
-            >
-              <RoleOptions protectedAccount={account.protected} />
-            </select>
-          </label>
-          <Button
-            type="submit"
-            disabled={busy || (account.accepted && account.role === role)}
-          >
-            {account.accepted ? 'Guardar rol' : 'Asignar rol'}
-          </Button>
-        </form>
-      )}
-      {account.protected && (
-        <p>
-          La administración principal y el último administrador activo tienen
-          protección de cuenta.
-        </p>
-      )}
-    </>
-  );
-}
-
-function AccountSecurity({
-  account,
-  busy,
-  change,
-  reload,
-}: {
-  account: Account;
-  busy: boolean;
-  change: Change;
-  reload(): Promise<void>;
-}) {
-  const [confirmation, setConfirmation] = useState<{
-    label: string;
-    action(): Promise<void>;
-  }>();
-  const [reset, setReset] = useState(false);
-  return (
-    <div className={styles.security}>
-      {account.state === 'active' && (
-        <>
-          <section>
-            <h4>Contraseña</h4>
-            {account.installationRole === 'ADMIN' ? (
-              <p>
-                La contraseña principal se administra desde la configuración de
-                instalación.
-              </p>
-            ) : account.protected ? (
-              <p>La cuenta administradora está protegida.</p>
-            ) : (
-              <>
-                <Button
-                  type="button"
-                  variant="secondary"
-                  disabled={busy}
-                  aria-expanded={reset}
-                  onClick={() => setReset(!reset)}
-                >
-                  Restablecer contraseña
-                </Button>
-                {reset && (
-                  <PasswordChangeForm
-                    minimum={account.role === 'administrator' ? 12 : 4}
-                    managed
-                    onChange={async ({ currentPassword, newPassword }) => {
-                      await api.updateFamilyAccount(account.id, {
-                        action: 'reset_password',
-                        password: newPassword,
-                        currentPassword,
-                      });
-                      await reload();
-                    }}
-                  />
-                )}
-              </>
-            )}
-          </section>
-          <section>
-            <h4>Sesiones</h4>
-            <Button
-              type="button"
-              variant="secondary"
-              disabled={busy}
-              onClick={() =>
-                setConfirmation({
-                  label: 'Cerrar sesiones',
-                  action: () =>
-                    api.updateFamilyAccount(account.id, {
-                      action: 'close_sessions',
-                    }),
-                })
-              }
-            >
-              Cerrar sesiones
-            </Button>
-          </section>
-          <section>
-            <h4>Estado de la cuenta</h4>
-            {!account.protected && (
-              <Button
-                type="button"
-                variant="secondary"
-                disabled={busy}
-                onClick={() =>
-                  setConfirmation({
-                    label: 'Suspender cuenta',
-                    action: () =>
-                      api.updateFamilyAccount(account.id, {
-                        action: 'suspend',
-                      }),
-                  })
-                }
-              >
-                Suspender cuenta
-              </Button>
-            )}
-          </section>
-        </>
-      )}
-      {account.state === 'suspended' && (
-        <Button
-          type="button"
-          disabled={busy}
-          onClick={() =>
-            void change(
-              () =>
-                api.updateFamilyAccount(account.id, { action: 'reactivate' }),
-              'Cuenta reactivada.',
-            )
-          }
-        >
-          Reactivar cuenta
-        </Button>
-      )}
-      {confirmation && (
-        <Dialog
-          title={confirmation.label}
-          onClose={() => setConfirmation(undefined)}
-        >
-          <p>Cuenta seleccionada: {account.name}</p>
-          <Button
-            type="button"
-            disabled={busy}
-            onClick={() =>
-              void change(async () => {
-                await confirmation.action();
-                setConfirmation(undefined);
-              })
-            }
-          >
-            Confirmar
-          </Button>
-        </Dialog>
-      )}
-    </div>
-  );
-}
+import {
+  AccountGeneral,
+  AccountSecurity,
+  RoleOptions,
+} from './FamilyAccountDetails';
 
 function AccountsSection({
   accounts,
@@ -314,6 +88,7 @@ function AccountsSection({
     (entry) => entry.state !== 'pending' && matchesFamilyUser(entry, name),
   );
   const selected = accounts.find(({ id }) => id === params.get('member'));
+  const { guard, dialog } = useUnsavedGuard(dirty);
   let panel: ReactNode;
   if (selected) {
     if (tab === 'General')
@@ -363,25 +138,24 @@ function AccountsSection({
         search={name}
         onSearch={setName}
         selected={selected?.id ?? ''}
-        onSelect={(id) => {
-          if (
-            dirty &&
-            !window.confirm(
-              'Tienes permisos sin guardar. ¿Quieres cambiar de usuario?',
-            )
+        onSelect={(id) =>
+          guard(
+            'Tienes permisos sin guardar. ¿Quieres cambiar de usuario?',
+            () =>
+              setParams(
+                (previous) => {
+                  if (id) previous.set('member', id);
+                  else previous.delete('member');
+                  return previous;
+                },
+                { replace: true },
+              ),
           )
-            return;
-          setParams(
-            (previous) => {
-              if (id) previous.set('member', id);
-              else previous.delete('member');
-              return previous;
-            },
-            { replace: true },
-          );
-        }}
+        }
       />
-      {filtered.length === 0 && <p>No hay usuarios que coincidan.</p>}
+      {filtered.length === 0 && (
+        <EmptyState title="No hay usuarios que coincidan." />
+      )}
       {selected && (
         <>
           <h3>{selected.name}</h3>
@@ -389,14 +163,11 @@ function AccountsSection({
             items={accountTabs}
             selected={tab}
             onChange={(value) => {
-              if (
-                !dirty ||
-                value === tab ||
-                window.confirm(
-                  'Tienes permisos sin guardar. ¿Quieres cambiar de sección?',
-                )
-              )
-                setTab(value);
+              if (value === tab) return;
+              guard(
+                'Tienes permisos sin guardar. ¿Quieres cambiar de sección?',
+                () => setTab(value),
+              );
             }}
             id="account"
             label="Usuario seleccionado"
@@ -410,10 +181,76 @@ function AccountsSection({
           </div>
         </>
       )}
+      {dialog}
     </Panel>
   );
 }
 
+function UploadSettings({
+  data,
+  busy,
+  change,
+}: {
+  data: Accounts;
+  busy: boolean;
+  change: Change;
+}) {
+  const limits = data.uploadLimits;
+  if (!limits) return null;
+  return (
+    <details>
+      <summary>Límites de carga</summary>
+      <form
+        key={JSON.stringify(limits)}
+        className={styles.inline}
+        onSubmit={(event) => {
+          event.preventDefault();
+          const form = new FormData(event.currentTarget);
+          const value = (key: string) =>
+            form.get(key) ? Number(form.get(key)) : null;
+          void change(
+            () =>
+              api.setUploadLimits({
+                media: value('media'),
+                documents: value('documents'),
+                folder: value('folder'),
+              }),
+            'Límites de carga guardados.',
+            event.currentTarget,
+          );
+        }}
+      >
+        <p>
+          En MiB. Deja un campo vacío para usar el límite del servidor. Se
+          aplica el menor de ambos.
+        </p>
+        {(
+          [
+            ['media', 'Foto o vídeo', 2048],
+            ['documents', 'Documento', 512],
+            ['folder', 'Carpeta de importación', 16384],
+          ] as const
+        ).map(([name, label, max]) => (
+          <label key={name}>
+            {label} (hasta {max} MiB)
+            <input
+              type="number"
+              min={1}
+              max={max}
+              name={name}
+              defaultValue={limits[name] ?? ''}
+              placeholder="Servidor"
+              disabled={busy}
+            />
+          </label>
+        ))}
+        <Button type="submit" disabled={busy}>
+          Guardar límites
+        </Button>
+      </form>
+    </details>
+  );
+}
 function Requests({
   data,
   busy,
@@ -432,19 +269,19 @@ function Requests({
       <label className={styles.check}>
         <input
           type="checkbox"
-          checked={data.registrationAllowed && data.registrationEnabled}
-          disabled={busy || !data.registrationAllowed}
+          checked={data.registrationEnabled}
+          disabled={busy}
           onChange={(event) => {
             const enabled = event.currentTarget.checked;
             void change(() => api.setFamilyRegistration(enabled));
           }}
         />{' '}
-        Permitir solicitudes de registro
+        Aceptar solicitudes nuevas
       </label>
-      {!data.registrationAllowed && (
-        <p>La instalación mantiene cerrado el registro.</p>
+
+      {pending.length === 0 && (
+        <EmptyState title="No hay solicitudes pendientes." />
       )}
-      {pending.length === 0 && <p>No hay solicitudes pendientes.</p>}
       <ul className={styles.requests}>
         {pending.map((account) => (
           <li key={account.id}>
@@ -464,6 +301,7 @@ function Requests({
                       role,
                     }),
                   'Solicitud aprobada.',
+                  event.currentTarget,
                 );
               }}
             >
@@ -578,6 +416,8 @@ export function FamilyAccounts({
   const [busy, setBusy] = useState(false);
   const [query, setQuery] = useSearchParams();
   const [dirty, setDirty] = useState(false);
+  const { guard, dialog } = useUnsavedGuard(dirty);
+  const formErrors = useFormErrors();
   const sectionKeys: readonly string[] = [
     'usuarios',
     'solicitudes',
@@ -597,11 +437,10 @@ export function FamilyAccounts({
         : 'Usuarios';
   function setSection(value: (typeof sections)[number]) {
     const key = sectionKeys[sections.indexOf(value)];
-    if (
-      key &&
-      (!dirty || window.confirm('Tienes permisos sin guardar. ¿Quieres salir?'))
-    )
-      setQuery({ tarea: key });
+    if (key)
+      guard('Tienes permisos sin guardar. ¿Quieres salir?', () =>
+        setQuery({ tarea: key }),
+      );
   }
   async function reload() {
     if (moderationOnly) return;
@@ -623,16 +462,18 @@ export function FamilyAccounts({
   async function change(
     action: () => Promise<void>,
     message = 'Cambio guardado.',
+    form?: HTMLFormElement,
   ) {
     setBusy(true);
     setError('');
     setNotice('');
+    formErrors.clear();
     try {
       await action();
       await reload();
       setNotice(message);
     } catch (failure) {
-      setError(errorMessage(failure));
+      setError(formErrors.show(form ?? null, failure) ?? errorMessage(failure));
     } finally {
       setBusy(false);
     }
@@ -690,6 +531,10 @@ export function FamilyAccounts({
           </>
         )}
       </header>
+      {data && !moderationOnly && (
+        <UploadSettings data={data} busy={busy} change={change} />
+      )}
+      {formErrors.summary}
       {error && <Feedback error>{error}</Feedback>}
       {notice && <Feedback>{notice}</Feedback>}
       {!data && !error && !moderationOnly && (
@@ -730,7 +575,7 @@ export function FamilyAccounts({
               <Panel>
                 <h3>Historial administrativo</h3>
                 {data.history.length === 0 && (
-                  <p>Aún no hay acciones registradas.</p>
+                  <EmptyState title="Aún no hay acciones registradas." />
                 )}
                 <ul className={styles.requests}>
                   {data.history.map((entry) => (
@@ -750,6 +595,7 @@ export function FamilyAccounts({
           </div>
         </>
       )}
+      {dialog}
     </section>
   );
 }

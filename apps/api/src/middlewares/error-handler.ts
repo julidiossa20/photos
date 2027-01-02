@@ -5,6 +5,24 @@ import { HttpError } from '../common/errors.js';
 export const notFound: RequestHandler = (_req, _res, next) =>
   next(new HttpError(404, 'NOT_FOUND', 'Ruta no encontrada.'));
 
+// Server-side diagnostics only: query text, parameters and driver details are never logged.
+export function describe(error: unknown) {
+  if (!(error instanceof Error)) return { errorType: typeof error };
+  const code =
+    (error as { code?: unknown; driverError?: { code?: unknown } }).driverError
+      ?.code ?? (error as { code?: unknown }).code;
+  return {
+    errorType: error.name,
+    errorMessage: error.message.slice(0, 500),
+    ...(typeof code === 'string' ? { errorCode: code } : {}),
+    stack: error.stack
+      ?.split('\n')
+      .filter((line) => line.trimStart().startsWith('at '))
+      .slice(0, 12)
+      .join('\n'),
+  };
+}
+
 export function errorHandler(logger: Logger): ErrorRequestHandler {
   return (error: unknown, _req, res, next) => {
     if (res.headersSent) return next(error);
@@ -31,13 +49,7 @@ export function errorHandler(logger: Logger): ErrorRequestHandler {
     }
     const requestId: unknown = res.locals.requestId;
     if (!known)
-      logger.error(
-        {
-          requestId,
-          errorType: error instanceof Error ? error.name : typeof error,
-        },
-        'Error interno',
-      );
+      logger.error({ requestId, ...describe(error) }, 'Error interno');
     res.status(known?.status ?? 500).json({
       error: {
         code: known?.code ?? 'INTERNAL_ERROR',

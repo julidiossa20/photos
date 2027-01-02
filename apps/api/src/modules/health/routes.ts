@@ -44,6 +44,10 @@ export function healthRoutes(db: DataSource, storage?: StorageSettings) {
           CROSS JOIN home.recipe_images recipe_image LIMIT 0`,
       );
       if (storage)
+        await db.query(
+          'SELECT media_id FROM public.similarity_queue LIMIT 0 FOR UPDATE SKIP LOCKED',
+        );
+      if (storage)
         await db.query(`
           SELECT job.photo_hash, document.id, document.mime, folder.id,
             processing.status, favorite.user_id, removal.state, history.action

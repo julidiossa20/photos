@@ -34,7 +34,7 @@ Para autorizar cartografía o geocodificación, revisa [qué datos se envían a 
 
 ## Administrador inicial
 
-1. Define `PHOTOS_ADMIN_EMAIL` y `PHOTOS_ADMIN_PASSWORD` en el archivo de entorno de la API. Elige una contraseña nueva de 12 a 128 caracteres y ponla entre comillas simples si contiene caracteres como `$`. Para el servidor privado, consulta [qué archivo usa cada instancia](deployment.md#servidor-privado-en-windows).
+1. Define `PHOTOS_ADMIN_EMAIL` y `PHOTOS_ADMIN_PASSWORD` en el archivo de entorno de la API. Elige una contraseña nueva de 12 a 128 caracteres y ponla entre comillas simples si contiene caracteres como `$`. En [Private Server](deployment.md#en-private-server), introduce ambos datos en el formulario de la instalación inicial.
 2. Aplica la configuración al mismo entorno donde vas a entrar. En desarrollo del portátil, vuelve a ejecutar `npm run dev` para aplicar el `.env` de la raíz. En producción, recrea el servicio API con el archivo de entorno de esa instancia. Con la sesión cerrada, abre **Crear cuenta** y usa el correo y la contraseña de ese archivo.
 3. **Crear cuenta** inicia sesión al validar los datos. En el siguiente acceso, usa **Iniciar sesión** con esa contraseña.
 
@@ -48,7 +48,7 @@ En **Perfil → Cuentas familiares**, el administrador puede elegir una cuenta y
 
 ### Recuperar una cuenta existente
 
-En producción `REGISTRATION_ENABLED` vale `0` por defecto. El alta y la recuperación del administrador funcionan con ese valor. Para dar de alta a familiares, habilítalo con `1` en el entorno de la API, recrea el servicio y deja que cada persona use **Crear cuenta** con su propio correo y contraseña. Desde **Perfil** se pueden ver hasta 100 sesiones activas y revocar una sesión remota. La API verifica propiedad y aplica CSRF al canal web.
+**Aceptar solicitudes nuevas** (Usuarios y permisos) controla las solicitudes web y Android. Las altas familiares requieren aprobación. Cerrar el registro permite igualmente crear o recuperar la cuenta administradora con el correo y la contraseña de configuración. Un administrador existente conserva su identidad.
 
 Como alternativa operativa para una cuenta familiar, el operador puede verificar la identidad del solicitante y ejecutar el comando contra el entorno donde está esa cuenta. Este ejemplo usa los contenedores de `npm run dev` y recibe un correo o un UUID. La cuenta administradora se recupera mediante **Crear cuenta** tras actualizar el entorno.
 

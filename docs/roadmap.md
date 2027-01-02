@@ -105,6 +105,7 @@ Evaluación del código, documentación y pruebas del bloque A. **Verificado** s
 - **Verificado** · Texto, favoritos, tipo, fecha, presencia de GPS, filtros combinados y aislamiento de ubicación por propietario. El filtrado por álbum también está cubierto. `media.integration.test.ts`.
 - **Sin verificar** · Cada variante de cámara y dispositivo, todos los cruces entre filtros y vistas, planes de consulta con volumen representativo y usabilidad de la ubicación. `media/search.ts`.
 - **Pendiente** · Visualización geográfica, búsqueda por región o mapa.
+- **Propuesta pendiente de aprobación** · Mapa unificado con MapLibre y OpenFreeMap, Natural Earth como respaldo y un selector de ubicación reutilizable con búsqueda de Photon para Lugares, edición y Organizar. Separa la búsqueda manual de la resolución automática. [ADR 025](adr/025-cartografia-y-geocodificacion.md#propuesta--mapa-unificado-pendiente-de-aprobación)
 
 #### Fase 12 · Exportación y recuperación
 

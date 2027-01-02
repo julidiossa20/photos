@@ -1,0 +1,189 @@
+@media (max-width: 760px) {
+  .documents-topbar {
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: var(--space-2);
+  }
+  .documents-search {
+    grid-row: 2;
+    grid-column: 1 / -1;
+  }
+  .documents-account {
+    gap: var(--space-1);
+  }
+  .documents-account > select {
+    max-inline-size: min(34vw, 10rem);
+    padding-inline: var(--space-2);
+    font-size: var(--font-small);
+  }
+  .documents-layout,
+  .documents-reader {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .documents-layout {
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  .documents-sidebar {
+    flex-direction: row;
+    overflow-x: auto;
+    padding: var(--space-2);
+    border-inline-end: 0;
+    border-block-end: 1px solid var(--border);
+  }
+  .documents-sidebar a {
+    flex: 0 0 auto;
+    white-space: nowrap;
+  }
+  .documents-folder-nav,
+  .documents-sidebar > div > p {
+    display: none;
+  }
+  .documents-sidebar > div > div {
+    display: flex;
+  }
+  .documents-heading {
+    align-items: start;
+  }
+  .documents-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-2);
+  }
+  .documents-actions label {
+    flex-wrap: wrap;
+  }
+  .documents-sidebar-toggle,
+  .documents-shortcuts {
+    display: none;
+  }
+  .documents-layout:has(> .documents-sidebar.is-collapsed) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .documents-sidebar.is-collapsed .documents-sidebar-text {
+    position: static;
+    inline-size: auto;
+    block-size: auto;
+    clip-path: none;
+  }
+  .documents-toolbar-controls {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-items: end;
+    inline-size: 100%;
+  }
+  .documents-toolbar-controls > label {
+    display: grid;
+    gap: var(--space-1);
+    min-inline-size: 0;
+  }
+  .documents-toolbar-controls select {
+    inline-size: 100%;
+    min-inline-size: 0;
+    min-block-size: var(--control-height-touch);
+  }
+  .documents-toolbar-controls > .documents-presentation {
+    justify-self: end;
+  }
+  .documents-segment {
+    flex: 1 1 100%;
+    grid-column: 1 / -1;
+  }
+  .documents-segment button {
+    flex: 1;
+  }
+  .documents-folder-search {
+    flex-wrap: wrap;
+  }
+  .documents-folder-search select {
+    max-inline-size: none;
+  }
+  .documents-group-header {
+    position: static;
+  }
+  .documents-selection {
+    inset-block: auto 0;
+  }
+  .documents-grid.density-comfortable {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .documents-grid.density-compact {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .documents-table-wrap {
+    overflow: visible;
+    border: 0;
+    background: transparent;
+  }
+  .documents-table thead {
+    display: none;
+  }
+  .documents-table,
+  .documents-table tbody {
+    display: grid;
+    gap: var(--space-2);
+  }
+  .documents-table tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--space-1) var(--space-3);
+    padding: var(--space-3);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--surface);
+  }
+  .documents-table :is(th, td) {
+    padding: 0;
+    border: 0;
+  }
+  .documents-table td.documents-table-name {
+    grid-column: 1 / -1;
+  }
+  .documents-table td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    color: var(--muted);
+    font-size: var(--font-small);
+  }
+  .documents-table-name a {
+    min-inline-size: 0;
+  }
+}
+
+/* Touch screens keep small text links reachable without changing their look. */
+@media (max-width: 767px), (pointer: coarse) {
+  .documents-breadcrumbs a,
+  .documents-section-title > a,
+  .documents-tags a,
+  .document-relations :where(article) a,
+  .documents-review-preview > a,
+  .documents-duplicates :where(li) > a {
+    display: inline-flex;
+    align-items: center;
+    min-block-size: var(--control-height-touch);
+  }
+  /* Breadcrumbs keep the touch target without pushing the title down. */
+  .documents-breadcrumbs a {
+    margin-block: calc((var(--control-height-touch) - 1lh) / -2);
+  }
+  /* The annex name stays a single ellipsised line. */
+  .document-annex-body a,
+  .documents-home-list :where(a) {
+    line-height: var(--control-height-touch);
+  }
+  .documents-table-name a,
+  .documents-table :where(th) button,
+  .documents-group-header :where(h3) button {
+    min-block-size: var(--control-height-touch);
+  }
+  .documents-table :where(th) button {
+    min-inline-size: var(--control-height-touch);
+  }
+  /* Native checkboxes cannot grow to 44 px cleanly; 24 px meets WCAG 2.5.8. */
+  .documents-item-actions > input[type='checkbox'],
+  .documents-table td > input[type='checkbox'] {
+    inline-size: var(--space-6);
+    block-size: var(--space-6);
+  }
+  /* Taller toggles; the narrow tablet sidebar keeps its width for names. */
+  .documents-tree-toggle {
+    block-size: var(--control-height-touch);
+  }
+}

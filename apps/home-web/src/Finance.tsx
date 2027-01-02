@@ -4,6 +4,7 @@ import { Feedback } from '@photos/ui/Feedback';
 import { InputField } from '@photos/ui/InputField';
 import { SearchField } from '@photos/ui/SearchField';
 import { SelectField } from '@photos/ui/SelectField';
+import { useFormErrors } from '@photos/ui/useFormErrors';
 import { type FormEvent, useEffect, useState } from 'react';
 import {
   api,
@@ -14,9 +15,9 @@ import {
   json,
   message,
   minorUnits,
-  money,
   today,
 } from './client';
+import { Amount } from './FinancialPrivacy';
 
 type Account = { id: string; name: string; country: string; currency: string };
 export function AccountField({
@@ -110,15 +111,18 @@ function FinanceForm({
 }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const formErrors = useFormErrors();
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const form = new FormData(event.currentTarget);
+    const element = event.currentTarget;
+    const form = new FormData(element);
     setBusy(true);
     setError('');
+    formErrors.clear();
     try {
       await submit(form);
     } catch (failure) {
-      setError(message(failure));
+      setError(formErrors.show(element, failure) ?? message(failure));
     } finally {
       setBusy(false);
     }
@@ -126,6 +130,7 @@ function FinanceForm({
   return (
     <form className="home-fields" onSubmit={(event) => void save(event)}>
       {children}
+      {formErrors.summary}
       {error && <Feedback error>{error}</Feedback>}
       <Button disabled={busy}>{label}</Button>
     </form>
@@ -271,9 +276,11 @@ export function DebtPayments({
               {payment.reversed ? 'Revertido' : 'Registrado'}
             </strong>
             <span>
-              Capital {money(cents(payment.principal), currency)} · Interés{' '}
-              {money(cents(payment.interest), currency)} · Comisión{' '}
-              {money(cents(payment.fee), currency)}
+              Capital{' '}
+              <Amount value={cents(payment.principal)} currency={currency} /> ·
+              Interés{' '}
+              <Amount value={cents(payment.interest)} currency={currency} /> ·
+              Comisión <Amount value={cents(payment.fee)} currency={currency} />
             </span>
             <span>
               {String(payment.actor_name ?? '')}
@@ -359,7 +366,8 @@ export function DebtPayments({
             ) : (
               <>
                 <p>
-                  Capital pendiente {money(cents(debt.remaining), currency)}.
+                  Capital pendiente{' '}
+                  <Amount value={cents(debt.remaining)} currency={currency} />.
                   Registra el capital, los intereses y la comisión por separado.
                 </p>
                 <AccountField

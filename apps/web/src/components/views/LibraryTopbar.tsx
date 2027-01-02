@@ -1,7 +1,7 @@
 import { applicationDetails } from '@photos/shared';
 import { AppSwitcher } from '@photos/ui/AppSwitcher';
 import { RepresentationBanner } from '@photos/ui/RepresentationBanner';
-import { type FormEvent, useState } from 'react';
+import { type FormEvent, useState, useSyncExternalStore } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { android } from '../../services/api';
 import { Avatar } from '../core/Avatar';
@@ -12,6 +12,15 @@ import { useFamilyStatus } from '../pages/Library/familyState';
 import { Brand } from './Brand';
 import { FamilyModeSelector } from './FamilyModeSelector';
 import styles from './LibraryLayout.module.css';
+
+function subscribeLayout(update: () => void) {
+  const narrow = window.matchMedia?.('(max-width: 767px)');
+  narrow?.addEventListener?.('change', update);
+  return () => narrow?.removeEventListener?.('change', update);
+}
+function isMobile() {
+  return window.matchMedia?.('(max-width: 767px)')?.matches ?? false;
+}
 
 function Appearance() {
   const [theme, setTheme] = useState(() => {
@@ -66,6 +75,21 @@ export function LibraryTopbar({
   const { pathname, search } = useLocation();
   const navigate = useNavigate();
   const status = useFamilyStatus();
+  const mobile = useSyncExternalStore(subscribeLayout, isMobile);
+  const tools = (
+    <>
+      {!android && (
+        <AppSwitcher
+          current="photos"
+          destinations={(status?.applications ?? ['photos']).map((id) => ({
+            id,
+            ...applicationDetails[id],
+          }))}
+        />
+      )}
+      <FamilyModeSelector />
+    </>
+  );
   const displayName = status?.represented?.name ?? name;
   const query = new URLSearchParams(search);
   function find(event: FormEvent<HTMLFormElement>) {
@@ -98,23 +122,14 @@ export function LibraryTopbar({
             name="q"
             type="search"
             aria-label="Buscar en tus fotografías"
-            placeholder="Buscar en tus fotografías"
+            placeholder="Buscar fotografías, álbumes o carpetas"
             maxLength={120}
             defaultValue={query.get('q') ?? ''}
           />
         </form>
       </div>
       <div className={styles.topEnd}>
-        {!android && (
-          <AppSwitcher
-            current="photos"
-            destinations={(status?.applications ?? ['photos']).map((id) => ({
-              id,
-              ...applicationDetails[id],
-            }))}
-          />
-        )}
-        <FamilyModeSelector />
+        {!mobile && tools}
         <Link
           className={styles.mobileSearch}
           to="/library?search=1"
@@ -145,6 +160,7 @@ export function LibraryTopbar({
           </summary>
           <div className={styles.menuPanel}>
             <div className={styles.accountName}>{displayName}</div>
+            {mobile && tools}
             {android ? (
               <Link to="/profile">Perfil</Link>
             ) : (

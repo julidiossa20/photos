@@ -1,4 +1,4 @@
-﻿# Photos
+# Photos
 
 Photos es una biblioteca personal de fotos y vídeos que puedes alojar en tu equipo.
 
@@ -49,15 +49,9 @@ Entra en `http://localhost:8082`. Para apagar ese entorno, sustituye `up -d --bu
 
 Usa `docker-compose.prod.yml` y un archivo de entorno dedicado. La [guía de producción](docs/deployment.md#producción-local-en-el-puerto-8080) incluye la preparación inicial y el comando de actualización.
 
-## Servidor privado de D:\Server
+## Servidor
 
-En este portátil, `D:\photos` contiene el código y `D:\Server` configura el portal y el proxy HTTPS. Si el proxy está apagado, arráncalo en PowerShell:
-
-```powershell
-docker compose -f D:/Server/compose.yaml up -d
-```
-
-Entra en [Private Server](https://server.home.arpa/) y pulsa **Administrar**. Al pulsar **Iniciar** o **Actualizar**, Photos Dev consulta `develop` en GitHub y Photos de producción consulta `main`. GitHub Actions ejecuta las comprobaciones al subir a `main`. [Guía del servidor privado](docs/deployment.md#servidor-privado-en-windows)
+Photos funciona en cualquier anfitrión Linux con Docker Compose: en [Private Server](docs/deployment.md#en-private-server), en otro servidor o en un mini-PC, con el mismo `docker-compose.prod.yml`. No depende de un servidor, dominio, certificado o red concretos. Consulta [cómo instalar y actualizar Photos](docs/deployment.md). Los entornos del portátil sirven para desarrollo y pruebas locales.
 
 ## Guías
 

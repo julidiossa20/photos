@@ -2,7 +2,11 @@ import { randomUUID } from 'node:crypto';
 import type { MediaMetadata, MediaMime } from '@photos/shared';
 import type { DataSource } from 'typeorm';
 import type { StorageSettings } from '../storage/volume.js';
-import { stageDerivatives } from './derivatives.js';
+import { thumbnailQuality, stageDerivatives } from './derivatives.js';
+import {
+  classifyProcessingFailure,
+  type ProcessingFailure,
+} from './failures.js';
 
 type Job = {
   id: string;
@@ -20,7 +24,10 @@ export async function completeProcessing(
   staged: Pick<
     Awaited<ReturnType<typeof stageDerivatives>>,
     'hash' | 'publish'
-  >,
+  > & {
+    quality?: { focus: number; exposure: number } | undefined;
+    failure?: ProcessingFailure | null;
+  },
 ) {
   return db.transaction(async (manager) => {
     const [lease] = await manager.query(
@@ -32,8 +39,15 @@ export async function completeProcessing(
     await staged.publish();
     await manager.query(
       `UPDATE processing_jobs SET status = 'ready', lease_until = NULL,
-        lease_token = NULL, photo_hash = $2 WHERE media_id = $1`,
-      [id, staged.hash],
+        lease_token = NULL, photo_hash = $2,focus_score=$3,exposure_score=$4,
+        last_error = $5 WHERE media_id = $1`,
+      [
+        id,
+        staged.hash,
+        staged.quality?.focus ?? null,
+        staged.quality?.exposure ?? null,
+        staged.failure ?? null,
+      ],
     );
     return true;
   });
@@ -64,7 +78,10 @@ export async function processNext(db: DataSource, storage: StorageSettings) {
     [token],
   );
   const job = jobs[0];
-  if (!job) return null;
+  if (!job) {
+    if (await indexSimilarities(db)) return 'ready' as const;
+    return measureExisting(db, storage);
+  }
   let staged: Awaited<ReturnType<typeof stageDerivatives>> | undefined;
   try {
     staged = await stageDerivatives(storage, {
@@ -73,21 +90,80 @@ export async function processNext(db: DataSource, storage: StorageSettings) {
       sha256: job.sha256,
       mime: job.mime,
       orientation: job.metadata.orientation,
+      durationSeconds: job.metadata.video?.durationSeconds ?? null,
       family: job.family,
     });
     return (await completeProcessing(db, job.id, token, staged))
       ? 'ready'
       : 'retry';
-  } catch {
+  } catch (error) {
     await db.query(
       `UPDATE processing_jobs SET
       status = CASE WHEN attempts >= 3 THEN 'failed' ELSE 'pending' END,
-      available_at = now() + attempts * interval '30 seconds', lease_until = NULL, lease_token = NULL
+      available_at = now() + attempts * interval '30 seconds', lease_until = NULL, lease_token = NULL,
+      last_error = $3
       WHERE media_id = $1 AND lease_token = $2 AND lease_until > clock_timestamp()`,
-      [job.id, token],
+      [job.id, token, classifyProcessingFailure(error)],
     );
     return 'retry' as const;
   } finally {
     await staged?.dispose().catch(() => undefined);
   }
+}
+
+// Only use idle slots. A failed measurement must not invalidate a ready preview.
+async function measureExisting(db: DataSource, storage: StorageSettings) {
+  const [next]: { id: string; owner: string }[] = await db.query(`
+ WITH candidate AS (
+ SELECT media_id FROM processing_jobs WHERE status='ready' AND photo_hash IS NOT NULL AND focus_score IS NULL AND analysis_after<=now()
+ ORDER BY analysis_after,media_id LIMIT 1 FOR UPDATE SKIP LOCKED
+ )
+ UPDATE processing_jobs job SET analysis_after=now()+interval '1 hour' FROM candidate
+ WHERE job.media_id=candidate.media_id RETURNING job.media_id AS id,job.owner_id AS owner`);
+  if (!next) return null;
+  try {
+    const quality = await thumbnailQuality(storage, next.owner, next.id);
+    await db.query(
+      "UPDATE processing_jobs SET focus_score=$2, exposure_score=$3 WHERE media_id=$1 AND status='ready' AND focus_score IS NULL",
+      [next.id, quality.focus, quality.exposure],
+    );
+    return 'ready' as const;
+  } catch {
+    return 'retry' as const;
+  }
+}
+
+// Seven disjoint bands guarantee a common band for hashes at distance <= 6.
+// Equal hashes form a single bucket at read time instead of a quadratic clique.
+export async function indexSimilarities(db: DataSource) {
+  return db.transaction(async (manager) => {
+    const queue: { id: string }[] = await manager.query(
+      'SELECT media_id AS id FROM similarity_queue ORDER BY media_id LIMIT 32 FOR UPDATE SKIP LOCKED',
+    );
+    if (!queue.length) return 0;
+    const ids = queue.map((row) => row.id);
+    await manager.query(
+      'DELETE FROM similarity_links WHERE a=ANY($1::uuid[]) OR b=ANY($1::uuid[])',
+      [ids],
+    );
+    const bands = Array.from(
+      { length: 7 },
+      (_, i) =>
+        `substr(b.photo_hash::text,${1 + 9 * i},9)=substr(a.photo_hash::text,${1 + 9 * i},9)`,
+    );
+    await manager.query(
+      `INSERT INTO similarity_links(owner_id,a,b,distance)
+ SELECT a.owner_id,least(a.media_id,b.media_id),greatest(a.media_id,b.media_id),bit_count(a.photo_hash # b.photo_hash)
+ FROM processing_jobs a JOIN processing_jobs b ON a.owner_id=b.owner_id AND b.photo_hash IS NOT NULL AND (${bands.join(' OR ')})
+ WHERE a.media_id=ANY($1::uuid[]) AND a.status='ready' AND b.status='ready'
+ AND a.photo_hash<>b.photo_hash AND bit_count(a.photo_hash # b.photo_hash)<=6
+ ON CONFLICT DO NOTHING`,
+      [ids],
+    );
+    await manager.query(
+      'DELETE FROM similarity_queue WHERE media_id=ANY($1::uuid[])',
+      [ids],
+    );
+    return ids.length;
+  });
 }

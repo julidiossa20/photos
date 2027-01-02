@@ -1,3 +1,5 @@
+import { EmptyState } from '@photos/ui/EmptyState';
+import { useFormErrors } from '@photos/ui/useFormErrors';
 import { useEffect, useState } from 'react';
 import { api, errorMessage } from '../../../services/api';
 import { Button } from '../../core/Button';
@@ -33,6 +35,7 @@ export function FamilyContributions({
   const [selected, setSelected] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const formErrors = useFormErrors();
   const processing = page?.items.some(
     (item) => !item.ready && item.processingStatus !== 'failed',
   );
@@ -66,9 +69,11 @@ export function FamilyContributions({
       active.abort();
     };
   }, [busy, cursor, filters, processing]);
-  async function review(action: 'approve' | 'reject', fields?: FormData) {
+  async function review(action: 'approve' | 'reject', form?: HTMLFormElement) {
+    const fields = form && new FormData(form);
     setBusy(true);
     setError('');
+    formErrors.clear();
     try {
       await api.resolveContributions({
         ids: selected,
@@ -83,7 +88,7 @@ export function FamilyContributions({
       setPage(await api.familyContributions(undefined, undefined, filters));
       await onReviewed();
     } catch (failure) {
-      setError(errorMessage(failure));
+      setError(formErrors.show(form ?? null, failure) ?? errorMessage(failure));
     } finally {
       setBusy(false);
     }
@@ -93,7 +98,9 @@ export function FamilyContributions({
       <h3>Aportaciones pendientes</h3>
       {error && <Feedback error>{error}</Feedback>}
       {!page && !error && <Feedback>Buscando aportaciones…</Feedback>}
-      {page?.items.length === 0 && <p>No hay aportaciones por revisar.</p>}
+      {page?.items.length === 0 && (
+        <EmptyState title="No hay aportaciones por revisar." />
+      )}
       <form
         className={styles.moderationFilters}
         onSubmit={(event) => {
@@ -219,7 +226,7 @@ export function FamilyContributions({
           }}
           onSubmit={(event) => {
             event.preventDefault();
-            void review('approve', new FormData(event.currentTarget));
+            void review('approve', event.currentTarget);
           }}
         >
           <p>
@@ -259,6 +266,7 @@ export function FamilyContributions({
             Si dejas los destinos vacíos, quedarán disponibles para organizar en
             Administración.
           </p>
+          {formErrors.summary}
           <Button type="submit" disabled={busy}>
             Aprobar selección
           </Button>{' '}

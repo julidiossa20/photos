@@ -4,6 +4,8 @@ import {
   mediaTagInputSchema,
   type TagRemovalPreview,
 } from '@photos/shared';
+import { EmptyState } from '@photos/ui/EmptyState';
+import { useFormErrors } from '@photos/ui/useFormErrors';
 import { type FormEvent, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api, canManageLibrary, errorMessage } from '../../../services/api';
@@ -107,7 +109,7 @@ export function TagsPage() {
         )}
         {pending && <p role="status">Cargando etiquetas…</p>}
         {!pending && !error && !tags.length && (
-          <p>No se encontraron etiquetas.</p>
+          <EmptyState title="No se encontraron etiquetas." />
         )}
         {tags.length > 0 && (
           <ul className={tagStyles.list}>
@@ -192,11 +194,14 @@ function TagDialog({
   const [error, setError] = useState('');
   const title =
     action.type === 'create' ? 'Crear etiqueta' : 'Renombrar etiqueta';
+  const formErrors = useFormErrors();
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const data = new FormData(event.currentTarget);
+    const form = event.currentTarget;
+    const data = new FormData(form);
     setBusy(true);
     setError('');
+    formErrors.clear();
     try {
       const name = mediaTagInputSchema.safeParse({ name: data.get('name') });
       if (!name.success) {
@@ -209,7 +214,7 @@ function TagDialog({
       );
       onSaved('Etiqueta guardada.');
     } catch (failure) {
-      setError(errorMessage(failure));
+      setError(formErrors.show(form, failure) ?? errorMessage(failure));
     } finally {
       setBusy(false);
     }

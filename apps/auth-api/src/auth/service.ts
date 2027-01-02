@@ -1,18 +1,18 @@
-import {
-  createHmac,
+﻿import {
   createHash,
+  createHmac,
   randomBytes,
   randomUUID,
   timingSafeEqual,
 } from 'node:crypto';
+import type { Config } from '@photos/server-core/env';
+import { HttpError, unauthorized } from '@photos/server-core/errors';
 import type { Login, Registration } from '@photos/shared';
 import argon2 from 'argon2';
 import jwt from 'jsonwebtoken';
 import type { DataSource, EntityManager } from 'typeorm';
 import { IsNull, MoreThan } from 'typeorm';
 import { z } from 'zod';
-import { HttpError, unauthorized } from '@photos/server-core/errors';
-import type { Config } from '@photos/server-core/env';
 import { profile, users } from '../users/entities.js';
 import { insertUserIfAbsent } from '../users/repository.js';
 import { revokeSession } from './account-management.js';
@@ -22,6 +22,8 @@ import { beginLogin } from './login-throttle.js';
 import { hashPassword } from './password.js';
 
 export type Channel = 'web' | 'android';
+/** Window in which a consumed Android refresh token is still accepted. */
+export const refreshReuseGraceMs = 30_000;
 const claims = z.object({
   sub: z.uuid(),
   sid: z.uuid(),
@@ -102,12 +104,6 @@ export function authService(db: DataSource, config: Config) {
           'Configura la contraseña del administrador en el archivo de entorno para usar Crear cuenta.',
         );
       }
-      if (!(config.REGISTRATION_ENABLED ?? config.NODE_ENV !== 'production'))
-        throw new HttpError(
-          403,
-          'REGISTRATION_CLOSED',
-          'El registro está cerrado.',
-        );
       const [registration]: { enabled: boolean }[] = await db.query(
         'SELECT enabled FROM family_registration WHERE singleton',
       );
@@ -115,7 +111,7 @@ export function authService(db: DataSource, config: Config) {
         throw new HttpError(
           403,
           'REGISTRATION_CLOSED',
-          'El registro está cerrado.',
+          'Registro cerrado. Contacte con el administrador.',
         );
       const passwordHash = await hashPassword(password);
       await insertUserIfAbsent(db, {
@@ -205,11 +201,18 @@ export function authService(db: DataSource, config: Config) {
 
         const current = await manager.findOneBy(refreshTokens, { hash });
         if (!current) return null;
-        if (current.consumedAt) {
+        if (
+          current.consumedAt &&
+          (channel !== 'android' ||
+            Date.now() - current.consumedAt.getTime() > refreshReuseGraceMs)
+        ) {
           await manager.update(sessions, session.id, { revokedAt: new Date() });
           return null;
         }
-        await manager.update(refreshTokens, hash, { consumedAt: new Date() });
+        // Android refreshes from the WebView and from background uploads at
+        // the same time; a just-rotated token is accepted once more briefly.
+        if (!current.consumedAt)
+          await manager.update(refreshTokens, hash, { consumedAt: new Date() });
         const refreshToken = await issueRefresh(manager, session.id);
         return {
           accessToken: accessToken(

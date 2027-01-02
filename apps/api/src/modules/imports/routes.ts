@@ -10,7 +10,10 @@ import type { AuthService } from '../auth/service.js';
 import { authenticate, currentUser } from '../auth/session-middleware.js';
 import { currentFamily, familyContext, libraryOwner } from '../family/scope.js';
 import { StorageError } from '../storage/errors.js';
+import { enforceSize, readLimits } from '../storage/upload-limits.js';
 import type { StorageSettings } from '../storage/volume.js';
+import { analysisState, inspect, requestAnalysis } from './archive-analysis.js';
+import { completePart, writeArchiveChunk } from './archive-chunk.js';
 import {
   archiveManifest,
   beginArchivePreparation,
@@ -21,17 +24,17 @@ import {
   saveArchivePreparation,
 } from './archive-preparation.js';
 import {
+  discardTakeoutArchives,
   maxFolderRequestBytes,
   receiveTakeoutFolder,
 } from './folder-upload.js';
 import {
   importDestinationFields,
-  importGroups,
   resolveImportDestinations,
 } from './import-destinations.js';
 import { listTakeoutInbox, resolveTakeoutSources } from './inbox.js';
 import type { TakeoutPart } from './takeout-input.js';
-import { inventoryRevision, planTakeout } from './takeout-inventory.js';
+
 import {
   acquireWebImport,
   cancelWebImport,
@@ -109,26 +112,6 @@ export function takeoutRoutes(
     }
   }
 
-  async function inspect(parts: TakeoutPart[]) {
-    return planTakeout(parts, true)
-      .then((plan) => {
-        const groups = importGroups(plan.media);
-        return {
-          ...plan.summary,
-          revision: inventoryRevision(plan),
-          groups: groups.length <= 100 ? groups : [],
-          groupCount: groups.length,
-        };
-      })
-      .catch(() => {
-        throw new HttpError(
-          422,
-          'TAKEOUT_INVALID',
-          'Revisa que la carpeta o el ZIP conserve su contenido original.',
-        );
-      });
-  }
-
   async function launch(
     owner: string,
     prepare: (
@@ -180,12 +163,19 @@ export function takeoutRoutes(
     const preparations: {
       id: string;
       expiresAt: string;
-      parts: { name: string; size: number; hash: string | null }[];
+      analysis?: 'queued' | 'checking' | 'ready' | 'failed';
+      parts: {
+        name: string;
+        size: number;
+        hash: string | null;
+        folder?: true;
+        chunks?: string[];
+      }[];
     }[] = await db.query(
-      `SELECT id, preparation_expires_at AS "expiresAt",
+      `SELECT id, web_source->>'analysis' AS analysis, preparation_expires_at AS "expiresAt",
          jsonb_path_query_array(web_source, '$.preparation.parts[*]') AS parts
        FROM import_jobs
-       WHERE owner_id = $1 AND web_source->'preparation'->>'phase' = 'preparing'
+       WHERE owner_id = $1 AND preparation_expires_at > now() AND web_source->'preparation'->>'phase' = 'preparing'
        ORDER BY updated_at DESC LIMIT 20`,
       [libraryOwner(res.locals)],
     );
@@ -213,10 +203,14 @@ export function takeoutRoutes(
       folders,
       preparations: preparations.map(({ parts, ...preparation }) => ({
         ...preparation,
-        parts: parts.map(({ name, size, hash }) => ({
+        parts: parts.map(({ name, size, hash, chunks, folder }) => ({
+          folder,
           name,
           size,
-          received: Boolean(hash),
+          received: completePart({ hash, size, chunks }),
+          uploaded: completePart({ hash, size, chunks })
+            ? size
+            : (chunks?.length ?? 0) * 16 * 1024 ** 2,
         })),
       })),
     });
@@ -274,7 +268,10 @@ export function takeoutRoutes(
   });
 
   router.use((req, res, next) => {
-    if (req.method === 'POST' && req.get('authorization') === undefined)
+    if (
+      (req.method === 'POST' || req.method === 'PUT') &&
+      req.get('authorization') === undefined
+    )
       protectWeb(req, res, next);
     else next();
   });
@@ -390,6 +387,20 @@ export function takeoutRoutes(
       req.body,
     );
     const owner = libraryOwner(res.locals);
+    if (parts.some((part) => part.folder)) {
+      const limits = await readLimits(db);
+      if (
+        parts.length !== 1 ||
+        parts[0]?.size === undefined ||
+        parts[0].size > 16 * 1024 ** 3 + 8 * 1024 ** 2 + 4
+      )
+        throw new HttpError(
+          413,
+          'TAKEOUT_TOO_LARGE',
+          'La carpeta supera el limite de importacion.',
+        );
+      enforceSize(parts[0].size, limits.folder, 'La carpeta');
+    }
     const id = await withVolume((runner) =>
       beginArchivePreparation(runner, owner, parts),
     );
@@ -407,20 +418,111 @@ export function takeoutRoutes(
     );
     res.sendStatus(204);
   });
+  router.get('/archive/:id/parts/:part', async (req, res) => {
+    const { id, part } = parseInput(
+      jobParams.extend({ part: z.coerce.number().int().min(0).max(127) }),
+      req.params,
+    );
+    const owner = libraryOwner(res.locals);
+    const item = await withVolume(
+      async (runner) => (await pendingArchive(runner, owner, id)).parts[part],
+    );
+    if (!item) throw importNotFound();
+    res.json({ chunks: item.chunks ?? [], received: completePart(item) });
+  });
+  router.put('/archive/:id/parts/:part', async (req, res) => {
+    const { id, part } = parseInput(
+      jobParams.extend({ part: z.coerce.number().int().min(0).max(127) }),
+      req.params,
+    );
+    const { offset } = parseInput(
+      z.strictObject({ offset: z.coerce.number().int().nonnegative() }),
+      req.query,
+    );
+    const owner = libraryOwner(res.locals);
+    await withVolume(async (runner, volume) => {
+      const plan = await pendingArchive(runner, owner, id);
+      const item = plan.parts[part];
+      if (!item) throw importNotFound();
+      if (item.hash) {
+        if (
+          item.chunks?.[offset / (16 * 1024 ** 2)] !==
+          req.get('x-photos-sha256')
+        )
+          throw importNotFound();
+        return;
+      }
+      item.chunks ??= [];
+      const count = item.chunks.length;
+      const hash = await writeArchiveChunk(
+        req,
+        volume,
+        id,
+        part,
+        offset,
+        item.size,
+        item.chunks,
+      );
+      if (hash) item.hash = hash;
+      if (item.chunks.length !== count)
+        await saveArchivePreparation(runner, owner, id, plan);
+    });
+    res.sendStatus(204);
+  });
+  router.post('/archive/:id/discard', async (req, res) => {
+    const { id } = parseInput(jobParams, req.params);
+    const owner = libraryOwner(res.locals);
+    await withVolume(async (runner, volume) => {
+      const plan = await pendingArchive(runner, owner, id);
+      if (plan.parts.some((p) => p.hash || p.chunks?.length))
+        await discardTakeoutArchives(volume, id);
+      await runner.query(
+        "UPDATE import_jobs SET status='cancelled', web_source=NULL, preparation_expires_at=NULL, updated_at=now() WHERE id=$1 AND owner_id=$2 AND web_source->'preparation'->>'phase'='preparing'",
+        [id, owner],
+      );
+    });
+    res.sendStatus(204);
+  });
   router.post('/archive/:id/analyze', async (req, res) => {
     const { id } = parseInput(jobParams, req.params);
     parseInput(z.strictObject({}), req.query);
     const owner = libraryOwner(res.locals);
     const report = await withVolume(async (runner, volume) => {
       const preparation = await pendingArchive(runner, owner, id);
+      if (
+        req.get('prefer') === 'respond-async' ||
+        preparation.parts.reduce((n, p) => n + p.size, 0) > 16 * 1024 ** 2
+      ) {
+        await requestAnalysis(runner, owner, id, preparation);
+        return;
+      }
       const result = await inspect(
-        await preparedArchivePaths(volume, id, preparation),
+        await preparedArchivePaths(
+          volume,
+          id,
+          preparation,
+          Math.min(
+            volume.maxBytes,
+            ((await readLimits(db)).media ?? 2048) * 1024 ** 2,
+          ),
+        ),
       );
       preparation.revision = result.revision;
       await saveArchivePreparation(runner, owner, id, preparation);
       return result;
     });
+    if (!report) {
+      res.status(202).json({ id });
+      return;
+    }
     res.json(report);
+  });
+  router.get('/archive/:id/analyze', async (req, res) => {
+    const { id } = parseInput(jobParams, req.params);
+    parseInput(z.strictObject({}), req.query);
+    res
+      .set('Cache-Control', 'private, no-store')
+      .json(await analysisState(db, libraryOwner(res.locals), id));
   });
   router.post('/archive/:id/confirm', async (req, res) => {
     const { id } = parseInput(jobParams, req.params);
@@ -439,16 +541,31 @@ export function takeoutRoutes(
           'IMPORT_PREPARATION_REQUIRED',
           'Analiza las partes antes de confirmar la importación.',
         );
-      const parts = await preparedArchivePaths(volume, id, preparation);
       const revision = preparation.revision;
-      const report = await inspectedRevision(parts, revision);
+      const cached = await analysisState(db, owner, id);
+      const report =
+        cached.phase === 'ready' && cached.preview?.revision === revision
+          ? (cached.preview as Awaited<ReturnType<typeof inspect>>)
+          : undefined;
+      const parts = report
+        ? []
+        : await preparedArchivePaths(
+            volume,
+            id,
+            preparation,
+            Math.min(
+              volume.maxBytes,
+              ((await readLimits(db)).media ?? 2048) * 1024 ** 2,
+            ),
+          );
+      const checked = report ?? (await inspectedRevision(parts, revision));
       preparation.phase = 'confirmed';
       return runner.manager.transaction(async (manager) => {
         const selected = await resolveImportDestinations(
           manager,
           owner,
           options,
-          report.groups.map(([path]) => path),
+          checked.groups.map(([path]) => path),
         );
         const source = {
           kind: 'archive',
@@ -476,22 +593,74 @@ export function takeoutRoutes(
         'LENGTH_REQUIRED',
         'El navegador debe declarar el tamaño de la carpeta.',
       );
-    const reserved = Number(length);
-    if (reserved > maxFolderRequestBytes)
+    const bytes = Number(length);
+    if (bytes > maxFolderRequestBytes)
       throw new HttpError(
         413,
         'TAKEOUT_TOO_LARGE',
         'La carpeta supera el límite de importación.',
       );
     const prepared = await withVolume(async (runner, volume) => {
-      await checkPreparationBudget(runner, owner, reserved);
-      const id = randomUUID();
-      await runner.query(
-        `INSERT INTO import_jobs (id, owner_id, status, summary, web_source, preparation_expires_at)
-         VALUES ($1, $2, 'failed', '{}', $3, now() + interval '48 hours')`,
-        [id, owner, { kind: 'folder', staging: true, reserved }],
+      const previousId = parseInput(
+        z.uuid().optional(),
+        req.get('x-photos-folder-id'),
       );
-      await receiveTakeoutFolder(req, volume, id);
+      const more =
+        parseInput(
+          z.literal('1').optional(),
+          req.get('x-photos-folder-more'),
+        ) === '1';
+      const id = previousId ?? randomUUID();
+      let previous = 0;
+      if (previousId) {
+        const [row] = await runner.query(
+          `SELECT web_source FROM import_jobs WHERE id=$1 AND owner_id=$2 AND web_source->>'kind'='folder' AND web_source->>'staging'='true' AND web_source->>'accepting'='true' AND preparation_expires_at>now()`,
+          [id, owner],
+        );
+        if (!row) throw importNotFound();
+        previous = row.web_source.reserved;
+      }
+      const reserved = previous + bytes;
+      if (reserved > maxFolderRequestBytes)
+        throw new HttpError(
+          413,
+          'TAKEOUT_TOO_LARGE',
+          'La carpeta supera los 16 GiB.',
+        );
+      const limits = await readLimits(db);
+      enforceSize(reserved, limits.folder, 'La carpeta con sus metadatos');
+      await checkPreparationBudget(runner, owner, reserved, previousId);
+      const source = { kind: 'folder', staging: true, reserved };
+      if (previousId)
+        await runner.query(
+          'UPDATE import_jobs SET web_source=$2 WHERE id=$1 AND owner_id=$3',
+          [id, source, owner],
+        );
+      else
+        await runner.query(
+          `INSERT INTO import_jobs (id, owner_id, status, summary, web_source, preparation_expires_at)
+ VALUES ($1,$2,'failed','{}',$3,now()+interval '48 hours')`,
+          [id, owner, source],
+        );
+      await receiveTakeoutFolder(
+        req,
+        {
+          ...volume,
+          maxBytes: Math.min(
+            volume.maxBytes,
+            (limits.media ?? 2048) * 1024 ** 2,
+          ),
+        },
+        id,
+        { append: !!previousId, more, previous },
+      );
+      if (more) {
+        await runner.query(
+          'UPDATE import_jobs SET web_source=$2 WHERE id=$1 AND owner_id=$3',
+          [id, { ...source, accepting: true }, owner],
+        );
+        return { id };
+      }
       const preview = await inspect(
         await webSourceParts(volume, id, { kind: 'folder' }),
       );

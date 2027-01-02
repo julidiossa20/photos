@@ -37,6 +37,52 @@ describe('Cliente Fetch', () => {
       snapshotPending: false,
     });
   });
+  it('espera su turno y reintenta la subida cuando hay dos cargas en curso', async () => {
+    vi.useFakeTimers();
+    try {
+      const fetch = vi
+        .fn<typeof globalThis.fetch>()
+        .mockResolvedValueOnce(
+          Response.json(
+            { error: { code: 'UPLOAD_BUSY', message: 'Hay dos cargas.' } },
+            { status: 429, headers: { 'Retry-After': '2' } },
+          ),
+        )
+        .mockResolvedValueOnce(
+          Response.json(
+            { id: 'media', snapshotPending: false },
+            { status: 201 },
+          ),
+        );
+      const api = createApi({
+        baseUrl: '/api/v1',
+        auth: { kind: 'web' },
+        fetch,
+      });
+      const upload = api.uploadFile(new File(['x'], 'a.png'), 'upload-id');
+      await vi.advanceTimersByTimeAsync(3000);
+      await expect(upload).resolves.toEqual({
+        id: 'media',
+        snapshotPending: false,
+      });
+      expect(fetch).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+  it('no reintenta otros errores de subida', async () => {
+    const fetch = vi.fn<typeof globalThis.fetch>(async () =>
+      Response.json(
+        { error: { code: 'RATE_LIMITED', message: 'Espera.' } },
+        { status: 429 },
+      ),
+    );
+    const api = createApi({ baseUrl: '/api/v1', auth: { kind: 'web' }, fetch });
+    await expect(
+      api.uploadFile(new File(['x'], 'a.png'), 'upload-id'),
+    ).rejects.toMatchObject({ code: 'RATE_LIMITED' });
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
   it('renueva una sola vez cuando dos solicitudes no están autenticadas', async () => {
     let current = false;
     const fetch = vi.fn<typeof globalThis.fetch>(async (url, options) => {
@@ -265,5 +311,37 @@ describe('Cliente Fetch', () => {
     expect(fetch.mock.calls.map(([url]) => url)).toEqual([
       'https://api.example.test/api/v1/users/me',
     ]);
+  });
+
+  it('Android delega la renovación en el almacén nativo y reintenta con el token nuevo', async () => {
+    const store = {
+      get: vi.fn(async () => 'refresco'),
+      set: vi.fn(async () => {}),
+      clear: vi.fn(async () => {}),
+    };
+    const refresh = vi.fn(async () => ({ accessToken: 'nativo' }));
+    const fetch = vi.fn<typeof globalThis.fetch>(async (_url, init) =>
+      new Headers(init?.headers).get('Authorization') === 'Bearer nativo'
+        ? Response.json({ id: 'u1' })
+        : new Response(null, { status: 401 }),
+    );
+    const api = createApi({
+      baseUrl: 'https://api.example.test/api/v1',
+      auth: { kind: 'android', store, refresh },
+      fetch,
+    });
+    await Promise.all([api.me(), api.me()]);
+    await api.familyStatus().catch(() => undefined);
+    expect(refresh).toHaveBeenCalledOnce();
+    expect(store.get).not.toHaveBeenCalled();
+    expect(store.clear).not.toHaveBeenCalled();
+    expect(
+      fetch.mock.calls.some(([url]) =>
+        String(url).endsWith('/auth/android/refresh'),
+      ),
+    ).toBe(false);
+    expect(
+      new Headers(fetch.mock.calls.at(-1)?.[1]?.headers).get('Authorization'),
+    ).toBe('Bearer nativo');
   });
 });

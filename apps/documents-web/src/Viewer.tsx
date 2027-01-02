@@ -1,8 +1,9 @@
 import { ApiError } from '@photos/api-client';
-import type {
-  DocumentFolder,
-  DocumentHistory,
-  DocumentItem,
+import {
+  annexKindLabel,
+  type DocumentFolder,
+  type DocumentHistory,
+  type DocumentItem,
 } from '@photos/shared';
 import { Button } from '@photos/ui/Button';
 import { Dialog } from '@photos/ui/Dialog';
@@ -11,13 +12,27 @@ import { showFieldErrors } from '@photos/ui/formFeedback';
 import { Icon } from '@photos/ui/Icon';
 import { InputField } from '@photos/ui/InputField';
 import { Panel } from '@photos/ui/Panel';
+import { StatusBadge } from '@photos/ui/StatusBadge';
 import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
 import { api, json, message } from './api';
-import { format, sizeLabel } from './documentLabels';
-import { TextPreview } from './TextPreview';
+import {
+  ExpiryBadge,
+  expiryDate,
+} from './components/pages/library/ExpiryBadge';
+import { neighbours } from './components/pages/library/navigationMemory';
+import { DocumentActions } from './components/pages/viewer/DocumentActions';
+import { DocumentAnnexes } from './components/pages/viewer/DocumentAnnexes';
+import { DocumentPreview } from './components/pages/viewer/DocumentPreview';
+import { ExpiryReminder } from './components/pages/viewer/ExpiryReminder';
+import { DocumentDownload } from './components/views/DocumentDownload';
+import { format, organizationLabels, sizeLabel } from './documentLabels';
+import { RelatedDocuments } from './RelatedDocuments';
 
 const events: Record<string, string> = {
+  link_add: 'Relación añadida',
+  link_edit: 'Relación actualizada',
+  link_remove: 'Relación retirada',
   uploaded: 'Documento incorporado',
   contributed: 'Aportación enviada',
   edited: 'Datos editados',
@@ -34,7 +49,34 @@ const events: Record<string, string> = {
   'request-removal': 'Eliminación solicitada',
   'approve-removal': 'Eliminación aprobada',
   'reject-removal': 'Eliminación rechazada',
+  'organization-organized': 'Marcado como organizado',
+  'organization-skipped': 'Omitido al organizar',
+  'organization-pending': 'Devuelto a la bandeja de entrada',
+  'annex-added': 'Anexo añadido',
+  'annex-edited': 'Anexo editado',
+  'annex-reordered': 'Anexos reordenados',
+  'annex-unlinked': 'Anexo desvinculado',
+  'annex-detached': 'Anexo convertido en documento independiente',
 };
+
+/** Explains what happens to annexes before a state change is confirmed. */
+function annexNote(action: string, item: DocumentItem) {
+  const count = item.annexCount ?? 0;
+  const annexes = count === 1 ? 'Su anexo' : `Sus ${count} anexos`;
+  if (item.annexOf) {
+    if (action === 'trash' || action === 'approve-removal')
+      return `Es un anexo de «${item.parentName ?? 'otro documento'}». Dejará de aparecer en él mientras esté en la papelera. Si lo restauras y el documento principal ya no está disponible, quedará como documento independiente.`;
+    return '';
+  }
+  if (!count) return '';
+  if (action === 'trash' || action === 'approve-removal')
+    return `${annexes} ${count === 1 ? 'queda oculto' : 'quedan ocultos'} con el documento y ${count === 1 ? 'vuelve' : 'vuelven'} al restaurarlo. No se elimina ningún archivo.`;
+  if (action === 'archive')
+    return `${annexes} ${count === 1 ? 'sigue unido' : 'siguen unidos'} al documento y ${count === 1 ? 'se consulta' : 'se consultan'} desde Archivados.`;
+  if (action === 'unarchive' || action === 'restore')
+    return `${annexes} ${count === 1 ? 'vuelve' : 'vuelven'} a verse con el documento.`;
+  return '';
+}
 
 function DocumentView({ id, admin }: { id: string; admin: boolean }) {
   const { state } = useLocation() as {
@@ -55,6 +97,12 @@ function DocumentView({ id, admin }: { id: string; admin: boolean }) {
   const [preview, setPreview] = useState<{ content: string }>();
   const frame = useRef<HTMLDivElement>(null);
   const from = state?.from ?? '/';
+  // The library remembers every loaded document, so navigation crosses pages and periods.
+  const remembered = neighbours(from, id);
+  const siblings =
+    'previous' in remembered
+      ? remembered
+      : { previous: state?.previous, next: state?.next };
   // biome-ignore lint/correctness/useExhaustiveDependencies: Processing and mutations refresh the current document.
   useEffect(() => {
     const active = new AbortController();
@@ -72,10 +120,11 @@ function DocumentView({ id, admin }: { id: string; admin: boolean }) {
     return () => active.abort();
   }, [id, revision]);
   useEffect(() => {
+    if (edit) return;
     if (item?.processing !== 'pending' && item?.processing !== 'queued') return;
     const timer = setInterval(() => reload((value) => value + 1), 4000);
     return () => clearInterval(timer);
-  }, [item?.processing]);
+  }, [item?.processing, edit]);
   useEffect(() => {
     if (
       item?.processing !== 'ready' ||
@@ -98,15 +147,24 @@ function DocumentView({ id, admin }: { id: string; admin: boolean }) {
       );
     return () => request.abort();
   }, [admin, id, item]);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: History follows document mutations.
   useEffect(() => {
     if (!edit && !seeHistory) return;
     const active = new AbortController();
     const tasks = [
-      edit
-        ? api
-            .documents<DocumentFolder[]>('/folders', {}, active.signal)
-            .then(setFolders)
+      edit && !folders.length
+        ? Promise.all([
+            api.documents<DocumentFolder[]>('/folders', {}, active.signal),
+            api.documents<DocumentItem>(`/${id}`, {}, active.signal),
+          ]).then(([available, fresh]) => {
+            if (active.signal.aborted) return;
+            if (!fresh.canOrganize || fresh.trashed) {
+              setEdit(false);
+              setError('Ya no puedes editar este documento.');
+              return;
+            }
+            setItem(fresh);
+            setFolders(available);
+          })
         : Promise.resolve(),
       seeHistory
         ? api
@@ -118,7 +176,7 @@ function DocumentView({ id, admin }: { id: string; admin: boolean }) {
       if (!active.signal.aborted) setError(message(failure));
     });
     return () => active.abort();
-  }, [id, edit, seeHistory, revision]);
+  }, [id, edit, seeHistory, folders.length]);
   const pages =
     item &&
     !item.trashed &&
@@ -149,19 +207,46 @@ function DocumentView({ id, admin }: { id: string; admin: boolean }) {
     setFieldErrors({});
     const form = new FormData(event.currentTarget);
     const folderId = form.get('folderId');
-    void change(
-      {
-        name: form.get('name'),
-        description: form.get('description'),
-        documentDate: form.get('documentDate') || null,
-        tags: String(form.get('tags') ?? '')
-          .split(',')
-          .map((tag) => tag.trim())
-          .filter(Boolean),
-        ...(folderId && folderId !== item?.folderId ? { folderId } : {}),
-      },
-      event.currentTarget,
-    );
+    const updates = {
+      ...(form.get('name') !== item?.name ? { name: form.get('name') } : {}),
+      ...(form.get('description') !== item?.description
+        ? { description: form.get('description') }
+        : {}),
+      ...(form.get('documentDate') !== (item?.documentDate ?? '')
+        ? { documentDate: form.get('documentDate') || null }
+        : {}),
+      ...(form.get('expiresOn') !== (item?.expiresOn ?? '')
+        ? { expiresOn: form.get('expiresOn') || null }
+        : {}),
+      ...(form.get('tags') !== item?.tags.join(', ')
+        ? {
+            tags: String(form.get('tags') ?? '')
+              .split(',')
+              .map((tag) => tag.trim())
+              .filter(Boolean),
+          }
+        : {}),
+      ...(folderId && folderId !== item?.folderId ? { folderId } : {}),
+    };
+    if (!Object.keys(updates).length) {
+      setEdit(false);
+      return;
+    }
+    const issued = String(form.get('documentDate') ?? '');
+    const expires = String(form.get('expiresOn') ?? '');
+    if (issued && expires && expires < issued) {
+      setFieldErrors(
+        showFieldErrors(event.currentTarget, [
+          {
+            path: ['expiresOn'],
+            message:
+              'La fecha de vencimiento debe ser igual o posterior a la fecha del documento. Corrígela o deja el campo vacío.',
+          },
+        ]),
+      );
+      return;
+    }
+    void change(updates, event.currentTarget);
   }
   if (!item)
     return (
@@ -179,9 +264,9 @@ function DocumentView({ id, admin }: { id: string; admin: boolean }) {
     original || (admin && item.state === 'pending' && !item.trashed);
   return (
     <main className="documents-viewer" id="documents-main">
-      <div className="documents-heading">
+      <div className="documents-heading documents-viewer-heading">
         <div>
-          <Link to={from}>
+          <Link className="documents-back" to={from}>
             <Icon name="back" /> Biblioteca
           </Link>
           <h1>{item.name}</h1>
@@ -189,154 +274,82 @@ function DocumentView({ id, admin }: { id: string; admin: boolean }) {
             {format(item)} · {sizeLabel(item.size)}
           </p>
         </div>
-        <div className="documents-actions">
-          <a href="/auth/help/documents#leer-y-descargar">
-            <Icon name="help" /> Ayuda del visor
+        <div className="documents-actions documents-viewer-tools">
+          {(siblings.previous || siblings.next) && (
+            <nav
+              className="documents-viewer-siblings"
+              aria-label="Documentos cercanos"
+            >
+              {siblings.previous && (
+                <Link
+                  to={`/view/${siblings.previous}`}
+                  state={{ from, next: id }}
+                  aria-label="Documento anterior"
+                  title="Documento anterior"
+                >
+                  <Icon name="previous" />
+                  <span>Anterior</span>
+                </Link>
+              )}
+              {siblings.next && (
+                <Link
+                  to={`/view/${siblings.next}`}
+                  state={{ from, previous: id }}
+                  aria-label="Documento siguiente"
+                  title="Documento siguiente"
+                >
+                  <span>Siguiente</span>
+                  <Icon name="next" />
+                </Link>
+              )}
+            </nav>
+          )}
+          <a
+            className="documents-viewer-help"
+            href="/auth/help/documents#leer-y-descargar"
+            aria-label="Ayuda del visor"
+            title="Ayuda del visor"
+          >
+            <Icon name="help" />
           </a>
-          {state?.previous && (
-            <Link to={`/view/${state.previous}`} state={{ from, next: id }}>
-              Documento anterior
-            </Link>
-          )}
-          {state?.next && (
-            <Link to={`/view/${state.next}`} state={{ from, previous: id }}>
-              Documento siguiente
-            </Link>
-          )}
           {canDownload && (
-            <a
+            <DocumentDownload
+              id={id}
               className="documents-download"
-              href={api.documentUrl(id, 'original')}
-              download
+              fileName={item.originalName}
+              mimeType={item.mime}
+              share
             >
               <Icon name="download" /> Descargar original
-            </a>
+            </DocumentDownload>
           )}
         </div>
       </div>
       {error && <Feedback error>{error}</Feedback>}
+      {item.annexOf && (
+        <p className="document-annex-banner" role="note">
+          <Icon name="attach" /> Anexo
+          {item.annexKind ? ` (${annexKindLabel(item)})` : ''} de{' '}
+          <Link to={`/view/${item.annexOf}`} state={{ from }}>
+            {item.parentName ?? 'el documento principal'}
+          </Link>
+        </p>
+      )}
       <div className="documents-reader">
-        <div className="documents-reader-main">
-          <div className="documents-page-tools documents-actions">
-            {pages > 0 && (
-              <>
-                <Button
-                  variant="secondary"
-                  disabled={page <= 1}
-                  onClick={() => changePage(-1)}
-                  aria-label="Página anterior"
-                >
-                  <Icon name="previous" />
-                </Button>
-                <span aria-live="polite">
-                  Página {page} de {pages}
-                </span>
-                <Button
-                  variant="secondary"
-                  disabled={page >= pages}
-                  onClick={() => changePage(1)}
-                  aria-label="Página siguiente"
-                >
-                  <Icon name="next" />
-                </Button>
-                <label>
-                  Zoom{' '}
-                  <select
-                    value={zoom}
-                    onChange={(event) =>
-                      setZoom(Number(event.currentTarget.value))
-                    }
-                  >
-                    <option value="75">75 %</option>
-                    <option value="100">Ajustar al ancho</option>
-                    <option value="125">125 %</option>
-                    <option value="150">150 %</option>
-                    <option value="200">200 %</option>
-                  </select>
-                </label>
-                <label>
-                  Página{' '}
-                  <input
-                    type="number"
-                    min={1}
-                    max={pages}
-                    value={page}
-                    onChange={(event) => {
-                      const target = event.currentTarget.valueAsNumber;
-                      if (Number.isFinite(target))
-                        setPage(
-                          Math.max(1, Math.min(pages, Math.trunc(target))),
-                        );
-                    }}
-                    style={{ inlineSize: '6rem' }}
-                  />
-                </label>
-                <Button
-                  variant="secondary"
-                  onClick={() => {
-                    void frame.current
-                      ?.requestFullscreen()
-                      .catch(() => undefined);
-                  }}
-                >
-                  Pantalla completa
-                </Button>
-              </>
-            )}
-          </div>
-          <div className="documents-paper" ref={frame}>
-            {pages > 0 ? (
-              <section
-                aria-label="Vista previa del documento"
-                // biome-ignore lint/a11y/noNoninteractiveTabindex: The named reader region supports keyboard paging.
-                tabIndex={0}
-                onKeyDown={(event) => {
-                  if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
-                    event.preventDefault();
-                    changePage(event.key === 'ArrowRight' ? 1 : -1);
-                  }
-                }}
-              >
-                <img
-                  src={api.documentUrl(id, `pages/${page}`)}
-                  alt={`Página ${page} de ${item.name}`}
-                  width={`${zoom}%`}
-                />
-              </section>
-            ) : preview ? (
-              <TextPreview
-                content={preview.content}
-                csv={item.mime === 'text/csv'}
-              />
-            ) : (
-              <div className="documents-preview-state">
-                <Icon name="archive" />
-                <strong>{format(item)}</strong>
-                {item.processing === 'failed' ? (
-                  <p>
-                    No pudimos preparar la vista previa. El documento está
-                    guardado.
-                  </p>
-                ) : item.processing === 'ready' ? (
-                  <p>Este documento se puede consultar al descargarlo.</p>
-                ) : (
-                  <p>Estamos preparando el documento.</p>
-                )}
-                {item.processing === 'failed' &&
-                  item.canOrganize &&
-                  !item.trashed && (
-                    <Button
-                      variant="secondary"
-                      disabled={busy}
-                      onClick={() => void change({ action: 'retry' })}
-                    >
-                      Reintentar
-                    </Button>
-                  )}
-              </div>
-            )}
-          </div>
-        </div>
+        <DocumentPreview
+          id={id}
+          item={item}
+          pages={pages}
+          page={page}
+          zoom={zoom}
+          setZoom={setZoom}
+          setPage={setPage}
+          changePage={changePage}
+          frame={frame}
+          preview={preview}
+          busy={busy}
+          change={change}
+        />
         <Panel>
           <h2>Información</h2>
           <p>Original conservado.</p>
@@ -380,6 +393,31 @@ function DocumentView({ id, admin }: { id: string; admin: boolean }) {
                 <dd>{item.documentDate}</dd>
               </>
             )}
+            <dt>Vencimiento</dt>
+            <dd>
+              {item.expiresOn ? (
+                <>
+                  {expiryDate(item.expiresOn)}{' '}
+                  <ExpiryBadge date={item.expiresOn} />
+                </>
+              ) : (
+                'Sin fecha de vencimiento'
+              )}
+            </dd>
+            {item.organization && item.state === 'published' && (
+              <>
+                <dt>Organización</dt>
+                <dd>
+                  <StatusBadge
+                    tone={
+                      item.organization === 'organized' ? 'success' : 'warning'
+                    }
+                  >
+                    {organizationLabels[item.organization]}
+                  </StatusBadge>
+                </dd>
+              </>
+            )}
             {item.sourcePath && (
               <>
                 <dt>Procedencia</dt>
@@ -387,6 +425,20 @@ function DocumentView({ id, admin }: { id: string; admin: boolean }) {
               </>
             )}
           </dl>
+          <ExpiryReminder item={item} />
+          {item.canOrganize &&
+            item.state === 'published' &&
+            !item.trashed &&
+            item.organization &&
+            item.organization !== 'organized' && (
+              <Button
+                variant="secondary"
+                disabled={busy}
+                onClick={() => void change({ organization: 'organized' })}
+              >
+                Marcar como organizado
+              </Button>
+            )}
           {item.description && <p>{item.description}</p>}
           {item.tags.length > 0 && (
             <ul className="documents-tags">
@@ -397,114 +449,26 @@ function DocumentView({ id, admin }: { id: string; admin: boolean }) {
               ))}
             </ul>
           )}
-          <div className="documents-form">
-            {original && (
-              <Button
-                variant="secondary"
-                aria-pressed={item.favorite}
-                disabled={busy}
-                onClick={() => void change({ favorite: !item.favorite })}
-              >
-                <Icon name="favorite" />
-                {item.favorite ? 'Quitar de Favoritos' : 'Añadir a Favoritos'}
-              </Button>
-            )}
-            {item.canOrganize && !item.trashed && (
-              <Button variant="secondary" onClick={() => setEdit(true)}>
-                Editar datos y destino
-              </Button>
-            )}
-            {item.canOrganize && original && (
-              <Button
-                variant="secondary"
-                disabled={busy}
-                onClick={() =>
-                  void change({
-                    action: item.archived ? 'unarchive' : 'archive',
-                  })
-                }
-              >
-                {item.archived ? 'Desarchivar' : 'Archivar'}
-              </Button>
-            )}
-            {admin && item.state === 'pending' && (
-              <div className="documents-actions">
-                <Button
-                  disabled={busy}
-                  onClick={() => void change({ action: 'approve' })}
-                >
-                  Aprobar aportación
-                </Button>
-                <Button
-                  variant="secondary"
-                  onClick={() =>
-                    setConfirm({
-                      action: 'reject',
-                      title: 'Rechazar aportación',
-                    })
-                  }
-                >
-                  Rechazar
-                </Button>
-              </div>
-            )}
-            {admin && item.trashed && (
-              <Button
-                disabled={busy}
-                onClick={() => void change({ action: 'restore' })}
-              >
-                Restaurar
-              </Button>
-            )}
-            {original && (
-              <Button
-                variant="danger"
-                onClick={() =>
-                  setConfirm({
-                    action: admin ? 'trash' : 'request-removal',
-                    title: admin
-                      ? 'Enviar a Papelera'
-                      : 'Solicitar eliminación',
-                  })
-                }
-              >
-                {admin ? 'Enviar a Papelera' : 'Solicitar eliminación'}
-              </Button>
-            )}
-            {admin && from.includes('view=removals') && (
-              <div className="documents-actions">
-                <Button
-                  variant="danger"
-                  onClick={() =>
-                    setConfirm({
-                      action: 'approve-removal',
-                      title: 'Aprobar eliminación',
-                    })
-                  }
-                >
-                  Aprobar eliminación
-                </Button>
-                <Button
-                  variant="secondary"
-                  onClick={() =>
-                    setConfirm({
-                      action: 'reject-removal',
-                      title: 'Rechazar eliminación',
-                    })
-                  }
-                >
-                  Rechazar solicitud
-                </Button>
-              </div>
-            )}
-            <Button
-              variant="subtle"
-              aria-expanded={seeHistory}
-              onClick={() => setSeeHistory(!seeHistory)}
-            >
-              Historial
-            </Button>
-          </div>
+          {original && !item.annexOf && (
+            <RelatedDocuments id={id} canEdit={item.canOrganize} />
+          )}
+          <DocumentActions
+            item={item}
+            admin={admin}
+            original={original}
+            busy={busy}
+            change={change}
+            setEdit={(value) => {
+              setFolders([]);
+              setError('');
+              setFieldErrors({});
+              setEdit(value);
+            }}
+            setConfirm={setConfirm}
+            from={from}
+            seeHistory={seeHistory}
+            setSeeHistory={setSeeHistory}
+          />
           {seeHistory && (
             <ul className="documents-history">
               {history.map((entry, index) => (
@@ -527,62 +491,100 @@ function DocumentView({ id, admin }: { id: string; admin: boolean }) {
           )}
         </Panel>
       </div>
+      {original && !item.annexOf && (
+        <DocumentAnnexes
+          parent={item}
+          admin={admin}
+          from={from}
+          onChanged={() => reload((value) => value + 1)}
+        />
+      )}
       {edit && (
         <Dialog
           title="Editar documento"
           onClose={() => setEdit(false)}
           confirmUnsaved
         >
-          <form className="documents-form" onSubmit={save}>
-            <InputField
-              name="name"
-              label="Nombre"
-              error={fieldErrors.name}
-              required
-              maxLength={255}
-              defaultValue={item.name}
-            />
-            <InputField
-              name="description"
-              label="Descripción"
-              error={fieldErrors.description}
-              maxLength={2048}
-              defaultValue={item.description}
-            />
-            <InputField
-              name="tags"
-              label="Etiquetas separadas por comas"
-              error={fieldErrors.tags}
-              help="Usa palabras que ayuden a encontrar el documento, como vivienda, electricidad o garantía."
-              defaultValue={item.tags.join(', ')}
-            />
-            <InputField
-              name="documentDate"
-              type="date"
-              label="Fecha documental"
-              error={fieldErrors.documentDate}
-              help="Usa la fecha que figura en el documento, por ejemplo, la de emisión de una factura. Puedes dejarla vacía si no la conoces."
-              defaultValue={item.documentDate ?? ''}
-            />
-            <label>
-              Carpeta{' '}
-              <select
-                name="folderId"
-                defaultValue={item.folderId}
-                key={folders.length}
-              >
-                {folders
-                  .filter((folder) => folder.canOrganize)
-                  .map((folder) => (
-                    <option key={folder.id} value={folder.id}>
-                      {folder.name}
-                    </option>
-                  ))}
-              </select>
-            </label>
-            {error && <Feedback error>{error}</Feedback>}
-            <Button disabled={busy}>Guardar</Button>
-          </form>
+          {!folders.some((folder) => folder.id === item.folderId) ? (
+            <p role="status">{error || 'Cargando datos y carpeta…'}</p>
+          ) : (
+            <form className="documents-form" onSubmit={save}>
+              <InputField
+                name="name"
+                label="Nombre"
+                error={fieldErrors.name}
+                required
+                maxLength={255}
+                defaultValue={item.name}
+              />
+              <InputField
+                name="description"
+                label="Descripción"
+                error={fieldErrors.description}
+                maxLength={2048}
+                defaultValue={item.description}
+              />
+              <InputField
+                name="tags"
+                label="Etiquetas separadas por comas"
+                error={fieldErrors.tags}
+                help="Usa palabras que ayuden a encontrar el documento, como vivienda, electricidad o garantía."
+                defaultValue={item.tags.join(', ')}
+              />
+              <InputField
+                name="documentDate"
+                type="date"
+                label="Fecha documental"
+                error={fieldErrors.documentDate}
+                help="Usa la fecha que figura en el documento, por ejemplo, la de emisión de una factura. Puedes dejarla vacía si no la conoces."
+                defaultValue={item.documentDate ?? ''}
+              />
+              <InputField
+                name="expiresOn"
+                type="date"
+                label="Fecha de vencimiento (opcional)"
+                error={fieldErrors.expiresOn}
+                help="Para pasaportes, seguros, permisos o certificados. El documento aparecerá en Vencimientos y se marcará 60 días antes."
+                defaultValue={item.expiresOn ?? ''}
+              />
+              {item.annexOf ? (
+                <p>
+                  Los anexos se guardan en la carpeta de su documento principal.
+                </p>
+              ) : (
+                <label>
+                  Carpeta{' '}
+                  <select
+                    name="folderId"
+                    defaultValue={item.folderId}
+                    key={folders.length}
+                  >
+                    {folders
+                      .filter(
+                        (folder) =>
+                          folder.canOrganize || folder.id === item.folderId,
+                      )
+                      .map((folder) => (
+                        <option key={folder.id} value={folder.id}>
+                          {folder.name}
+                        </option>
+                      ))}
+                  </select>
+                </label>
+              )}
+              {error && <Feedback error>{error}</Feedback>}
+              <div className="documents-form-actions">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  onClick={() => setEdit(false)}
+                >
+                  Cancelar
+                </Button>
+                <Button disabled={busy}>Guardar</Button>
+              </div>
+            </form>
+          )}
         </Dialog>
       )}
       {confirm && (
@@ -590,14 +592,31 @@ function DocumentView({ id, admin }: { id: string; admin: boolean }) {
           <p>
             Confirma el cambio para <strong>{item.name}</strong>.
           </p>
+          {annexNote(confirm.action, item) && (
+            <p className="documents-muted">{annexNote(confirm.action, item)}</p>
+          )}
           {error && <Feedback error>{error}</Feedback>}
-          <Button
-            type="button"
-            disabled={busy}
-            onClick={() => void change({ action: confirm.action })}
-          >
-            Confirmar
-          </Button>
+          <div className="documents-form-actions">
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => setConfirm(undefined)}
+            >
+              Cancelar
+            </Button>
+            <Button
+              type="button"
+              variant={
+                ['trash', 'approve-removal', 'reject'].includes(confirm.action)
+                  ? 'danger'
+                  : undefined
+              }
+              disabled={busy}
+              onClick={() => void change({ action: confirm.action })}
+            >
+              {confirm.title}
+            </Button>
+          </div>
         </Dialog>
       )}
     </main>

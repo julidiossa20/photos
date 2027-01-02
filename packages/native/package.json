@@ -1,0 +1,33 @@
+{
+  "name": "@photos/native",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./panels": "./src/panels/index.ts",
+    "./components/*": "./src/components/*.tsx",
+    "./shell": "./src/shell.tsx",
+    "./server": "./src/server.ts",
+    "./modules": "./src/modules.ts",
+    "./updates": "./src/updates.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@capacitor/core": "^8.0.0",
+    "@photos/api-client": "1.0.0",
+    "@photos/shared": "1.0.0",
+    "@photos/ui": "1.0.0"
+  },
+  "peerDependencies": {
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "vite": "^8.0.0"
+  }
+}

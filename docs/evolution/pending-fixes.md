@@ -7,11 +7,18 @@ Registro único de correcciones y validaciones. Las evidencias y límites consta
 - Medir lotes físicos, escaneos difíciles y documentos con decenas de páginas en el equipo de referencia. Revisar consumo transitorio e impacto en el worker de Photos.
 - Completar la fidelidad de tablas, fuentes y hojas de cálculo, además del recorrido con lector de pantalla y dispositivos físicos.
 - Verificar recuperación física y puesta en funcionamiento con configuración de producción tras la revisión independiente. [Ficha y evidencias de Documents](phase-12-documents.md)
+- Anexos y cronología ([ADR 029](../adr/029-anexos-y-cronologia-documental.md)): aplicar `DocumentAnnexes1760000057000` sobre una copia de la base y comprobar la reversión; ejecutar la suite de integración con PostgreSQL; abrir el ZIP en el Explorador de Windows, macOS y 7-Zip con nombres acentuados; comprobar con una cuenta miembro que los anexos de principales en Papelera no se ven ni se descargan; medir `GET /periods` y el cursor con decenas de miles de documentos; probar el criterio de incorporación con una zona horaria no reconocida (se usa UTC); revisar en Chromium la biblioteca en claro y oscuro, móvil y escritorio, incluido el índice temporal, la selección por lotes y el retorno desde el visor; y revisar en Home los anexos de una factura vinculada.
+- Estabilización de Documents: aplicar `DocumentAnnexUnlink1760000058000` sobre una copia de la base, comprobar su reversión y ejecutar `documents.integration.test.ts` y `relations-and-bills.integration.test.ts` con PostgreSQL; recorrer en Chromium Favoritos y Vencimientos con agrupación por fecha documental, el error con **Reintentar**, la barra de la biblioteca a 320 px y el arrastre de una carpeta de más de 5.000 archivos con **Preparar el siguiente lote**; comprobar al cambiar de cuenta o de contexto familiar que la biblioteca no muestra datos anteriores. La descarga ZIP usa el progreso nativo del navegador y la indexación muestra su estado real en el visor, sin barra compartida.
+- Simplificación de Documents: comprobar en Chromium el mensaje de formato no admitido, el estado **En cola** ante `429` y el menú **Tamaño de las tarjetas**. La espera la gestiona `retryWhileBusy` de `@photos/api-client`.
+- Importación documental desde el servidor ([ADR 033](../adr/033-importacion-documental-desde-el-servidor.md)): probar con un USB real montado en `TAKEOUT_INBOX` y PostgreSQL (bandeja de entrada, subcarpetas, duplicados, ZIP, archivo modificado durante la copia, disco retirado, cancelación y reanudación con el mismo `batch`); persistir el estado del trabajo si Private Server necesita consultarlo tras reiniciar la API; y añadir una pantalla en Documents si se quiere iniciar desde el navegador.
 
 ## Authentication y Home
 
 - Repetir los recorridos de inicio de sesión, accesos, representación y enlaces directos con TLS y el proxy de referencia. Los recorridos de Chromium se ejecutaron con Vite y Docker en loopback.
+- Facturas recurrentes: el propietario realizará las verificaciones en producción de recepción sin importe, documentos, pagos, idempotencia y separación por país y moneda. Esta entrega no modifica ni valida el entorno de producción.
 - Completar la matriz de accesibilidad con teclado, lectores de pantalla y dispositivos físicos. Medir carga y recuperación con recursos representativos. [Ficha de Home](phase-13-home.md)
+- Estabilización de Home: ejecutar con PostgreSQL `relations-and-bills.integration.test.ts` y `documents.integration.test.ts` (incluye el nuevo `PUT /bills/{id}/document`); recorrer en Chromium **Cerrar sesión**, **Facturas por periodo** a 320 px y el resumen de errores. Home no tiene importaciones ni exportaciones medibles: el CSV es una descarga directa del navegador.
+- `apps/documents-web/tests/browser-smoke.mjs` busca un botón **Anular** que ahora es una opción del menú **⋯**.
 
 ## Photos
 
@@ -56,3 +63,49 @@ Registro único de correcciones y validaciones. Las evidencias y límites consta
 - **Validación física de recuperación.** F10-004 mantiene el ensayo con volumen físico, restauración representativa y corte eléctrico.
 - **Mejoras opcionales futuras.** F05-004 conserva la medición del mapa en equipos modestos. F10-005 conserva la matriz completa con lector de pantalla. Se cubrieron recorridos representativos de teclado y el árbol de accesibilidad en Chromium. F08-005 y F09-001 siguen sujetos a configurar Photon privado o decidir el alcance de ZIP64. La atribución de eventos que carecen de procedencia queda fuera del historial hasta disponer de evidencia.
 - **Validaciones de Android.** F11-002 y la comprobación del Centro de control en un WebView físico quedan para la etapa posterior de Android.
+
+## Android
+
+- Primera ejecución de `.github/workflows/android.yml`: el código Java, el lint de Android y la firma solo se han revisado sin compilar. Crear el entorno `android-release` con sus secretos y variables ([Compilación en CI](../mobile.md#compilación-en-ci)).
+- Evidencias en dispositivo real de la [ficha de fase](phase-12-android.md#evidencias-pendientes), incluida F11-002.
+- Comprobar en un dispositivo con Android 10+ que las fotos respaldadas y subidas conservan la ubicación GPS con el permiso de ubicación de fotos concedido (`ACCESS_MEDIA_LOCATION` y `MediaStore.setRequireOriginal`, ver [Permisos](../mobile.md#permisos)).
+- Reproducir vídeos protegidos sin cargarlos completos en memoria en la app Android (hoy `useBlobUrl` descarga el archivo entero).
+- Emitir `426 Upgrade Required` desde la API para clientes incompatibles; la app ya lo interpreta, pero hoy solo actúa `minSupportedVersionCode`.
+- Capturas de la [guía de usuario de Android](../user-guide/android.md) con datos sintéticos.
+
+## Correcciones funcionales e importación local
+
+- **Validación en ejecución (PH-3 a PH-6).** Ninguna corrección de este bloque se ha confirmado en ejecución. Quedan los recorridos indicados en [consolidación](consolidation.md) y aplicar la migración `MediaProcessingRecovery1760000056000` sobre una copia de la base.
+- **Importación local · progreso.** El historial de Photos muestra recuentos por resultado, pero no bytes transferidos, velocidad ni tiempo estimado. Tampoco existe pausa: se puede cancelar y reintentar conservando lo confirmado.
+- **Importación local · destino.** El trabajo se incorpora a la biblioteca de la cuenta configurada en `TAKEOUT_INBOX_OWNER`. Elegir otra biblioteca autorizada y enviar a revisión pendiente quedan para una fase posterior.
+- **Importación local · límites.** Se mantienen 50.000 entradas, 128 GiB por trabajo y 2 GiB por entrada, y solo JPEG, PNG y MP4. Un disco mayor se importa por carpetas. Evaluar trabajos por lotes automáticos y más formatos.
+- **Importación local · permisos ext4.** Los discos ext4 conservan sus permisos Unix y el contenedor (uid 1000) no lee archivos privados de su propietario. Evaluar un montaje con `idmap` o una advertencia previa al análisis.
+- **Importación local · desconexión.** Retirar el disco con un trabajo activo deja lecturas fallidas. Private Server no sabe si Photos está leyendo el disco; solo lo detecta cuando `umount` indica que está ocupado. Evaluar una consulta interna de trabajos activos antes de desmontar.
+- **Importación local · propagación.** El montaje `rslave` requiere que `/` tenga propagación compartida (predeterminado con systemd). Verificarlo en el Samsung.
+- **Mapa unificado (MAP-1).** Pendiente de aprobación: uso de la instancia pública de Photon para búsquedas manuales, alojamiento de Photon privado y OpenFreeMap como opción predeterminada. [ADR 025](../adr/025-cartografia-y-geocodificacion.md#propuesta--mapa-unificado-pendiente-de-aprobación)
+
+## Mapas: mejoras posibles (solo plan)
+
+Sobre la tecnología actual (MapLibre GL, marcadores HTML agrupados por `place-marker.ts`, estilo local o OpenFreeMap con consentimiento y geocodificación opcional). No hay código asociado; cada punto requiere aprobación.
+
+- Agrupar en el servidor o con una capa GeoJSON con `cluster: true` en lugar de marcadores DOM cuando haya miles de lugares, para reducir el coste de pintar y mover el mapa en móviles modestos.
+- Cargar los lugares por ventana visible (límites y zoom) con caché por teselas en lugar de la lista completa.
+- Aplicar al estilo local y a los controles los tokens del sistema de diseño (ADR 032), incluido el color de los iconos de zoom en modo oscuro, sin cambiar la lógica del mapa.
+- Mostrar en el panel lateral una tira de miniaturas del grupo elegido y abrir el visor en la misma posición al volver.
+- Filtrar por periodo con la misma cronología de la biblioteca y recordar el último encuadre por persona.
+- Revisar accesibilidad: navegación por teclado entre grupos, anuncio del número de fotos y alternativa en lista para lectores de pantalla.
+- Medir el primer uso del fragmento del mapa cargado a demanda (F05-004) antes y después de estas mejoras.
+
+## Asistente de presentaciones y sistema de diseño
+
+- Ejecutar la integración con PostgreSQL de `POST /presentations/matches`, `/matches/all` y `/sort` con datos representativos, incluido el límite de 1000 coincidencias y fotos con fecha parcial. [ADR 032](../adr/032-sistema-de-diseno-y-criterios-de-presentacion.md)
+- Recorrer en Chromium el asistente, la edición individual y la presentación en claro y oscuro a 320, 360, 768, 1280 y 1600 px, con teclado y lector de pantalla, y comprobar que no hay desplazamiento horizontal.
+- Aplicar las primitivas compartidas a Documents y Home (los tokens ya se heredan) (los módulos de `apps/web` ya usan tokens de radio, color, sombra y capa). Quedan sin unificar en primitivas los botones con estilo de lista de algunas vistas, como la rejilla de grupos de Sugerencias y los segmentos de la cronología.
+
+## Estabilización de Photos
+
+- La cola de cargas reintenta `UPLOAD_BUSY` durante un máximo de 10 minutos con la espera de `Retry-After` (1–30 s). Comprobar en Chromium con tres pestañas subiendo a la vez.
+- Perfil de administración con Photos por defecto ([ADR 034](../adr/034-photos-por-defecto-en-el-perfil-de-administracion.md)): ejecutar con PostgreSQL `apps/api/tests/documents.integration.test.ts`, que cubre el recorrido perfil → modo Administrador → asignaciones.
+- Ejecutar con PostgreSQL `apps/api/tests/presentations.test.ts` completo y recorrer en Chromium el guardado de una presentación existente, la sugerencia anual y los errores por campo a 320 px.
+- Los trabajos de procesamiento fallidos no se reintentan solos; el Centro de control los reintenta por archivo o todos a la vez. Medir la regeneración de la cola con bibliotecas grandes.
+- `auth-web` queda fuera de esta pasada de diseño porque pertenece al agente de autenticación; revisar su rejilla de inicio de sesión a 320 px.

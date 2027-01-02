@@ -1,0 +1,123 @@
+.home-ingredient > .home-ingredient-head {
+  display: flex;
+  grid-column: 1 / -1;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+.home-ingredient-head > span {
+  display: inline-grid;
+  place-items: center;
+  inline-size: 1.75rem;
+  block-size: 1.75rem;
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--text-secondary);
+  font-size: var(--font-small);
+  font-weight: 700;
+}
+.home-ingredient-actions {
+  display: flex;
+  gap: var(--space-1);
+}
+.home-recipe-steps {
+  position: sticky;
+  inset-block-start: calc(-1 * var(--space-4));
+  z-index: 1;
+  margin-inline: calc(-1 * var(--space-1));
+  padding: var(--space-1);
+  background: var(--surface);
+}
+.home-recipe-steps ol {
+  display: flex;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  overflow-x: auto;
+  list-style: none;
+  counter-reset: recipe-step;
+  scrollbar-width: thin;
+}
+.home-recipe-steps li {
+  counter-increment: recipe-step;
+}
+.home-recipe-steps button {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--control-height);
+  padding-inline: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text-secondary);
+  font: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.home-recipe-steps button::before {
+  content: counter(recipe-step);
+  display: inline-grid;
+  place-items: center;
+  inline-size: 1.4rem;
+  block-size: 1.4rem;
+  border-radius: 50%;
+  background: var(--surface-secondary);
+  font-size: var(--font-small);
+  font-weight: 700;
+}
+.home-recipe-steps button[aria-current='step'] {
+  border-color: var(--primary);
+  background: var(--primary-subtle);
+  color: var(--on-primary-subtle);
+  font-weight: 600;
+}
+.home-recipe-steps button[aria-current='step']::before {
+  background: var(--primary);
+  color: var(--on-primary);
+}
+.home-recipe-panel {
+  display: grid;
+  gap: var(--space-3);
+}
+.home-recipe-panel[hidden] {
+  display: none;
+}
+.home-recipe-panel > .home-muted {
+  margin: 0;
+}
+.home-recipe-example {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  border-inline-start: 3px solid var(--primary);
+  border-radius: var(--radius-small);
+  background: var(--surface-secondary);
+  font-size: var(--font-small);
+}
+.home-recipe-example ul {
+  margin: var(--space-1) 0 0;
+  padding-inline-start: var(--space-4);
+}
+.home-recipe-next {
+  justify-self: end;
+}
+.home-recipe-view h4 {
+  margin: var(--space-3) 0 var(--space-1);
+  font-size: var(--font-body);
+}
+.home-recipe-method {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding-inline-start: var(--space-5);
+}
+.home-recipe-method li::marker {
+  color: var(--primary);
+  font-weight: 700;
+}
+/* Cooking mode: larger steps that can be read from a distance. */
+.home-recipe-view[data-cooking] .home-recipe-method,
+.home-recipe-view[data-cooking] .home-list {
+  font-size: 1.125rem;
+  line-height: 1.6;
+}

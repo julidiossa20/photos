@@ -20,11 +20,13 @@ export {
 } from './family.js';
 export { historyLabel } from './family-history.js';
 export type {
+  DerivativeScan,
   FileIntegrity,
   MediaCursor,
   MediaDerivative,
   MediaItem,
   MediaLocation,
+  MediaMaintenance,
   MediaManagement,
   MediaPage,
   MediaPeriod,
@@ -33,12 +35,15 @@ export type {
   MediaTimelineScope,
   MediaUpdate,
   MediaView,
+  ProcessingFailure,
   StorageOverview,
 } from './media-catalog.js';
 export {
+  derivativeScanSchema,
   mediaFormats,
   mediaOrigins,
   mediaPeriodSchema,
+  mediaRetrySchema,
   mediaSearchFields,
   mediaSearchSchema,
   mediaTimelineSchema,
@@ -46,6 +51,7 @@ export {
   mediaTimelineTimeSchema,
   mediaUpdateSchema,
   mediaViews,
+  processingFailures,
   validMediaSearchBounds,
 } from './media-catalog.js';
 export {
@@ -181,7 +187,12 @@ export type AccountSession = {
 export type TakeoutInbox = {
   available: boolean;
   storageReady: boolean;
-  sources: { id: string; name: string; kind: 'folder' | 'zip' }[];
+  sources: {
+    id: string;
+    name: string;
+    kind: 'folder' | 'zip';
+    disk?: boolean;
+  }[];
   active: null | {
     status: 'running' | 'finished' | 'failed' | 'cancelled';
     completed: number;
@@ -193,9 +204,16 @@ export type TakeoutInbox = {
 };
 
 export type TakeoutPreparation = {
+  analysis?: 'queued' | 'checking' | 'ready' | 'failed' | null;
   id: string;
   expiresAt: string;
-  parts: { name: string; size: number; received: boolean }[];
+  parts: {
+    name: string;
+    size: number;
+    folder?: true;
+    uploaded?: number;
+    received: boolean;
+  }[];
 };
 
 export type TakeoutJob = {
@@ -267,13 +285,19 @@ export type TakeoutDestinations = {
   newAlbumName?: string;
   preserveFolders?: true;
 };
+export * from './android.js';
+export * from './auth-return.js';
 export * from './documents.js';
 export * from './ecosystem.js';
 export {
   ingredientQuantity,
   ingredientUnits,
+  scaleIngredient,
   shoppingUnits,
 } from './home-ingredients.js';
 export { recipeImageMaxBytes, recipeImageSchema } from './home-recipe-image.js';
+export * from './home-recurrence.js';
 export * from './media-organization.js';
 export * from './media-review.js';
+export * from './presentations.js';
+export * from './uploads.js';

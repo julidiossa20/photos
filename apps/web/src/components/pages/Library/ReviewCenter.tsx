@@ -1,7 +1,8 @@
 import { organizationNeeds, type ReviewSummary } from '@photos/shared';
 import { useEffect, useId, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { api, errorMessage } from '../../../services/api';
+import { api, canManageLibrary, errorMessage } from '../../../services/api';
+import { Suggestions } from './Suggestions';
 import { Button, ButtonLink } from '../../core/Button';
 import { Feedback } from '../../core/Feedback';
 import { Icon, type IconName } from '../../core/Icon';
@@ -134,8 +135,17 @@ export function ReviewCenter() {
   return (
     <div className={styles.center}>
       <PageHeading
-        title="Organizar"
-        actions={<HelpLink article="organize" topic="Organizar" />}
+        title="Centro de organización"
+        actions={
+          <>
+            <HelpLink article="organize" topic="Organizar" />
+            {canManageLibrary() && (
+              <ButtonLink variant="secondary" to="/library/presentations">
+                Presentaciones
+              </ButtonLink>
+            )}
+          </>
+        }
       />
       {error && (
         <Feedback error>
@@ -146,7 +156,7 @@ export function ReviewCenter() {
         </Feedback>
       )}
       {!summary && !error && <p role="status">Consultando la biblioteca…</p>}
-      <PhotoGroupsPanel />
+
       {summary && (
         <>
           <Panel className={styles.overview}>
@@ -185,29 +195,33 @@ export function ReviewCenter() {
               </ButtonLink>
             </div>
           </Panel>
-          <Panel className={styles.categoryPanel}>
-            <h2>Qué quieres organizar</h2>
-            <ul className={styles.categories}>
-              <ReviewCategory
-                title={reviewLabels.pending}
-                description="Revisa fotos y vídeos a tu ritmo."
-                count={pending}
-                icon="photos"
-                to="/library?review=pending"
-              />
-              {organizationNeeds.map((need) => (
+          <div className={styles.sections}>
+            <Panel className={styles.categoryPanel}>
+              <h2>Qué quieres organizar</h2>
+              <ul className={styles.categories}>
                 <ReviewCategory
-                  key={need}
-                  title={needLabels[need]}
-                  {...needs[need]}
-                  count={summary.needs[need]}
-                  to={`/library?need=${need}`}
+                  title={reviewLabels.pending}
+                  description="Revisa fotos y vídeos a tu ritmo."
+                  count={pending}
+                  icon="photos"
+                  to="/library?review=pending"
                 />
-              ))}
-            </ul>
-          </Panel>
+                {organizationNeeds.map((need) => (
+                  <ReviewCategory
+                    key={need}
+                    title={needLabels[need]}
+                    {...needs[need]}
+                    count={summary.needs[need]}
+                    to={`/library?need=${need}`}
+                  />
+                ))}
+              </ul>
+            </Panel>
+            {canManageLibrary() && <Suggestions />}
+          </div>
         </>
       )}
+      <PhotoGroupsPanel />
     </div>
   );
 }

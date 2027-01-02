@@ -1,3 +1,4 @@
+import { EmptyState } from '@photos/ui/EmptyState';
 import type { PhotoGroupPage } from '@photos/shared';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -49,7 +50,9 @@ export function PhotoGroupsPanel() {
         topic="comparar fotos"
       />
       {!page && !error && <Feedback>Consultando grupos…</Feedback>}
-      {page?.items.length === 0 && <p>Aún no has guardado grupos.</p>}
+      {page?.items.length === 0 && (
+        <EmptyState title="Aún no has guardado grupos." />
+      )}
       {!!page?.items.length && (
         <ul>
           {page.items.map((group) => {

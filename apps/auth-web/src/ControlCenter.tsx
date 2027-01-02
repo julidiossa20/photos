@@ -21,6 +21,7 @@ import { StorageOverviewPanel } from '@photos/ui/StorageOverview';
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { api, errorMessage } from './client';
+import { AndroidReleaseAdmin } from './components/pages/device/AndroidReleaseAdmin';
 
 type Directory = Awaited<ReturnType<typeof api.familyAccounts>>;
 type Person = Directory['accounts'][number];
@@ -176,7 +177,13 @@ export function ControlCenter({
   const save = (work: () => Promise<unknown>) => {
     void change(work).catch(() => undefined);
   };
-  if (view === 'storage') return <StorageOverviewPanel api={api} portal />;
+  if (view === 'storage')
+    return (
+      <>
+        <StorageOverviewPanel api={api} portal />
+        <AndroidReleaseAdmin client={api} />
+      </>
+    );
   if (view === 'backups') return <BackupCenter />;
   if (error && !directory)
     return (
@@ -279,7 +286,7 @@ export function ControlCenter({
               <input
                 type="checkbox"
                 checked={directory.registrationEnabled}
-                disabled={busy || !directory.registrationAllowed}
+                disabled={busy}
                 onChange={(event) => {
                   const enabled = event.currentTarget.checked;
                   save(() => api.setFamilyRegistration(enabled));
@@ -367,6 +374,12 @@ export function ControlCenter({
           </Panel>
           <Panel>
             <h2>Acceso a aplicaciones</h2>
+            {selected.role === 'administrator' && (
+              <p>
+                Estas asignaciones se aplican en Mi perfil. Con el Modo
+                Administrador activo están disponibles todas las aplicaciones.
+              </p>
+            )}
             <div className="auth-app-permissions">
               {applicationIds.map((id) => {
                 const app = applicationDetails[id];
@@ -377,11 +390,7 @@ export function ControlCenter({
                       <input
                         type="checkbox"
                         checked={enabled}
-                        disabled={
-                          busy ||
-                          !grants ||
-                          selected.installationRole === 'ADMIN'
-                        }
+                        disabled={busy || !grants}
                         onChange={(event) => {
                           const next = event.currentTarget.checked;
                           save(() =>

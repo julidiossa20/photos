@@ -36,6 +36,7 @@ const tables = {
   document: 'documents',
   document_favorite: 'document_favorites',
   document_removal: 'document_removals',
+  document_link: 'document_links',
   document_history: 'document_history',
   document_folder_retirement: 'document_folder_retirements',
   home_category: 'home.categories',
@@ -58,6 +59,7 @@ const ownerless = new Set([
   'document_processing',
   'document_favorite',
   'document_removal',
+  'document_link',
   'document_history',
 ]);
 
@@ -295,6 +297,16 @@ export async function restoreLibrary(
                 updated_at: row.updated_at,
                 archived_at: row.archived_at,
                 trashed_at: row.trashed_at,
+                expires_on: row.expires_on,
+                // Backups created before the inbox existed only contain filed documents.
+                organization: row.organization ?? 'organized',
+                organized_at: row.organized_at,
+                annex_of: row.annex_of ?? null,
+                annex_kind: row.annex_of ? (row.annex_kind ?? 'other') : null,
+                annex_label: row.annex_of ? (row.annex_label ?? null) : null,
+                annex_position: row.annex_of
+                  ? (row.annex_position ?? null)
+                  : null,
               },
               'document',
             );
@@ -424,6 +436,17 @@ export async function restoreLibrary(
               `INSERT INTO application_access(user_id,application,enabled) VALUES($1,$2,$3)
                 ON CONFLICT DO NOTHING`,
               [row.user_id, row.application, row.enabled],
+            );
+            break;
+          }
+          case 'document_link': {
+            const { kind, relation, ...fields } = row;
+            await insert(
+              manager,
+              owner,
+              tables[kind],
+              { ...fields, kind: relation },
+              kind,
             );
             break;
           }

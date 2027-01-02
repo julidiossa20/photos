@@ -19,3 +19,8 @@
 # If you keep the line number information, uncomment this to
 # hide the original source file name.
 #-renamesourcefileattribute SourceFile
+
+# Photos native bridge: plugins, workers and receivers are reached by reflection or from the manifest.
+# The module is small, so keeping it whole avoids R8 surprises with Capacitor and WorkManager.
+-keep class dev.photos.starter.** { *; }
+-keepattributes *Annotation*,Signature,InnerClasses,EnclosingMethod

@@ -5,7 +5,11 @@ import type { RequestHandler } from 'express';
 import type { DataSource, EntityManager, QueryRunner } from 'typeorm';
 import { HttpError } from '../../common/errors.js';
 import { currentUser } from '../auth/session-middleware.js';
-import { effectiveContext, recordRepresentation } from './identity.js';
+import {
+  applicationAccessMode,
+  effectiveContext,
+  recordRepresentation,
+} from './identity.js';
 
 type FamilyScope = {
   owner: string;
@@ -49,26 +53,72 @@ const effectiveRole = (
     ? 'administrator'
     : 'reader';
 
+async function resolveScope(
+  db: DataSource,
+  locals: Record<string, unknown>,
+  application: ApplicationId,
+  options: { write: boolean; intake: boolean; action: string },
+): Promise<FamilyScope> {
+  const authenticated = currentUser(locals).id;
+  const member = await effectiveContext(db, locals);
+  const role = effectiveRole(member);
+  const actor = member.target ?? authenticated;
+  const applications = await allowedApplications(
+    db,
+    actor,
+    applicationAccessMode(member),
+  );
+  if (!applications.includes(application))
+    throw new HttpError(
+      403,
+      'APPLICATION_ACCESS_DENIED',
+      'Esta aplicación no está disponible para esta cuenta.',
+    );
+  return {
+    owner: member.owner,
+    epoch: member.epoch,
+    role,
+    contextId: member.contextId,
+    actor,
+    authenticated,
+    locals,
+    audited: false,
+    application,
+    applications,
+    ...options,
+  };
+}
+
+/**
+ * Runs work outside a routed request with the same family scope as a Photos
+ * upload (`intake`) or a Documents change, for resumable upload sessions.
+ */
+export async function withFamilyScope<T>(
+  db: DataSource,
+  locals: Record<string, unknown>,
+  target: 'media' | 'document',
+  work: () => Promise<T>,
+): Promise<T> {
+  const scope = await resolveScope(
+    db,
+    locals,
+    target === 'media' ? 'photos' : 'documents',
+    target === 'media'
+      ? {
+          write: true,
+          intake: true,
+          action: 'represented_write POST /media/upload',
+        }
+      : { write: true, intake: false, action: 'represented_document_change' },
+  );
+  return requestScope.run(scope, work);
+}
+
 export function familyContext(
   db: DataSource,
   application: ApplicationId = 'photos',
 ): RequestHandler {
   return async (req, res, next) => {
-    const authenticated = currentUser(res.locals).id;
-    const member = await effectiveContext(db, res.locals);
-    const role = effectiveRole(member);
-    const actor = member.target ?? authenticated;
-    const applications = await allowedApplications(
-      db,
-      actor,
-      !member.target && member.role === 'administrator',
-    );
-    if (!applications.includes(application))
-      throw new HttpError(
-        403,
-        'APPLICATION_ACCESS_DENIED',
-        'Esta aplicación no está disponible para esta cuenta.',
-      );
     const write = req.method !== 'GET' && req.method !== 'HEAD';
     const base = req.baseUrl.toLowerCase();
     const path = req.path.toLowerCase().replace(/\/$/, '') || '/';
@@ -102,29 +152,17 @@ export function familyContext(
     const adminOnly =
       application === 'photos' &&
       (managementRead || (write && !intake && !personal && !organization));
-    if (adminOnly && role !== 'administrator') throw forbidden();
-    requestScope.run(
-      {
-        owner: member.owner,
-        epoch: member.epoch,
-        role,
-        contextId: member.contextId,
-        actor,
-        authenticated,
-        locals: res.locals,
-        write,
-        intake,
-        audited: false,
-        application,
-        applications,
-        action: documents
-          ? 'represented_document_change'
-          : application === 'home'
-            ? 'represented_home_change'
-            : `represented_write ${req.method} ${base}${path}`,
-      },
-      next,
-    );
+    const scope = await resolveScope(db, res.locals, application, {
+      write,
+      intake,
+      action: documents
+        ? 'represented_document_change'
+        : application === 'home'
+          ? 'represented_home_change'
+          : `represented_write ${req.method} ${base}${path}`,
+    });
+    if (adminOnly && scope.role !== 'administrator') throw forbidden();
+    requestScope.run(scope, next);
   };
 }
 
@@ -146,7 +184,7 @@ async function setScope(query: QueryRunner['query'], scope: FamilyScope) {
   const access = await allowedApplications(
     { query },
     scope.actor,
-    !member.target && member.role === 'administrator',
+    applicationAccessMode(member),
   );
   if (!access.includes(scope.application)) throw forbidden();
   scope.applications = access;

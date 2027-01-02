@@ -1,1 +1,56 @@
-﻿@import '@photos/ui/theme.css';
+@import '@photos/ui/theme.css';
+
+/* Colors come from the shared palette in @photos/ui/theme.css. */
+:root {
+  --photo-control: 38px;
+  --photo-padding: clamp(12px, 1.6vw, 28px);
+  --photo-gap: clamp(4px, 0.45vw, 8px);
+}
+:where(main) :where(h1, h2, h3) {
+  text-wrap: balance;
+  letter-spacing: -0.025em;
+}
+:where(main) :where(input, textarea, select, button) {
+  transition:
+    background-color var(--ease-ui),
+    border-color var(--ease-ui),
+    box-shadow var(--ease-ui);
+}
+:where(main) :where(input, select, textarea):focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+:where(main) :where(input, select, textarea) {
+  accent-color: var(--primary);
+  max-inline-size: 100%;
+}
+:where(dialog) {
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text-primary);
+  max-height: 90dvh;
+}
+:where(dialog)::backdrop {
+  background: var(--overlay);
+  backdrop-filter: blur(5px);
+}
+@media (max-width: 767px) {
+  :where(main) :where(form, fieldset, section) {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  :where(main) :where(button, select) {
+    max-width: 100%;
+    white-space: normal;
+    line-height: 1.25;
+  }
+  :where(main) :where(table) {
+    font-size: 0.9rem;
+    overflow-wrap: anywhere;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  :where(main) :where(input, select, textarea, button) {
+    transition: none;
+  }
+}

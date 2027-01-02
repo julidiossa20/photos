@@ -189,11 +189,49 @@ export type FileIntegrity =
   | 'missing'
   | 'size-mismatch'
   | 'hash-mismatch';
+export const processingFailures = [
+  'unsupported',
+  'corrupt',
+  'timeout',
+  'space',
+  'permission',
+  'storage',
+  'playback',
+  'unknown',
+] as const;
+export type ProcessingFailure = (typeof processingFailures)[number];
+export type MediaMaintenance = {
+  ready: number;
+  pending: number;
+  running: number;
+  failed: number;
+  withoutPlayback: number;
+  failures: { id: string; name: string; error: ProcessingFailure | null }[];
+};
+export type DerivativeScan = {
+  checked: number;
+  requeued: number;
+  next: string | null;
+};
+export const mediaRetrySchema = z.strictObject({
+  ids: z.array(z.uuid()).min(1).max(100).optional(),
+});
+export const derivativeScanSchema = z.strictObject({
+  after: z.uuid().optional(),
+});
 export const mediaUpdateSchema = z
   .strictObject({
     ...metadataFields,
     revision: metadataRevisionSchema.optional(),
-    capturedAt: z.iso.datetime().nullable().optional(),
+    // An explicit offset keeps the local wall time and zone typed by the user.
+    capturedAt: z.iso
+      .datetime({ offset: true })
+      .refine((value) => {
+        const offset = /([+-])(\d{2}):?(\d{2})$/.exec(value);
+        return !offset || Number(offset[2]) * 60 + Number(offset[3]) <= 840;
+      })
+      .nullable()
+      .optional(),
     restoreLocation: z.literal(true).optional(),
     archived: z.boolean().optional(),
     favorite: z.boolean().optional(),

@@ -30,20 +30,16 @@ import {
 import { createApp } from '../src/app.js';
 import { type Config, readConfig } from '../src/config/env.js';
 import { makeDataSource } from '../src/database/data-source.js';
-import { Initial1760000000000 } from '../src/database/migrations/1760000000000-initial.js';
-import { MediaCatalog1760000001000 } from '../src/database/migrations/1760000001000-media-catalog.js';
-import { MediaManagement1760000004000 } from '../src/database/migrations/1760000004000-media-management.js';
-import { Albums1760000005000 } from '../src/database/migrations/1760000005000-albums.js';
-import { AlbumFolders1760000013000 } from '../src/database/migrations/1760000013000-album-folders.js';
-import { MediaOrganization1760000014000 } from '../src/database/migrations/1760000014000-media-organization.js';
-import { MetadataReview1760000015000 } from '../src/database/migrations/1760000015000-metadata-review.js';
-import { MediaReviewQueue1760000016000 } from '../src/database/migrations/1760000016000-media-review-queue.js';
 import { hashPassword } from '../src/modules/auth/password.js';
 import {
   exportLibrary,
   verifyLibraryExport,
 } from '../src/modules/backup/library.js';
 import { restoreLibrary } from '../src/modules/backup/restore.js';
+import {
+  expireStagedArchive,
+  processArchiveAnalysis,
+} from '../src/modules/imports/archive-analysis.js';
 import { importLooseFiles } from '../src/modules/imports/loose-files.js';
 import { importTakeout } from '../src/modules/imports/takeout-import.js';
 import { registerOriginal } from '../src/modules/media/catalog.js';
@@ -60,6 +56,15 @@ import {
   initializeVolume,
   type StorageSettings,
 } from '../src/modules/storage/volume.js';
+import { historicalMigrations } from './fixtures/history.js';
+import { Initial1760000000000 } from './fixtures/migrations/1760000000000-initial.js';
+import { MediaCatalog1760000001000 } from './fixtures/migrations/1760000001000-media-catalog.js';
+import { MediaManagement1760000004000 } from './fixtures/migrations/1760000004000-media-management.js';
+import { Albums1760000005000 } from './fixtures/migrations/1760000005000-albums.js';
+import { AlbumFolders1760000013000 } from './fixtures/migrations/1760000013000-album-folders.js';
+import { MediaOrganization1760000014000 } from './fixtures/migrations/1760000014000-media-organization.js';
+import { MetadataReview1760000015000 } from './fixtures/migrations/1760000015000-metadata-review.js';
+import { MediaReviewQueue1760000016000 } from './fixtures/migrations/1760000016000-media-review-queue.js';
 import { testDatabaseTemplate } from './migrate-test-db.js';
 import { zipFixture } from './zip-fixture.js';
 
@@ -147,6 +152,9 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
       accountsInFixture = 0;
       fixture = await template.clone();
       db = fixture.db;
+      await db.query(
+        'UPDATE family_registration SET enabled = true WHERE singleton',
+      );
       const root = await mkdtemp(
         join(await realpath(tmpdir()), 'photos-catalog-'),
       );
@@ -169,6 +177,256 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
       if (storage) await rm(storage.root, { recursive: true, force: true });
     });
     afterAll(async () => template?.dispose());
+
+    it('limita la presentación especial a la selección vigente y protege el original', async () => {
+      const admin = await account();
+      const reader = await account();
+      const first = await register(admin.id, 'show-private');
+      const second = await register(admin.id, 'show-hidden', alternate);
+      expect(await processNext(db, storage)).toBe('ready');
+      expect(await processNext(db, storage)).toBe('ready');
+      const route = `${prefix}/media`;
+      const config = {
+        id: randomUUID(),
+        normal: false,
+        name: 'Fiesta',
+        description: '',
+        enabled: true,
+        schedule: 'now',
+        start: '2026-02-01T10:00',
+        end: '2026-02-01T18:00',
+        zone: 'America/Bogota',
+        priority: 2,
+        seconds: 5,
+        transition: 'fade',
+        count: 10,
+        order: 'recent',
+        criterion: 'all',
+        year: 2026,
+        from: '2026-01-01',
+        to: '2026-12-31',
+        collection: null,
+        approved: [first.id],
+      };
+      const save = (enabled: boolean, confirm: boolean) =>
+        admin.agent
+          .post(`${route}/presentations`)
+          .set(csrf)
+          .send({ config: { ...config, enabled }, confirm, remove: false });
+      await reader.agent.get(`${route}/presentations`).expect(403);
+      await reader.agent.get(`${route}/memories`).expect(200, { ids: [] });
+      await save(true, false).expect(400);
+      const annual = {
+        ...config,
+        schedule: 'annual',
+        start: '2025-12-24T18:00',
+        end: '2026-01-02T09:00',
+      };
+      await admin.agent
+        .post(`${route}/presentations`)
+        .set(csrf)
+        .send({ config: annual, confirm: true, remove: false })
+        .expect(204);
+      await admin.agent
+        .post(`${route}/presentations`)
+        .set(csrf)
+        .send({ config: annual, confirm: false, remove: true })
+        .expect(204);
+      for (const criterion of [
+        'all',
+        'month',
+        'anniversary',
+        'today',
+        'years',
+        'year',
+        'range',
+        'album',
+        'folder',
+        'favorites',
+        'random',
+      ]) {
+        await admin.agent
+          .post(`${route}/presentations/candidates`)
+          .set(csrf)
+          .send({ ...config, criterion, collection: randomUUID() })
+          .expect(200);
+      }
+      await admin.agent
+        .get(`${route}/memories`)
+        .expect(200)
+        .expect((result) => {
+          expect(result.body.ids).toHaveLength(2);
+        });
+      await save(true, true).expect(204);
+      const active = await reader.agent.get(`${route}/memories`).expect(200);
+      expect(active.body.ids).toEqual([first.id]);
+      const url = `${route}/memories/${config.id}`;
+      await reader.agent
+        .get(`${url}/${first.id}`)
+        .expect(200)
+        .expect('Cache-Control', /no-store/);
+      const thumbnail = (id: string) =>
+        reader.agent.get(`${url}/${id}?size=thumbnail`);
+      await thumbnail(first.id)
+        .expect(200)
+        .expect('Cache-Control', /no-store/);
+      await thumbnail(second.id).expect(404);
+      await reader.agent.get(`${url}/${second.id}`).expect(404);
+      await reader.agent
+        .get(`${route}/${first.id}/derivatives/thumbnail`)
+        .expect(404);
+      await reader.agent.get(`${route}/${first.id}/original`).expect(403);
+      await admin.agent
+        .post(`${route}/presentations`)
+        .set(csrf)
+        .send({
+          config: { ...config, approved: [second.id] },
+          confirm: true,
+          remove: false,
+        })
+        .expect(204);
+      await thumbnail(first.id).expect(404);
+      await reader.agent.get(`${url}/${first.id}`).expect(404);
+      await reader.agent.get(`${url}/${second.id}`).expect(200);
+      await admin.agent
+        .post(`${route}/presentations`)
+        .set(csrf)
+        .send({
+          config: {
+            ...config,
+            schedule: 'once',
+            start: '2024-01-01T10:00',
+            end: '2024-01-01T11:00',
+          },
+          confirm: true,
+          remove: false,
+        })
+        .expect(204);
+      await reader.agent.get(`${url}/${second.id}`).expect(404);
+      await save(true, true).expect(204);
+      await save(false, false).expect(204);
+      await reader.agent.get(`${url}/${first.id}`).expect(404);
+      await reader.agent.get(`${route}/memories`).expect(200, { ids: [] });
+
+      await unlink(
+        join(storage.root, 'derivatives', admin.id, first.id, 'preview.jpg'),
+      );
+      await admin.agent
+        .get(`${route}/${first.id}/derivatives/thumbnail`)
+        .expect('Content-Type', /image\/jpeg/)
+        .expect(200);
+      await admin.agent
+        .get(`${route}/${first.id}/derivatives/preview`)
+        .expect(404);
+      expect(
+        await db.query('SELECT status FROM processing_jobs WHERE media_id=$1', [
+          first.id,
+        ]),
+      ).toEqual([{ status: 'pending' }]);
+      expect(await processNext(db, storage)).toBe('ready');
+      await admin.agent
+        .get(`${route}/${first.id}/derivatives/preview`)
+        .expect('Content-Type', /image\/jpeg/)
+        .expect(200);
+      await unlink(
+        join(storage.root, 'derivatives', admin.id, first.id, 'preview.jpg'),
+      );
+      await admin.agent
+        .get(`${route}/${first.id}/derivatives/preview`)
+        .expect(404);
+      expect(
+        await db.query(
+          'SELECT status, recovery_attempts FROM processing_jobs WHERE media_id=$1',
+          [first.id],
+        ),
+      ).toEqual([{ status: 'ready', recovery_attempts: 1 }]);
+      await db.query(
+        "UPDATE processing_jobs SET recovered_at=now()-interval '1 hour' WHERE media_id=$1",
+        [first.id],
+      );
+      await admin.agent
+        .get(`${route}/${first.id}/derivatives/preview`)
+        .expect(404);
+      expect(await processNext(db, storage)).toBe('ready');
+      await admin.agent
+        .get(`${route}/${first.id}/derivatives/preview`)
+        .expect(200);
+      await admin.agent
+        .post(`${route}/suggestions/review`)
+        .set(csrf)
+        .send({ category: 'similar', signature: 'a'.repeat(64) })
+        .expect(204);
+      await admin.agent.get(`${route}/suggestions`).expect(200);
+    });
+
+    it('indexa toda la galería y separa las revisiones por categoría al restaurar', async () => {
+      const owner = await account();
+      const route = `${prefix}/media/suggestions`;
+      await db.query(
+        "INSERT INTO media_objects SELECT $1,lpad(to_hex(n),64,'0'),n,CASE WHEN n=204 THEN 'video/mp4' ELSE 'image/png' END FROM generate_series(1,204) n",
+        [owner.id],
+      );
+      await db.query(
+        `INSERT INTO media(id,owner_id,sha256,sort_at,metadata,snapshot_pending)
+      SELECT ('00000000-0000-4000-8000-'||lpad(size_bytes::text,12,'0'))::uuid,owner_id,sha256,now(),
+      jsonb_build_object('kind',CASE WHEN mime='video/mp4' THEN 'video' ELSE 'photo' END,'originalName','test.png','width',size_bytes,'height',20,'capturedAt',jsonb_build_object('instant','2025-01-01T10:00:00Z')),false
+      FROM media_objects WHERE owner_id=$1`,
+        [owner.id],
+      );
+      await db.query(
+        `INSERT INTO media_sources(id,owner_id,media_id,source_key,metadata,private_tags)
+        SELECT gen_random_uuid(),owner_id,id,'qa-'||id||'-'||n,'{}','{}' FROM media CROSS JOIN generate_series(1,2)n WHERE owner_id=$1 AND right(id::text,3) IN ('001','204')`,
+        [owner.id],
+      );
+      await db.query(
+        `INSERT INTO processing_jobs(media_id,owner_id,status,photo_hash)
+        SELECT id,owner_id,'ready',CASE right(id::text,3) WHEN '001' THEN 0::bit(64) WHEN '201' THEN 1::bit(64) ELSE 3::bit(64) END
+        FROM media WHERE owner_id=$1 AND right(id::text,3) IN ('001','201','203')`,
+        [owner.id],
+      );
+      expect(await processNext(db, storage)).toBe('ready');
+      const get = async (category: string) =>
+        (await owner.agent.get(route).query({ category }).expect(200)).body;
+      const result = await get('similar');
+      expect(result.counts).toMatchObject({
+        duplicate: 2,
+        similar: 1,
+        burst: 1,
+        version: 1,
+      });
+      expect(result.groups[0].members).toHaveLength(3);
+      const id = result.groups[0].members[0].id;
+      await db.query(
+        "UPDATE processing_jobs SET photo_hash=repeat('1',64)::bit(64) WHERE media_id=$1",
+        [id],
+      );
+      expect(await processNext(db, storage)).toBe('ready');
+      expect((await get('similar')).groups[0].members).toHaveLength(2);
+      await db.query(
+        "UPDATE processing_jobs SET photo_hash=B'0'::bit(64) WHERE media_id=$1",
+        [id],
+      );
+      expect(await processNext(db, storage)).toBe('ready');
+      expect((await get('similar')).groups[0].members).toHaveLength(3);
+      await owner.agent
+        .post(`${route}/review`)
+        .set(csrf)
+        .send({ category: 'similar', signature: result.groups[0].signature })
+        .expect(204);
+      expect((await get('similar')).counts).toMatchObject({
+        similar: 0,
+        version: 1,
+        burst: 1,
+      });
+      await db.query('UPDATE media SET trashed_at=now() WHERE id=$1', [id]);
+      expect((await get('similar')).groups[0].members).toHaveLength(2);
+      await db.query('UPDATE media SET trashed_at=NULL WHERE id=$1', [id]);
+      expect((await get('similar')).counts.similar).toBe(0);
+      expect((await get('duplicate')).groups).toHaveLength(2);
+      expect(
+        await db.query('SELECT id FROM media WHERE owner_id=$1', [owner.id]),
+      ).toHaveLength(204);
+    });
 
     it('organiza el catálogo activo, retoma entre sesiones y protege los cambios de revisión', async () => {
       const owner = await account();
@@ -693,6 +951,10 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
           captureDate: { precision: 'year', value: '2005' },
         })
         .expect(200);
+      await agent.get(`${path}/memories`).expect(200, { ids: [] });
+      const suggestions = await agent.get(`${path}/suggestions`).expect(200);
+      expect(suggestions.body.counts).toBeDefined();
+      await agent.get(`${path}/suggestions?after=invalid`).expect(400);
       const { body: summary } = await agent.get(`${path}/timeline`).expect(200);
       expect(summary).toEqual({
         months: [{ period: '2005-08', count: 1, coverId: null }],
@@ -1230,6 +1492,21 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
         period: '2007-01',
         count: 1,
       });
+      const { body: zoned } = await owner.agent
+        .patch(`${path}/${corrected.id}`)
+        .set(csrf)
+        .send({ revision: 1, capturedAt: '2007-01-02T22:30:00-05:00' })
+        .expect(200);
+      expect(zoned).toMatchObject({
+        capturedAt: '2007-01-03T03:30:00.000Z',
+        localTime: '2007-01-02T22:30:00',
+        captureOffsetMinutes: -300,
+      });
+      await owner.agent
+        .patch(`${path}/${corrected.id}`)
+        .set(csrf)
+        .send({ revision: 2, capturedAt: '2007-01-02T22:30:00+15:00' })
+        .expect(400);
     });
 
     it('permite al dueño revisar e importar una carpeta Takeout desde HTTP', async () => {
@@ -1337,6 +1614,140 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
         .expect(413);
     });
 
+    it('lee los originales de una carpeta fragmentada sin modificar las rutas', async () => {
+      const owner = await account();
+      const path = `${prefix}/takeout/archive`;
+      const manifest = Buffer.from(
+        JSON.stringify([
+          { path: 'Takeout/Google Fotos/Viaje/uno.png', size: image.length },
+          {
+            path: 'Takeout/Google Fotos/Viaje/dos.png',
+            size: alternate.length,
+          },
+        ]),
+      );
+      const prefixBytes = Buffer.alloc(4);
+      prefixBytes.writeUInt32LE(manifest.length);
+      const content = Buffer.concat([prefixBytes, manifest, image, alternate]);
+      const {
+        body: { id },
+      } = await owner.agent
+        .post(`${path}/prepare`)
+        .set(csrf)
+        .send({
+          parts: [{ name: 'carpeta.zip', size: content.length, folder: true }],
+        })
+        .expect(201);
+      await owner.agent
+        .put(`${path}/${id}/parts/0?offset=0`)
+        .set(csrf)
+        .set('Content-Type', 'application/octet-stream')
+        .set(
+          'X-Photos-SHA256',
+          createHash('sha256').update(content).digest('hex'),
+        )
+        .send(content)
+        .expect(204);
+      const analyzed = await owner.agent
+        .post(`${path}/${id}/analyze`)
+        .set(csrf)
+        .expect(200);
+      expect(analyzed.body).toMatchObject({ photos: 2, scanned: 2 });
+      await owner.agent.post(`${path}/${id}/discard`).set(csrf).expect(204);
+    }, 15000);
+
+    it('reanuda una transferencia fragmentada y comprueba el SHA-256 completo', async () => {
+      const owner = await account();
+      const path = `${prefix}/takeout`;
+      const block = Buffer.alloc(16 * 1024 ** 2);
+      const blocks = process.env.PHOTOS_LARGE_TRANSFER_TEST === 'yes' ? 320 : 2;
+      const tail = Buffer.from('final de transferencia');
+      const size = block.length * blocks + tail.length;
+      const {
+        body: { id },
+      } = await owner.agent
+        .post(`${path}/archive/prepare`)
+        .set(csrf)
+        .send({ parts: [{ name: 'sintetico.zip', size }] })
+        .expect(201);
+      const target = `${path}/archive/${id}/parts/0`;
+      await owner.agent
+        .put(`${target}?offset=0`)
+        .set({ Origin: origin })
+        .send(Buffer.from('test'))
+        .expect(403);
+      const full = createHash('sha256');
+      let client = owner.agent;
+      for (let index = 0; index <= blocks; index++) {
+        if (index === blocks / 2) {
+          client = request.agent(createApp(config, db).app);
+          await client
+            .post(`${prefix}/auth/web/login`)
+            .set(csrf)
+            .send(owner.credentials)
+            .expect(204);
+          await client
+            .patch(`${prefix}/family/mode`)
+            .set(csrf)
+            .send({ admin: true })
+            .expect(204);
+          const saved = await client.get(target).expect(200);
+          expect(saved.body.chunks).toHaveLength(index);
+          expect(saved.body.received).toBe(false);
+          await client
+            .post(`${path}/archive/${id}/analyze`)
+            .set(csrf)
+            .expect(409);
+        }
+        block.writeUInt32LE(index, 0);
+        const data = index === blocks ? tail : block;
+        const digest = createHash('sha256').update(data).digest('hex');
+        full.update(data);
+        const send = () =>
+          client
+            .put(`${target}?offset=${index * block.length}`)
+            .set(csrf)
+            .set('Content-Type', 'application/octet-stream')
+            .set('X-Photos-SHA256', digest)
+            .send(data);
+        await send().expect(204);
+        if (!index) await send().expect(204);
+      }
+      const jobPath = `${path}/archive/${id}/analyze`;
+      await client
+        .post(jobPath)
+        .set(csrf)
+        .set('Prefer', 'respond-async')
+        .expect(202);
+      expect((await client.get(jobPath).expect(200)).body.phase).toBe('queued');
+      expect(await processArchiveAnalysis(db, storage)).toBe(true);
+      expect((await client.get(jobPath).expect(200)).body.phase).toBe('failed');
+      const hash = full.digest('hex');
+      const stored = join(
+        storage.root,
+        'imports',
+        id,
+        'archives',
+        '0',
+        `${hash}.zip`,
+      );
+      const check = createHash('sha256');
+      const { createReadStream } = await import('node:fs');
+      for await (const data of createReadStream(stored)) check.update(data);
+      expect(check.digest('hex')).toBe(hash);
+      expect((await client.get(target).expect(200)).body.received).toBe(true);
+      expect(await expireStagedArchive(db, storage)).toBe(false);
+      await db.query(
+        "UPDATE import_jobs SET preparation_expires_at=now()-interval '1 minute' WHERE id=$1",
+        [id],
+      );
+      expect(await expireStagedArchive(db, storage)).toBe(true);
+      expect(await expireStagedArchive(db, storage)).toBe(false);
+      await expect(
+        (await import('node:fs/promises')).stat(stored),
+      ).rejects.toMatchObject({ code: 'ENOENT' });
+    }, 900000);
+
     it('retoma únicamente la parte ZIP pendiente en otra sesión y conserva los originales tras confirmar', async () => {
       const owner = await account();
       const other = await account();
@@ -1395,12 +1806,43 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
       expect(
         (await fresh.get(`${prefix}/media`).expect(200)).body.items,
       ).toEqual([]);
-      await upload(fresh, 1, last).expect(204);
-      const analysis = await fresh
-        .post(`${path}/archive/${id}/analyze`)
+      const endpoint = `${path}/archive/${id}/parts/1`;
+      const digest = createHash('sha256').update(last).digest('hex');
+      const chunk = (checksum: string) =>
+        fresh
+          .put(`${endpoint}?offset=0`)
+          .set(csrf)
+          .set('Content-Type', 'application/octet-stream')
+          .set('X-Photos-SHA256', checksum)
+          .send(last);
+      await chunk('0'.repeat(64)).expect(409);
+      await chunk(digest).expect(204);
+      await chunk(digest).expect(204);
+      expect((await fresh.get(endpoint).expect(200)).body).toEqual({
+        received: true,
+        chunks: [digest],
+      });
+      const endpointAnalysis = `${path}/archive/${id}/analyze`;
+      await fresh
+        .post(endpointAnalysis)
         .set(csrf)
-        .expect(200);
-      expect(analysis.body).toMatchObject({ photos: 2, scanned: 3 });
+        .set('Prefer', 'respond-async')
+        .expect(202);
+      await other.agent.get(endpointAnalysis).expect(403);
+      expect((await fresh.get(endpointAnalysis).expect(200)).body.phase).toBe(
+        'queued',
+      );
+      await db.query(
+        "UPDATE import_jobs SET web_source=jsonb_set(web_source,'{analysis}', '\"checking\"'),web_worker_pid=NULL WHERE id=$1",
+        [id],
+      );
+      expect(await processArchiveAnalysis(db, storage)).toBe(true);
+      const analysis = await fresh.get(endpointAnalysis).expect(200);
+      expect(analysis.body).toMatchObject({
+        phase: 'ready',
+        preview: { photos: 2, scanned: 3 },
+      });
+      expect(await processArchiveAnalysis(db, storage)).toBe(false);
       await fresh
         .post(`${path}/archive/${id}/confirm`)
         .set(csrf)
@@ -1446,6 +1888,63 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
       expect(await readFile(retained)).toEqual(last);
     }, 15000);
 
+    it('limita las cargas desde administración sin cambiar la política de registro', async () => {
+      const owner = await account();
+      const member = await account();
+      const path = `${prefix}/family/upload-limits`;
+      const limits = { media: 1, documents: 5, folder: 100 };
+      await member.agent.patch(path).set(csrf).send(limits).expect(403);
+      await owner.agent
+        .patch(path)
+        .set(csrf)
+        .send({ ...limits, documents: 513 })
+        .expect(400);
+      await owner.agent.patch(path).set(csrf).send(limits).expect(204);
+      const response = await owner.agent
+        .get(`${prefix}/family/accounts`)
+        .expect(200);
+      expect(response.body.uploadLimits).toEqual(limits);
+      expect(response.body.registrationEnabled).toBe(true);
+      await owner.agent
+        .post(`${prefix}/takeout/folder`)
+        .set(csrf)
+        .attach('file:a.png', image, 'a.png')
+        .expect(201);
+      await owner.agent
+        .post(`${prefix}/media/upload`)
+        .set(csrf)
+        .set('X-Photos-Upload-Id', randomUUID())
+        .set('X-Photos-Filename', 'foto.png')
+        .set('Content-Type', 'application/octet-stream')
+        .set('Transfer-Encoding', 'chunked')
+        .set('X-Photos-Size', String(1024 ** 2 + 1))
+        .send()
+        .expect(413)
+        .expect((res) => expect(res.body.error.code).toBe('UPLOAD_LIMIT'));
+    });
+    it('une lotes de una sola biblioteca antes de analizar y cierra la carga', async () => {
+      const owner = await account();
+      const other = await account();
+      const path = `${prefix}/takeout/folder`;
+      const first = await owner.agent
+        .post(path)
+        .set(csrf)
+        .set('X-Photos-Folder-More', '1')
+        .attach('file:a.png', image, 'a.png')
+        .expect(201);
+      expect(first.body.preview).toBeUndefined();
+      const next = (user: typeof owner) =>
+        user.agent
+          .post(path)
+          .set(csrf)
+          .set('X-Photos-Folder-Id', first.body.id)
+          .attach('file:b.png', image, 'b.png');
+      await next(other).expect(403);
+      const final = await next(owner).expect(201);
+      expect(final.body.id).toBe(first.body.id);
+      expect(final.body.preview.scanned).toBe(2);
+      await next(owner).expect(404);
+    });
     it('permite guardar el inventario de una carpeta formada solo por formatos incompatibles', async () => {
       const { agent } = await account();
       const path = `${prefix}/takeout`;
@@ -1777,7 +2276,8 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
       databaseUrl.pathname = `/${database}`;
       const settings = { ...config, DATABASE_URL: databaseUrl.href };
       const old = makeDataSource(settings).setOptions({
-        migrations: db.migrations
+        migrations: historicalMigrations
+          .map((Migration) => new Migration())
           .filter(
             (migration) =>
               Number(migration.constructor.name.slice(-13)) < 1760000022000,
@@ -1785,7 +2285,8 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
           .map((migration) => migration.constructor),
       });
       const next = makeDataSource(settings).setOptions({
-        migrations: db.migrations
+        migrations: historicalMigrations
+          .map((Migration) => new Migration())
           .filter(
             (migration) =>
               Number(migration.constructor.name.slice(-13)) <= 1760000022000,
@@ -2093,6 +2594,9 @@ describe.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
         };
         restored = await makeDataSource(restoredConfig).initialize();
         await restored.runMigrations();
+        await restored.query(
+          'UPDATE family_registration SET enabled=true WHERE singleton',
+        );
         await mkdir(destination.root);
         await initializeVolume(destination);
         const browser = request.agent(createApp(restoredConfig, restored).app);

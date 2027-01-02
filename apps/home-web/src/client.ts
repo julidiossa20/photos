@@ -1,8 +1,10 @@
 import { createApi } from '@photos/api-client';
+import { apiClientOptions } from '@photos/native';
 import { API_PREFIX } from '@photos/shared';
+import { inputErrorMessage } from '@photos/ui/useFormErrors';
 import type { Group } from './RecordForm';
 
-export const api = createApi({ baseUrl: API_PREFIX, auth: { kind: 'web' } });
+export const api = createApi(await apiClientOptions(API_PREFIX));
 export type Item = { id: string; [key: string]: unknown };
 export type Data = Record<Group, Item[]>;
 export type Snapshot = {
@@ -22,6 +24,14 @@ export type Snapshot = {
   }[];
   available: { currency: string; amount: string }[];
   balances: { currency: string; amount: string }[];
+  summaryByCountry?: {
+    country: string;
+    currency: string;
+    income: string;
+    expenses: string;
+  }[];
+  availableByCountry?: { country: string; currency: string; amount: string }[];
+  balancesByCountry?: { country: string; currency: string; amount: string }[];
   goalTotals: { goal_id: string; amount: string }[];
   currency: string;
   nextOffsets: Partial<Record<Group, number>>;
@@ -59,7 +69,10 @@ export function withLists(
   };
 }
 export const message = (cause: unknown) =>
-  cause instanceof Error ? cause.message : 'La operación no pudo completarse.';
+  inputErrorMessage(cause) ??
+  (cause instanceof Error
+    ? cause.message
+    : 'La operación no pudo completarse.');
 export const today = () =>
   new Date(Date.now() - new Date().getTimezoneOffset() * 60_000)
     .toISOString()

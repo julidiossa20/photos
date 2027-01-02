@@ -1,5 +1,131 @@
 name: photos-prod
 
+# Optional, declarative deployment contract. Docker Compose ignores every `x-`
+# key, so this file runs the same on any Docker host (see docs/deployment.md).
+# An orchestrator such as Private Server may read it to automate the steps that
+# a manual installation performs by hand:
+# - profiles/web: permanent profile and the internal HTTP entry (web:8080).
+# - origins: variable that receives the public HTTPS origin.
+# - inputs: meaning of each variable. `automatic` is generated once at install
+#   time and kept on updates; the rest are entered by the administrator.
+# - proxy: private bridge whose addresses the orchestrator may reassign. It
+#   fills TRUSTED_PROXIES (web address) and PHOTOS_TLS_PROXY_IP (gateway).
+# - owners: UID that must own each persistent volume.
+# - postgres/tasks/migrationCheck/prepare: create the least-privileged role of
+#   PROD_DATABASE_URL, run `migrate`, apply the grants file and, only on the
+#   first install, initialise the media volume. All steps are idempotent.
+# Volumes: `db` and `media` are persistent; `document-jobs` is regenerable.
+# Contract version 1 (no `version` key). Every input declares its semantics, so
+# no orchestrator needs to infer them from names. Version 2 keys (`version`,
+# `temporary: [document-jobs]`, `postgres.migrations`) will be added once every
+# installation runs an engine that accepts them; older engines reject them.
+x-private-server:
+  profiles: [processing]
+  web: { service: web, target: 8080 }
+  origins: WEB_ORIGINS
+  inputs:
+    JWT_SECRET:
+      {
+        label: Firma de sesiones,
+        help: Clave de firma generada al instalar.,
+        kind: secret,
+        automatic: token,
+      }
+    MEDIA_VOLUME_ID:
+      {
+        label: Identidad de la biblioteca,
+        help: Identifica el volumen persistente.,
+        kind: uuid,
+        automatic: uuid,
+      }
+    POSTGRES_PASSWORD:
+      {
+        label: PostgreSQL,
+        help: Contraseña interna del propietario de la base de datos.,
+        kind: secret,
+        automatic: database-owner,
+      }
+    PROD_MIGRATION_DATABASE_URL:
+      {
+        label: PostgreSQL,
+        help: Conexión interna del propietario para las migraciones.,
+        kind: secret,
+        automatic: database-migrations,
+      }
+    PROD_DATABASE_URL:
+      {
+        label: PostgreSQL,
+        help: Conexión interna de la aplicación sin permisos de migración.,
+        kind: secret,
+        automatic: database-app,
+      }
+    POSTGRES_USER:
+      {
+        label: Propietario de migraciones,
+        help: Identidad interna de PostgreSQL.,
+        kind: identifier,
+        automatic: local,
+      }
+    POSTGRES_DB:
+      {
+        label: Nombre de base de datos,
+        help: Identidad interna de PostgreSQL.,
+        kind: identifier,
+        automatic: local,
+      }
+    PHOTOS_ADMIN_EMAIL:
+      {
+        label: Correo del administrador,
+        help: Correo de la cuenta inicial. Úsalo al crear la cuenta.,
+        example: admin@example.com,
+        kind: email,
+        group: PHOTOS_ADMIN,
+      }
+    PHOTOS_ADMIN_PASSWORD:
+      {
+        label: Contraseña inicial,
+        help: Debe acompañar al correo de administración. Usa al menos 12 caracteres.,
+        kind: password,
+        min: 12,
+        group: PHOTOS_ADMIN,
+      }
+    PHOTOS_ADMIN_PASSWORD_FILE:
+      {
+        label: Fichero de contraseña inicial,
+        help: Opcional. Ruta de un archivo montado en la API. Déjalo vacío y usa la contraseña inicial.,
+        kind: file,
+      }
+    TAKEOUT_INBOX_OWNER:
+      {
+        label: Cuenta que importa discos,
+        help: 'Correo del administrador de Photos que puede importar desde la bandeja y los discos montados. Si lo dejas vacío, se usa el administrador inicial.',
+        kind: email,
+      }
+  proxy:
+    network: edge
+    service: web
+    services: [api]
+    key: TRUSTED_PROXIES
+    gateway: PHOTOS_TLS_PROXY_IP
+  owners: { media: 1000, document-jobs: 1000 }
+  postgres:
+    service: db
+    connection: PROD_DATABASE_URL
+    permissions: infrastructure/postgres/photos-app-grants.sql
+  tasks: [migrate]
+  migrationCheck: { task: migrate, args: [status], storage: stable }
+  prepare:
+    - service: api
+      args: [node, apps/api/dist/modules/storage/cli.js, init]
+
+# Optional extension: an orchestrator may bind a read-only host folder here and
+# set the variable. Without it, TAKEOUT_INBOX stays empty and the server-side
+# import is disabled; browser imports keep working.
+x-private-server-imports:
+  service: api
+  target: /var/lib/photos/imports
+  key: TAKEOUT_INBOX
+
 x-log: &log
   driver: json-file
   options:
@@ -21,22 +147,27 @@ x-api: &api
   environment: &api-env
     NODE_ENV: production
     DATABASE_URL: ${PROD_DATABASE_URL:?Configura la URL interna de PostgreSQL}
-    DB_POOL_MAX: ${DB_POOL_MAX:-10}
+    # Hereda solo ajustes explícitos. Los valores predeterminados pertenecen al servicio.
+    DB_POOL_MAX:
+    DB_CONNECT_TIMEOUT_MS:
     JWT_SECRET: ${JWT_SECRET:?Configura un secreto único de producción}
-    JWT_ISSUER: ${JWT_ISSUER:-photos-api}
-    JWT_AUDIENCE: ${JWT_AUDIENCE:-photos-app}
-    ACCESS_TTL_SECONDS: ${ACCESS_TTL_SECONDS:-300}
-    REFRESH_TTL_SECONDS: ${REFRESH_TTL_SECONDS:-2592000}
+    JWT_ISSUER:
+    JWT_AUDIENCE:
+    ACCESS_TTL_SECONDS:
+    REFRESH_TTL_SECONDS:
     WEB_ORIGINS: ${WEB_ORIGINS:?Configura el origen HTTPS}
-    ANDROID_ORIGINS: ${ANDROID_ORIGINS:-https://localhost}
-    TRUSTED_PROXIES: 172.30.106.10
+    ANDROID_ORIGINS:
+    # Defaults match the `edge` network below; override all three together.
+    TRUSTED_PROXIES: ${TRUSTED_PROXIES:-${PHOTOS_WEB_IP:-172.30.106.10}}
     MEDIA_ROOT: ${MEDIA_VOLUME_ID:+/var/lib/photos/media}
     MEDIA_VOLUME_ID: ${MEDIA_VOLUME_ID:-}
     MEDIA_REQUIRE_MOUNT: '1'
-    MEDIA_MAX_BYTES: ${MEDIA_MAX_BYTES:-2147483648}
-    DOCUMENT_MAX_BYTES: ${DOCUMENT_MAX_BYTES:-268435456}
+    MEDIA_MAX_BYTES:
+    DOCUMENT_MAX_BYTES:
     MEDIA_QUOTA_BYTES: ${MEDIA_QUOTA_BYTES:-107374182400}
-    REGISTRATION_ENABLED: ${REGISTRATION_ENABLED:-0}
+    ANDROID_RELEASES_DIR: ${ANDROID_RELEASES_DIR:-}
+    ANDROID_PUBLIC_DOWNLOAD: ${ANDROID_PUBLIC_DOWNLOAD:-}
+
   depends_on:
     db:
       condition: service_healthy
@@ -82,6 +213,8 @@ services:
       PHOTOS_ADMIN_EMAIL: ${PHOTOS_ADMIN_EMAIL:-}
       PHOTOS_ADMIN_PASSWORD_FILE: ${PHOTOS_ADMIN_PASSWORD_FILE:-}
       PHOTOS_ADMIN_PASSWORD: ${PHOTOS_ADMIN_PASSWORD:-}
+      TAKEOUT_INBOX: ${TAKEOUT_INBOX:-}
+      TAKEOUT_INBOX_OWNER: ${TAKEOUT_INBOX_OWNER:-${PHOTOS_ADMIN_EMAIL:-}}
     volumes:
       - media:/var/lib/photos/media
       - ./.photos-secrets:/run/photos-secrets:ro
@@ -126,9 +259,9 @@ services:
 
   document-renderer:
     environment:
-      DOCUMENT_PREVIEW_PAGES: ${DOCUMENT_PREVIEW_PAGES:-60}
-      DOCUMENT_OCR_PAGES: ${DOCUMENT_OCR_PAGES:-20}
-      DOCUMENT_PROCESS_SECONDS: ${DOCUMENT_PROCESS_SECONDS:-150}
+      DOCUMENT_PREVIEW_PAGES:
+      DOCUMENT_OCR_PAGES:
+      DOCUMENT_PROCESS_SECONDS:
     profiles: [processing]
     build:
       context: .
@@ -148,6 +281,8 @@ services:
     restart: unless-stopped
 
   web:
+    environment:
+      PHOTOS_TLS_PROXY_IP: ${PHOTOS_TLS_PROXY_IP:-172.30.106.1}
     build:
       context: .
       dockerfile: apps/web/Dockerfile
@@ -164,7 +299,7 @@ services:
     restart: unless-stopped
     networks:
       edge:
-        ipv4_address: 172.30.106.10
+        ipv4_address: ${PHOTOS_WEB_IP:-172.30.106.10}
     healthcheck:
       test: ['CMD', 'wget', '-q', '--spider', 'http://127.0.0.1:8080/']
       interval: 10s
@@ -179,8 +314,10 @@ volumes:
 networks:
   data:
     internal: true
+  # Private bridge between the host TLS proxy, web and api. Docker-internal
+  # addresses only; change them if they collide with another network.
   edge:
     ipam:
       config:
-        - subnet: 172.30.106.0/24
-          gateway: 172.30.106.1
+        - subnet: ${PHOTOS_EDGE_SUBNET:-172.30.106.0/24}
+          gateway: ${PHOTOS_TLS_PROXY_IP:-172.30.106.1}

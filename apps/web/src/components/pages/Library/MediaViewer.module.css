@@ -17,7 +17,7 @@
   padding: env(safe-area-inset-top) max(16px, env(safe-area-inset-right)) 0
     max(16px, env(safe-area-inset-left));
   background: var(--viewer-background);
-  border-bottom: 1px solid var(--border-strong);
+  border-bottom: 1px solid var(--viewer-line);
 }
 .viewerBar h1 {
   font-size: 16px;
@@ -50,7 +50,7 @@
   height: 44px;
   flex: 0 0 44px;
   color: var(--viewer-controls);
-  border-radius: 8px;
+  border-radius: var(--radius-small);
   text-decoration: none;
 }
 .iconLink:hover {
@@ -81,6 +81,8 @@
   min-width: 0;
   overflow: auto;
   color: var(--viewer-controls);
+  /* Horizontal swipes and pinches reach the viewer gestures. */
+  touch-action: pan-y;
 }
 .stage img,
 .stage video {
@@ -105,6 +107,7 @@
 }
 .stage.zoom {
   display: block;
+  touch-action: pan-x pan-y;
 }
 .stage.zoom img {
   width: 150%;
@@ -128,7 +131,7 @@
   position: absolute;
   bottom: max(12px, env(safe-area-inset-bottom));
   right: 52px;
-  border-radius: 8px;
+  border-radius: var(--radius-small);
   background: var(--viewer-overlay);
 }
 .secondary {
@@ -210,6 +213,10 @@
   }
   .viewerBar h1 {
     font-size: 14px;
+  }
+  /* The library menu keeps the access mode switch; here it would hide the title. */
+  .viewerBar > select {
+    display: none;
   }
   .viewerActions {
     gap: 0;

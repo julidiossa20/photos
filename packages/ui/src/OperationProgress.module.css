@@ -1,0 +1,109 @@
+.list {
+  display: grid;
+  gap: var(--space-2);
+  min-inline-size: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-large);
+  background: var(--surface);
+}
+.listHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+.listHeader h2 {
+  margin: 0;
+  font-size: var(--font-body);
+}
+.list ul {
+  display: grid;
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.list li + li {
+  border-block-start: 1px solid var(--border);
+}
+.operation {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--space-3);
+  align-items: start;
+  min-inline-size: 0;
+  padding-block: var(--space-3);
+}
+.icon {
+  display: grid;
+  place-items: center;
+  inline-size: 2.25rem;
+  block-size: 2.25rem;
+  border-radius: var(--radius-control);
+  background: var(--surface-secondary);
+  color: var(--text-primary);
+}
+.operation[data-status='failed'] .icon {
+  background: var(--danger-subtle);
+  color: var(--danger);
+}
+.operation[data-status='completed'] .icon,
+.operation[data-status='handed-off'] .icon {
+  background: var(--success-subtle);
+  color: var(--success);
+}
+.body {
+  display: grid;
+  gap: var(--space-1);
+  min-inline-size: 0;
+}
+.heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+.heading strong {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+.body p {
+  margin: 0;
+  font-size: var(--font-small);
+  overflow-wrap: anywhere;
+}
+.bar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.bar progress {
+  flex: 1;
+  min-inline-size: 0;
+  block-size: 0.5rem;
+  accent-color: var(--primary);
+}
+.bar span,
+.facts {
+  color: var(--text-secondary);
+  font-size: var(--font-small);
+  font-variant-numeric: tabular-nums;
+}
+.stale {
+  color: var(--warning);
+}
+.error {
+  color: var(--danger);
+}
+.result {
+  color: var(--text-primary);
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-block-start: var(--space-1);
+}

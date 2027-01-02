@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process';
-import { mkdtemp, rename } from 'node:fs/promises';
+import { mkdtemp, rename, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import type { MediaMime } from '@photos/shared';
@@ -14,7 +14,11 @@ import {
   type StorageSettings,
   syncDirectory,
 } from '../storage/volume.js';
-import { photoHash } from './photo-hash.js';
+import {
+  classifyProcessingFailure,
+  type ProcessingFailure,
+} from './failures.js';
+import { assessPhoto, photoHash } from './photo-hash.js';
 
 const imageKinds = ['thumbnail', 'preview'] as const;
 export const derivativeKinds = [...imageKinds, 'video'] as const;
@@ -82,6 +86,7 @@ export async function stageDerivatives(
     sha256: string;
     mime: MediaMime;
     orientation: number | null;
+    durationSeconds?: number | null;
     family?: boolean;
   },
 ) {
@@ -100,89 +105,104 @@ export async function stageDerivatives(
 
   const video = media.mime === 'video/mp4';
   let hash: string | null = null;
+  let quality: { focus: number; exposure: number } | undefined;
   const orient =
     !video && media.orientation
       ? orientationFilters[media.orientation]
       : undefined;
   const stagedFiles: { temporary: string; kind: DerivativeKind }[] = [];
+  let playbackFailure: ProcessingFailure | undefined;
   async function dispose() {
     await Promise.all(
       stagedFiles.map(({ temporary }) => removeTemporary(temporary)),
     );
   }
-  try {
-    const kinds: readonly DerivativeKind[] =
-      video && media.family ? derivativeKinds : imageKinds;
-    for (const kind of kinds) {
-      const playback = kind === 'video';
-      const maxSize = kind === 'thumbnail' ? 320 : playback ? 960 : 1280;
-      const scale = `scale=w=min(iw\\,${maxSize}):h=min(ih\\,${maxSize}):force_original_aspect_ratio=decrease`;
-      const temporary = await mkdtemp(
-        join(storage.root, 'temporary', 'write-'),
-      );
-      stagedFiles.push({ temporary, kind });
-      const staged = join(temporary, 'data');
-      const args = [
-        '-v',
-        'error',
-        '-nostdin',
-        '-n',
-        '-threads',
-        '1',
-        '-filter_threads',
-        '1',
-        '-max_alloc',
-        '33554432',
-        '-protocol_whitelist',
-        'file',
-        '-f',
-        inputFormat[media.mime],
-        ...(video
-          ? ['-enable_drefs', '0', '-use_absolute_path', '0']
-          : ['-noautorotate']),
-        '-i',
-        originalPath,
-        '-map',
-        '0:V:0',
-        ...(playback ? ['-map', '0:a:0?'] : ['-frames:v', '1']),
-        '-vf',
-        orient ? `${orient},${scale}` : scale,
-        ...(playback ? [] : ['-an']),
-        '-sn',
-        '-dn',
-        '-map_metadata',
-        '-1',
-        '-threads',
-        '1',
-        ...(playback
-          ? [
-              '-c:v',
-              'libx264',
-              '-preset',
-              'ultrafast',
-              '-pix_fmt',
-              'yuv420p',
-              '-maxrate',
-              '1800k',
-              '-bufsize',
-              '3600k',
-              '-c:a',
-              'aac',
-              '-b:a',
-              '96k',
-              '-movflags',
-              '+faststart',
-              '-map_chapters',
-              '-1',
-              '-f',
-              'mp4',
-            ]
-          : ['-q:v', '4', '-vcodec', 'mjpeg', '-fs', '8388608', '-f', 'mjpeg']),
-        staged,
-      ];
-      if (playback)
-        args[args.indexOf('-vf') + 1] = `${scale}:force_divisible_by=2`;
-      await runFfmpeg(args, playback);
+  // Video stills skip the usual black first frame: a short seek plus the
+  // thumbnail filter pick a representative frame, with the first frame as fallback.
+  const seek = video && (media.durationSeconds ?? 0) >= 3 ? ['-ss', '1'] : [];
+  function derivativeArgs(
+    kind: DerivativeKind,
+    staged: string,
+    representative: boolean,
+  ) {
+    const playback = kind === 'video';
+    const maxSize = kind === 'thumbnail' ? 320 : playback ? 960 : 1280;
+    const scale = `scale=w=min(iw\\,${maxSize}):h=min(ih\\,${maxSize}):force_original_aspect_ratio=decrease`;
+    const filter = playback
+      ? `${scale}:force_divisible_by=2`
+      : representative
+        ? `thumbnail=n=12,${scale}`
+        : orient
+          ? `${orient},${scale}`
+          : scale;
+    return [
+      '-v',
+      'error',
+      '-nostdin',
+      '-n',
+      '-threads',
+      '1',
+      '-filter_threads',
+      '1',
+      '-max_alloc',
+      '33554432',
+      '-protocol_whitelist',
+      'file',
+      '-f',
+      inputFormat[media.mime],
+      ...(video
+        ? ['-enable_drefs', '0', '-use_absolute_path', '0']
+        : ['-noautorotate']),
+      ...(representative ? seek : []),
+      '-i',
+      originalPath,
+      '-map',
+      '0:V:0',
+      ...(playback ? ['-map', '0:a:0?'] : ['-frames:v', '1']),
+      '-vf',
+      filter,
+      ...(playback ? [] : ['-an']),
+      '-sn',
+      '-dn',
+      '-map_metadata',
+      '-1',
+      '-threads',
+      '1',
+      ...(playback
+        ? [
+            '-c:v',
+            'libx264',
+            '-preset',
+            'ultrafast',
+            '-pix_fmt',
+            'yuv420p',
+            '-maxrate',
+            '1800k',
+            '-bufsize',
+            '3600k',
+            '-c:a',
+            'aac',
+            '-b:a',
+            '96k',
+            '-movflags',
+            '+faststart',
+            '-map_chapters',
+            '-1',
+            '-f',
+            'mp4',
+          ]
+        : ['-q:v', '4', '-vcodec', 'mjpeg', '-fs', '8388608', '-f', 'mjpeg']),
+      staged,
+    ];
+  }
+  async function render(
+    kind: DerivativeKind,
+    staged: string,
+    representative: boolean,
+  ): Promise<void> {
+    const playback = kind === 'video';
+    try {
+      await runFfmpeg(derivativeArgs(kind, staged, representative), playback);
       const output = await openRegularFile(staged, device, true);
       try {
         if (
@@ -195,36 +215,52 @@ export async function stageDerivatives(
       } finally {
         await output.handle.close();
       }
+    } catch (error) {
+      if (
+        !representative ||
+        !['unsupported', 'corrupt', 'unknown'].includes(
+          classifyProcessingFailure(error),
+        )
+      )
+        throw error;
+      // ffmpeg runs with -n, so a partial output must go before the fallback.
+      await rm(staged, { force: true });
+      await render(kind, staged, false);
+    }
+  }
+  try {
+    const kinds: readonly DerivativeKind[] =
+      video && media.family ? derivativeKinds : imageKinds;
+    for (const kind of kinds) {
+      const playback = kind === 'video';
+      const temporary = await mkdtemp(
+        join(storage.root, 'temporary', 'write-'),
+      );
+      const entry = { temporary, kind };
+      stagedFiles.push(entry);
+      const staged = join(temporary, 'data');
+      try {
+        await render(kind, staged, video && !playback);
+      } catch (error) {
+        const failure = classifyProcessingFailure(error);
+        // Stills stay publishable when only the playback copy cannot be encoded.
+        if (!playback || ['space', 'permission', 'storage'].includes(failure))
+          throw error;
+        stagedFiles.splice(stagedFiles.indexOf(entry), 1);
+        await removeTemporary(temporary);
+        playbackFailure = 'playback';
+        continue;
+      }
       if (!video && kind === 'thumbnail') {
-        const { stdout } = await runFfmpeg([
-          '-v',
-          'error',
-          '-nostdin',
-          '-threads',
-          '1',
-          '-filter_threads',
-          '1',
-          '-protocol_whitelist',
-          'file,pipe',
-          '-f',
-          'jpeg_pipe',
-          '-i',
-          staged,
-          '-vf',
-          'scale=9:8,format=gray',
-          '-frames:v',
-          '1',
-          '-threads',
-          '1',
-          '-f',
-          'rawvideo',
-          'pipe:1',
-        ]);
-        hash = photoHash(stdout);
+        hash = photoHash((await sample(staged, '9:8')).stdout);
+        const { stdout } = await sample(staged, '96:96');
+        if (stdout.length === 96 * 96) quality = assessPhoto(stdout);
       }
     }
     return {
       hash,
+      quality,
+      failure: playbackFailure ?? null,
       async publish() {
         for (const { temporary, kind } of stagedFiles)
           await rename(
@@ -237,6 +273,29 @@ export async function stageDerivatives(
     };
   } catch (error) {
     await dispose();
+    throw error;
+  }
+}
+
+export async function derivativeExists(
+  storage: StorageSettings,
+  owner: string,
+  media: string,
+  kind: DerivativeKind,
+) {
+  const dev = await checkVolume(storage);
+  const folders = derivativePath(storage, owner, media);
+  try {
+    for (const folder of folders) await inspectDirectory(folder, dev);
+    const file = await openRegularFile(
+      join(folders[2], derivativeName(kind)),
+      dev,
+    );
+    await file.handle.close();
+    return file.size > 0;
+  } catch (error) {
+    if (error instanceof Error && 'code' in error && error.code === 'ENOENT')
+      return false;
     throw error;
   }
 }
@@ -265,5 +324,50 @@ export async function readDerivative(
   } catch (error) {
     await derivative.handle.close();
     throw error;
+  }
+}
+function sample(staged: string, size: string) {
+  return runFfmpeg([
+    '-v',
+    'error',
+    '-nostdin',
+    '-threads',
+    '1',
+    '-filter_threads',
+    '1',
+    '-protocol_whitelist',
+    'file,pipe',
+    '-f',
+    'jpeg_pipe',
+    '-i',
+    staged,
+    '-vf',
+    `scale=${size},format=gray`,
+    '-frames:v',
+    '1',
+    '-threads',
+    '1',
+    '-f',
+    'rawvideo',
+    'pipe:1',
+  ]);
+}
+
+export async function thumbnailQuality(
+  storage: StorageSettings,
+  owner: string,
+  id: string,
+) {
+  const dev = await checkVolume(storage);
+  const folders = derivativePath(storage, owner, id);
+  for (const folder of folders) await inspectDirectory(folder, dev);
+  const path = join(folders[2], derivativeName('thumbnail'));
+  const file = await openRegularFile(path, dev);
+  try {
+    const { stdout } = await sample(path, '96:96');
+    if (stdout.length !== 96 * 96) throw new Error('Miniatura incompleta.');
+    return assessPhoto(stdout);
+  } finally {
+    await file.handle.close();
   }
 }

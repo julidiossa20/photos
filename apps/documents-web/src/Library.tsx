@@ -1,32 +1,93 @@
 import { ApiError } from '@photos/api-client';
-import type { DocumentFolder, DocumentPage } from '@photos/shared';
-import { Button } from '@photos/ui/Button';
+import { isNative } from '@photos/native';
+import type {
+  DocumentDateCriterion,
+  DocumentFolder,
+  DocumentItem,
+} from '@photos/shared';
+import { Button, ButtonLink } from '@photos/ui/Button';
+import { ContextMenu } from '@photos/ui/ContextMenu';
 import { Dialog } from '@photos/ui/Dialog';
 import { EmptyState } from '@photos/ui/EmptyState';
 import { Feedback } from '@photos/ui/Feedback';
 import { FieldHelp } from '@photos/ui/FieldHelp';
 import { showFieldErrors } from '@photos/ui/formFeedback';
-import { Icon, type IconName } from '@photos/ui/Icon';
+import { Icon } from '@photos/ui/Icon';
+import { IconButton } from '@photos/ui/IconButton';
 import { InputField } from '@photos/ui/InputField';
 import { Pagination } from '@photos/ui/Pagination';
 import { Panel } from '@photos/ui/Panel';
-import { NavigationGroup } from '@photos/ui/WorkspaceNav';
-import { type FormEvent, useEffect, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { type FormEvent, useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { api, json, message } from './api';
-import { format, sizeLabel } from './documentLabels';
+import { periodLabel } from './components/pages/library/chronology';
+import {
+  DocumentFilters,
+  FilterChips,
+  filterKeys,
+} from './components/pages/library/DocumentFilters';
+import {
+  DocumentCollection,
+  selectionLimit,
+} from './components/pages/library/DocumentGroups';
+import { LibraryHome } from './components/pages/library/LibraryHome';
+import {
+  LibraryNavigation,
+  navigation,
+} from './components/pages/library/LibraryNavigation';
+import {
+  FolderSearch,
+  LibraryToolbar,
+  type SearchScope,
+} from './components/pages/library/LibraryToolbar';
+import {
+  readPosition,
+  savePosition,
+} from './components/pages/library/navigationMemory';
+import {
+  type LibraryPreferences,
+  readFolderShortcuts,
+  readPreferences,
+  rememberFolder,
+  savePreferences,
+  toggleFavoriteFolder,
+} from './components/pages/library/preferences';
+import { SelectionBar } from './components/pages/library/SelectionBar';
+import {
+  TimelineOverview,
+  TimelineRail,
+} from './components/pages/library/Timeline';
+import { useDocumentCatalog } from './components/pages/library/useDocumentCatalog';
+import { NativeDocumentUpload } from './components/pages/upload/NativeDocumentUpload';
 import { Upload } from './Upload';
 
-const navigation = [
-  ['library', 'Documentos', 'folder'],
-  ['recent', 'Recientes', 'clock'],
-  ['favorites', 'Favoritos', 'favorite'],
-  ['archive', 'Archivo', 'archive'],
-  ['trash', 'Papelera', 'trash'],
-  ['contributions', 'Mis aportaciones', 'upload'],
-  ['review', 'Aportaciones pendientes', 'check'],
-  ['removals', 'Solicitudes de eliminación', 'trash'],
-] satisfies [string, string, IconName][];
+const emptyDescriptions: Record<string, string> = {
+  library: 'Sube un documento o abre otra carpeta para seguir explorando.',
+  recent: 'Aquí aparecerán los documentos subidos recientemente.',
+  favorites: 'Marca un documento con el corazón para encontrarlo aquí.',
+  expiring:
+    'Indica la fecha de vencimiento al editar un pasaporte, un seguro o un permiso y lo verás aquí ordenado por fecha.',
+  archive:
+    'Los documentos archivados aparecerán aquí. Puedes desarchivarlos cuando los necesites.',
+  trash:
+    'Los documentos retirados aparecerán aquí mientras se puedan restaurar.',
+  contributions: 'Puedes consultar aquí el estado de tus aportaciones.',
+  review: 'Las nuevas aportaciones aparecerán aquí para su revisión.',
+  removals: 'Por ahora no hay solicitudes de eliminación que revisar.',
+};
+/** Views whose documents can be browsed by years and months. */
+const chronologicalViews = new Set(['library', 'favorites', 'archive']);
+const criteria: readonly string[] = ['document', 'added', 'expiry'];
+const positionKeys = ['offset', 'from', 'cursor'];
+
+function browserTimeZone() {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+  } catch {
+    return 'UTC';
+  }
+}
+
 export function Library({
   admin,
   context = '',
@@ -35,11 +96,11 @@ export function Library({
   context?: string;
 }) {
   const [params, setParams] = useSearchParams();
+  const navigate = useNavigate();
   const view = params.get('view') ?? 'library';
   const current = params.get('folder') ?? '';
   const query = params.get('q');
   const [folders, setFolders] = useState<DocumentFolder[]>([]);
-  const [page, setPage] = useState<DocumentPage>();
   const [revision, reload] = useState(0);
   const [error, setError] = useState('');
   const [folderErrors, setFolderErrors] = useState<Record<string, string>>({});
@@ -51,11 +112,13 @@ export function Library({
     folders: number;
     documents: number;
   }>();
-  const [layout, setLayout] = useState<'grid' | 'list'>('grid');
+  const [preferences, setPreferences] = useState(readPreferences);
+  const [shortcuts, setShortcuts] = useState(readFolderShortcuts);
   const [selected, setSelected] = useState<string[]>([]);
-  const [batch, setBatch] = useState<
-    'move' | 'archive' | 'unarchive' | 'trash'
-  >();
+  const [selecting, setSelecting] = useState(false);
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [year, setYear] = useState('');
+  const [activePeriod, setActivePeriod] = useState<string>();
   const [busy, setBusy] = useState(false);
   const active = folders.find((folder) => folder.id === current);
   const children = folders.filter(
@@ -68,15 +131,49 @@ export function Library({
     node = folders.find((folder) => folder.id === node?.parentId);
   }
   const bound = params.toString();
-  // biome-ignore lint/correctness/useExhaustiveDependencies: Mutations reload the current query.
+  // The start page replaces the catalog only when nothing narrows the library.
+  const start = view === 'library' && !bound;
+  const chronologyAvailable = chronologicalViews.has(view);
+  const defaultOrder = chronologyAvailable && !query ? 'date' : 'recent';
+  const order = params.get('order') ?? defaultOrder;
+  const chronological = chronologyAvailable && order === 'date';
+  const orderLocked = view === 'expiring' || view === 'organize';
+  const criterionParam = params.get('criterion') ?? '';
+  const criterion = (
+    criteria.includes(criterionParam) ? criterionParam : preferences.criterion
+  ) as DocumentDateCriterion;
+  const level = chronological ? preferences.level : 'documents';
+  const fromPeriod = params.get('from');
+  const fromPath = `/?${bound}`;
+  const catalogQuery = useMemo(() => {
+    const next = new URLSearchParams(bound);
+    if (chronological) {
+      next.set('order', 'date');
+      next.set('criterion', criterion);
+      next.delete('offset');
+      if (criterion === 'added') next.set('timeZone', browserTimeZone());
+    }
+    return next.toString();
+  }, [bound, chronological, criterion]);
+  const periodsQuery = useMemo(() => {
+    if (!chronological || start) return null;
+    const next = new URLSearchParams(catalogQuery);
+    for (const key of [...positionKeys, 'order']) next.delete(key);
+    return next.toString();
+  }, [catalogQuery, chronological, start]);
+  const catalog = useDocumentCatalog({
+    query: catalogQuery,
+    periodsQuery,
+    revision,
+    enabled: !start && level === 'documents',
+    scope: `${context}:${admin ? 'administrator' : 'member'}`,
+  });
+  const list = catalog.items ?? [];
+  // biome-ignore lint/correctness/useExhaustiveDependencies: Mutations reload the folder tree.
   useEffect(() => {
     const controller = new AbortController();
-    setPage(undefined);
-    setSelected([]);
-    setError('');
     void Promise.all([
       api.documents<DocumentFolder[]>('/folders', {}, controller.signal),
-      api.documents<DocumentPage>(`?${bound}`, {}, controller.signal),
       admin && view === 'trash'
         ? api.documents<{ id: string; name: string }[]>(
             '/folders/retired',
@@ -85,19 +182,64 @@ export function Library({
           )
         : Promise.resolve([]),
     ]).then(
-      ([nextFolders, nextPage, removed]) => {
-        if (!controller.signal.aborted) {
-          setFolders(nextFolders);
-          setPage(nextPage);
-          setRetired(removed);
-        }
+      ([nextFolders, removed]) => {
+        if (controller.signal.aborted) return;
+        setFolders(nextFolders);
+        setRetired(removed);
       },
       (failure) => {
         if (!controller.signal.aborted) setError(message(failure));
       },
     );
     return () => controller.abort();
-  }, [bound, revision, admin, view]);
+  }, [revision, admin, view]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: A new query starts with an empty selection.
+  useEffect(() => {
+    setSelected([]);
+    setError('');
+  }, [catalogQuery]);
+  const activeId = active?.id;
+  useEffect(() => {
+    if (!activeId) return;
+    rememberFolder(activeId);
+    setShortcuts(readFolderShortcuts());
+  }, [activeId]);
+  // Returning from the viewer brings back the opened document, loading more pages if needed.
+  const restoring = useRef<{ attempts: number }>(undefined);
+  useEffect(() => {
+    restoring.current =
+      readPosition()?.from === fromPath ? { attempts: 0 } : undefined;
+  }, [fromPath]);
+  const { items, hasMore, loadMore, loadedQuery } = catalog;
+  useEffect(() => {
+    const target = restoring.current;
+    if (!target || !items || loadedQuery !== catalogQuery) return;
+    const position = readPosition();
+    const id = position?.id;
+    const card =
+      id && /^[0-9a-f-]+$/i.test(id)
+        ? document.querySelector<HTMLElement>(`[data-id="${id}"]`)
+        : null;
+    if (card) {
+      card.scrollIntoView?.({ block: 'center' });
+      card.querySelector<HTMLElement>('a')?.focus({ preventScroll: true });
+    } else if (id && hasMore && target.attempts < 10) {
+      target.attempts += 1;
+      void loadMore();
+      return;
+    } else if (position) window.scrollTo?.(0, position.scrollY);
+    restoring.current = undefined;
+  }, [items, hasMore, loadMore, loadedQuery, catalogQuery]);
+  function updatePreferences(patch: Partial<LibraryPreferences>) {
+    setPreferences((value) => ({ ...value, ...patch }));
+    savePreferences({ ...readPreferences(), ...patch });
+  }
+  function changeParams(change: (next: URLSearchParams) => void) {
+    const next = new URLSearchParams(params);
+    change(next);
+    for (const key of positionKeys) if (key !== 'from') next.delete(key);
+    setParams(next);
+  }
   function select(key: string, value: string) {
     const next = new URLSearchParams(params);
     if (value) next.set(key, value);
@@ -105,12 +247,71 @@ export function Library({
     if (key !== 'offset') next.delete('offset');
     setParams(next);
   }
+  function setOrder(value: string) {
+    const chosen = value === 'date' && !chronologyAvailable ? 'recent' : value;
+    changeParams((next) => {
+      if (chosen === defaultOrder) next.delete('order');
+      else next.set('order', chosen);
+      next.delete('from');
+    });
+  }
+  function setCriterion(value: DocumentDateCriterion) {
+    updatePreferences({ criterion: value });
+    if (params.has('criterion') || fromPeriod)
+      changeParams((next) => {
+        next.delete('criterion');
+        next.delete('from');
+      });
+  }
+  function jump(period: string) {
+    const header = document.getElementById(`period-${period}`);
+    if (level === 'documents' && header) {
+      header.scrollIntoView?.({ block: 'start' });
+      return;
+    }
+    if (level !== 'documents') updatePreferences({ level: 'documents' });
+    changeParams((next) => next.set('from', period));
+    window.scrollTo?.(0, 0);
+  }
+  function search(value: string, scope: SearchScope) {
+    changeParams((next) => {
+      if (value) next.set('q', value);
+      else next.delete('q');
+      next.delete('subfolders');
+      next.delete('from');
+      if (scope === 'subfolders') next.set('subfolders', '1');
+      if (scope === 'library') next.delete('folder');
+    });
+  }
+  function openItem(item: DocumentItem & { period?: string }) {
+    savePosition({
+      from: fromPath,
+      id: item.id,
+      ...(item.period ? { period: item.period } : {}),
+      scrollY: window.scrollY,
+      ids: list.map(({ id }) => id),
+    });
+  }
+  async function toggleFavorite(item: DocumentItem) {
+    setError('');
+    setNotice('');
+    try {
+      await api.documents(
+        `/${item.id}`,
+        json('PATCH', { favorite: !item.favorite }),
+      );
+      catalog.update(item.id, { favorite: !item.favorite });
+      setNotice('Favoritos actualizados.');
+    } catch (failure) {
+      setError(message(failure));
+    }
+  }
   async function mutate(
     work: () => Promise<unknown>,
     feedback: string,
     form?: HTMLFormElement,
   ) {
-    if (busy) return;
+    if (busy) return false;
     setBusy(true);
     setError('');
     setNotice('');
@@ -119,11 +320,12 @@ export function Library({
       setNotice(feedback);
       reload((value) => value + 1);
       setFolderDialog(undefined);
-      setBatch(undefined);
+      return true;
     } catch (failure) {
       if (form && failure instanceof ApiError && failure.issues?.length)
         setFolderErrors(showFieldErrors(form, failure.issues));
       else setError(message(failure));
+      return false;
     } finally {
       setBusy(false);
     }
@@ -149,81 +351,41 @@ export function Library({
       event.currentTarget,
     );
   }
-  function applyBatch(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const data = new FormData(event.currentTarget);
-    const changes =
-      batch === 'move' ? { folderId: data.get('folderId') } : { action: batch };
-    void mutate(
-      () => api.documents('/batch', json('PATCH', { ids: selected, changes })),
-      'Selección actualizada.',
-    );
-  }
   const heading = query
     ? `Resultados para «${query}»`
     : (active?.name ??
       navigation.find(([key]) => key === view)?.[1] ??
       'Documentos');
-  const list = page?.items ?? [];
-  const expandedFolders = new Set(ancestors.map(({ id }) => id));
-  function folderLinks(parent: string | null, depth = 0) {
-    return folders
-      .filter((folder) => (folder.parentId ?? null) === parent)
-      .map((folder) => (
-        <li key={folder.id}>
-          <Link
-            to={`/?folder=${folder.id}`}
-            aria-current={
-              folder.id === current && view === 'library' ? 'page' : undefined
-            }
-          >
-            <Icon name="folder" /> <span>{folder.name}</span>
-          </Link>
-          {depth < 11 && expandedFolders.has(folder.id) && (
-            <ul>{folderLinks(folder.id, depth + 1)}</ul>
-          )}
-        </li>
-      ));
-  }
+  const favoriteFolder = Boolean(
+    active && shortcuts.favorites.includes(active.id),
+  );
+  const activeFilters = filterKeys.filter((key) => params.get(key)).length;
+  const canSelect = selecting || list.some((item) => item.canOrganize);
+  const row = (item: DocumentItem) => ({
+    item,
+    admin,
+    from: fromPath,
+    checked: selected.includes(item.id),
+    selectionFull: selected.length >= selectionLimit,
+    select: (checked: boolean) =>
+      setSelected((previous) =>
+        checked
+          ? [...previous, item.id]
+          : previous.filter((id) => id !== item.id),
+      ),
+    toggleFavorite: () => void toggleFavorite(item),
+    open: () => openItem(item),
+  });
   return (
     <div className="documents-layout">
-      <nav className="documents-sidebar" aria-label="Biblioteca documental">
-        <NavigationGroup label="Documentos">
-          {navigation
-            .filter(([key]) =>
-              admin
-                ? key !== 'contributions'
-                : !['trash', 'review', 'removals'].includes(key),
-            )
-            .map(([key, title, icon]) => (
-              <Link
-                to={key === 'library' ? '/' : `/?view=${key}`}
-                aria-current={
-                  key === view && (key !== 'library' || !current)
-                    ? 'page'
-                    : undefined
-                }
-                key={key}
-              >
-                <Icon name={icon} />
-                {title}
-              </Link>
-            ))}
-        </NavigationGroup>
-        {folders.length > 0 && (
-          <div className="documents-folder-nav">
-            <NavigationGroup label="Carpetas">
-              <ul>{folderLinks(null)}</ul>
-            </NavigationGroup>
-          </div>
-        )}
-        <NavigationGroup label="Recursos">
-          <a href="/auth/help?section=documents">
-            <Icon name="help" />
-            Ayuda de Documents
-          </a>
-        </NavigationGroup>
-      </nav>
+      <LibraryNavigation
+        folders={folders}
+        ancestors={ancestors}
+        current={current}
+        view={view}
+        admin={admin}
+        shortcuts={shortcuts}
+      />
       <main className="documents-main" id="documents-main">
         <nav className="documents-breadcrumbs" aria-label="Ruta de la carpeta">
           <Link to="/">Biblioteca</Link>
@@ -235,49 +397,99 @@ export function Library({
         </nav>
         <div className="documents-heading">
           <div>
-            <h1>{heading}</h1>
+            <div className="documents-title">
+              <h1>{heading}</h1>
+              {active && (
+                <IconButton
+                  icon="favorite"
+                  label={
+                    favoriteFolder
+                      ? 'Quitar la carpeta de Accesos rápidos'
+                      : 'Añadir la carpeta a Accesos rápidos'
+                  }
+                  aria-pressed={favoriteFolder}
+                  onClick={() =>
+                    setShortcuts((value) => ({
+                      ...value,
+                      favorites: toggleFavoriteFolder(active.id),
+                    }))
+                  }
+                />
+              )}
+            </div>
             {active?.description && <p>{active.description}</p>}
           </div>
           <div className="documents-actions">
-            {(admin || active?.canOrganize) && (
-              <Button
-                variant="secondary"
-                onClick={() => setFolderDialog('new')}
-              >
-                <Icon name="plus" />
-                Carpeta
-              </Button>
+            {start && (
+              <ButtonLink variant="secondary" to="/?view=library">
+                <Icon name="calendar" />
+                Ver por fechas
+              </ButtonLink>
             )}
-            {active?.canOrganize && (admin || active.parentId) && (
-              <Button
-                variant="secondary"
-                onClick={() => setFolderDialog('edit')}
-              >
-                Editar carpeta
-              </Button>
-            )}
-            {admin && active && (
-              <Button
-                variant="subtle"
-                disabled={busy}
-                onClick={() => {
-                  void api
-                    .documents<{ folders: number; documents: number }>(
-                      `/folders/${active.id}/impact`,
-                    )
-                    .then(setImpact, (failure) => setError(message(failure)));
-                }}
-              >
-                Retirar carpeta
-              </Button>
-            )}
-            <Button disabled={!folders.length} onClick={() => setUpload(true)}>
+            <ContextMenu
+              label={active ? 'Acciones de la carpeta' : 'Más acciones'}
+              actions={[
+                ...(admin || active?.canOrganize
+                  ? [
+                      {
+                        label: 'Nueva carpeta',
+                        icon: 'plus' as const,
+                        onSelect: () => setFolderDialog('new'),
+                      },
+                    ]
+                  : []),
+                ...(active?.canOrganize && (admin || active.parentId)
+                  ? [
+                      {
+                        label: 'Editar carpeta',
+                        icon: 'edit' as const,
+                        onSelect: () => setFolderDialog('edit'),
+                      },
+                    ]
+                  : []),
+                ...(admin && active
+                  ? [
+                      {
+                        label: 'Retirar carpeta',
+                        icon: 'trash' as const,
+                        danger: true,
+                        disabled: busy,
+                        onSelect: () => {
+                          void api
+                            .documents<{ folders: number; documents: number }>(
+                              `/folders/${active.id}/impact`,
+                            )
+                            .then(setImpact, (failure) =>
+                              setError(message(failure)),
+                            );
+                        },
+                      },
+                    ]
+                  : []),
+              ]}
+            />
+            <Button
+              disabled={!admin && !folders.length}
+              onClick={() => setUpload(true)}
+            >
               <Icon name="upload" />
               Subir
             </Button>
           </div>
         </div>
-        {view === 'library' && !query && children.length > 0 && (
+        {start && error && <Feedback error>{error}</Feedback>}
+        {start && notice && <Feedback>{notice}</Feedback>}
+        {start && <LibraryHome folders={folders} revision={revision} />}
+        {active && view === 'library' && (
+          <FolderSearch
+            key={bound}
+            folderName={active.name}
+            query={query ?? ''}
+            scope={params.get('subfolders') === '1' ? 'subfolders' : 'folder'}
+            search={search}
+          />
+        )}
+        {view === 'library' && !query && !start && children.length > 0 && (
           <section>
             <h2>Carpetas</h2>
             <div className="documents-folders">
@@ -286,6 +498,7 @@ export function Library({
                   className="documents-folder"
                   key={folder.id}
                   to={`/?folder=${folder.id}`}
+                  title={folder.name}
                 >
                   <span className="documents-folder-icon">
                     <Icon name="folder" />
@@ -327,274 +540,189 @@ export function Library({
             </ul>
           </Panel>
         )}
-        <section>
-          <div className="documents-toolbar">
-            <h2>
-              {view === 'library' && !query
+        <section hidden={start} className="documents-catalog">
+          <LibraryToolbar
+            title={
+              view === 'library' && !query
                 ? current
                   ? 'En esta carpeta'
                   : 'Todos los documentos'
-                : 'Resultados'}
-            </h2>
-            <div className="documents-actions">
-              <label>
-                Orden{' '}
-                <select
-                  value={params.get('order') ?? 'recent'}
-                  onChange={(event) =>
-                    select('order', event.currentTarget.value)
-                  }
-                >
-                  <option value="recent">Fecha de carga</option>
-                  <option value="name">Nombre</option>
-                  <option value="size">Tamaño</option>
-                </select>
-              </label>
-              <fieldset className="documents-actions documents-presentation">
-                <legend className="visually-hidden">Presentación</legend>
-                <Button
-                  variant="secondary"
-                  aria-pressed={layout === 'grid'}
-                  onClick={() => setLayout('grid')}
-                >
-                  Cuadrícula
-                </Button>
-                <Button
-                  variant="secondary"
-                  aria-pressed={layout === 'list'}
-                  onClick={() => setLayout('list')}
-                >
-                  Lista
-                </Button>
-              </fieldset>
-            </div>
-          </div>
-          <details className="documents-filters">
-            <summary>
-              <Icon name="settings" />
-              Filtros
-            </summary>
-            <form
-              className="documents-actions"
-              onSubmit={(event) => {
-                event.preventDefault();
-                const next = new URLSearchParams(params);
-                for (const [key, value] of new FormData(event.currentTarget)) {
-                  if (value) next.set(key, String(value));
-                  else next.delete(key);
-                }
-                next.delete('offset');
-                setParams(next);
-              }}
-            >
-              <label>
-                Formato{' '}
-                <select name="format" defaultValue={params.get('format') ?? ''}>
-                  <option value="">Todos</option>
-                  <option value="application/pdf">PDF</option>
-                  <option value="image/jpeg">JPEG</option>
-                  <option value="image/png">PNG</option>
-                  <option value="application/vnd.openxmlformats-officedocument.wordprocessingml.document">
-                    Word
-                  </option>
-                  <option value="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet">
-                    Excel
-                  </option>
-                  <option value="application/vnd.openxmlformats-officedocument.presentationml.presentation">
-                    PowerPoint
-                  </option>
-                  <option value="text/plain">TXT</option>
-                  <option value="text/csv">CSV</option>
-                </select>
-              </label>
-              <label>
-                Etiqueta{' '}
-                <input
-                  name="tag"
-                  defaultValue={params.get('tag') ?? ''}
-                  maxLength={80}
-                />
-              </label>
-              <label>
-                Fecha documental desde{' '}
-                <input
-                  name="dateFrom"
-                  type="date"
-                  defaultValue={params.get('dateFrom') ?? ''}
-                />
-              </label>
-              <label>
-                Fecha de carga desde{' '}
-                <input
-                  name="addedFrom"
-                  type="date"
-                  defaultValue={params.get('addedFrom') ?? ''}
-                />
-              </label>
-              <Button variant="secondary">Aplicar filtros</Button>
-            </form>
-          </details>
-          {error && <Feedback error>{error}</Feedback>}
-          {notice && <Feedback>{notice}</Feedback>}
-          {!page && !error && <Feedback>Cargando documentos…</Feedback>}
-          {page && list.length === 0 && (
-            <EmptyState
-              title={
-                query
-                  ? 'No encontramos documentos'
-                  : 'Todavía no hay documentos en esta vista'
-              }
-              description={
-                query
-                  ? 'Prueba otra palabra o elimina algún filtro.'
-                  : 'Los documentos que correspondan a esta vista aparecerán aquí.'
-              }
+                : 'Resultados'
+            }
+            chronologyAvailable={chronologyAvailable}
+            chronological={chronological}
+            level={level}
+            setLevel={(value) => {
+              if (value === 'years') setYear('');
+              updatePreferences({ level: value });
+            }}
+            criterion={criterion}
+            setCriterion={setCriterion}
+            order={order}
+            setOrder={setOrder}
+            orderLocked={orderLocked}
+            layout={preferences.layout}
+            setLayout={(value) => updatePreferences({ layout: value })}
+            density={preferences.density}
+            setDensity={(value) => updatePreferences({ density: value })}
+            filtersOpen={filtersOpen}
+            toggleFilters={() => setFiltersOpen((value) => !value)}
+            activeFilters={activeFilters}
+            selecting={selecting}
+            toggleSelecting={() => {
+              if (selecting) setSelected([]);
+              setSelecting(!selecting);
+            }}
+            canSelect={canSelect && level === 'documents'}
+          />
+          {filtersOpen && (
+            <DocumentFilters
+              params={params}
+              setParams={setParams}
+              close={() => setFiltersOpen(false)}
             />
           )}
-          {selected.length > 0 && (
-            <div className="documents-selection documents-actions">
-              <strong>{selected.length} seleccionados</strong>
-              <Button variant="secondary" onClick={() => setBatch('move')}>
-                Mover
-              </Button>
-              {['library', 'recent', 'favorites', 'archive'].includes(view) && (
-                <Button
-                  variant="secondary"
-                  onClick={() =>
-                    setBatch(view === 'archive' ? 'unarchive' : 'archive')
-                  }
-                >
-                  {view === 'archive' ? 'Desarchivar' : 'Archivar'}
-                </Button>
-              )}
-              {admin && (
-                <Button variant="danger" onClick={() => setBatch('trash')}>
-                  Enviar a Papelera
-                </Button>
-              )}
-              <Button variant="subtle" onClick={() => setSelected([])}>
-                Quitar selección
-              </Button>
-            </div>
+          <FilterChips params={params} setParams={setParams} />
+          {error && <Feedback error>{error}</Feedback>}
+          {catalog.error && (
+            <EmptyState
+              tone="error"
+              title={
+                catalog.items
+                  ? 'No pudimos cargar más documentos'
+                  : 'No pudimos cargar los documentos'
+              }
+              description={`${catalog.error} Tus documentos no se han modificado. Vuelve a intentarlo; si el problema continúa, avisa a quien administra la biblioteca.`}
+              action={<Button onClick={catalog.retry}>Reintentar</Button>}
+            />
           )}
-          <ul className={`documents-items documents-${layout}`}>
-            {list.map((item, index) => (
-              <li className="documents-item" key={item.id}>
-                <Link
-                  className="documents-item-open"
-                  to={`/view/${item.id}`}
-                  state={{
-                    from: `/?${bound}`,
-                    previous: list[index - 1]?.id,
-                    next: list[index + 1]?.id,
-                  }}
-                >
-                  <span
-                    className={`documents-preview format-${format(item).toLowerCase()}`}
+          {notice && <Feedback>{notice}</Feedback>}
+          {level !== 'documents' ? (
+            <TimelineOverview
+              level={level}
+              periods={catalog.periods}
+              criterion={criterion}
+              year={year || undefined}
+              openYear={(value) => {
+                setYear(value);
+                if (value) updatePreferences({ level: 'months' });
+              }}
+              openPeriod={jump}
+            />
+          ) : (
+            <>
+              {chronological && fromPeriod && (
+                <p className="documents-from" role="status">
+                  Mostrando desde {periodLabel(fromPeriod, criterion)}.{' '}
+                  <Button
+                    variant="subtle"
+                    onClick={() => changeParams((next) => next.delete('from'))}
                   >
-                    {item.pageCount &&
-                    !item.trashed &&
-                    (item.state === 'published' ||
-                      (admin && item.state === 'pending')) ? (
-                      <img
-                        src={api.documentUrl(item.id, 'pages/1')}
-                        alt=""
-                        loading="lazy"
-                      />
-                    ) : (
-                      <>
-                        <Icon
-                          name={
-                            item.mime.startsWith('image/')
-                              ? 'photos'
-                              : 'document'
-                          }
-                        />
-                        <small>{format(item)}</small>
-                      </>
-                    )}
-                  </span>
-                  <span className="documents-item-text">
-                    <strong>{item.name}</strong>
-                    <small>
-                      {format(item)} · {sizeLabel(item.size)}
-                    </small>
-                    {item.snippet && (
-                      <span className="documents-snippet">{item.snippet}</span>
-                    )}
-                    {(item.processing === 'pending' ||
-                      item.processing === 'queued') && (
-                      <small>Preparando la vista previa y la búsqueda</small>
-                    )}
-                    {item.processing === 'failed' && (
-                      <small>Vista previa no disponible</small>
-                    )}
-                  </span>
-                </Link>
-                <div className="documents-item-actions">
-                  {item.canOrganize && (
-                    <input
-                      aria-label={`Seleccionar ${item.name}`}
-                      type="checkbox"
-                      checked={selected.includes(item.id)}
-                      disabled={
-                        selected.length >= 100 && !selected.includes(item.id)
-                      }
-                      onChange={(event) =>
-                        setSelected((previous) =>
-                          event.target.checked
-                            ? [...previous, item.id]
-                            : previous.filter((id) => id !== item.id),
-                        )
-                      }
-                    />
-                  )}
-                  {item.state === 'published' && !item.trashed && (
-                    <Button
-                      variant="subtle"
-                      type="button"
-                      aria-label={`Favorito: ${item.name}`}
-                      aria-pressed={item.favorite}
-                      onClick={() =>
-                        void mutate(
-                          () =>
-                            api.documents(
-                              `/${item.id}`,
-                              json('PATCH', { favorite: !item.favorite }),
-                            ),
-                          'Favoritos actualizados.',
-                        )
-                      }
-                    >
-                      <Icon name="favorite" />
-                    </Button>
-                  )}
-                  {item.state !== 'published' && (
-                    <small>
-                      {item.state === 'pending' ? 'Pendiente' : 'Rechazado'}
-                    </small>
-                  )}
-                </div>
-              </li>
-            ))}
-          </ul>
-          <Pagination
-            offset={Number(params.get('offset')) || 0}
-            nextOffset={page?.nextOffset ?? null}
-            onPage={(value) => select('offset', String(value))}
-            summary={`${list.length} documentos en esta página`}
-          />
+                    Ver los más recientes
+                  </Button>
+                </p>
+              )}
+              {!catalog.items && !catalog.error && (
+                <Feedback>Cargando documentos…</Feedback>
+              )}
+              {catalog.items && list.length === 0 && (
+                <EmptyState
+                  title={
+                    query
+                      ? 'No encontramos documentos'
+                      : 'Todavía no hay documentos en esta vista'
+                  }
+                  description={
+                    query || activeFilters
+                      ? 'Prueba otra palabra o elimina algún filtro.'
+                      : (emptyDescriptions[view] ?? emptyDescriptions.library)
+                  }
+                />
+              )}
+              {selecting && (
+                <SelectionBar
+                  selected={selected}
+                  setSelected={setSelected}
+                  items={list}
+                  view={view}
+                  admin={admin}
+                  folders={folders}
+                  busy={busy}
+                  error={error}
+                  mutate={mutate}
+                />
+              )}
+              <div
+                className={
+                  chronological
+                    ? 'documents-chronology'
+                    : 'documents-chronology is-flat'
+                }
+              >
+                <DocumentCollection
+                  items={list}
+                  grouped={chronological}
+                  periods={catalog.periods}
+                  criterion={criterion}
+                  layout={preferences.layout}
+                  density={preferences.density}
+                  selecting={selecting}
+                  selected={selected}
+                  setSelected={setSelected}
+                  row={row}
+                  order={order}
+                  setOrder={setOrder}
+                  sortable={!orderLocked}
+                  hasMore={hasMore}
+                  loadMore={loadMore}
+                  loadingMore={catalog.loadingMore}
+                  onActive={setActivePeriod}
+                />
+                {chronological && (
+                  <TimelineRail
+                    periods={catalog.periods}
+                    criterion={criterion}
+                    active={activePeriod}
+                    jump={jump}
+                  />
+                )}
+              </div>
+              {!chronological &&
+                (list.length > 0 || Number(params.get('offset')) > 0) && (
+                  <Pagination
+                    offset={Number(params.get('offset')) || 0}
+                    nextOffset={catalog.nextOffset}
+                    onPage={(value) => select('offset', String(value))}
+                    summary={
+                      list.length > 0
+                        ? `${list.length} ${list.length === 1 ? 'documento' : 'documentos'} en esta página`
+                        : undefined
+                    }
+                  />
+                )}
+            </>
+          )}
         </section>
       </main>
-      {upload && (
-        <Upload
-          context={context}
-          folders={folders}
-          selected={current}
-          close={() => setUpload(false)}
-          changed={() => reload((value) => value + 1)}
-        />
-      )}
+      {upload &&
+        (isNative() ? (
+          <NativeDocumentUpload
+            close={() => setUpload(false)}
+            changed={() => reload((value) => value + 1)}
+          />
+        ) : (
+          <Upload
+            context={context}
+            folders={folders}
+            selected={current}
+            admin={admin}
+            close={() => setUpload(false)}
+            changed={() => reload((value) => value + 1)}
+            organize={(importBatch) =>
+              navigate(`/organize?batch=${importBatch}&review=1`)
+            }
+          />
+        ))}
       {folderDialog && (
         <Dialog
           title={folderDialog === 'new' ? 'Nueva carpeta' : 'Editar carpeta'}
@@ -679,46 +807,6 @@ export function Library({
           >
             Retirar carpeta
           </Button>
-        </Dialog>
-      )}
-      {batch && (
-        <Dialog
-          title={
-            {
-              move: 'Mover documentos',
-              archive: 'Archivar documentos',
-              unarchive: 'Desarchivar documentos',
-              trash: 'Enviar a Papelera',
-            }[batch]
-          }
-          onClose={() => setBatch(undefined)}
-        >
-          <form className="documents-form" onSubmit={applyBatch}>
-            {batch === 'move' ? (
-              <label>
-                Destino
-                <select name="folderId" required defaultValue="">
-                  <option value="">Selecciona una carpeta</option>
-                  {folders
-                    .filter((folder) => folder.canOrganize)
-                    .map((folder) => (
-                      <option value={folder.id} key={folder.id}>
-                        {folder.name}
-                      </option>
-                    ))}
-                </select>
-              </label>
-            ) : batch === 'trash' ? (
-              <p>
-                Enviarás {selected.length} documentos a Papelera. Puedes
-                recuperarlos desde allí.
-              </p>
-            ) : (
-              <p>La selección contiene {selected.length} documentos.</p>
-            )}
-            {error && <Feedback error>{error}</Feedback>}
-            <Button disabled={busy}>Confirmar</Button>
-          </form>
         </Dialog>
       )}
     </div>

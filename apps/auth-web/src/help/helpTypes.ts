@@ -1,5 +1,6 @@
 export const helpArticleIds = [
   'account',
+  'android',
   'authentication',
   'library',
   'places',

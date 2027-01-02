@@ -92,7 +92,9 @@ it('permite elegir el informe de un trabajo anterior sin convertirlo en una impo
     }),
   ).toBeTruthy();
   expect(await screen.findByText('Conservado')).toBeTruthy();
-  expect(await screen.findByText('Con errores')).toBeTruthy();
+  expect(
+    await screen.findByText('Con errores', { selector: 'strong' }),
+  ).toBeTruthy();
   expect(api.takeoutEntries).toHaveBeenLastCalledWith(
     earlier,
     0,

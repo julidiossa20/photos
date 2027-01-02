@@ -78,11 +78,64 @@ try {
   await page.goto('/auth/');
   await page.getByLabel('Correo electrónico').fill(email);
   await page.getByLabel('Contraseña', { exact: true }).fill(password);
-  await page.getByRole('button', { name: 'Entrar', exact: true }).click();
+  await page
+    .getByRole('button', { name: 'Iniciar sesión', exact: true })
+    .click();
   await page
     .getByRole('heading', { name: 'Aplicaciones', exact: true })
     .waitFor();
+  const { id: adminId } = await api('GET', '/users/me');
   await api('PATCH', '/family/mode', { admin: true });
+  const existing = (await api('GET', '/auth/applications/accounts')).find(
+    ({ id }) => id === adminId,
+  );
+  assert(existing);
+  for (const application of existing.applications) {
+    await api('PATCH', `/auth/applications/accounts/${adminId}`, {
+      application,
+      enabled: false,
+    });
+  }
+  await api('PATCH', '/family/mode', { admin: false });
+  await page.goto('/auth/');
+  const tiles = page.locator('.auth-application');
+  const noApplications = page.getByText(
+    'En tu perfil personal aún no tienes aplicaciones asignadas.',
+  );
+  await noApplications.waitFor();
+  await page
+    .getByRole('button', { name: 'Activar modo Administrador', exact: true })
+    .waitFor();
+  assert.equal(await tiles.count(), 0);
+  const administratorMode = page.getByRole('button', {
+    name: 'Modo Administrador',
+    exact: true,
+  });
+  await administratorMode.click();
+  const ownProfile = page.getByRole('button', {
+    name: 'Mi perfil',
+    exact: true,
+  });
+  await ownProfile.waitFor();
+  const accessPage = `/auth/?view=accounts&person=${adminId}`;
+  await page.goto(accessPage);
+  const homeAccess = page.locator('.auth-app-permission').filter({
+    has: page.getByText('Home', { exact: true }),
+  });
+  await homeAccess.getByText('Sin acceso', { exact: true }).waitFor();
+  const checkbox = homeAccess.getByRole('checkbox');
+  await checkbox.click();
+  await homeAccess.getByText('Permitido', { exact: true }).waitFor();
+  await page.goto('/auth/');
+  await ownProfile.click();
+  await administratorMode.waitFor();
+  await tiles.filter({ hasText: 'Home' }).waitFor();
+  assert.equal(await tiles.count(), 1);
+  await administratorMode.click();
+  await ownProfile.waitFor();
+  await page.goto(accessPage);
+  await checkbox.click();
+  await homeAccess.getByText('Sin acceso', { exact: true }).waitFor();
   const ready = await api('GET', '/ready');
   assert.equal(ready.status, 'ready');
   await page.goto('/auth/');
@@ -148,7 +201,8 @@ try {
     .getByRole('heading', { name: 'Documentos', exact: true })
     .waitFor();
   const title = `Facturas sintéticas ${randomUUID().slice(-5)}`;
-  await page.getByRole('button', { name: 'Carpeta', exact: true }).click();
+  await page.getByRole('button', { name: 'Más acciones', exact: true }).click();
+  await page.getByRole('menuitem', { name: 'Nueva carpeta' }).click();
   await page.getByRole('dialog').getByLabel('Nombre').fill(title);
   await page.getByRole('button', { name: 'Guardar', exact: true }).click();
   await page
@@ -157,7 +211,7 @@ try {
     .click();
   await page.waitForURL(/folder=/);
   await page.getByRole('button', { name: 'Subir', exact: true }).click();
-  await page.getByLabel('Elegir archivos').setInputFiles([
+  await page.getByLabel('Seleccionar archivos').setInputFiles([
     {
       name: 'Factura de electricidad.txt',
       mimeType: 'text/plain',
@@ -170,7 +224,7 @@ try {
     },
   ]);
   await page
-    .getByRole('button', { name: 'Subir archivos', exact: true })
+    .getByRole('button', { name: 'Subir 2 archivos', exact: true })
     .click();
   await page.getByText('Guardados 2 de 2').waitFor({ timeout: 15000 });
   await page.getByRole('button', { name: 'Cerrar', exact: true }).click();
@@ -183,12 +237,30 @@ try {
   await page.getByRole('button', { name: 'Quitar de Favoritos' }).waitFor();
   const memberEmail = `familiar-${randomUUID().slice(-8)}@example.test`;
   const memberName = `Familiar de prueba ${memberEmail.slice(9, 17)}`;
+  const acceptRequests = page.getByRole('checkbox', {
+    name: 'Aceptar solicitudes nuevas',
+  });
+  await page.goto('/auth/?view=accounts');
+  await acceptRequests.click();
+  await page
+    .getByRole('checkbox', {
+      name: 'Aceptar solicitudes nuevas',
+      checked: true,
+    })
+    .waitFor();
   await api('POST', '/auth/web/register', {
     email: memberEmail,
     name: memberName,
     password: `Prueba-aislada-${randomUUID()}`,
   });
   await page.goto('/auth/?view=accounts&filter=pending');
+  await acceptRequests.click();
+  await page
+    .getByRole('checkbox', {
+      name: 'Aceptar solicitudes nuevas',
+      checked: false,
+    })
+    .waitFor();
   await page.getByRole('link', { name: new RegExp(memberName) }).click();
   await page.getByRole('button', { name: 'Aprobar', exact: true }).click();
   const accessToDocuments = page.getByRole('checkbox', { name: /Documents/ });
@@ -253,16 +325,16 @@ try {
     .getByRole('heading', { name: 'Almacenamiento', exact: true })
     .waitFor();
   await page
-    .getByText('Originales compartidos por Photos y Documents', { exact: true })
-    .waitFor();
+    .getByRole('heading', { name: 'Uso del espacio', exact: true })
+    .waitFor({ timeout: 90_000 });
   await page.goto('/library/control?tarea=aportaciones');
   await page.getByRole('heading', { name: 'Revisión familiar' }).waitFor();
   for (const [width, height] of [
     [1440, 900],
     [768, 1024],
     [1024, 768],
+    [1920, 1080],
     [390, 844],
-    [375, 812],
     [320, 720],
   ]) {
     await leaveRoomForRequests();
@@ -288,6 +360,10 @@ try {
       );
       await page.goto('/library');
       const switcher = page.getByLabel('Cambiar aplicación', { exact: true });
+      await page.getByLabel('Opciones de cuenta').waitFor();
+      if (!(await switcher.isVisible())) {
+        await page.getByLabel('Opciones de cuenta').click();
+      }
       await switcher.click();
       const visibleSwitch = page.getByRole('navigation', {
         name: 'Aplicaciones',
@@ -380,7 +456,10 @@ try {
       .getByRole('link', { name: section, exact: true })
       .click();
     await page
-      .getByRole('heading', { name: section, exact: true })
+      .getByRole('heading', {
+        name: section === 'Inicio' ? /^Hola,/ : section,
+        exact: true,
+      })
       .first()
       .waitFor();
   }
@@ -397,16 +476,11 @@ try {
     .getByText('Indica para cuántas personas', { exact: false })
     .waitFor();
   await recipeDialog
-    .getByText('Ingredientes y preparación', { exact: true })
+    .getByRole('button', { name: 'Ingredientes', exact: true })
     .click();
-  const example = recipeDialog.getByText('Ejemplo de arroz con huevo', {
-    exact: true,
-  });
-  await example.click();
   await recipeDialog
     .getByText('Arroz · 320 g · Despensa', { exact: true })
     .waitFor();
-  await example.click();
   await recipeDialog
     .getByRole('button', { name: 'Añadir ingrediente' })
     .click();
@@ -427,11 +501,18 @@ try {
     await text.waitFor({ state: 'hidden' });
     await recipeDialog.waitFor();
   }
-  await recipeDialog.locator('[name=ingredient-name-0]').fill('Arroz');
-  const amount = recipeDialog.locator('[name=ingredient-quantity-0]');
+  await recipeDialog.getByLabel('Ingrediente', { exact: true }).fill('Arroz');
+  const amount = recipeDialog.getByLabel('Cantidad', { exact: true });
   await amount.fill('1/0');
-  await recipeDialog.locator('[name=ingredient-unit-0]').selectOption('g');
-  await recipeDialog.locator('[name=ingredient-category-0]').fill('Despensa');
+  await recipeDialog.getByLabel('Unidad', { exact: true }).selectOption('g');
+  await recipeDialog.getByLabel('Sección', { exact: true }).fill('Despensa');
+  await recipeDialog
+    .getByRole('button', { name: 'Añadir ingrediente' })
+    .click();
+  await recipeDialog
+    .getByLabel('Ingrediente', { exact: true })
+    .last()
+    .fill('Sal');
   await recipeDialog
     .getByRole('button', { name: 'Guardar', exact: true })
     .click();
@@ -439,12 +520,21 @@ try {
     .getByText('Introduce un número, una fracción', { exact: false })
     .waitFor();
   assert(
-    await amount.evaluate((element) => element === document.activeElement),
+    await amount
+      .first()
+      .evaluate((element) => element === document.activeElement),
   );
   assert.equal(
     await recipeDialog.getByLabel('Nombre', { exact: true }).inputValue(),
     recipe,
   );
+  await recipeDialog
+    .getByRole('button', { name: 'Retirar ingrediente', exact: true })
+    .last()
+    .click();
+  await recipeDialog
+    .getByText('Introduce un número, una fracción', { exact: false })
+    .waitFor();
   await amount.fill('320 1/2');
   await recipeDialog
     .getByText('Vista previa por raciones', { exact: true })
@@ -523,11 +613,13 @@ try {
     `/home/?view=money&month=2026-12&q=${encodeURIComponent(movement)}`,
   );
   const movementCard = financialCard(movement);
-  const voidButton = movementCard.getByRole('button', {
-    name: 'Anular',
-    exact: true,
-  });
-  await voidButton.click();
+  const voidMovement = async () => {
+    await movementCard
+      .getByRole('button', { name: `Más acciones de ${movement}` })
+      .click();
+    await page.getByRole('menuitem', { name: 'Anular', exact: true }).click();
+  };
+  await voidMovement();
   const confirmation = page.getByRole('dialog', { name: 'Anular movimiento' });
   assert.equal(await page.locator('dialog[open]').count(), 1);
   await confirmation
@@ -535,7 +627,7 @@ try {
     .click();
   await confirmation.waitFor({ state: 'hidden' });
   await movementCard.waitFor();
-  await voidButton.click();
+  await voidMovement();
   await confirmation
     .getByRole('button', { name: 'Confirmar anulación', exact: true })
     .click();

@@ -39,6 +39,12 @@ const schema = z
     PORT: positive(65535).default(3000),
     DATABASE_URL: postgresUrl,
     DB_POOL_MAX: positive(100).default(10),
+    DB_CONNECT_TIMEOUT_MS: z.coerce
+      .number()
+      .int()
+      .min(1000)
+      .max(60000)
+      .default(5000),
     JWT_SECRET: z
       .string()
       .min(43)
@@ -117,10 +123,27 @@ const schema = z
       optionalValue,
       positive(Number.MAX_SAFE_INTEGER).optional(),
     ),
-    REGISTRATION_ENABLED: z
-      .enum(['0', '1'])
-      .transform((value) => value === '1')
-      .optional(),
+    // Signed APKs served by Photos. Defaults to `<MEDIA_ROOT>/android-releases`.
+    ANDROID_RELEASES_DIR: z.preprocess(
+      optionalValue,
+      z
+        .string()
+        .refine(
+          (value) => isAbsolute(value) && resolve(value) !== parse(value).root,
+          'Usa una ruta absoluta dedicada',
+        )
+        .transform((value) => resolve(value))
+        .optional(),
+    ),
+    // Only for deployments reachable from a private network.
+    ANDROID_PUBLIC_DOWNLOAD: z.preprocess(
+      optionalValue,
+      z
+        .enum(['true', 'false'])
+        .default('false')
+        .transform((value) => value === 'true'),
+    ),
+
     LOG_LEVEL: z
       .enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent'])
       .default('info'),

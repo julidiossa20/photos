@@ -91,6 +91,13 @@
   width: 100%;
   accent-color: var(--accent);
 }
+.summary {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
 .actions {
   display: flex;
   flex-wrap: wrap;
@@ -152,7 +159,7 @@
   font-size: 0.875rem;
 }
 
-.importSteps li:last-child {
+.importSteps li:where(:last-child) {
   border-inline-end: 0;
 }
 
@@ -398,4 +405,83 @@
   padding-block: var(--space-2);
   background: var(--surface);
   border-block-start: 1px solid var(--border);
+}
+
+.archivePanel {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-3);
+  padding: clamp(0.75rem, 2vw, 1.35rem);
+  border-radius: var(--radius-large);
+  border: 1px solid var(--border);
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+.archivePanel > :not(button) {
+  grid-column: 1 / -1;
+  margin: 0;
+  min-inline-size: 0;
+}
+.archivePanel label {
+  display: grid;
+  gap: 0.45rem;
+}
+.archivePanel :is(progress, select, input) {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  accent-color: var(--primary);
+}
+.archivePanel button {
+  min-block-size: 44px;
+  white-space: normal;
+}
+.archiveFiles {
+  list-style: none;
+  padding: 0;
+  max-block-size: 22rem;
+  overflow: auto;
+}
+.archiveFiles > li {
+  padding-block: 0.8rem;
+  border-bottom: 1px solid var(--border);
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.45rem 0.8rem;
+}
+.archiveFiles > li small {
+  grid-column: 2;
+}
+.archiveFiles > li b {
+  grid-column: 3;
+  grid-row: 1;
+  font-size: 0.86rem;
+}
+.archiveFiles > li span {
+  grid-row: span 2;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 620px) {
+  .archivePanel {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .archiveFiles > li {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .archiveFiles > li b {
+    grid-column: 2;
+  }
+  .archiveFiles > li span {
+    grid-row: auto;
+  }
+  .archiveFiles > li small {
+    grid-column: 1 / -1;
+  }
+  .archiveFiles > li progress {
+    grid-column: 1 / -1;
+  }
+}
+.progressFull {
+  inline-size: 100%;
 }

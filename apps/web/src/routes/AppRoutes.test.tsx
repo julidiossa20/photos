@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { ApiError } from '@photos/api-client';
+import { signInUrl } from '@photos/shared';
 import type { MediaItem, MediaPage, ReviewResult } from '@photos/shared';
 import {
   act,
@@ -15,6 +16,7 @@ import { api } from '../services/api';
 import type { Session } from '../store/session-context';
 import { SessionContext } from '../store/session-context';
 import { AppRoutes } from './AppRoutes';
+import { browserNavigation } from './CentralSignIn';
 
 afterEach(() => {
   cleanup();
@@ -51,14 +53,53 @@ function deferred<T>() {
 
 describe('Rutas iniciales', () => {
   it('reserva el centro de ayuda y los artículos para una sesión activa', async () => {
+    const leave = vi
+      .spyOn(browserNavigation, 'replace')
+      .mockImplementation(() => undefined);
     show('/help/organize#revisión-rápida', { state: 'anonymous' });
-    expect(
-      await screen.findByRole('heading', { name: 'Inicia sesión' }),
-    ).toBeTruthy();
+    await waitFor(() =>
+      expect(leave).toHaveBeenCalledWith(
+        signInUrl('/help/organize#revisión-rápida'),
+      ),
+    );
+    expect(String(leave.mock.calls[0]?.[0])).toMatch(
+      /^\/auth\/\?return=%2Fhelp%2Forganize%23/,
+    );
     expect(
       screen.queryByRole('heading', { name: 'Organizar tu biblioteca' }),
     ).toBeNull();
     expect(screen.queryByRole('link', { name: 'Ayuda' })).toBeNull();
+  });
+
+  it('abre la biblioteca desde la raíz con sesión y sin página intermedia', async () => {
+    const leave = vi.spyOn(browserNavigation, 'replace');
+    vi.spyOn(api, 'familyStatus').mockReturnValue(new Promise(() => {}));
+    show('/', {
+      state: 'authenticated',
+      user: {
+        id: 'root-test',
+        name: 'Ada',
+        email: 'ada@example.test',
+        role: 'USER',
+        createdAt: '2025-01-01T00:00:00Z',
+      },
+    });
+    expect(
+      await screen.findByText('Consultando el acceso familiar…'),
+    ).toBeTruthy();
+    expect(screen.queryByText(/Tu espacio/)).toBeNull();
+    expect(leave).not.toHaveBeenCalled();
+  });
+
+  it('envía la raíz sin sesión al inicio de sesión central de Photos', async () => {
+    const leave = vi
+      .spyOn(browserNavigation, 'replace')
+      .mockImplementation(() => undefined);
+    show('/', { state: 'anonymous' });
+    await waitFor(() =>
+      expect(leave).toHaveBeenCalledWith('/auth/?return=%2Flibrary'),
+    );
+    expect(screen.queryByRole('button', { name: 'Crear cuenta' })).toBeNull();
   });
 
   it('busca artículos locales sin tildes y abre sus secciones y enlaces relacionados', async () => {
@@ -73,9 +114,9 @@ describe('Rutas iniciales', () => {
       },
     });
     expect(
-      await screen.findByRole(
-        'heading',
-        { name: '¿En qué podemos ayudarte?' },
+      await screen.findByText(
+        '¿En qué podemos ayudarte?',
+        { selector: 'h1' },
         { timeout: 5000 },
       ),
     ).toBeTruthy();
@@ -96,19 +137,33 @@ describe('Rutas iniciales', () => {
     );
     fireEvent.click(result);
     expect(
-      await screen.findByRole('heading', { name: 'Primeros pasos y cuenta' }),
+      await screen.findByText('Primeros pasos y cuenta', { selector: 'h1' }),
     ).toBeTruthy();
     expect(
-      screen.getByRole('heading', { name: 'Perfil, contraseña y sesiones' }),
+      screen.getByRole('heading', {
+        level: 2,
+        name: 'Perfil, contraseña y sesiones',
+      }),
     ).toBeTruthy();
     expect(
       screen
         .getByRole('link', { name: 'Guía técnica del administrador' })
         .getAttribute('href'),
     ).toMatch(/^https:\/\/github\.com\//);
-  });
+  }, 15_000);
 
   it('abre la ayuda contextual de Organizar y permite consultar sus atajos', async () => {
+    vi.spyOn(api, 'listPhotoGroups').mockResolvedValue({
+      items: [],
+      nextCursor: null,
+    });
+    vi.spyOn(api, 'suggestions').mockResolvedValue({
+      counts: {},
+      groups: [],
+      photos: 0,
+      measured: 0,
+      delayed: 0,
+    });
     vi.spyOn(api, 'reviewSummary').mockResolvedValue({
       states: { pending: 0, reviewed: 0, deferred: 0 },
       needs: { album: 0, tags: 0, capture: 0, location: 0 },
@@ -124,6 +179,8 @@ describe('Rutas iniciales', () => {
       },
     };
     const library = show('/library/organize', session);
+    await screen.findByText('Tu biblioteca está vacía.');
+    await screen.findByText('Aún no has guardado grupos.');
     const destination = (
       await screen.findByRole(
         'link',
@@ -402,8 +459,13 @@ describe('Rutas iniciales', () => {
           createdAt: '2025-01-01T00:00:00Z',
         },
       });
+      // The first visit compiles the lazy viewer and its native panels.
       fireEvent.click(
-        await screen.findByRole('button', { name: 'Más acciones' }),
+        await screen.findByRole(
+          'button',
+          { name: 'Más acciones' },
+          { timeout: 5000 },
+        ),
       );
       fireEvent.click(screen.getByRole('button', { name: action }));
       await screen.findByRole('button', {
@@ -599,9 +661,11 @@ describe('Rutas iniciales', () => {
         createdAt: '2025-01-01T00:00:00Z',
       },
     });
-    const selected = await screen.findByRole('radio', {
-      name: /Google Fotos — Carpeta exportada/,
-    });
+    const selected = await screen.findByRole(
+      'radio',
+      { name: /Google Fotos — Carpeta exportada/ },
+      { timeout: 5000 },
+    );
     expect(document.querySelectorAll('input[type="file"]')).toHaveLength(0);
     fireEvent.click(selected);
     expect(document.querySelectorAll('input[type="file"]')).toHaveLength(1);
@@ -609,6 +673,7 @@ describe('Rutas iniciales', () => {
       'Seleccionar carpeta de Takeout',
     );
     expect(directory.hasAttribute('webkitdirectory')).toBe(true);
+    expect(screen.queryByText(/Archivos ZIP/i)).toBeNull();
     const file = new File(['datos sintéticos'], 'foto.png', {
       type: 'image/png',
     });
@@ -690,94 +755,24 @@ describe('Rutas iniciales', () => {
       ).disabled,
     ).toBe(true);
   });
-  it('intenta iniciar sesión al registrar y explica un acceso rechazado', async () => {
-    const register = vi.spyOn(api, 'register').mockResolvedValue();
-    const login = vi
-      .spyOn(api, 'login')
-      .mockRejectedValue(
-        new ApiError(401, 'UNAUTHORIZED', 'Credenciales inválidas.'),
-      );
-    show('/register', { state: 'anonymous' });
-    const name = await screen.findByLabelText('Nombre');
-    fireEvent.change(name, { target: { value: 'Ada' } });
-    fireEvent.change(screen.getByLabelText('Correo electrónico'), {
-      target: { value: 'ada@example.test' },
-    });
-    fireEvent.change(screen.getByLabelText('Contraseña'), {
-      target: { value: 'passphrase-test' },
-    });
-    fireEvent.click(screen.getByRole('button', { name: 'Crear cuenta' }));
-    expect((await screen.findByRole('alert')).textContent).toContain(
-      'contraseña anterior',
-    );
-    expect(register).toHaveBeenCalledOnce();
-    expect(login).toHaveBeenCalledWith({
-      email: 'ada@example.test',
-      password: 'passphrase-test',
-    });
-  });
   it('envía a inicio de sesión desde una ruta privada sin sesión', async () => {
-    show('/profile', { state: 'anonymous' });
-    expect(
-      await screen.findByRole('heading', { name: 'Inicia sesión' }),
-    ).toBeTruthy();
-    expect(screen.getByLabelText('Correo electrónico')).toBeTruthy();
-    const password = screen.getByLabelText('Contraseña');
-    expect(password.getAttribute('autocomplete')).toBe('current-password');
-    expect(password.hasAttribute('aria-describedby')).toBe(false);
-  });
-
-  it('confirma una solicitud de cuenta pendiente sin mostrarla como error', async () => {
-    vi.spyOn(api, 'register').mockResolvedValue();
-    vi.spyOn(api, 'login').mockRejectedValue(
-      new ApiError(403, 'ACCOUNT_INACTIVE', 'Aprobación pendiente.'),
+    const leave = vi
+      .spyOn(browserNavigation, 'replace')
+      .mockImplementation(() => undefined);
+    show('/library/albums?x=1', { state: 'anonymous' });
+    await waitFor(() =>
+      expect(leave).toHaveBeenCalledWith(
+        '/auth/?return=%2Flibrary%2Falbums%3Fx%3D1',
+      ),
     );
-    show('/register', { state: 'anonymous' });
-    fireEvent.change(await screen.findByLabelText('Nombre'), {
-      target: { value: 'Ada' },
-    });
-    fireEvent.change(screen.getByLabelText('Correo electrónico'), {
-      target: { value: 'ada@example.test' },
-    });
-    fireEvent.change(screen.getByLabelText('Contraseña'), {
-      target: { value: 'passphrase-test' },
-    });
-    fireEvent.click(screen.getByRole('button', { name: 'Crear cuenta' }));
-    expect(await screen.findByText(/Solicitud recibida/)).toBeTruthy();
-    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByRole('status').textContent).toContain(
+      'inicio de sesión',
+    );
   });
 
   it('exhibe el estado de carga de una ruta privada', () => {
     show('/dashboard', { state: 'loading' });
     expect(screen.getByRole('status').textContent).toContain('Comprobando');
-  });
-
-  it('muestra el formulario de registro al navegar desde inicio de sesión', async () => {
-    show('/login', { state: 'anonymous' });
-    fireEvent.click(screen.getByRole('link', { name: 'Crea una cuenta' }));
-
-    expect(
-      await screen.findByRole('heading', { name: 'Crea tu cuenta' }),
-    ).toBeTruthy();
-    const name = screen.getByLabelText('Nombre');
-    const email = screen.getByLabelText('Correo electrónico');
-    const password = screen.getByLabelText('Contraseña');
-    const hint = screen.getByText(/Usa al menos 4 caracteres/);
-    expect(password.getAttribute('aria-describedby')).toBe(hint.id);
-    expect(password.getAttribute('autocomplete')).toBe('new-password');
-    expect(password.getAttribute('minlength')).toBe('4');
-
-    fireEvent.change(name, { target: { value: 'Ada' } });
-    fireEvent.change(email, { target: { value: 'ada@example.test' } });
-    fireEvent.change(password, { target: { value: 'passphrase-test' } });
-    const form = name.closest('form');
-    if (!form) throw new Error('Falta el formulario de registro');
-    expect(Object.fromEntries(new FormData(form))).toEqual({
-      name: 'Ada',
-      email: 'ada@example.test',
-      password: 'passphrase-test',
-    });
-    expect(screen.getByRole('button', { name: 'Crear cuenta' })).toBeTruthy();
   });
 
   it('presenta el perfil de la cuenta autenticada', async () => {
@@ -874,7 +869,7 @@ describe('Rutas iniciales', () => {
     });
     vi.spyOn(api, 'familyAccounts').mockResolvedValue({
       registrationEnabled: false,
-      registrationAllowed: true,
+
       counts: { contributions: 0, removals: 0, unorganized: 0 },
       accounts: [
         {
@@ -989,7 +984,10 @@ describe('Rutas iniciales', () => {
       currentPassword: 'actual-test-only',
       password: 'temporal-test-only',
     });
-    await act(() => pending.resolve());
+    await act(async () => {
+      pending.resolve();
+      await pending.promise;
+    });
     expect(await screen.findByText(/Contraseña guardada/)).toBeTruthy();
     fireEvent.click(screen.getByRole('tab', { name: 'Historial' }));
     expect(

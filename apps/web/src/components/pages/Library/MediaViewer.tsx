@@ -1,3 +1,8 @@
+import {
+  NativeFileStatus,
+  useNativeFile,
+  useTouchGestures,
+} from '@photos/native/panels';
 import type { MediaItem, ReviewState } from '@photos/shared';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
@@ -17,13 +22,15 @@ import { FamilyModeSelector } from '../../views/FamilyModeSelector';
 import { MediaActions } from './MediaActions';
 import { MediaImage } from './MediaImage';
 import styles from './MediaViewer.module.css';
-import { reviewLabels } from './review-labels';
+import { NativeVideo } from './NativeVideo';
 import {
   nextFilteredReview,
   type ReviewNavigation,
   saveQueuePosition,
 } from './reviewNavigation';
 import { ViewerInfo, type ViewerTab } from './ViewerInfo';
+
+import { ViewerReviewControls } from './ViewerReviewControls';
 
 type ViewerPanel = 'info' | 'actions' | undefined;
 
@@ -353,6 +360,25 @@ function Viewer({
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
   });
+  useTouchGestures(frame, {
+    zoomed: zoom,
+    onSwipe(direction) {
+      const target = queue
+        ? undefined
+        : direction === 'previous'
+          ? previous
+          : next;
+      if (target)
+        navigate(`/library/${encodeURIComponent(target)}`, {
+          replace: true,
+          state,
+        });
+    },
+    onPinch(direction) {
+      if (media?.kind === 'photo') setZoom(direction === 'in');
+    },
+  });
+  const nativeFile = useNativeFile();
 
   function refresh() {
     setMedia(undefined);
@@ -410,97 +436,20 @@ function Viewer({
     ));
   const reviewControls = reviewing &&
     (queue || (media?.review && !media.trashedAt && !media.archived)) && (
-      <section className={styles.reviewBar} aria-label="Revisión del archivo">
-        {media?.review && <span>{reviewLabels[media.review.state]}</span>}
-        {queue && <span>Decisiones en esta sesión: {processed}</span>}
-        {queue && navigation.index > 0 && (
-          <Button
-            variant="subtle"
-            disabled={reviewBusy}
-            onClick={() =>
-              openQueue(
-                { ...navigation, undo, processed },
-                navigation.index - 1,
-              )
-            }
-          >
-            Anterior
-          </Button>
-        )}
-        {queueEnd ? (
-          <>
-            <span role="status">
-              {navigation.filter
-                ? 'No hay más archivos en este filtro.'
-                : 'No hay más archivos pendientes.'}
-            </span>
-            {!navigation.filter && (
-              <Link to="/library?review=deferred">Ver omitidos</Link>
-            )}
-            <Link
-              to={
-                originSearch ? `/library${originSearch}` : '/library/organize'
-              }
-            >
-              {originSearch ? 'Volver a los resultados' : 'Volver a Organizar'}
-            </Link>
-          </>
-        ) : (
-          <>
-            {media?.review &&
-              !media.archived &&
-              !media.trashedAt &&
-              media.review.state !== 'reviewed' && (
-                <Button
-                  disabled={reviewBusy}
-                  onClick={() => void reviewFile('reviewed')}
-                >
-                  {queue ? 'Marcar y seguir' : 'Marcar como revisado'}
-                </Button>
-              )}
-            {media?.review &&
-              !media.archived &&
-              !media.trashedAt &&
-              media.review.state === 'pending' && (
-                <Button
-                  variant="secondary"
-                  disabled={reviewBusy}
-                  onClick={() => void reviewFile('deferred')}
-                >
-                  Omitir por ahora
-                </Button>
-              )}
-            {!queue && media?.review && media.review.state !== 'pending' && (
-              <Button
-                variant="secondary"
-                disabled={reviewBusy}
-                onClick={() => void reviewFile('pending')}
-              >
-                Volver a pendientes
-              </Button>
-            )}
-            {queue && (
-              <Button
-                variant="subtle"
-                disabled={reviewBusy}
-                onClick={() => void reviewFile()}
-              >
-                Siguiente
-              </Button>
-            )}
-          </>
-        )}
-        {undo && (
-          <Button
-            variant="secondary"
-            disabled={reviewBusy}
-            onClick={() => void undoReview()}
-          >
-            Deshacer revisión de {undo.name}
-          </Button>
-        )}
-        {reviewFeedback && <span role="status">{reviewFeedback}</span>}
-      </section>
+      <ViewerReviewControls
+        media={media}
+        queue={queue}
+        processed={processed}
+        navigation={navigation}
+        undo={undo}
+        reviewBusy={reviewBusy}
+        openQueue={openQueue}
+        queueEnd={queueEnd}
+        originSearch={originSearch}
+        reviewFile={reviewFile}
+        undoReview={undoReview}
+        reviewFeedback={reviewFeedback}
+      />
     );
   return (
     <main className={styles.viewer}>
@@ -538,6 +487,34 @@ function Viewer({
                 <Icon name="download" />
               </a>
             )}
+            {manage && android && (
+              <>
+                <IconButton
+                  icon="download"
+                  label="Descargar original"
+                  disabled={nativeFile.busy}
+                  onClick={() =>
+                    void nativeFile.download({
+                      url: api.mediaUrl(id, 'original'),
+                      fileName: media.originalName,
+                      mimeType: media.mime,
+                    })
+                  }
+                />
+                <IconButton
+                  icon="upload"
+                  label="Compartir"
+                  disabled={nativeFile.busy}
+                  onClick={() =>
+                    void nativeFile.share({
+                      url: api.mediaUrl(id, 'original'),
+                      fileName: media.originalName,
+                      mimeType: media.mime,
+                    })
+                  }
+                />
+              </>
+            )}
             <IconButton
               icon="info"
               label="Información"
@@ -559,6 +536,7 @@ function Viewer({
       </header>
       {manage && !(compact && panel && details) && reviewControls}
       {error && <Feedback error>{error}</Feedback>}
+      {android && <NativeFileStatus file={nativeFile} />}
       <div
         className={styles.viewerBody}
         data-panel={Boolean(panel && !compact)}
@@ -575,8 +553,12 @@ function Viewer({
                 <span role="status">Cargando archivo…</span>
               ))}
             {media?.kind === 'video' &&
-            !android &&
-            (manage || media.processingStatus === 'ready') ? (
+            android &&
+            media.processingStatus === 'ready' ? (
+              <NativeVideo id={id} title={title} />
+            ) : media?.kind === 'video' &&
+              !android &&
+              (manage || media.processingStatus === 'ready') ? (
               // biome-ignore lint/a11y/useMediaCaption: user-supplied videos may not include a caption track.
               <video
                 src={api.mediaUrl(id, manage ? 'original' : 'video')}
@@ -586,8 +568,14 @@ function Viewer({
                 preload="metadata"
                 aria-label={title}
               />
-            ) : media?.processingStatus === 'ready' ? (
-              <MediaImage id={id} kind="preview" alt={title} />
+            ) : media?.processingStatus === 'ready' ||
+              (manage && media?.kind === 'photo' && !android) ? (
+              <MediaImage
+                id={id}
+                kind="preview"
+                alt={title}
+                original={manage}
+              />
             ) : (
               media && (
                 <Button variant="secondary" onClick={refresh}>

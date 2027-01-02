@@ -15,8 +15,8 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { api } from '../../../services/api';
 import type { MapCamera, MapCommand } from './MapCanvas';
 import { MapSettingsDialog } from './MapSettingsDialog';
-import { MetadataEditor } from './MetadataEditor';
 import PlacesPage from './PlacesPage';
+import { SingleMetadataEditor } from './SingleMetadataEditor';
 import { ViewerLocation } from './ViewerLocation';
 
 vi.mock('./MapCanvas', () => ({
@@ -227,23 +227,23 @@ it('abre un grupo en la galería y centra el mapa con una búsqueda local', asyn
   expect(window.location.search).toBe('');
 });
 
-it('rellena las coordenadas actuales y entrega las corregidas al editor existente', async () => {
+it('rellena las coordenadas actuales y entrega las corregidas al editor individual', async () => {
   const read = vi
     .spyOn(api, 'getMediaLocation')
     .mockResolvedValue({ latitude: 0, longitude: 2, altitude: null });
+  vi.spyOn(api, 'listTags').mockResolvedValue({ items: [], nextOffset: null });
   const save = vi.fn();
   const item = { id: 'photo', hasLocation: true } as MediaItem;
   render(
-    <MetadataEditor
-      item={item}
-      busy={false}
-      onCancel={vi.fn()}
-      onSubmit={save}
-    />,
+    <MemoryRouter>
+      <SingleMetadataEditor
+        item={item}
+        busy={false}
+        onCancel={vi.fn()}
+        onSubmit={save}
+      />
+    </MemoryRouter>,
   );
-  fireEvent.change(screen.getByLabelText('Ubicación'), {
-    target: { value: 'set' },
-  });
   const latitude = await screen.findByRole<HTMLInputElement>('spinbutton', {
     name: 'Latitud',
   });
@@ -251,9 +251,8 @@ it('rellena las coordenadas actuales y entrega las corregidas al editor existent
   expect(read).toHaveBeenCalledWith(item.id, expect.any(AbortSignal));
   fireEvent.change(latitude, { target: { value: '4.62' } });
   fireEvent.click(screen.getByRole('button', { name: 'Guardar cambios' }));
-  expect(save).toHaveBeenCalledWith(
-    expect.objectContaining({
-      changes: { location: { latitude: 4.62, longitude: 2, altitude: null } },
-    }),
-  );
+  expect(save).toHaveBeenCalledWith({
+    changes: { location: { latitude: 4.62, longitude: 2, altitude: null } },
+    usedTags: [],
+  });
 });

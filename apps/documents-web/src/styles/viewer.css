@@ -1,0 +1,439 @@
+.documents-reader {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(15rem, 21rem);
+  gap: var(--space-4);
+  margin-block-start: var(--space-4);
+}
+.documents-reader-main {
+  min-inline-size: 0;
+}
+.documents-page-tools {
+  background: var(--surface);
+  padding: var(--space-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius) var(--radius) 0 0;
+}
+.documents-paper {
+  background: var(--surface-secondary);
+  border: 1px solid var(--border);
+  overflow: auto;
+  min-block-size: 20rem;
+  max-block-size: 73vh;
+  /* Sideways swipes change page and pinches change the zoom. */
+  touch-action: pan-y;
+}
+.documents-paper[data-zoomed='true'] {
+  touch-action: pan-x pan-y;
+}
+.documents-paper:fullscreen {
+  max-block-size: none;
+}
+.documents-paper img {
+  display: block;
+  height: auto;
+  max-inline-size: none;
+  margin-inline: auto;
+}
+.documents-preview-state {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  min-block-size: 20rem;
+  padding: var(--space-4);
+  text-align: center;
+}
+.documents-download {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-block-size: var(--control-height);
+  padding-inline: var(--space-4);
+  background: var(--button);
+  color: var(--on-button);
+  border-radius: var(--radius-control);
+  font-weight: 600;
+  text-decoration: none;
+}
+.documents-download:hover {
+  background: var(--button-hover);
+}
+/* Android downloads through buttons that keep the look of the links. */
+button.documents-download,
+button.document-annex-button,
+button.document-annexes-bundle {
+  border: 0;
+  font: inherit;
+  cursor: pointer;
+}
+button.document-annex-button,
+button.document-annexes-bundle {
+  background: transparent;
+}
+button.document-annexes-bundle {
+  color: var(--primary);
+}
+.documents-facts {
+  margin: 0;
+}
+.documents-facts dt {
+  font-weight: 650;
+}
+.documents-facts dd {
+  margin: 0 0 var(--space-3);
+  overflow-wrap: anywhere;
+  color: var(--muted);
+}
+.documents-tags {
+  display: flex;
+  flex-wrap: wrap;
+  list-style: none;
+  padding: 0;
+  gap: var(--space-2);
+}
+.documents-tags a {
+  display: inline-block;
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--surface-secondary);
+  color: var(--text-primary);
+  text-decoration: none;
+}
+.visually-hidden,
+.skip-documents:not(:focus) {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.skip-documents:focus {
+  position: fixed;
+  z-index: var(--z-tooltip);
+  background: var(--surface);
+  padding: var(--space-3);
+}
+
+.document-relations {
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+  border-block-start: 1px solid var(--border);
+  padding-block: var(--space-3);
+}
+.document-relations article {
+  display: grid;
+  gap: var(--space-1);
+  margin-block: var(--space-3);
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-secondary);
+}
+.document-relations p {
+  margin: 0;
+  white-space: pre-wrap;
+}
+.document-relations summary {
+  cursor: pointer;
+  padding-block: var(--space-3);
+}
+/* Links on surface-secondary need the darker primary to reach 4.5:1. */
+.document-relations :where(article) a,
+.document-annex-body a {
+  color: var(--primary-hover);
+}
+.document-relations details[open] {
+  display: grid;
+  gap: var(--space-2);
+}
+.documents-form label:has(input[type='checkbox']) {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.documents-form :is(select, textarea, input) {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+}
+
+.document-relations-title,
+.document-annexes header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+.document-relations-title h3 {
+  margin: 0;
+}
+.document-annexes {
+  margin-block-start: var(--space-4);
+  padding: var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: var(--shadow-card);
+  min-inline-size: 0;
+}
+.document-annexes header h2 {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  font-size: var(--font-section);
+}
+.document-annexes header > button:last-child {
+  margin-inline-start: auto;
+}
+.document-annexes-empty {
+  margin-block: var(--space-3) 0;
+  color: var(--muted);
+}
+.document-annexes-list {
+  display: grid;
+  gap: var(--space-2);
+  list-style: none;
+  margin: var(--space-3) 0 0;
+  padding: 0;
+}
+.document-annexes-list li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-secondary);
+}
+.document-annex-icon {
+  display: grid;
+  place-items: center;
+  inline-size: 2.5rem;
+  block-size: 2.5rem;
+  border-radius: var(--radius-small);
+  background: var(--primary-subtle);
+  color: var(--on-primary-subtle);
+}
+.document-annex-body {
+  min-inline-size: 0;
+}
+.document-annex-body a {
+  display: block;
+  overflow: hidden;
+  font-weight: 650;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.document-annex-body p {
+  margin: var(--space-1) 0 0;
+  color: var(--muted);
+  font-size: var(--font-small);
+  overflow-wrap: anywhere;
+}
+.document-annex-body .document-annex-note {
+  color: var(--ink);
+  white-space: pre-wrap;
+}
+.document-annex-kind {
+  display: inline-block;
+  padding-inline: var(--space-2);
+  border-radius: var(--radius-small);
+  background: var(--surface-tint);
+  color: var(--ink);
+}
+.document-annex-kind:is(
+  [data-kind='payment_receipt'],
+  [data-kind='bank_proof']
+) {
+  background: var(--success-subtle);
+}
+.document-annex-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+.document-annex-button {
+  display: grid;
+  place-items: center;
+  inline-size: var(--control-height);
+  block-size: var(--control-height);
+  border-radius: var(--radius-small);
+  color: var(--ink);
+}
+.document-annex-button:hover {
+  background: var(--surface-hover);
+}
+.document-annexes-bundle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-block-size: var(--control-height);
+  margin-block-start: var(--space-3);
+}
+.document-annex-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-block: var(--space-3) 0;
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-secondary);
+  color: var(--text-primary);
+}
+.annex-upload-list {
+  display: grid;
+  gap: var(--space-3);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.annex-upload-list li {
+  display: grid;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.annex-upload-list li[data-status='failed'] {
+  border-color: var(--danger);
+}
+.annex-upload-list li[data-status='done'] {
+  border-color: var(--success);
+}
+.annex-upload-file {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin: 0;
+  min-inline-size: 0;
+}
+.annex-upload-file span {
+  overflow: hidden;
+  font-weight: 650;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.annex-upload-parent {
+  margin: 0;
+  color: var(--muted);
+}
+.documents-form .annex-picker {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: var(--space-1);
+  padding: var(--space-5, 1.5rem) var(--space-3);
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius);
+  background: var(--surface-secondary);
+  text-align: center;
+  cursor: pointer;
+}
+.annex-picker:focus-within {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.annex-picker svg {
+  color: var(--primary);
+}
+.annex-picker small {
+  color: var(--muted);
+}
+.annex-picker input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.annex-upload-actions {
+  justify-content: flex-end;
+}
+@media (max-width: 40rem) {
+  .document-annexes {
+    padding: var(--space-3);
+  }
+  .document-annexes-list li {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .document-annex-icon {
+    display: none;
+  }
+}
+.documents-back {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-block-size: var(--control-height);
+  color: var(--text-secondary);
+  text-decoration: none;
+}
+.documents-back:hover {
+  color: var(--text-primary);
+}
+.documents-viewer-heading {
+  align-items: start;
+}
+.documents-viewer-heading > div:first-child {
+  min-inline-size: 0;
+}
+.documents-viewer-siblings {
+  display: inline-flex;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+  overflow: clip;
+}
+.documents-viewer-siblings a,
+.documents-viewer-help {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  min-block-size: var(--control-height);
+  min-inline-size: var(--control-height);
+  padding-inline: var(--space-3);
+  color: var(--text-primary);
+  text-decoration: none;
+}
+.documents-viewer-siblings a + a {
+  border-inline-start: 1px solid var(--border);
+}
+.documents-viewer-help {
+  padding-inline: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  background: var(--surface);
+}
+.documents-viewer-siblings a:hover,
+.documents-viewer-help:hover {
+  background: var(--surface-hover);
+}
+.documents-form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: end;
+  gap: var(--space-2);
+  margin-block-start: var(--space-2);
+}
+@media (max-width: 599px) {
+  .documents-viewer-siblings span {
+    position: absolute;
+    inline-size: 1px;
+    block-size: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .documents-viewer-tools {
+    inline-size: 100%;
+  }
+  .documents-viewer-tools .documents-download {
+    flex: 1 1 auto;
+    justify-content: center;
+  }
+  .documents-form-actions > * {
+    flex: 1 1 8rem;
+  }
+}

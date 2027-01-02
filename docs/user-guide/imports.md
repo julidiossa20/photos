@@ -2,13 +2,24 @@
 
 [Volver a la guía](README.md)
 
-Las importaciones de carpetas y ZIP están disponibles en modo Administrador. En Mi perfil puedes enviar fotos y vídeos para revisión desde **Subir**. [Aportaciones familiares](family.md#enviar-una-aportación)
+En **Subir** puedes elegir archivos, una carpeta o una exportación de Takeout descomprimida. Las aportaciones familiares de fotos y vídeos pasan por revisión. Para aprovechar los JSON de Takeout usa el asistente de administración.
 
 Guarda recuerdos desde tu equipo o desde una exportación de Google Fotos. En **Importar fotografías y vídeos** verás cinco pasos. Empieza por **Origen**, espera al análisis, revisa el contenido, confirma la importación y consulta el resultado para organizarlo.
 
 > **Importante.** Conserva tus archivos de origen hasta comprobar el resultado en Photos. Un archivo pendiente, incompatible o con error aún necesita su copia de origen.
 
-![El asistente de importación muestra las tres opciones de origen y el selector de ZIP](../evidence/phase-11/pulido-importaciones.png)
+La barra muestra los lotes enviados y se mantiene activa durante el análisis. Mantén la pestaña abierta hasta ver el resumen.
+
+## Reanudar una carpeta o un ZIP grande
+
+Abre Photos por HTTPS. En **Importaciones** elige **Google Takeout comprimido** para los ZIP o el origen de carpeta para los archivos sueltos. Elige los ZIP originales o prepara la carpeta. Por encima de 16 MiB, la carpeta pasa a la transferencia por fragmentos. Pulsa **Enviar y analizar**. La barra avanza cuando el servidor confirma cada fragmento.
+
+1. Pulsa **Pausar transferencia** para interrumpir el env?o. Tambi?n puedes salir de la pantalla.
+2. Al volver, selecciona **Continuar una transferencia**. Para una carpeta, vuelve a elegir la misma carpeta completa. Para los ZIP selecciona las partes pendientes. Conserva los nombres, rutas y contenidos.
+3. Pulsa **Continuar y analizar**. Photos compara los fragmentos guardados con los originales. Esta comprobaci?n lee datos del equipo y puede tardar aunque la barra no avance.
+4. Revisa la vista previa y confirma el destino. El procesamiento de la biblioteca se muestra aparte.
+
+La preparaci?n se conserva durante 48 horas desde la ?ltima confirmaci?n de progreso. **Cancelar transferencia** descarta los fragmentos temporales de esa preparaci?n. Guarda los originales hasta comprobar el resultado.
 
 ## Subir archivos sueltos
 
@@ -17,13 +28,17 @@ Guarda recuerdos desde tu equipo o desde una exportación de Google Fotos. En **
 3. Revisa el recuento y el destino. Pulsa **Iniciar importación** cuando esté listo.
 4. Comprueba el informe y abre **Fotografías**. Una miniatura puede tardar después de que ya tengas guardado el original.
 
+Si ya hay dos cargas en curso (por ejemplo, desde otra pestaña o de otra persona de la familia), el progreso muestra **En cola** y la subida empieza sola en cuanto hay turno. No hace falta volver a pulsar nada; mantén la página abierta.
+
 ### Detalles de Android
 
-En Android, **Archivos individuales** envía los archivos al pulsar **Subir archivos**. Si aparece **Conservar las cargas pendientes en este dispositivo**, puedes mantener la selección para continuar cuando vuelva la conexión. Los destinos del asistente se usan desde **Carpetas y ZIP**.
+En la aplicación Android, **Subir** abre **Subir archivos**: **Elegir fotos y vídeos** abre la galería del teléfono y **Hacer foto** usa la cámara. Las subidas continúan aunque cierres la aplicación y, si se corta la conexión, siguen por donde iban: un vídeo grande no vuelve a empezar. Para que el teléfono suba solo las fotos nuevas, consulta [Photos en Android](android.md#respaldar-automáticamente-las-fotos-del-teléfono).
+
+Durante la subida verás el archivo que se está enviando y cuántos están completados, pendientes o con error en **Configuración → Cargas del teléfono**. Un archivo con error no detiene el resto: pulsa **Reintentar errores** para enviar solo los que faltan; los completados no se vuelven a subir.
 
 ## Incorporar Google Takeout desde una carpeta
 
-1. Abre **Importaciones → Carpetas y ZIP** y marca **Google Fotos — Carpeta exportada**. Pulsa **Seleccionar carpeta de Takeout**.
+1. Abre **Importaciones → Carpetas** y marca **Google Fotos — Carpeta exportada**. Pulsa **Seleccionar carpeta de Takeout**.
 2. Selecciona la carpeta completa **Takeout** o **Google Fotos**, con sus fotos, vídeos y fichas JSON.
 3. Pulsa **Preparar carpeta**. Espera al recuento, elige el destino y confirma con **Iniciar importación**.
 
@@ -33,32 +48,29 @@ El selector depende del navegador. La preparación admite hasta 50.000 archivos 
 
 ## Importar una carpeta normal
 
-1. Abre **Importaciones → Carpetas y ZIP** y marca **Una carpeta de mi ordenador**. Selecciónala y pulsa **Analizar archivos**.
+1. Abre **Importaciones → Carpetas** y marca **Una carpeta de mi ordenador**. Selecciónala y pulsa **Analizar archivos**.
 2. Mantén abierta la pestaña mientras se recibe y analiza. Abre **Carpetas preparadas** si vuelves en otra sesión después de completarse la recepción.
 3. Revisa el recuento y elige si quieres conservar la estructura como carpetas virtuales y álbumes. Pulsa **Iniciar importación**.
 
-## Importar ZIP desde el navegador
+## Límites de carga
 
-1. En **Carpetas y ZIP**, marca **Google Fotos — Archivos ZIP**, selecciona las partes de la misma exportación y pulsa **Preparar archivos ZIP**. Photos muestra el estado de cada parte.
-2. Si se interrumpe el envío, abre **Preparaciones ZIP**, elige tu trabajo y vuelve a seleccionar las partes pendientes. Las partes recibidas se conservan y se comprueban antes del análisis.
-3. Cuando estén todas, pulsa **Revisar contenido de los ZIP**. Elige el destino y pulsa **Iniciar importación**.
+En **Centro de control → Límites de carga** la administración ajusta el tamaño por foto o vídeo, documento y carpeta. Un campo vacío recupera el límite del servidor. La carpeta se transfiere en lotes y se revisa como una sola importación. Los archivos individuales deben respetar el límite de cada petición.
 
-### Detalles del periodo de preparación
+## Importar desde el servidor o un disco conectado
 
-El periodo inicial mostrado es de 48 horas. Las partes pueden permanecer reservadas después del vencimiento si Photos no puede asegurar que prescindir de ellas sea seguro. Conserva tus ZIP. La cuota y el espacio disponible pueden detener nuevas preparaciones. El límite es de 128 partes, 2 GiB por parte y 128 GiB en total.
+Usa esta opción para colecciones grandes que ya están en el servidor o en un disco USB conectado a él. Los archivos no viajan por tu navegador.
 
-## Importar ZIP o varias partes desde el servidor
+1. Si usas un disco, conéctalo al servidor. En Private Server abre **Almacenamiento → Importaciones locales**, busca el disco y pulsa **Montar para importar**. Private Server lo abre en solo lectura.
+2. En Photos abre **Importaciones** y despliega **Importar desde el servidor o un disco conectado**. Pulsa **Actualizar lista**.
+3. Elige qué carpetas importar. Un disco aparece como **disco completo** y también por sus carpetas principales. Marca el disco completo o algunas de sus carpetas, no ambas cosas. Pulsa **Revisar contenido**.
+4. Revisa el análisis, elige el destino y pulsa **Iniciar importación**.
+5. Cuando el historial muestre el trabajo como terminado, vuelve a Private Server y pulsa **Desmontar y retirar** antes de desconectar el disco.
 
-Si tu cuenta tiene acceso a la bandeja del servidor, aparece **Importar ZIP o carpetas de la bandeja del servidor**.
+> **Importante.** No desconectes ni desmontes el disco mientras la importación esté en curso. Si ocurre, vuelve a montarlo y usa **Reintentar importación**; Photos conserva lo que ya guardó.
 
-1. Pide a la persona administradora que copie la carpeta o todos los ZIP de la misma exportación a la bandeja.
-2. Marca las partes y pulsa **Revisar contenido**.
-3. Comprueba las fotos, los vídeos y las incidencias. Elige el destino.
-4. Pulsa **Iniciar importación**.
+Solo la cuenta de administración configurada puede usar esta bandeja. Cada importación admite hasta 50.000 archivos y 128 GiB, con un máximo de 2 GiB por archivo. Para un disco mayor, importa sus carpetas por separado. Photos omite carpetas de sistema como `System Volume Information`, `$RECYCLE.BIN` o los archivos ocultos.
 
-![Photos muestra el inventario y los destinos antes de iniciar la importación](../evidence/phase-05/importaciones-revision.jpg)
-
-Si no ves la bandeja, usa el selector de carpeta o ZIP del navegador. [Guía técnica para administrar la bandeja](../imports.md#uso-de-la-cli)
+En discos con formato Linux (ext4), los archivos conservan sus permisos. Si un archivo solo es legible por su propietario, Photos lo registrará como error de lectura; los discos FAT, exFAT y NTFS no tienen esta limitación.
 
 ## Elegir destinos y revisar resultados
 
@@ -71,7 +83,7 @@ Si no ves la bandeja, usa el selector de carpeta o ZIP del navegador. [Guía té
 
 ## Si falta un archivo o falla el envío
 
-- Si un lote quedó interrumpido y Photos conserva sus insumos, usa **Reintentar importación** desde el historial. Si faltaba parte del envío de una carpeta, vuelve a seleccionarla. Para ZIP, usa **Preparaciones ZIP**.
+- Si un lote quedó interrumpido y Photos conserva sus insumos, usa **Reintentar importación** desde el historial. Si faltaba parte del envío de una carpeta, vuelve a seleccionarla.
 - **Cancelar importación** detiene lo pendiente. Las fotos y los vídeos guardados se conservan.
 - Un archivo existente con el mismo contenido se verifica antes de reutilizarlo. Dos archivos de contenido distinto pueden compartir nombre.
 - Si falla una miniatura, comprueba el informe y abre el original cuando esté disponible. Si hubo un error al conservarlo, guarda tu copia y revisa lo pendiente antes de volver a enviar.

@@ -7,6 +7,8 @@ END
 $database$;
 
 GRANT USAGE ON SCHEMA public, family_scope TO photos_app;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.presentations TO photos_app;
+GRANT SELECT, INSERT ON public.suggestion_reviews TO photos_app;
 GRANT SELECT, INSERT, UPDATE ON public.users, public.sessions, public.refresh_tokens,
   public.media_objects, public.media, public.media_sources, public.import_jobs,
   public.import_entries, public.processing_jobs, public.albums, public.album_media,
@@ -48,4 +50,8 @@ GRANT SELECT, INSERT, UPDATE ON home.accounts,home.transfers,home.debts,home.deb
 GRANT SELECT ON home.cashflow TO photos_app;
 GRANT SELECT, INSERT, UPDATE ON home.recipe_images TO photos_app;
 GRANT SELECT, INSERT, DELETE ON public.document_folder_retirements TO photos_app;
+GRANT SELECT,INSERT,DELETE ON public.similarity_queue,public.similarity_links TO photos_app;
+GRANT UPDATE (media_id) ON public.similarity_queue TO photos_app;
+GRANT SELECT,INSERT ON public.library_decisions TO photos_app;
+GRANT SELECT, INSERT, UPDATE, DELETE ON public.upload_sessions TO photos_app;
 COMMIT;

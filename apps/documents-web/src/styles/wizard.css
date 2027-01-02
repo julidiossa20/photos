@@ -1,0 +1,352 @@
+/* Upload and relation wizards, aligned with the presentation assistant */
+.documents-wizard {
+  display: grid;
+  gap: var(--space-4);
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+.documents-stepper {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.documents-stepper li {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-block-size: var(--control-height-touch);
+  padding-inline: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  color: var(--text-secondary);
+}
+.documents-stepper :where(li) > span {
+  display: inline-grid;
+  place-items: center;
+  inline-size: 1.75rem;
+  block-size: 1.75rem;
+  border-radius: 50%;
+  background: var(--surface-secondary);
+  font-weight: 700;
+}
+.documents-stepper :where(li > span) svg {
+  inline-size: 1rem;
+  block-size: 1rem;
+}
+.documents-stepper li[data-state='current'] {
+  border-color: var(--primary);
+  color: var(--text-primary);
+  font-weight: 600;
+}
+.documents-stepper
+  :where(li[data-state='current'], li[data-state='done'])
+  > span {
+  background: var(--primary);
+  color: var(--on-primary);
+}
+.documents-wizard-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(14rem, 1fr);
+  gap: var(--space-4);
+  align-items: start;
+}
+.documents-wizard-main {
+  display: grid;
+  gap: var(--space-4);
+  min-inline-size: 0;
+}
+.documents-wizard-card,
+.documents-wizard-summary {
+  display: grid;
+  gap: var(--space-3);
+  min-inline-size: 0;
+  padding: clamp(var(--space-3), 2vw, var(--space-5));
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+.documents-wizard-card h3,
+.documents-wizard-summary h3 {
+  margin: 0;
+  font-size: 1.05rem;
+}
+.documents-wizard-summary {
+  position: sticky;
+  inset-block-start: var(--space-12);
+  background: var(--surface-secondary);
+}
+.documents-wizard-summary dl {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+}
+.documents-wizard-summary dl > div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+.documents-wizard-summary dt {
+  color: var(--text-secondary);
+}
+.documents-wizard-summary dd {
+  margin: 0;
+  font-weight: 600;
+  min-inline-size: 0;
+}
+.documents-wizard-progress {
+  display: grid;
+  gap: var(--space-1);
+}
+.documents-wizard progress {
+  inline-size: 100%;
+  accent-color: var(--primary);
+}
+.documents-wizard-hint {
+  margin: 0;
+  color: var(--text-secondary);
+}
+.documents-wizard-field {
+  display: grid;
+  gap: var(--space-1);
+  min-inline-size: 0;
+  font-weight: 600;
+}
+.documents-wizard :where(select, textarea, input[type='search']),
+.documents-relation-form :where(select, textarea, input[type='search']) {
+  min-block-size: var(--control-height-touch);
+  min-inline-size: 0;
+  inline-size: 100%;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border-strong);
+  border-radius: 0.65rem;
+  background: var(--surface);
+  color: inherit;
+  font: inherit;
+}
+.documents-wizard
+  :where(select, textarea, input[type='search'])[aria-invalid='true'],
+.documents-relation-form
+  :where(select, textarea, input[type='search'])[aria-invalid='true'] {
+  border-color: var(--danger);
+}
+.documents-source-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+  gap: var(--space-3);
+}
+.documents-choice-group {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+  gap: var(--space-3);
+  min-inline-size: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.documents-choice-group legend {
+  margin-block-end: var(--space-2);
+  font-weight: 600;
+}
+.documents-choice-card {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  min-block-size: var(--control-height-touch);
+  min-inline-size: 0;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  cursor: pointer;
+  transition:
+    border-color var(--ease-ui),
+    background var(--ease-ui);
+}
+.documents-choice-card > svg {
+  flex: 0 0 auto;
+  inline-size: 1.5rem;
+  block-size: 1.5rem;
+  color: var(--primary);
+}
+.documents-choice-card > span {
+  display: grid;
+  gap: var(--space-1);
+  min-inline-size: 0;
+}
+.documents-choice-card small {
+  color: var(--text-secondary);
+}
+.documents-choice-card input[type='radio'] {
+  flex: 0 0 auto;
+  inline-size: 1.25rem;
+  block-size: 1.25rem;
+  margin: 0.15rem 0 0;
+  accent-color: var(--primary);
+}
+.documents-choice-card:hover,
+.documents-choice-card[data-active] {
+  border-color: var(--primary);
+  background: var(--primary-subtle);
+}
+.documents-choice-card:has(input:checked) {
+  border-color: var(--primary);
+  background: var(--primary-subtle);
+  box-shadow: inset 0 0 0 1px var(--primary);
+}
+.documents-choice-card:has(input:focus-visible) {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.documents-choice-card:has(input:disabled) {
+  cursor: default;
+  opacity: 0.6;
+}
+.documents-dropzone {
+  border-style: dashed;
+  border-color: var(--border-strong);
+  background: var(--surface-secondary);
+  cursor: copy;
+}
+.documents-hidden-input {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+.documents-wizard .documents-upload-results {
+  margin: 0;
+}
+.documents-wizard .documents-upload-results li {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+}
+.documents-wizard .documents-upload-results progress {
+  grid-column: 1 / -1;
+  grid-row: 2;
+}
+.documents-upload-name {
+  display: grid;
+  gap: var(--space-1);
+  min-inline-size: 0;
+}
+.documents-upload-name small {
+  color: var(--text-secondary);
+}
+.documents-wizard-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-3);
+}
+.documents-wizard-actions > button {
+  min-block-size: var(--control-height-touch);
+}
+.documents-relation-form {
+  display: grid;
+  gap: var(--space-3);
+  min-inline-size: 0;
+}
+.documents-relation-form label {
+  display: grid;
+  gap: var(--space-1);
+  min-inline-size: 0;
+}
+.documents-relation-form label:has(input[type='checkbox']) {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-block-size: var(--control-height-touch);
+}
+.documents-relation-results {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+  max-block-size: 18rem;
+  overflow-y: auto;
+  padding: 0.15rem;
+}
+.documents-relation-pager {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.documents-relation-help {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface-secondary);
+}
+.documents-relation-help p {
+  margin: 0;
+}
+@media (max-width: 760px) {
+  .documents-wizard-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .documents-wizard-summary {
+    position: static;
+  }
+  dialog:has(> :where(.documents-wizard, .documents-relation-form)) {
+    inline-size: 100%;
+    max-inline-size: 100%;
+    block-size: 100dvh;
+    max-block-size: 100dvh;
+    margin: 0;
+    border: 0;
+    border-radius: 0;
+  }
+  .documents-wizard-actions {
+    position: sticky;
+    inset-block-end: calc(-1 * var(--space-4));
+    z-index: 1;
+    margin-inline: calc(-1 * var(--space-4));
+    padding: var(--space-3) var(--space-4)
+      max(var(--space-3), env(safe-area-inset-bottom));
+    border-block-start: 1px solid var(--border);
+    background: var(--surface);
+  }
+  .documents-wizard-actions > button {
+    flex: 1 1 10rem;
+  }
+}
+/* Android upload: choice buttons and the review of photographed pages. */
+button.documents-choice-card {
+  color: inherit;
+  font: inherit;
+  text-align: start;
+}
+button.documents-choice-card:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+.documents-captured-pages {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0 0 var(--space-3);
+  padding: 0;
+  list-style: none;
+}
+.documents-wizard .documents-captured-pages li {
+  display: grid;
+  grid-template-columns: 3.5rem 1fr auto auto auto;
+  align-items: center;
+  gap: var(--space-2);
+}
+.documents-captured-pages img {
+  inline-size: 3.5rem;
+  block-size: 4.5rem;
+  object-fit: cover;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-small);
+  background: var(--surface-secondary);
+}

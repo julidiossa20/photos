@@ -1,7 +1,13 @@
 import { ApiError } from '@photos/api-client';
 import type { FamilyPermissionChange, OrganizationEntry } from '@photos/shared';
-import { type FormEvent, useEffect, useState } from 'react';
-import { api, canManageLibrary, errorMessage } from '../../../services/api';
+import { FieldError } from '@photos/ui/FormField';
+import { type FormEvent, useEffect, useRef, useState } from 'react';
+import {
+  api,
+  canManageLibrary,
+  errorMessage,
+  serverFieldErrors,
+} from '../../../services/api';
 import { Button } from '../../core/Button';
 import { Dialog } from '../../core/Dialog';
 import { Feedback } from '../../core/Feedback';
@@ -39,6 +45,8 @@ export function OrganizationDialog({
   const [destination, setDestination] = useState<FolderDestination>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const formRef = useRef<HTMLFormElement>(null);
   const [choosingLocation, setChoosingLocation] = useState(false);
   const manage = canManageLibrary();
   const [people, setPeople] =
@@ -88,6 +96,7 @@ export function OrganizationDialog({
   async function save(fields?: FormData) {
     setBusy(true);
     setError('');
+    setFieldErrors({});
     try {
       if (operation.action === 'move') {
         if (!destination) return;
@@ -141,6 +150,7 @@ export function OrganizationDialog({
     } catch (failure) {
       if (failure instanceof ApiError && failure.code === 'FOLDER_NOT_EMPTY')
         setHasNewContents(true);
+      setFieldErrors(serverFieldErrors(formRef.current, failure));
       setError(errorMessage(failure));
     } finally {
       setBusy(false);
@@ -189,7 +199,7 @@ export function OrganizationDialog({
               )}
             </div>
           )}
-          <form className={styles.albumForm} onSubmit={submit}>
+          <form ref={formRef} className={styles.albumForm} onSubmit={submit}>
             <label>
               Nombre{' '}
               <input
@@ -197,7 +207,12 @@ export function OrganizationDialog({
                 required
                 maxLength={120}
                 defaultValue={item?.name}
+                aria-invalid={fieldErrors.name ? true : undefined}
+                aria-describedby={fieldErrors.name ? 'name-error' : undefined}
               />
+              {fieldErrors.name && (
+                <FieldError id="name-error">{fieldErrors.name}</FieldError>
+              )}
             </label>
             <label>
               Descripción{' '}
@@ -206,7 +221,16 @@ export function OrganizationDialog({
                 rows={3}
                 maxLength={2048}
                 defaultValue={item?.description ?? ''}
+                aria-invalid={fieldErrors.description ? true : undefined}
+                aria-describedby={
+                  fieldErrors.description ? 'description-error' : undefined
+                }
               />
+              {fieldErrors.description && (
+                <FieldError id="description-error">
+                  {fieldErrors.description}
+                </FieldError>
+              )}
             </label>
             {newRoot && (
               <fieldset disabled={busy}>

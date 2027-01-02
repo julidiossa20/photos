@@ -25,7 +25,7 @@
   padding: 2px;
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  background: var(--surface-secondary);
+  background: var(--surface);
 }
 .segment button,
 .rail button {
@@ -43,8 +43,8 @@
 .rail button[aria-current],
 .rail button[aria-expanded='true'] {
   font-weight: 600;
-  background: var(--primary-subtle);
-  color: var(--on-primary-subtle);
+  background: var(--primary);
+  color: var(--on-primary);
 }
 .current {
   display: block;
@@ -147,7 +147,39 @@
     accent-color: var(--primary);
   }
 }
+@media (pointer: coarse) {
+  .segment button,
+  .rail button {
+    min-height: var(--control-height-touch);
+  }
+}
 @media (max-width: 767px) {
+  .controls {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+  }
+  .segment {
+    grid-column: 1 / -1;
+    border-radius: var(--radius-pill);
+    background: var(--surface-secondary);
+  }
+  .segment button {
+    flex: 1;
+    min-height: var(--control-height-touch);
+    border-radius: var(--radius-pill);
+  }
+  .density span {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    overflow: hidden;
+  }
+  .density select,
+  .mobile button {
+    width: 100%;
+    padding-inline: 6px;
+  }
   .controls input,
   .controls select,
   .controls button,

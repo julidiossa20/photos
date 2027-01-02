@@ -3,6 +3,8 @@ import {
   addToAlbumsSchema,
   albumInputSchema,
   albumUpdateSchema,
+  androidReleaseFieldsSchema,
+  androidReleaseManifestSchema,
   changePasswordSchema,
   folderInputSchema,
   folderUpdateSchema,
@@ -26,11 +28,18 @@ import {
   photoGroupInputSchema,
   photoGroupKinds,
   photoRepresentativeSchema,
+  presentationAllMatchesSchema,
+  presentationMatchQuerySchema,
+  presentationSchema,
+  presentationSortSchema,
   refreshSchema,
   registerSchema,
   reviewStates,
   reviewUpdateSchema,
   tagRemovalSchema,
+  uploadChunkBytes,
+  uploadSessionInputSchema,
+  uploadTargets,
 } from '@photos/shared';
 import { z } from 'zod';
 import { archiveManifest } from '../modules/imports/archive-preparation.js';
@@ -52,6 +61,54 @@ const status = (value: string) => ({
 const session = response('Sesión Android', {
   $ref: '#/components/schemas/AndroidTokens',
 });
+const uploadSessionId = {
+  name: 'id',
+  in: 'path',
+  required: true,
+  schema: { type: 'string', format: 'uuid' },
+};
+const uploadResult = {
+  type: 'object',
+  required: ['target'],
+  properties: {
+    target: { enum: [...uploadTargets] },
+    id: { type: 'string', format: 'uuid' },
+    pending: { type: 'boolean' },
+    reused: { type: 'boolean' },
+    snapshotPending: { type: 'boolean' },
+    existing: { type: 'boolean' },
+    duplicate: { type: 'boolean' },
+    rejected: { type: 'boolean' },
+    processing: { enum: ['pending', 'running', 'ready', 'failed', 'review'] },
+  },
+};
+const uploadSession = {
+  type: 'object',
+  required: ['id', 'offset', 'size', 'chunkSize', 'status', 'expiresAt'],
+  properties: {
+    id: { type: 'string', format: 'uuid' },
+    offset: { type: 'integer', minimum: 0 },
+    size: { type: 'integer', minimum: 1 },
+    chunkSize: { const: uploadChunkBytes },
+    status: { enum: ['open', 'processing', 'completed', 'failed'] },
+    expiresAt: { type: 'string', format: 'date-time' },
+    result: uploadResult,
+  },
+};
+const uploadCompletion = {
+  type: 'object',
+  required: ['status'],
+  properties: {
+    status: { enum: ['completed', 'processing'] },
+    duplicate: { type: 'boolean' },
+    rejected: { type: 'boolean' },
+    result: uploadResult,
+  },
+};
+const androidManifest = z.toJSONSchema(androidReleaseManifestSchema);
+const androidFieldsSchema = z.toJSONSchema(androidReleaseFieldsSchema, {
+  io: 'input',
+}) as { required?: string[]; properties?: object };
 
 const authPaths = Object.fromEntries(
   ['web', 'android'].flatMap((channel) =>
@@ -250,6 +307,8 @@ export const openApi = {
         security: collectionSecurity,
         tags: ['Authentication'],
         summary: 'Aplicaciones autorizadas de la identidad efectiva',
+        description:
+          'El Modo Administrador habilita todas las aplicaciones. En Mi perfil se usan las concesiones personales y en representación las de la cuenta representada.',
         responses: {
           '200': response('Aplicaciones disponibles'),
           '403': error,
@@ -260,7 +319,8 @@ export const openApi = {
       get: {
         security: collectionSecurity,
         tags: ['Authentication'],
-        summary: 'Asignaciones por cuenta familiar',
+        summary:
+          'Asignaciones personales por cuenta familiar, incluidos administradores',
         responses: { '200': response('Cuentas y aplicaciones'), '403': error },
       },
     },
@@ -279,7 +339,7 @@ export const openApi = {
         tags: ['Home'],
         summary: 'Datos domésticos del hogar para el periodo',
         description:
-          'La vista Inicio incluye el saldo acumulado al cierre del periodo en balances, con un importe en unidades menores por moneda. Se aplican los filtros de país y moneda.',
+          'Inicio conserva los saldos por moneda en balances y ofrece balancesByCountry, summaryByCountry y availableByCountry por país y moneda. Los filtros se aplican al resumen financiero. El menú, las compras, los pagos pendientes y la agenda siguen mostrando la actividad del hogar.',
         responses: {
           '200': response('Registros e informes de Home'),
           '403': error,
@@ -358,7 +418,7 @@ export const openApi = {
         ...documentSecurity,
         summary: 'Incorpora un original o presenta una aportación',
         description:
-          'Envía bytes de aplicación octet-stream con X-Photos-Filename y un UUID X-Photos-Upload-Id para reintentos. La consulta requiere folder y permite sourcePath y preserveFolders=1.',
+          'Envía bytes de aplicación octet-stream con X-Photos-Filename y un UUID X-Photos-Upload-Id para reintentos. La consulta admite folder (sin él, mode=inbox usa la carpeta «Bandeja de entrada»), mode, batch, batchLabel, sourcePath y preserveFolders=1.',
         requestBody: {
           required: true,
           content: {
@@ -370,7 +430,66 @@ export const openApi = {
         responses: {
           '201': response('Original incorporado'),
           '202': response('Aportación pendiente'),
+          '409': error,
           '422': error,
+        },
+      },
+    },
+    '/documents/local-imports': {
+      get: {
+        ...documentSecurity,
+        summary: 'Lista los discos y carpetas del servidor importables',
+        description:
+          'Solo la cuenta TAKEOUT_INBOX_OWNER, como administradora de su biblioteca, recibe available=true, las fuentes de TAKEOUT_INBOX y sus trabajos recientes. Admite cookie web o Authorization: Bearer.',
+        responses: { '200': response('Fuentes y trabajos') },
+      },
+      post: {
+        ...documentSecurity,
+        summary: 'Importa documentos desde el servidor sin modificar el origen',
+        description:
+          'Cuerpo JSON {sources: id[] (1-128), mode: inbox|folder, folder?: uuid, preserveFolders?: boolean, batch?: uuid}. Con Authorization: Bearer no requiere cabeceras CSRF. Responde con el trabajo creado.',
+        requestBody: {
+          required: true,
+          content: { 'application/json': { schema: { type: 'object' } } },
+        },
+        responses: {
+          '202': response('Importación iniciada'),
+          '400': error,
+          '403': error,
+          '404': error,
+          '409': error,
+        },
+      },
+    },
+    '/documents/local-imports/{id}': {
+      parameters: [documentId],
+      get: {
+        ...documentSecurity,
+        summary: 'Estado de una importación desde el servidor',
+        description:
+          'status: scanning|running|completed|failed|cancelled, totales reales y procesados de archivos y bytes, resultados y hasta 1000 rechazos.',
+        responses: { '200': response('Estado del trabajo'), '404': error },
+      },
+    },
+    '/documents/local-imports/{id}/cancel': {
+      parameters: [documentId],
+      post: {
+        ...documentSecurity,
+        summary: 'Cancela una importación desde el servidor',
+        responses: { '202': response('Cancelación solicitada'), '404': error },
+      },
+    },
+    '/documents/local-imports/{id}/resume': {
+      parameters: [documentId],
+      post: {
+        ...documentSecurity,
+        summary: 'Reanuda una importación cancelada o fallida',
+        description:
+          'Recorre de nuevo las mismas fuentes con el mismo lote; los archivos ya importados no se repiten.',
+        responses: {
+          '202': response('Importación reanudada'),
+          '404': error,
+          '409': error,
         },
       },
     },
@@ -696,12 +815,23 @@ export const openApi = {
       },
     },
     '/takeout/archive/{id}/analyze': {
+      get: {
+        ...mediaSecurity,
+        summary:
+          'Consultar el análisis en segundo plano de una transferencia propia',
+        parameters: [importId],
+        responses: {
+          '200': response('Fase y vista previa cuando termine'),
+          '404': error,
+        },
+      },
       post: {
         ...mediaSecurity,
         summary: 'Analizar las partes ZIP verificadas',
         parameters: [importId],
         responses: {
           '200': response('Inventario para revisión'),
+          '202': response('Análisis guardado para el procesador'),
           '404': error,
           '409': error,
           '422': error,
@@ -1498,6 +1628,111 @@ export const openApi = {
         z.toJSONSchema(mediaTimelineSchema),
       ),
     ),
+    '/media/presentations': {
+      ...protectedEndpoint(
+        'Consultar las presentaciones de la biblioteca como administrador',
+        response('Configuraciones y selección aprobada'),
+      ),
+      post: mediaMutation(
+        'Guardar o retirar una presentación',
+        z.strictObject({
+          config: presentationSchema,
+          confirm: z.boolean(),
+          remove: z.boolean(),
+        }),
+        204,
+        response('Configuración actualizada'),
+      ),
+    },
+    '/media/presentations/candidates': {
+      post: mediaMutation(
+        'Obtener propuestas sin publicarlas',
+        presentationSchema,
+        200,
+        response('Fotos candidatas según el criterio'),
+      ),
+    },
+    '/media/presentations/matches': {
+      post: mediaMutation(
+        'Buscar fotos para el asistente de presentaciones, por páginas',
+        presentationMatchQuerySchema,
+        200,
+        response('Página de coincidencias y total'),
+      ),
+    },
+    '/media/presentations/matches/all': {
+      post: mediaMutation(
+        'Resolver todas las coincidencias de un criterio',
+        presentationAllMatchesSchema,
+        200,
+        response('Identificadores hasta el límite de la presentación'),
+      ),
+    },
+    '/media/presentations/sort': {
+      post: mediaMutation(
+        'Ordenar una selección y descartar fotos no disponibles',
+        presentationSortSchema,
+        200,
+        response('Selección ordenada con su fecha de captura'),
+      ),
+    },
+    '/media/memories': protectedEndpoint(
+      'Resolver la presentación vigente para la identidad efectiva',
+      response('Selección, duración y transición'),
+    ),
+    '/media/memories/{show}/{id}': {
+      get: {
+        ...mediaSecurity,
+        summary:
+          'Ver una vista previa aprobada durante la presentación especial',
+        parameters: ['show', 'id'].map((name) => ({
+          name,
+          in: 'path',
+          required: true,
+          schema: { type: 'string', format: 'uuid' },
+        })),
+        responses: {
+          200: {
+            description: 'Vista previa privada sin caché',
+            content: {
+              'image/jpeg': { schema: { type: 'string', format: 'binary' } },
+            },
+          },
+          401: error,
+          404: error,
+        },
+      },
+    },
+    '/media/suggestions': {
+      get: {
+        ...mediaSecurity,
+        summary: 'Examinar sugerencias de organización por página',
+        parameters: [
+          { name: 'category', in: 'query', schema: { type: 'string' } },
+          {
+            name: 'offset',
+            in: 'query',
+            schema: { type: 'integer', minimum: 0 },
+          },
+        ],
+        responses: {
+          200: response('Contadores globales y hasta diez grupos'),
+          401: error,
+          403: error,
+        },
+      },
+    },
+    '/media/suggestions/review': {
+      post: mediaMutation(
+        'Marcar una propuesta como revisada',
+        z.strictObject({
+          category: z.string(),
+          signature: z.string().length(64),
+        }),
+        204,
+        response('Revisión guardada'),
+      ),
+    },
     '/media/review/summary': protectedEndpoint(
       'Contar categorías y estados de la biblioteca activa',
       response('Recuentos por propietario'),
@@ -1647,6 +1882,82 @@ export const openApi = {
           ),
           '401': error,
           '429': error,
+        },
+      },
+    },
+    '/media/maintenance': {
+      get: {
+        ...mediaSecurity,
+        summary:
+          'Consultar el estado del procesamiento multimedia (solo administración)',
+        responses: {
+          '200': response(
+            'Recuentos por estado, vídeos sin copia reproducible y fallos con su categoría',
+          ),
+          '401': error,
+          '403': error,
+          '429': error,
+        },
+      },
+    },
+    '/media/maintenance/retry': {
+      post: {
+        ...mediaSecurity,
+        summary:
+          'Reintentar el procesamiento fallido, todo o una selección (solo administración)',
+        requestBody: {
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                additionalProperties: false,
+                properties: {
+                  ids: {
+                    type: 'array',
+                    minItems: 1,
+                    maxItems: 100,
+                    items: { type: 'string', format: 'uuid' },
+                  },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          '200': response('Número de trabajos devueltos a la cola'),
+          '400': error,
+          '401': error,
+          '403': error,
+          '429': error,
+        },
+      },
+    },
+    '/media/maintenance/scan': {
+      post: {
+        ...mediaSecurity,
+        summary:
+          'Revisar un lote de vistas previas y regenerar las que faltan (solo administración)',
+        requestBody: {
+          content: {
+            'application/json': {
+              schema: {
+                type: 'object',
+                additionalProperties: false,
+                properties: { after: { type: 'string', format: 'uuid' } },
+              },
+            },
+          },
+        },
+        responses: {
+          '200': response(
+            'Elementos revisados, reencolados y cursor siguiente',
+          ),
+          '400': error,
+          '401': error,
+          '403': error,
+          '409': error,
+          '429': error,
+          '503': error,
         },
       },
     },
@@ -1932,6 +2243,211 @@ export const openApi = {
           '416': error,
           '503': error,
           default: error,
+        },
+      },
+    },
+    '/uploads/sessions': {
+      post: {
+        summary: 'Crear o recuperar una carga reanudable',
+        description:
+          'Idempotente por clientUploadId: devuelve 200 con la sesión existente. Aplica los permisos, límites y cuotas de /media/upload o /documents/upload según target.',
+        tags: ['Cargas reanudables'],
+        security: collectionSecurity,
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: z.toJSONSchema(uploadSessionInputSchema, { io: 'input' }),
+            },
+          },
+        },
+        responses: {
+          '200': response('Sesión existente', uploadSession),
+          '201': response('Sesión creada', uploadSession),
+          '400': error,
+          '401': error,
+          '403': error,
+          '413': error,
+          '415': error,
+          '429': error,
+          '503': error,
+          '507': error,
+        },
+      },
+    },
+    '/uploads/sessions/{id}': {
+      parameters: [uploadSessionId],
+      get: {
+        summary: 'Consultar los bytes recibidos de una carga propia',
+        tags: ['Cargas reanudables'],
+        security: collectionSecurity,
+        responses: {
+          '200': response('Sesión', uploadSession),
+          '401': error,
+          '404': error,
+        },
+      },
+      put: {
+        summary: 'Añadir un fragmento en la posición actual',
+        description: `Cada fragmento admite como máximo ${uploadChunkBytes} bytes. Si Upload-Offset no coincide, responde 409 con { offset } y la cabecera Upload-Offset.`,
+        tags: ['Cargas reanudables'],
+        security: collectionSecurity,
+        parameters: [
+          {
+            name: 'Upload-Offset',
+            in: 'header',
+            required: true,
+            schema: { type: 'integer', minimum: 0 },
+          },
+          {
+            name: 'Content-Length',
+            in: 'header',
+            required: true,
+            schema: { type: 'integer', minimum: 1, maximum: uploadChunkBytes },
+          },
+        ],
+        requestBody: {
+          required: true,
+          content: { 'application/offset+octet-stream': {} },
+        },
+        responses: {
+          '200': response('Bytes guardados', {
+            type: 'object',
+            required: ['offset'],
+            properties: { offset: { type: 'integer' } },
+          }),
+          '400': error,
+          '401': error,
+          '404': error,
+          '409': error,
+          '411': error,
+          '413': error,
+          '415': error,
+          '507': error,
+        },
+      },
+      delete: {
+        summary: 'Cancelar una carga y borrar sus datos temporales',
+        tags: ['Cargas reanudables'],
+        security: collectionSecurity,
+        responses: {
+          '204': response('Carga cancelada'),
+          '401': error,
+          '404': error,
+        },
+      },
+    },
+    '/uploads/sessions/{id}/complete': {
+      parameters: [uploadSessionId],
+      post: {
+        summary: 'Incorporar el archivo recibido a Photos o Documents',
+        description:
+          'Idempotente. duplicate indica que el contenido ya existía; rejected, que se rechazó o eliminó antes y no se vuelve a importar. 202 con status processing mientras otra petición lo incorpora.',
+        tags: ['Cargas reanudables'],
+        security: collectionSecurity,
+        responses: {
+          '200': response('Carga completada', uploadCompletion),
+          '202': response('Incorporación en curso', uploadCompletion),
+          '401': error,
+          '403': error,
+          '404': error,
+          '409': error,
+          '413': error,
+          '415': error,
+          '422': error,
+          '429': error,
+          '507': error,
+        },
+      },
+    },
+    '/android/release': {
+      get: {
+        summary: 'Consultar la versión actual de la app Android',
+        description:
+          'Requiere sesión salvo con ANDROID_PUBLIC_DOWNLOAD=true, pensado solo para despliegues en red privada.',
+        tags: ['Android'],
+        security: [...collectionSecurity, {}],
+        responses: {
+          '200': response('Manifiesto', androidManifest),
+          '401': error,
+          '404': error,
+          '503': error,
+        },
+      },
+    },
+    '/android/release/apk': {
+      get: {
+        summary: 'Descargar el APK actual',
+        tags: ['Android'],
+        security: [...collectionSecurity, {}],
+        parameters: [
+          { name: 'Range', in: 'header', schema: { type: 'string' } },
+          { name: 'If-Range', in: 'header', schema: { type: 'string' } },
+        ],
+        responses: {
+          '200': {
+            description: 'APK firmado; ETag es su SHA-256',
+            content: { 'application/vnd.android.package-archive': {} },
+          },
+          '206': response('Rango de bytes'),
+          '304': response('Sin cambios'),
+          '401': error,
+          '404': error,
+          '416': error,
+          '503': error,
+        },
+      },
+    },
+    '/android/releases': {
+      post: {
+        summary: 'Publicar un APK firmado (administración)',
+        description:
+          'El servidor calcula el tamaño y la huella SHA-256 y rechaza las discrepancias con los valores enviados. Conserva la versión actual y la anterior.',
+        tags: ['Android'],
+        security: collectionSecurity,
+        requestBody: {
+          required: true,
+          content: {
+            'multipart/form-data': {
+              schema: {
+                ...androidFieldsSchema,
+                required: [...(androidFieldsSchema.required ?? []), 'apk'],
+                additionalProperties: false,
+                properties: {
+                  ...androidFieldsSchema.properties,
+                  apk: { type: 'string', format: 'binary' },
+                },
+              },
+            },
+          },
+        },
+        responses: {
+          '201': response('Versión publicada', androidManifest),
+          '400': error,
+          '401': error,
+          '403': error,
+          '409': error,
+          '413': error,
+          '415': error,
+          '422': error,
+          '503': error,
+        },
+      },
+    },
+    '/android/releases/previous': {
+      delete: {
+        summary: 'Retirar la versión anterior (administración)',
+        tags: ['Android'],
+        security: collectionSecurity,
+        responses: {
+          '200': response('Resultado', {
+            type: 'object',
+            required: ['removed'],
+            properties: { removed: { type: 'boolean' } },
+          }),
+          '401': error,
+          '403': error,
+          '409': error,
         },
       },
     },

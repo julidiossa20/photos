@@ -1,0 +1,194 @@
+[
+  {
+    "route": "editor",
+    "width": 320,
+    "colorScheme": "light",
+    "w": 320,
+    "theme": "light",
+    "labels": 24
+  },
+  {
+    "route": "comparacion",
+    "width": 320,
+    "colorScheme": "light",
+    "w": 320,
+    "theme": "light",
+    "labels": 14
+  },
+  {
+    "route": "biblioteca",
+    "width": 320,
+    "colorScheme": "light",
+    "w": 320,
+    "theme": "light",
+    "labels": 10
+  },
+  {
+    "route": "editor",
+    "width": 360,
+    "colorScheme": "light",
+    "w": 360,
+    "theme": "light",
+    "labels": 24
+  },
+  {
+    "route": "comparacion",
+    "width": 360,
+    "colorScheme": "light",
+    "w": 360,
+    "theme": "light",
+    "labels": 14
+  },
+  {
+    "route": "biblioteca",
+    "width": 360,
+    "colorScheme": "light",
+    "w": 360,
+    "theme": "light",
+    "labels": 10
+  },
+  {
+    "route": "editor",
+    "width": 390,
+    "colorScheme": "light",
+    "w": 390,
+    "theme": "light",
+    "labels": 24
+  },
+  {
+    "route": "comparacion",
+    "width": 390,
+    "colorScheme": "light",
+    "w": 390,
+    "theme": "light",
+    "labels": 14
+  },
+  {
+    "route": "biblioteca",
+    "width": 390,
+    "colorScheme": "light",
+    "w": 390,
+    "theme": "light",
+    "labels": 10
+  },
+  {
+    "route": "editor",
+    "width": 430,
+    "colorScheme": "light",
+    "w": 430,
+    "theme": "light",
+    "labels": 24
+  },
+  {
+    "route": "comparacion",
+    "width": 430,
+    "colorScheme": "light",
+    "w": 430,
+    "theme": "light",
+    "labels": 14
+  },
+  {
+    "route": "biblioteca",
+    "width": 430,
+    "colorScheme": "light",
+    "w": 430,
+    "theme": "light",
+    "labels": 10
+  },
+  {
+    "route": "editor",
+    "width": 768,
+    "colorScheme": "light",
+    "w": 768,
+    "theme": "light",
+    "labels": 24
+  },
+  {
+    "route": "comparacion",
+    "width": 768,
+    "colorScheme": "light",
+    "w": 768,
+    "theme": "light",
+    "labels": 14
+  },
+  {
+    "route": "biblioteca",
+    "width": 768,
+    "colorScheme": "light",
+    "w": 768,
+    "theme": "light",
+    "labels": 10
+  },
+  {
+    "route": "editor",
+    "width": 1440,
+    "colorScheme": "light",
+    "w": 1440,
+    "theme": "light",
+    "labels": 24
+  },
+  {
+    "route": "comparacion",
+    "width": 1440,
+    "colorScheme": "light",
+    "w": 1440,
+    "theme": "light",
+    "labels": 14
+  },
+  {
+    "route": "biblioteca",
+    "width": 1440,
+    "colorScheme": "light",
+    "w": 1440,
+    "theme": "light",
+    "labels": 10
+  },
+  {
+    "route": "editor",
+    "width": 320,
+    "colorScheme": "dark",
+    "w": 320,
+    "theme": "dark",
+    "labels": 24
+  },
+  {
+    "route": "comparacion",
+    "width": 320,
+    "colorScheme": "dark",
+    "w": 320,
+    "theme": "dark",
+    "labels": 14
+  },
+  {
+    "route": "biblioteca",
+    "width": 320,
+    "colorScheme": "dark",
+    "w": 320,
+    "theme": "dark",
+    "labels": 10
+  },
+  {
+    "route": "editor",
+    "width": 360,
+    "colorScheme": "dark",
+    "w": 360,
+    "theme": "dark",
+    "labels": 24
+  },
+  {
+    "route": "comparacion",
+    "width": 360,
+    "colorScheme": "dark",
+    "w": 360,
+    "theme": "dark",
+    "labels": 14
+  },
+  {
+    "route": "biblioteca",
+    "width": 360,
+    "colorScheme": "dark",
+    "w": 360,
+    "theme": "dark",
+    "labels": 10
+  }
+]

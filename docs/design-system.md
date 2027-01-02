@@ -4,24 +4,90 @@ El diseño de la estructura privada, Fotografías, Álbumes, el visor con inform
 
 ## Identidad y tokens
 
-El verde identifica la marca, las acciones principales y la selección. Los fondos neutros dejan que las imágenes destaquen. El símbolo de Photos es una fotografía con esquinas redondeadas. Se reutiliza en la cabecera y el favicon.
+El verde identifica la marca, la acción principal, la navegación activa y la selección. Nada más: fondos, tarjetas y paneles son neutros para que las fotos sean protagonistas. El símbolo de Photos es una fotografía con esquinas redondeadas. Se reutiliza en la cabecera y el favicon. [ADR 032](adr/032-sistema-de-diseno-y-criterios-de-presentacion.md)
 
-| Uso                     | Token                  | Claro     | Oscuro    |
-| ----------------------- | ---------------------- | --------- | --------- |
-| Fondo de la aplicación  | `--background`         | `#f7f9f8` | `#101714` |
-| Superficie              | `--surface`            | `#ffffff` | `#19231f` |
-| Superficie secundaria   | `--surface-secondary`  | `#f0f4f2` | `#202d27` |
-| Texto principal         | `--text-primary`       | `#182522` | `#e8f0ec` |
-| Texto secundario        | `--text-secondary`     | `#63736c` | `#a3b4ac` |
-| Borde                   | `--border`             | `#e0e7e3` | `#303e37` |
-| Acción principal y foco | `--primary`, `--focus` | `#28785d` | `#8dd5b5` |
-| Fondo de selección      | `--primary-subtle`     | `#e1eee7` | `#253e33` |
-| Texto sobre selección   | `--on-primary-subtle`  | `#20664e` | `#8dd5b5` |
-| Fondo del visor         | `--viewer-background`  | `#0b0f0d` | `#0b0f0d` |
+Los tokens viven en `packages/ui/src/theme.css` y los consumen todas las aplicaciones web (Photos, Documents, Home y el portal). Los nombres existentes se conservan; los nuevos se añaden como alias. No dupliques valores en los módulos CSS: usa siempre `var(--token)`.
 
-Los valores se definen en `apps/web/src/styles/global.css`. Los tokens de éxito, advertencia y error acompañan mensajes de texto. Para el texto de navegación activa se usa un verde más oscuro en tema claro para alcanzar 4,5:1 sobre el fondo de selección. La preferencia inicial sigue el dispositivo. El menú de cuenta permite elegir Sistema, Claro u Oscuro y guarda la preferencia en el navegador.
+| Uso                     | Token                                     | Claro     | Oscuro    |
+| ----------------------- | ----------------------------------------- | --------- | --------- |
+| Fondo de la aplicación  | `--background`                            | `#f6f8f7` | `#101211` |
+| Superficie              | `--surface`                               | `#ffffff` | `#191c1a` |
+| Superficie secundaria   | `--surface-secondary`                     | `#eaf0ec` | `#222723` |
+| Superficie elevada      | `--surface-elevated`                      | `#ffffff` | `#222723` |
+| Texto principal         | `--text-primary`                          | `#18221c` | `#eef2ef` |
+| Texto secundario        | `--text-secondary`                        | `#58685e` | `#a4afa8` |
+| Borde                   | `--border`                                | `#dce4de` | `#343b36` |
+| Acción principal y foco | `--primary`, `--focus`                    | `#237c58` | `#86d4ad` |
+| Navegación activa       | `--active`                                | `#237c58` | `#247b55` |
+| Selección suave         | `--selection`, `--primary-subtle`         | `#ddf0e5` | `#1c3328` |
+| Correcto                | `--success`                               | `#1c7a4d` | `#34b77a` |
+| Advertencia             | `--warning`                               | `#8a5a00` | `#eab65d` |
+| Error                   | `--danger`                                | `#b3353b` | `#e36c70` |
+| Información             | `--info`                                  | `#2c68b0` | `#639fe5` |
+| Visor y presentaciones  | `--viewer-background`, `--viewer-overlay` | `#0b0d0c` | `#0b0d0c` |
 
-La tipografía es la del sistema, con una base de 14 px, títulos de página de 24 px y encabezados de mes de 16 px. Los espacios siguen pasos de 4 px. Las miniaturas usan una separación de 4 px, los controles se agrupan con 8–12 px y el contenido de escritorio usa un margen lateral de 24 px. Los radios base son 8 y 12 px. `Icon` reúne los iconos de línea y `IconButton` aporta el nombre accesible y un área de interacción de 44 px.
+En tema claro los colores funcionales se oscurecen para alcanzar contraste AA con texto. Cada uno tiene su variante `-subtle` para fondos de aviso. El visor y las presentaciones son siempre oscuros (`--viewer-*`, `--frame-ink`) en ambos temas. La preferencia inicial sigue el dispositivo. El menú de cuenta permite elegir Sistema, Claro u Oscuro.
+
+| Grupo      | Tokens                                                                                                                                                                                          |
+| ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Tipografía | `--font-family` (Inter si está instalada, si no la del sistema; sin CDN), `--font-caption` 12, `--font-small` 13, `--font-base` 14, `--font-body` 15, `--font-section` 20, `--font-title` 24–32 |
+| Espaciado  | `--space-1` 4, `--space-2` 8, `--space-3` 12, `--space-4` 16, `--space-6` 24, `--space-8` 32 (5, 10 y 12 por compatibilidad)                                                                    |
+| Radios     | `--radius-xsmall` 4, `--radius-small` 8, `--radius-control` 10, `--radius` 12, `--radius-large` 14, `--radius-pill`                                                                             |
+| Tamaños    | `--control-height` 40 (36 en densidad compacta), `--control-height-compact` 34, `--control-height-touch` 44, `--icon-size` 20                                                                   |
+| Sombras    | `--shadow-card`, `--shadow`, `--shadow-raised`, `--shadow-bar`                                                                                                                                  |
+| Movimiento | `--duration-fast`, `--duration-base`, `--duration-slow`, `--ease-standard`; valen 0 con `prefers-reduced-motion: reduce`                                                                        |
+| Capas      | `--z-sticky`, `--z-header`, `--z-drawer`, `--z-dialog`, `--z-toast`, `--z-tooltip`                                                                                                              |
+| Puntos     | 360, 600, 768, 960, 1280 y 1600 px (`--bp-*`, como referencia; las media queries usan los valores literales)                                                                                    |
+
+En pantallas táctiles o por debajo de 768 px los controles suben a 44 px. En móvil, `--app-bottom-inset` indica la altura de la navegación inferior para que `ActionBar` quede por encima; dentro de los diálogos vale 0. `Icon` reúne los iconos de línea y `IconButton` aporta el nombre accesible y el área de interacción.
+
+## Primitivas compartidas
+
+`packages/ui` exporta las piezas comunes. Reutilízalas antes de crear estilos propios.
+
+| Necesidad                           | Primitiva                                                                                                                                                                                                                            |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Bloque con título, texto y acciones | `Card` (`title`, `description`, `actions`, `level`)                                                                                                                                                                                  |
+| Etiqueta, ayuda y error de un campo | `FormField` (render prop con `id` y atributos ARIA) y `FormGrid` (una columna en móvil, dos en anchos amplios)                                                                                                                       |
+| Elegir una opción con explicación   | `ChoiceGroup` + `ChoiceCard` (radio con icono, título y descripción)                                                                                                                                                                 |
+| Elegir varias imágenes              | `SelectableGrid` + `SelectableTile` (check verde en la esquina)                                                                                                                                                                      |
+| Asistentes por pasos                | `Stepper` (numerado, línea de progreso, pasos anteriores navegables)                                                                                                                                                                 |
+| Resumen lateral                     | `SummaryLayout` (lateral en escritorio, debajo en móvil)                                                                                                                                                                             |
+| Cancelar, Atrás, Siguiente          | `ActionBar` (fija abajo en móvil con área segura)                                                                                                                                                                                    |
+| Activar o desactivar                | `Switch` (`role="switch"`)                                                                                                                                                                                                           |
+| Ruta de navegación                  | `Breadcrumbs`                                                                                                                                                                                                                        |
+| Ayuda breve                         | `Tooltip` (teclado, ratón y táctil) o `FieldHelp`                                                                                                                                                                                    |
+| Subir archivos                      | `FilePicker`                                                                                                                                                                                                                         |
+| Diálogos                            | `Dialog` (pantalla completa en móvil, `side` para panel lateral) y `ConfirmDialog` para acciones destructivas                                                                                                                        |
+| Progreso de tareas                  | `OperationProgress` y `OperationList` (ver abajo)                                                                                                                                                                                    |
+| Errores de formulario               | `FormField` + `FieldError` y `FormErrorSummary`                                                                                                                                                                                      |
+| Otros                               | `Button`, `IconButton`, `InputField`, `SelectField`, `SearchField`, `CheckboxField`, `Tabs`, `ContextMenu`, `Pagination`, `ProgressBar`, `Skeleton`, `EmptyState`, `Feedback`, `StatusBadge`, `Panel`, `PageHeading`, `WorkspaceNav` |
+
+### Aplicarlas en otra aplicación
+
+1. Importa `@photos/ui/theme.css` una vez en la entrada y elimina colores, radios y sombras literales de los módulos: sustitúyelos por tokens.
+2. Formularios: envuelve cada control en `FormField` dentro de `FormGrid`; las acciones van en `ActionBar` (Cancelar a la izquierda de la principal).
+3. Opciones excluyentes con explicación (tipo de documento, periodicidad): `ChoiceGroup` + `ChoiceCard`. Procesos de varios pasos (subida, relación de documentos): `Stepper` + `SummaryLayout`.
+4. Tarjetas y listas: `Card` con superficie neutra y borde sutil; reserva `--selection` para lo elegido.
+5. Elección de miniaturas o documentos en rejilla: `SelectableGrid` + `SelectableTile`.
+6. Estados: `Skeleton` al cargar, `EmptyState` sin datos o con error y `ConfirmDialog` antes de borrar.
+
+### Progreso de operaciones
+
+`@photos/ui/OperationProgress` muestra cargas, descargas, importaciones y trabajos del servidor con el mismo formato.
+
+- `OperationProgress({ operation, now?, staleAfterMs? })` pinta una fila con icono, nombre, estado (`queued`, `running`, `completed`, `failed`, `cancelled` o `handed-off` para «Descarga iniciada»), detalle de la fase real, barra, porcentaje, «X de Y archivos», tamaño transferido y total, velocidad, tiempo restante, error, resultado y acciones.
+- `OperationList({ operations, title = 'Transferencias y operaciones', actions? })` agrupa varias filas en una lista compacta y no se muestra si está vacía.
+- `Operation` admite `percent` (porcentaje informado por la fuente), `completedItems`/`totalItems`, `transferredBytes`/`totalBytes`, `bytesPerSecond` y `updatedAt` (ms). El porcentaje sale de `percent`, de los bytes o de los elementos, por ese orden; si la fuente no informa ninguno, la barra es indeterminada con el texto «Procesando…». Nunca se inventa un porcentaje ni se usa un temporizador.
+- Si la operación sigue activa y `now - updatedAt` supera `staleAfterMs` (15 s por defecto), aparece «Sin noticias del servidor: última actualización hace…». Pasa `now` con la hora del último sondeo para que el render sea puro.
+- `useTransferRate(bytes)` mide la velocidad con los eventos reales de progreso (media móvil) y `formatBytes`/`formatDuration` dan el formato español.
+- Cuando el navegador gestiona la descarga, usa `status: 'handed-off'` o un aviso «Descarga iniciada» sin porcentaje. En cargas desde el navegador indica qué ocurre si se cierra la página.
+
+### Errores de formulario
+
+`FormField` marca el control con borde rojo y muestra el mensaje debajo (`FieldError`). `hintTone="valid"` pinta la ayuda en verde para indicar el rango aceptado. `FormErrorSummary({ issues, onSelect })` va encima de las acciones con el texto «Corrige el campo X antes de guardar», recibe el foco al aparecer (`focus={false}` cuando el formulario enfoca el campo con error) y cada enlace lleva al campo. `formFeedback` aporta `revealField` (abre secciones plegadas y enfoca) y `showFieldErrors` (convierte los `issues` de Zod del servidor en mensajes por campo). Cada mensaje dice qué falla y qué hacer; evita «Error al guardar» o «Revisa los datos».
+
+Contrato del servidor: `parseInput` (`@photos/server-core/validation`) responde `400 INVALID_INPUT` con `error.issues: { path, message }[]` (hasta 40, mensajes en español generados por `formIssues` de `@photos/shared`). El cliente los recibe en `ApiError.issues`. Photos, Documents y Home usan `useFormErrors()` de `@photos/ui/useFormErrors` en los formularios que envían datos: en el `catch`, `setError(formErrors.show(form, failure) ?? message(failure))` coloca cada mensaje debajo del control cuyo `name` coincide con la ruta completa, su último segmento de texto o `path[0]` (con `aria-invalid` y `aria-describedby`), enfoca el primero sin borrar lo escrito y devuelve `''` cuando todos los errores tienen campo, el texto «Corrige este dato: …» para los que no lo tienen o `undefined` si no es un error de validación. Pinta `{formErrors.summary}` antes de las acciones (aparece con dos o más campos y cada enlace lleva al campo) y llama a `formErrors.clear()` al reenviar. `showIssues(form, issues)` hace lo mismo con errores validados en el cliente, `fieldErrors` expone el mapa campo → mensaje e `inputErrorMessage(error)` da el texto para avisos sin formulario. Los controles controlados también necesitan `name`. `serverFieldErrors(form, error)` de Photos y `showFieldErrors` siguen disponibles para formularios que pintan `FieldError` por su cuenta.
 
 ## Estructura y componentes
 
@@ -50,8 +116,8 @@ La skill de frontend sigue siendo el punto de entrada para el trabajo cotidiano.
 ## Criterios de acabado visual
 
 - Antes de crear un componente, revisa `components/core`, `components/views` y los componentes de la pantalla. Crea una pieza compartida cuando varias pantallas necesiten el mismo comportamiento o presentación. Mantén su configuración limitada a las variantes que se usan.
-- Los campos, selectores, áreas de texto y entradas de archivos nativos comparten tokens en `global.css`. Los formularios pueden usar `InputField` para componer etiqueta, campo y ayuda. Los módulos de pantalla definen su ancho y distribución. Los controles equivalentes conservan borde, radio, foco visible y estados de error y desactivación coherentes.
-- Usa enlaces para navegar y botones para actuar. Usa una acción principal por grupo, variantes secundarias para acciones auxiliares y la variante destructiva en la confirmación correspondiente. Indica el progreso con texto y conserva los bloqueos contra solicitudes duplicadas. Las acciones principales y los campos tienen una altura mínima de 44 px.
+- Los campos, selectores, áreas de texto y entradas de archivos nativos comparten tokens de `packages/ui/src/theme.css`. Los formularios pueden usar `InputField` para componer etiqueta, campo y ayuda. Los módulos de pantalla definen su ancho y distribución. Los controles equivalentes conservan borde, radio, foco visible y estados de error y desactivación coherentes.
+- Usa enlaces para navegar y botones para actuar. Usa una acción principal por grupo, variantes secundarias para acciones auxiliares y la variante destructiva en la confirmación correspondiente. Indica el progreso con texto y conserva los bloqueos contra solicitudes duplicadas. Los campos y las acciones principales miden 40 px en escritorio y 44 px en pantallas táctiles y móviles; los botones compactos, 34 px.
 - Define el ancho según la tarea. Galerías y colecciones usan el espacio disponible. Perfil, Organizar, Etiquetas, Importaciones y los diálogos limitan el ancho para facilitar la lectura. Usa separación entre paneles, agrupación por filas y textos con salto de línea en lugar de comprimir o recortar información.
 - El acabado visual forma parte de la aceptación. Comprueba en un navegador real ambos temas, escritorio, tableta y móvil. Recorre teclado y foco, zoom, textos largos, datos vacíos, errores, acción en curso y cierre de diálogos. Mantén las preferencias de movimiento reducido y los patrones de autenticación y confirmación existentes.
 
@@ -85,3 +151,7 @@ Las capturas comparativas de Perfil y Organizar y las de Perfil y Etiquetas en m
 A 360 × 800 se comprobó Organizar con 100.000 registros sintéticos y recuentos de seis cifras sin desbordamiento horizontal. El contraste medido para texto secundario sobre superficie fue 5,00:1 en claro y 7,44:1 en oscuro. El texto sobre el botón principal alcanzó 5,34:1 y 9,46:1. El borde de los campos contra su fondo alcanzó 3,37:1 y 4,67:1.
 
 El formato, el lint, TypeScript, la compilación web y API y las 121 pruebas de la suite completa pasaron en Docker con PostgreSQL 18. Vite generó el paquete web con una advertencia de tamaño del bloque principal de JavaScript, de aproximadamente 504 kB minificados.
+
+## Aplicación en Fotografías
+
+Todos los módulos de `apps/web` usan los tokens de radio, color, sombra y capa; no quedan colores ni radios literales salvo los círculos (`50%`) y la forma del logotipo. Las confirmaciones usan `ConfirmDialog` en lugar de `window.confirm` (transferencias de archivo, comparación de sugerencias y permisos sin guardar en cuentas familiares), y las listas vacías usan `EmptyState`. Los controles del mapa heredan superficie, radio y sombra del tema sin cambiar su lógica. La barra superior y la navegación inferior usan `--z-header` y los menús desplegables `--z-drawer`.

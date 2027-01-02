@@ -1,0 +1,234 @@
+.dashboard {
+  display: grid;
+  gap: var(--space-6);
+  min-inline-size: 0;
+}
+.intro {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+.intro h1,
+.intro p {
+  margin: 0;
+}
+.intro p {
+  color: var(--text-secondary);
+}
+.intro p::first-letter {
+  text-transform: uppercase;
+}
+.actions,
+.between {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+.between {
+  justify-content: space-between;
+}
+/* Two columns on tablets, three or four on wide desktops; never stretched beyond readable cards. */
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr));
+  gap: var(--space-4);
+  align-items: stretch;
+}
+.card,
+.balance {
+  padding: var(--space-4);
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+}
+.card {
+  display: grid;
+  gap: var(--space-3);
+  grid-template-rows: auto 1fr;
+  align-content: start;
+}
+.card > header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-2);
+}
+.card h3,
+.balance h3 {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  font-size: var(--font-body);
+}
+.card :where(h3 svg) {
+  color: var(--text-secondary);
+}
+.card :is(p, h4),
+.balance p {
+  margin: var(--space-1) 0;
+}
+.card h4 {
+  color: var(--text-secondary);
+  font-size: var(--font-small);
+}
+.card > div {
+  display: grid;
+  gap: var(--space-3);
+  align-content: start;
+}
+.card > header a {
+  flex: 0 0 auto;
+}
+.card > :where(div > p) {
+  color: var(--text-secondary);
+}
+.rows {
+  display: grid;
+  gap: var(--space-2);
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+.rows li {
+  padding-block: var(--space-1);
+}
+.rows :is(strong, small) {
+  display: block;
+}
+.rows small {
+  color: var(--text-secondary);
+}
+.featured {
+  display: grid;
+  gap: var(--space-2);
+}
+.featured strong {
+  display: block;
+  font-size: var(--font-section);
+  line-height: 1.25;
+}
+.featured small {
+  color: var(--text-secondary);
+}
+.cover {
+  display: grid;
+  place-items: center;
+  inline-size: 100%;
+  block-size: auto;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  border-radius: var(--radius);
+  background: var(--surface-secondary);
+  color: var(--text-secondary);
+}
+.cover svg {
+  inline-size: 2rem;
+  block-size: 2rem;
+}
+.checklist {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.checklist li + li {
+  border-block-start: 1px solid var(--border);
+}
+.checklist label {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-block-size: 2.75rem;
+  cursor: pointer;
+}
+.checklist span {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 var(--space-2);
+  min-inline-size: 0;
+}
+.checklist strong {
+  font-weight: 500;
+}
+.checklist small {
+  color: var(--text-secondary);
+}
+.checklist :where(li[data-bought='true'] strong) {
+  color: var(--text-secondary);
+  text-decoration: line-through;
+}
+.payment {
+  display: grid;
+  justify-items: start;
+  gap: var(--space-1);
+}
+.payment > span {
+  color: var(--text-secondary);
+}
+.paymentName {
+  font-size: var(--font-section);
+  line-height: 1.25;
+}
+.payment > .paymentAmount {
+  color: var(--text-primary);
+  font-size: var(--font-section);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+.finances {
+  border-block-start: 1px solid var(--border);
+  padding-block-start: var(--space-4);
+  display: grid;
+  gap: var(--space-3);
+}
+.finances h2 {
+  margin: 0;
+}
+.balance {
+  display: grid;
+  align-content: start;
+}
+.balance > p {
+  color: var(--text-secondary);
+}
+.total {
+  display: block;
+  margin-block-start: var(--space-1);
+  color: var(--text-primary);
+  font-size: clamp(1.6rem, 1.2rem + 2vw, 2.25rem);
+  font-weight: 700;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+.metrics {
+  display: flex;
+  gap: var(--space-4);
+  flex-wrap: wrap;
+  border-block-start: 1px solid var(--border);
+  padding-block-start: var(--space-3);
+  margin-block: var(--space-3) 0;
+}
+.metrics dt {
+  color: var(--text-secondary);
+  font-size: var(--font-small);
+}
+.metrics dd {
+  margin: 0;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+.rows strong {
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 520px) {
+  .intro .actions {
+    inline-size: 100%;
+  }
+  .intro .actions > button {
+    flex: 1 1 auto;
+  }
+}

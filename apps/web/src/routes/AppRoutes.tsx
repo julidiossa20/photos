@@ -1,16 +1,33 @@
 import { lazy, Suspense } from 'react';
-import { Navigate, Outlet, Route, Routes } from 'react-router-dom';
+import {
+  Navigate,
+  Outlet,
+  Route,
+  Routes,
+  useSearchParams,
+} from 'react-router-dom';
 import { Feedback } from '../components/core/Feedback';
-import { LoginPage } from '../components/pages/Auth/LoginPage';
-import { RegisterPage } from '../components/pages/Auth/RegisterPage';
-import { HomePage } from '../components/pages/HomePage';
 import { LibraryPage } from '../components/pages/Library/LibraryPage';
 import { NotFoundPage } from '../components/pages/NotFoundPage';
 import { AuthLayout } from '../components/views/AuthLayout';
 import { LibraryLayout } from '../components/views/LibraryLayout';
 import { SiteLayout } from '../components/views/SiteLayout';
+import { CentralSignIn } from './CentralSignIn';
 import { LibraryAccess } from './LibraryAccess';
 import { RequireSession } from './RequireSession';
+
+function WebSignIn({ register = false }: { register?: boolean }) {
+  const [query] = useSearchParams();
+  return (
+    <CentralSignIn
+      register={register}
+      returnTo={
+        query.get('return') ??
+        (query.get('app') === 'documents' ? '/documents/' : '/library')
+      }
+    />
+  );
+}
 
 const LibraryManagement = lazy(() =>
   import('../components/pages/Library/LibraryManagement').then((module) => ({
@@ -50,6 +67,11 @@ const StoragePage = lazy(
   () => import('../components/pages/Library/StoragePage'),
 );
 const PlacesPage = lazy(() => import('../components/pages/Library/PlacesPage'));
+const Presentations = lazy(() =>
+  import('../components/pages/Library/Presentations').then(
+    ({ Presentations }) => ({ default: Presentations }),
+  ),
+);
 const ReviewCenter = lazy(() =>
   import('../components/pages/Library/ReviewCenter').then(
     ({ ReviewCenter }) => ({
@@ -62,14 +84,14 @@ export function AppRoutes() {
   return (
     <Routes>
       <Route element={<SiteLayout />}>
-        <Route index element={<HomePage />} />
         <Route path="*" element={<NotFoundPage />} />
       </Route>
       <Route element={<AuthLayout />}>
-        <Route path="login" element={<LoginPage />} />
-        <Route path="register" element={<RegisterPage />} />
+        <Route path="login" element={<WebSignIn />} />
+        <Route path="register" element={<WebSignIn register />} />
       </Route>
       <Route element={<RequireSession />}>
+        <Route index element={<Navigate to="/library" replace />} />
         <Route element={<LibraryAccess />}>
           <Route element={<LibraryLayout />}>
             <Route
@@ -122,6 +144,16 @@ export function AppRoutes() {
                   fallback={<Feedback>Cargando Almacenamiento…</Feedback>}
                 >
                   <StoragePage />
+                </Suspense>
+              }
+            />
+            <Route
+              path="library/presentations"
+              element={
+                <Suspense
+                  fallback={<Feedback>Cargando presentaciones…</Feedback>}
+                >
+                  <Presentations />
                 </Suspense>
               }
             />

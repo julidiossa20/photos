@@ -3,6 +3,7 @@
 !.env.example
 node_modules/
 dist/
+dist-android/
 *.tsbuildinfo
 coverage/
 .npm-cache/
@@ -15,3 +16,4 @@ local.properties
 android-artifacts/
 /takeout-inbox/
 /.photos-secrets/
+!.env.prod.example

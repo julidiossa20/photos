@@ -50,6 +50,18 @@ export const helpGoals = [
     anchor: 'subir-archivos-sueltos',
   },
   {
+    title: 'Instalar Photos en Android',
+    icon: 'phone',
+    article: 'android',
+    anchor: 'instalar-photos-en-android',
+  },
+  {
+    title: 'Respaldar las fotos del teléfono',
+    icon: 'upload',
+    article: 'android',
+    anchor: 'respaldar-automáticamente-las-fotos-del-teléfono',
+  },
+  {
     title: 'Encontrar una foto',
     icon: 'search',
     article: 'library',

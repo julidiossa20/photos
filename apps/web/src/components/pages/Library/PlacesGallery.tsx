@@ -1,3 +1,4 @@
+import { EmptyState } from '@photos/ui/EmptyState';
 import type { MediaPage, MediaSearch } from '@photos/shared';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -88,7 +89,7 @@ export function PlacesGallery({
       )}
       {!page && !error && <Feedback>Cargando recuerdos…</Feedback>}
       {page?.items.length === 0 && (
-        <p>No hay recuerdos con ubicación en esta zona.</p>
+        <EmptyState title="No hay recuerdos con ubicación en esta zona." />
       )}
       {!!page?.items.length && (
         <>

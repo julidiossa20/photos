@@ -20,6 +20,11 @@ const groups = [
     title: 'Organización',
     links: [
       { label: 'Organizar', href: '/library/organize', icon: 'check' },
+      {
+        label: 'Presentaciones',
+        href: '/library/presentations',
+        icon: 'photos',
+      },
       { label: 'Etiquetas', href: '/library/tags', icon: 'tag' },
       { label: 'Álbumes', href: '/library/albums', icon: 'albums' },
       { label: 'Archivo', href: '/library?view=archive', icon: 'archive' },

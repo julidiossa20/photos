@@ -1,0 +1,28 @@
+.skeleton {
+  display: grid;
+  gap: var(--space-3);
+}
+.skeleton span[aria-hidden] {
+  display: block;
+  block-size: 14px;
+  border-radius: var(--radius-pill);
+  background: var(--surface-secondary);
+  animation: pulse 1.4s ease-in-out infinite;
+}
+.skeleton span[aria-hidden]:first-of-type {
+  inline-size: 45%;
+  block-size: 20px;
+}
+.skeleton span[aria-hidden]:last-child {
+  inline-size: 70%;
+}
+@keyframes pulse {
+  50% {
+    opacity: 0.45;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .skeleton span[aria-hidden] {
+    animation: none;
+  }
+}

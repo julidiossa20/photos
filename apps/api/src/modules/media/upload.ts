@@ -1,3 +1,4 @@
+import type { Readable } from 'node:stream';
 import type { Request, RequestHandler } from 'express';
 import type { DataSource } from 'typeorm';
 import { z } from 'zod';
@@ -6,6 +7,7 @@ import { parseInput } from '../../middlewares/validation.js';
 import { currentFamily, libraryOwner } from '../family/scope.js';
 import { MetadataError } from '../metadata/extract.js';
 import { StorageError } from '../storage/errors.js';
+import { enforceSize, readLimits } from '../storage/upload-limits.js';
 import type { StorageSettings } from '../storage/volume.js';
 import { registerOriginal } from './catalog.js';
 
@@ -31,7 +33,7 @@ function fileName(req: Request) {
   return parseInput(name, decoded);
 }
 
-function uploadError(error: unknown): never {
+export function uploadError(error: unknown): never {
   if (error instanceof StorageError) {
     if (error.code === 'MEDIA_TOO_LARGE')
       throw new HttpError(413, error.code, error.message);
@@ -59,6 +61,47 @@ function uploadError(error: unknown): never {
     );
   }
   throw error;
+}
+
+/**
+ * Legacy `/media/upload` ingestion for a file that is already on the server,
+ * with the same limits, idempotency key and response body.
+ */
+export async function ingestMediaUpload(
+  db: DataSource,
+  storage: StorageSettings,
+  locals: Record<string, unknown>,
+  upload: {
+    idempotencyKey: string;
+    originalName: string;
+    input: Readable;
+    expectedBytes: number;
+    signal: AbortSignal;
+  },
+) {
+  const originalName = parseInput(name, upload.originalName);
+  enforceSize(upload.expectedBytes, (await readLimits(db)).media, 'El archivo');
+  if (upload.expectedBytes > storage.maxBytes)
+    throw new HttpError(
+      413,
+      'MEDIA_TOO_LARGE',
+      'El archivo supera el límite de almacenamiento.',
+    );
+  try {
+    const result = await registerOriginal(db, storage, {
+      ownerId: libraryOwner(locals),
+      sourceKey: `upload:${upload.idempotencyKey}`,
+      originalName,
+      input: upload.input,
+      expectedBytes: upload.expectedBytes,
+      signal: upload.signal,
+    });
+    return currentFamily()?.role === 'reader'
+      ? { status: 202, body: { pending: true as const }, id: result.id }
+      : { status: 201, body: result, id: result.id };
+  } catch (error) {
+    uploadError(error);
+  }
 }
 
 export function uploadOriginal(
@@ -96,18 +139,21 @@ export function uploadOriginal(
         'INVALID_INPUT',
         'El tamaño declarado es inconsistente.',
       );
+    enforceSize(expectedBytes, (await readLimits(db)).media, 'El archivo');
     if (expectedBytes > storage.maxBytes)
       throw new HttpError(
         413,
         'MEDIA_TOO_LARGE',
         'El archivo supera el límite de almacenamiento.',
       );
-    if (active >= 2)
+    if (active >= 2) {
+      res.set('Retry-After', '2');
       throw new HttpError(
         429,
         'UPLOAD_BUSY',
-        'Hay dos cargas en curso. Reintenta más tarde.',
+        'Hay dos cargas en curso. Espera unos segundos y vuelve a intentarlo.',
       );
+    }
 
     const controller = new AbortController();
     const abort = () => controller.abort();

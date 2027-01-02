@@ -5,16 +5,18 @@ import { helpContent } from './helpContent.ts';
 
 const root = fileURLToPath(new URL('../..', import.meta.url));
 export default defineConfig(({ mode }) => {
-  const values = loadEnv(mode, root, ['VITE_', 'PORT', 'DEV_API_TARGET']);
+  const values = loadEnv(mode, root, ['VITE_', 'PORT']);
   if (mode === 'android') {
+    // Optional: only pre-fills the server screen; the app stores the real one.
     const origin = values.VITE_ANDROID_API_ORIGIN;
     if (
-      !origin ||
-      new URL(origin).protocol !== 'https:' ||
-      new URL(origin).origin !== origin
+      origin &&
+      (!URL.canParse(origin) ||
+        new URL(origin).protocol !== 'https:' ||
+        new URL(origin).origin !== origin)
     ) {
       throw new Error(
-        'Configura VITE_ANDROID_API_ORIGIN como origen HTTPS sin ruta',
+        'VITE_ANDROID_API_ORIGIN debe ser un origen HTTPS sin ruta',
       );
     }
   }
@@ -27,9 +29,7 @@ export default defineConfig(({ mode }) => {
       strictPort: true,
       proxy: {
         '/api': {
-          target:
-            values.DEV_API_TARGET ||
-            `http://127.0.0.1:${values.PORT || '3000'}`,
+          target: `http://127.0.0.1:${values.PORT || '3000'}`,
         },
       },
     },

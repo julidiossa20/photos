@@ -1,3 +1,4 @@
+import { EmptyState } from '@photos/ui/EmptyState';
 import type { MediaManagement } from '@photos/shared';
 import { useCallback, useEffect, useState } from 'react';
 import { useLocation } from 'react-router-dom';
@@ -110,7 +111,7 @@ export function LibraryManagement() {
               aria-pressed={source === 'takeout'}
               onClick={() => setSource('takeout')}
             >
-              Carpetas y ZIP
+              Carpetas
             </Button>
           </div>
         </fieldset>
@@ -164,7 +165,7 @@ export function LibraryManagement() {
                   ))}
                 </ul>
               ) : (
-                <p>Aún no hay importaciones de Takeout.</p>
+                <EmptyState title="Aún no hay importaciones de Takeout." />
               )}
             </Panel>
           </>

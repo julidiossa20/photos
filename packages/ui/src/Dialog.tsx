@@ -8,6 +8,7 @@ export function Dialog({
   onClose,
   sheet = false,
   wide = false,
+  side = false,
   confirmUnsaved = false,
 }: {
   title: string;
@@ -15,6 +16,8 @@ export function Dialog({
   onClose(): void;
   sheet?: boolean;
   wide?: boolean;
+  /** Side panel anchored to the end edge; full screen on phones. */
+  side?: boolean;
   confirmUnsaved?: boolean;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -59,7 +62,12 @@ export function Dialog({
     <dialog
       ref={ref}
       aria-labelledby={titleId}
-      className={[styles.dialog, sheet && styles.sheet, wide && styles.wide]
+      className={[
+        styles.dialog,
+        sheet && styles.sheet,
+        wide && styles.wide,
+        side && styles.side,
+      ]
         .filter(Boolean)
         .join(' ')}
       onCancel={(event) => {

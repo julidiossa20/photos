@@ -1,3 +1,4 @@
+import { ApiError } from '@photos/api-client';
 import type { FamilyStatus } from '@photos/shared';
 import { useEffect, useState } from 'react';
 import { Outlet, useLocation } from 'react-router-dom';
@@ -5,6 +6,7 @@ import { Button } from '../components/core/Button';
 import { Feedback } from '../components/core/Feedback';
 import { FamilyContext } from '../components/pages/Library/familyState';
 import { clearRecentDestinations } from '../components/pages/Library/recentDestinations';
+import { useSession } from '../hooks/useSession';
 import {
   api,
   errorMessage,
@@ -16,6 +18,7 @@ import {
 
 export function LibraryAccess() {
   const { pathname } = useLocation();
+  const { reload } = useSession();
   const [status, setStatus] = useState<FamilyStatus>();
   const [error, setError] = useState('');
   const [attempt, retry] = useState(0);
@@ -56,6 +59,10 @@ export function LibraryAccess() {
         })
         .catch((failure) => {
           if (active.signal.aborted) return;
+          if (failure instanceof ApiError && failure.status === 401) {
+            void reload();
+            return;
+          }
           last = undefined;
           clearRecentDestinations();
           setEffectiveFamily(false);
@@ -96,7 +103,7 @@ export function LibraryAccess() {
       setEffectiveFamily(false);
       api.setFamilyContext();
     };
-  }, [attempt]);
+  }, [attempt, reload]);
   if (error)
     return (
       <main>

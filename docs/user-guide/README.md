@@ -18,6 +18,7 @@ Desde Photos, abre **Gestionar → Ayuda** en escritorio o **Más → Ayuda** en
 | Aportar fotos, solicitar eliminaciones o gestionar accesos | [Biblioteca familiar](family.md)                                         |
 | Resolver una duda rápida                                   | [Preguntas frecuentes](faq.md)                                           |
 | Guardar, buscar o descargar documentos familiares          | [Documentos](documents.md)                                               |
+| Instalar la app en el teléfono, respaldar fotos o escanear | [Photos en Android](android.md)                                          |
 | Entrar o administrar el acceso a aplicaciones              | [Authentication](authentication.md)                                      |
 | Planificar comidas, compras y cuentas del hogar            | [Home](home.md)                                                          |
 

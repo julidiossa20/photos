@@ -1,6 +1,9 @@
 import type { TakeoutJob } from '@photos/shared';
+import {
+  type OperationStatus,
+  OperationProgress,
+} from '@photos/ui/OperationProgress';
 import { Button } from '../../core/Button';
-import { Feedback } from '../../core/Feedback';
 import styles from './LibraryUpload.module.css';
 
 export const jobStatus = {
@@ -10,6 +13,13 @@ export const jobStatus = {
   cancelled: 'Importación cancelada',
   interrupted: 'Importación interrumpida',
 } satisfies Record<TakeoutJob['status'], string>;
+const operationStatus = {
+  running: 'running',
+  finished: 'completed',
+  failed: 'failed',
+  cancelled: 'cancelled',
+  interrupted: 'failed',
+} satisfies Record<TakeoutJob['status'], OperationStatus>;
 export const sourceNames = {
   folder: 'Carpeta',
   archive: 'ZIP',
@@ -45,21 +55,33 @@ export function ImportProgress({
   const selectedRunning = current.status === 'running';
   return (
     <div className={styles.job}>
-      <Feedback>
-        {sourceNames[current.kind]} ·{' '}
-        {cancelling ? 'Cancelación solicitada' : jobStatus[current.status]}
-        {current.total > 0 && ` · ${current.total} entradas inventariadas`}
-        {cancelling && '. Se conservan los archivos ya importados.'}
-      </Feedback>
-      {selectedRunning &&
-        current.total > 0 &&
-        current.results?.pending != null && (
-          <progress
-            aria-label="Entradas revisadas"
-            max={current.total}
-            value={Math.max(0, current.total - current.results.pending)}
-          />
-        )}
+      <OperationProgress
+        operation={{
+          id: current.id,
+          name: `Importación · ${sourceNames[current.kind]}`,
+          icon: current.kind === 'archive' ? 'archive' : 'folder',
+          status: operationStatus[current.status],
+          detail: cancelling
+            ? 'Cancelación solicitada. Se conservan los archivos ya importados.'
+            : `${jobStatus[current.status]}${current.total > 0 ? ` · ${current.total} entradas inventariadas` : ''}`,
+          completedItems:
+            current.total > 0 && current.results?.pending != null
+              ? Math.max(0, current.total - current.results.pending)
+              : undefined,
+          totalItems:
+            current.total > 0 && current.results?.pending != null
+              ? current.total
+              : undefined,
+          updatedAt: current.updatedAt
+            ? Date.parse(current.updatedAt)
+            : undefined,
+          result:
+            current.status === 'interrupted'
+              ? 'El servidor se detuvo durante la importación. Reintenta para continuar con lo pendiente.'
+              : undefined,
+        }}
+        staleAfterMs={60_000}
+      />
       {current.results && (
         <ul>
           {Object.entries(current.results)

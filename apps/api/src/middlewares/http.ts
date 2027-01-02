@@ -45,7 +45,7 @@ export function configureHttp(app: Express, config: Config) {
       origin: (origin, callback) =>
         callback(null, origin !== undefined && allowedOrigins.has(origin)),
       credentials: true,
-      methods: ['GET', 'POST', 'PATCH', 'DELETE'],
+      methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'],
       allowedHeaders: [
         'Content-Type',
         'Authorization',
@@ -53,7 +53,19 @@ export function configureHttp(app: Express, config: Config) {
         'X-Photos-Filename',
         'X-Photos-Upload-Id',
         'X-Photos-Size',
+        'X-Photos-Folder-Id',
+        'X-Photos-Folder-More',
         'X-Photos-Context',
+        'Upload-Offset',
+        'Range',
+        'If-Range',
+      ],
+      exposedHeaders: [
+        'Upload-Offset',
+        'Retry-After',
+        'Content-Range',
+        'Content-Disposition',
+        'ETag',
       ],
     }),
   );

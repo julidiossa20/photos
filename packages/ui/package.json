@@ -1,4 +1,4 @@
-﻿{
+{
   "name": "@photos/ui",
   "version": "1.0.0",
   "private": true,
@@ -19,6 +19,7 @@
     "./RepresentationBanner": "./src/RepresentationBanner.tsx",
     "./FieldHelp": "./src/FieldHelp.tsx",
     "./formFeedback": "./src/formFeedback.ts",
+    "./useFormErrors": "./src/useFormErrors.tsx",
     "./EmptyState": "./src/EmptyState.tsx",
     "./Pagination": "./src/Pagination.tsx",
     "./ProgressBar": "./src/ProgressBar.tsx",
@@ -31,6 +32,21 @@
     "./useAppearance": "./src/useAppearance.ts",
     "./Icon": "./src/Icon.tsx",
     "./IconButton": "./src/IconButton.tsx",
+    "./ContextMenu": "./src/ContextMenu.tsx",
+    "./Skeleton": "./src/Skeleton.tsx",
+    "./StatusBadge": "./src/StatusBadge.tsx",
+    "./Stepper": "./src/Stepper.tsx",
+    "./ChoiceCard": "./src/ChoiceCard.tsx",
+    "./SelectableTile": "./src/SelectableTile.tsx",
+    "./Card": "./src/Card.tsx",
+    "./FormField": "./src/FormField.tsx",
+    "./OperationProgress": "./src/OperationProgress.tsx",
+    "./ActionBar": "./src/ActionBar.tsx",
+    "./SummaryLayout": "./src/SummaryLayout.tsx",
+    "./Breadcrumbs": "./src/Breadcrumbs.tsx",
+    "./Switch": "./src/Switch.tsx",
+    "./Tooltip": "./src/Tooltip.tsx",
+    "./FilePicker": "./src/FilePicker.tsx",
     "./theme.css": "./src/theme.css"
   },
   "dependencies": {

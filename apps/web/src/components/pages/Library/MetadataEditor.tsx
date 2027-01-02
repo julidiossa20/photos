@@ -1,7 +1,5 @@
 import {
   formIssues,
-  type MediaItem,
-  type MediaLocation,
   type MediaTag,
   type MetadataPatch,
   metadataPatchSchema,
@@ -9,8 +7,7 @@ import {
 } from '@photos/shared';
 import { FieldHelp } from '@photos/ui/FieldHelp';
 import { showFieldErrors } from '@photos/ui/formFeedback';
-import { type FormEvent, type ReactNode, useEffect, useState } from 'react';
-import { api } from '../../../services/api';
+import { type FormEvent, type ReactNode, useState } from 'react';
 import { Button } from '../../core/Button';
 import { Feedback } from '../../core/Feedback';
 import { formatPartialCapture } from './captureDate';
@@ -48,34 +45,9 @@ function EditField({ name, children }: { name: string; children: ReactNode }) {
   );
 }
 
-function LocationInputs({ item }: { item?: MediaItem }) {
-  const id = item?.hasLocation ? item.id : undefined;
-  const [location, setLocation] = useState<MediaLocation | null>();
-  const [failed, setFailed] = useState(false);
-  useEffect(() => {
-    if (!id) return;
-    const request = new AbortController();
-    void api.getMediaLocation(id, request.signal).then(
-      (value) => {
-        if (!request.signal.aborted) setLocation(value);
-      },
-      () => {
-        if (!request.signal.aborted) setFailed(true);
-      },
-    );
-    return () => request.abort();
-  }, [id]);
-
-  if (id && location === undefined && !failed)
-    return <Feedback>Cargando coordenadas…</Feedback>;
+function LocationInputs() {
   return (
     <>
-      {failed && (
-        <Feedback error>
-          No se pudo leer la ubicación actual. Puedes introducir las
-          coordenadas.
-        </Feedback>
-      )}
       <label>
         Latitud
         <input
@@ -85,7 +57,6 @@ function LocationInputs({ item }: { item?: MediaItem }) {
           min={-90}
           max={90}
           step="any"
-          defaultValue={location?.latitude}
         />
       </label>
       <label>
@@ -97,7 +68,6 @@ function LocationInputs({ item }: { item?: MediaItem }) {
           min={-180}
           max={180}
           step="any"
-          defaultValue={location?.longitude}
         />
       </label>
     </>
@@ -116,24 +86,21 @@ export type MetadataDraft = {
   usedTags: MediaTag[];
 };
 
+// Bulk editor: each field is only applied when explicitly chosen.
 export function MetadataEditor({
-  item,
   busy,
   blocked = false,
   tagsOnly = false,
   onCancel,
   onSubmit,
 }: {
-  item?: MediaItem;
   busy: boolean;
   blocked?: boolean;
   tagsOnly?: boolean;
   onCancel(): void;
   onSubmit(draft: MetadataDraft): void;
 }) {
-  const [precision, setPrecision] = useState(
-    item?.partialCapture?.precision ?? 'day',
-  );
+  const [precision, setPrecision] = useState<'year' | 'month' | 'day'>('day');
   const [restore, setRestore] = useState(false);
   const [tagAction, setTagAction] = useState<keyof typeof tagActions | ''>('');
   const [selected, setSelected] = useState<MediaTag[]>([]);
@@ -216,7 +183,7 @@ export function MetadataEditor({
       );
       setError(
         Object.keys(input).length
-          ? 'Revisa los valores y las etiquetas seleccionadas.'
+          ? 'Corrige los campos marcados en rojo o quita las etiquetas que ya no existen antes de aplicar.'
           : 'Elige al menos un cambio.',
       );
       return;
@@ -241,7 +208,6 @@ export function MetadataEditor({
                 aria-invalid={Boolean(fieldErrors.title)}
                 required
                 maxLength={255}
-                defaultValue={item?.title ?? ''}
               />
             </label>
             {fieldErrors.title && (
@@ -257,7 +223,6 @@ export function MetadataEditor({
                 required
                 maxLength={2048}
                 rows={3}
-                defaultValue={item?.description ?? ''}
               />
             </label>
             {fieldErrors.description && (
@@ -314,18 +279,13 @@ export function MetadataEditor({
                         ? '[0-9]{4}-[0-9]{2}'
                         : undefined
                   }
-                  defaultValue={
-                    item?.partialCapture?.precision === precision
-                      ? item.partialCapture.value
-                      : undefined
-                  }
                 />
               </label>
             )}
             {fieldErrors.date && <Feedback error>{fieldErrors.date}</Feedback>}
           </EditField>
           <EditField name="location">
-            <LocationInputs item={item} />
+            <LocationInputs />
             {(fieldErrors.latitude || fieldErrors.longitude) && (
               <Feedback error>
                 {fieldErrors.latitude ?? fieldErrors.longitude}
@@ -362,7 +322,7 @@ export function MetadataEditor({
       {error && <Feedback error>{error}</Feedback>}
       <div className={styles.controls}>
         <Button type="submit" disabled={busy || blocked}>
-          {item ? 'Guardar cambios' : 'Revisar cambios'}
+          Revisar cambios
         </Button>
         <Button
           type="button"

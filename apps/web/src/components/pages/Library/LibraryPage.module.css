@@ -196,7 +196,7 @@
 .skeleton > span:not(:first-child) {
   display: block;
   min-height: 130px;
-  border-radius: 4px;
+  border-radius: var(--radius-xsmall);
   background: var(--surface-secondary);
 }
 .loadMore {

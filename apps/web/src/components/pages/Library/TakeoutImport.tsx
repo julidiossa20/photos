@@ -6,30 +6,22 @@ import type {
   TakeoutJob,
   TakeoutPreview,
 } from '@photos/shared';
-import { FieldHelp } from '@photos/ui/FieldHelp';
 import { useCallback, useEffect, useState } from 'react';
 import { api, canManageLibrary, errorMessage } from '../../../services/api';
-import { Button, ButtonLink } from '../../core/Button';
+import { OperationProgress } from '@photos/ui/OperationProgress';
+import { Button } from '../../core/Button';
 import { Feedback } from '../../core/Feedback';
 import { Icon, type IconName } from '../../core/Icon';
 import { Panel } from '../../core/Panel';
-import { CollectionPicker } from './CollectionPicker';
-import {
-  ImportProgress,
-  jobStatus,
-  resultLabels,
-  sourceNames,
-} from './ImportProgress';
+import { ArchiveTransfer } from './ArchiveTransfer';
+import { ImportProgress, jobStatus, sourceNames } from './ImportProgress';
 import styles from './LibraryUpload.module.css';
-import { TagPicker } from './TagPicker';
+import { folderTransfer, sendFolder } from './sendFolder';
+import { TakeoutDestination } from './TakeoutDestination';
 import { TakeoutFolderPicker } from './TakeoutFolderPicker';
-import { appendFolderFile } from './takeoutFolderForm';
 
-const entryStatus = {
-  pending: 'Pendiente',
-  finished: 'Conservado',
-  failed: 'Con errores',
-} as const;
+import { TakeoutReport } from './TakeoutReport';
+import { appendFolderFile } from './takeoutFolderForm';
 
 const importSources = [
   {
@@ -47,9 +39,10 @@ const importSources = [
   },
   {
     id: 'zip',
-    icon: 'archive',
-    title: 'Google Fotos — Archivos ZIP',
-    description: 'Uno o varios archivos de Google Takeout sin descomprimir.',
+    icon: 'folder',
+    title: 'Google Takeout comprimido',
+    description:
+      'Selecciona una o varias partes de la exportaci?n para enviarlas sin descomprimir.',
   },
 ] as const satisfies readonly {
   id: string;
@@ -57,20 +50,6 @@ const importSources = [
   title: string;
   description: string;
 }[];
-
-function describeEntry(entry: {
-  status: 'pending' | 'finished' | 'failed';
-  entryKind?: 'media' | 'auxiliary' | 'incompatible' | 'damaged' | 'cancelled';
-  result?: string;
-}) {
-  if (entry.entryKind === 'auxiliary') return 'Archivo auxiliar';
-  if (entry.entryKind === 'incompatible') return 'Formato incompatible';
-  if (entry.entryKind === 'damaged') return 'Archivo dañado';
-  if (entry.entryKind === 'cancelled') return 'Cancelado';
-  if (entry.result === 'verified') return 'Original existente verificado';
-  if (entry.result === 'conserved') return 'Original conservado';
-  return entryStatus[entry.status];
-}
 
 export function TakeoutImport({
   onImported,
@@ -83,21 +62,20 @@ export function TakeoutImport({
 }) {
   const [source, setSource] = useState<(typeof importSources)[number]['id']>();
   const [localFiles, setLocalFiles] = useState<File[]>([]);
-  const [zipFiles, setZipFiles] = useState<FileList>();
   const [inbox, setInbox] = useState<TakeoutInbox>();
   const [selected, setSelected] = useState<string[]>([]);
   const [preview, setPreview] = useState<TakeoutPreview>();
   const [busy, setBusy] = useState(false);
-  const [transfer, setUploading] = useState<'folder' | 'archive'>();
-  const uploading = Boolean(transfer);
+  const [uploading, setUploading] = useState(false);
+  const [progress, setProgress] = useState(0);
   const [analyzing, setAnalyzing] = useState(false);
   const [historyId, setHistoryId] = useState(importId ?? '');
   const [linkedJob, setLinkedJob] = useState<TakeoutJob>();
   const [olderJobs, setOlderJobs] = useState<TakeoutJob[]>([]);
   const [historyOffset, setHistoryOffset] = useState<number | null>(20);
+  const [bundle, setBundle] = useState<File>();
   const [archiveId, setArchiveId] = useState('');
   const [folderId, setFolderId] = useState('');
-  const [archivePart, setArchivePart] = useState('');
   const [error, setError] = useState('');
   const [cancelRequestedFor, setCancelRequestedFor] = useState<string>();
   const [report, setReport] = useState<TakeoutEntries & { jobId: string }>();
@@ -134,7 +112,6 @@ export function TakeoutImport({
     );
     return () => active.abort();
   }, [importId]);
-  const archive = inbox?.preparations?.find(({ id }) => id === archiveId);
   const activeJob = inbox?.jobs?.find(({ status }) => status === 'running');
   const current = job ?? activeJob;
   const running = Boolean(activeJob) || inbox?.active?.status === 'running';
@@ -191,11 +168,7 @@ export function TakeoutImport({
         setDestination('photos');
         setAlbumIds([]);
         setTags([]);
-        setPreview(
-          archiveId
-            ? await api.analyzeTakeoutArchives(archiveId)
-            : await api.previewTakeout(selected),
-        );
+        setPreview(await api.previewTakeout(selected));
       } else {
         const options: TakeoutDestinations = {
           albumIds: destination === 'album' ? albumIds : undefined,
@@ -226,7 +199,8 @@ export function TakeoutImport({
   }
 
   async function uploadFolder(body: FormData) {
-    setUploading('folder');
+    setUploading(true);
+    setProgress(0);
     setHistoryId('');
     setArchiveId('');
     setFolderId('');
@@ -236,7 +210,16 @@ export function TakeoutImport({
     setTags([]);
     setError('');
     try {
-      const { id, preview } = await api.uploadTakeoutFolder(body);
+      let total = 0;
+      for (const value of body.values())
+        if (typeof value !== 'string') total += value.size;
+      if (total > 16 * 1024 ** 2) {
+        setBundle(await folderTransfer(body));
+        await readInbox();
+        return true;
+      }
+      setBundle(undefined);
+      const { id, preview } = await sendFolder(body, setProgress);
       setFolderId(id);
       setPreview(preview);
       await readInbox();
@@ -245,65 +228,7 @@ export function TakeoutImport({
       setError(errorMessage(failure));
       return false;
     } finally {
-      setUploading(undefined);
-    }
-  }
-
-  async function uploadArchives(files: FileList | null) {
-    const chosen = Array.from(files ?? []);
-    if (!chosen.length) return;
-    if (
-      chosen.length > 128 ||
-      chosen.some((file) => !/\.zip$/i.test(file.name)) ||
-      chosen.reduce((total, file) => total + file.size, 0) > 128 * 1024 ** 3
-    ) {
-      setError('Elige hasta 128 ZIP con un total máximo de 128 GiB.');
-      return;
-    }
-    setUploading('archive');
-    setHistoryId('');
-    setFolderId('');
-    setPreview(undefined);
-    setSelected([]);
-    setError('');
-    try {
-      const parts =
-        archive?.parts ??
-        chosen.map(({ name, size }) => ({ name, size, received: false }));
-      if (
-        chosen.some(
-          ({ name, size }) =>
-            !parts.some((part) => part.name === name && part.size === size),
-        )
-      )
-        throw new Error(
-          'Elige los archivos que coinciden con el nombre y el tamaño de las partes de esta preparación.',
-        );
-      const id =
-        archive?.id ??
-        (
-          await api.prepareTakeoutArchives(
-            parts.map(({ name, size }) => ({ name, size })),
-          )
-        ).id;
-      setArchiveId(id);
-      for (const [index, part] of parts.entries()) {
-        const file = chosen.find(
-          ({ name, size }) => part.name === name && part.size === size,
-        );
-        if (part.received || !file) continue;
-        setArchivePart(part.name);
-        const body = new FormData();
-        body.append('part:0', file, file.name);
-        await api.uploadTakeoutArchivePart(id, index, body);
-        await readInbox();
-      }
-    } catch (failure) {
-      setError(errorMessage(failure));
-      await readInbox();
-    } finally {
-      setArchivePart('');
-      setUploading(undefined);
+      setUploading(false);
     }
   }
 
@@ -492,9 +417,9 @@ export function TakeoutImport({
                     value={id}
                     checked={source === id}
                     onChange={() => {
+                      setBundle(undefined);
                       setSource(id);
                       setLocalFiles([]);
-                      setZipFiles(undefined);
                       setArchiveId('');
                       setFolderId('');
                       setError('');
@@ -519,12 +444,12 @@ export function TakeoutImport({
                       const folder = inbox.folders?.find(
                         ({ id }) => id === event.currentTarget.value,
                       );
+                      setArchiveId('');
                       setFolderId(folder?.id ?? '');
                       setPreview(folder?.preview ?? undefined);
                       setDestination('photos');
                       setAlbumIds([]);
                       setTags([]);
-                      setArchiveId('');
                       setHistoryId('');
                       setSelected([]);
                     }}
@@ -551,6 +476,40 @@ export function TakeoutImport({
                     origen y vuelve a seleccionar la carpeta.
                   </Feedback>
                 )}
+              {(source === 'zip' ||
+                bundle ||
+                (source === 'takeout' &&
+                  inbox.preparations?.some((p) => p.parts[0]?.folder))) && (
+                <ArchiveTransfer
+                  bundle={bundle}
+                  clearBundle={() => setBundle(undefined)}
+                  pending={(inbox.preparations ?? []).filter(
+                    (p) =>
+                      Boolean(p.parts[0]?.folder) ===
+                      (!!bundle || source === 'takeout'),
+                  )}
+                  disabled={busy || uploading || running}
+                  refresh={readInbox}
+                  onBusy={(value) => {
+                    setUploading(value);
+                    if (value) {
+                      setPreview(undefined);
+                      setFolderId('');
+                      setArchiveId('');
+                      setSelected([]);
+                      setHistoryId('');
+                      setDestination('photos');
+                      setAlbumIds([]);
+                      setTags([]);
+                    }
+                  }}
+                  onReady={(id, report) => {
+                    setBundle(undefined);
+                    setArchiveId(id);
+                    setPreview(report);
+                  }}
+                />
+              )}
               {source === 'takeout' && (
                 <TakeoutFolderPicker
                   disabled={busy || uploading || running}
@@ -598,101 +557,23 @@ export function TakeoutImport({
                   </Button>
                 </>
               )}
-              {source === 'zip' && (
-                <>
-                  {!!inbox.preparations?.length && (
-                    <label>
-                      Preparaciones ZIP
-                      <select
-                        value={archiveId}
-                        disabled={busy || uploading || running}
-                        onChange={(event) => {
-                          setArchiveId(event.currentTarget.value);
-                          setZipFiles(undefined);
-                          setFolderId('');
-                          setPreview(undefined);
-                          setHistoryId('');
-                          setSelected([]);
-                          setError('');
-                        }}
-                      >
-                        <option value="">Nueva preparación</option>
-                        {inbox.preparations.map(({ id, parts }) => (
-                          <option key={id} value={id}>
-                            {parts[0]?.name} ·{' '}
-                            {parts.filter(({ received }) => received).length}/
-                            {parts.length}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                  )}
-                  {archive && (
-                    <div>
-                      <progress
-                        aria-label="Partes ZIP recibidas"
-                        max={archive.parts.length}
-                        value={
-                          archive.parts.filter(({ received }) => received)
-                            .length
-                        }
-                      />
-                      <ul>
-                        {archive.parts.map(({ name, received }) => (
-                          <li key={name}>
-                            {name} · {received ? 'Recibida' : 'Pendiente'}
-                          </li>
-                        ))}
-                      </ul>
-                      <p>
-                        Periodo inicial hasta{' '}
-                        {new Date(archive.expiresAt).toLocaleString('es')}.
-                        Conserva tus ZIP de origen.
-                      </p>
-                      {archive.parts.every(({ received }) => received) && (
-                        <Button
-                          disabled={busy || uploading || running}
-                          onClick={() => void submit('preview')}
-                        >
-                          Revisar contenido de los ZIP
-                        </Button>
-                      )}
-                    </div>
-                  )}
-                  <label htmlFor="takeout-archives">
-                    {archive
-                      ? 'Seleccionar partes ZIP pendientes'
-                      : 'Seleccionar uno o varios ZIP de Google Takeout'}
-                  </label>
-                  <input
-                    id="takeout-archives"
-                    type="file"
-                    accept=".zip,application/zip"
-                    multiple
-                    disabled={busy || uploading || running}
-                    onChange={(event) => {
-                      setZipFiles(event.currentTarget.files ?? undefined);
-                    }}
-                  />
-                  {!!zipFiles?.length && (
-                    <p role="status">{zipFiles.length} ZIP seleccionados</p>
-                  )}
-                  <Button
-                    disabled={!zipFiles?.length || busy || uploading || running}
-                    onClick={() => {
-                      void uploadArchives(zipFiles ?? null);
-                      setZipFiles(undefined);
-                    }}
-                  >
-                    {archive
-                      ? 'Enviar partes seleccionadas'
-                      : 'Preparar archivos ZIP'}
-                  </Button>
-                </>
-              )}
             </div>
           )}
         </>
+      )}
+      {(uploading || analyzing) && (
+        <OperationProgress
+          operation={{
+            id: 'folder-analysis',
+            name: 'Importación de carpeta',
+            icon: 'folder',
+            status: 'running',
+            detail: uploading
+              ? 'Enviando la carpeta por lotes y analizándola. Mantén esta pestaña abierta: si la cierras, el envío se detiene.'
+              : 'Analizando archivos y metadatos. Mantén esta pestaña abierta hasta que termine el análisis.',
+            percent: uploading && progress > 0 ? progress : undefined,
+          }}
+        />
       )}
       {preview && !current && (
         <div className={styles.actions}>
@@ -701,29 +582,13 @@ export function TakeoutImport({
             onClick={() => {
               setPreview(undefined);
               setSelected([]);
-              setFolderId('');
               setArchiveId('');
+              setFolderId('');
             }}
           >
             Cambiar origen
           </Button>
         </div>
-      )}
-      {uploading && (
-        <Feedback>
-          {transfer === 'archive'
-            ? archivePart
-              ? `Enviando ${archivePart}.`
-              : 'Preparando el envío de ZIP.'
-            : 'Enviando la carpeta.'}{' '}
-          Mantén esta pestaña abierta hasta que termine el envío.
-        </Feedback>
-      )}
-      {analyzing && (
-        <Feedback>
-          Analizando{' '}
-          {archiveId ? 'las partes ZIP' : 'el contenido de la bandeja'}…
-        </Feedback>
       )}
       {!!jobs.length && (
         <details className={styles.report}>
@@ -777,129 +642,58 @@ export function TakeoutImport({
         />
       )}
       {job && job.status !== 'running' && (
-        <div className={styles.report}>
-          <h3>Resultado de la importación</h3>
-          <p>
-            {job.completed} conservados · {job.failed} con errores · {job.total}{' '}
-            entradas inventariadas
-          </p>
-          {job.results && (
-            <ul>
-              {Object.entries(job.results)
-                .filter(([, count]) => count > 0)
-                .map(([result, count]) => (
-                  <li key={result}>
-                    {resultLabels[result as keyof typeof resultLabels]} ·{' '}
-                    {count}
-                  </li>
-                ))}
-            </ul>
-          )}
-          {job.preparationExpiresAt &&
-            job.status !== 'finished' &&
-            job.status !== 'cancelled' && (
-              <p>
-                Preparación recuperable hasta{' '}
-                {new Intl.DateTimeFormat('es', {
-                  dateStyle: 'medium',
-                  timeStyle: 'short',
-                }).format(new Date(job.preparationExpiresAt))}
-                . No se eliminarán automáticamente insumos que puedan ser la
-                única copia disponible.
-              </p>
-            )}
-          {reportError && <Feedback error>{reportError}</Feedback>}
-          {entries.length > 0 && (
-            <ul className={styles.entries}>
-              {entries.map((entry) => (
-                <li
-                  key={`${entry.part}:${entry.path}`}
-                  className={styles.entryRow}
-                >
-                  <span>
-                    <strong>{describeEntry(entry)}</strong>
-                    {entry.errorCode?.startsWith('IMPORT_DESTINATION_')
-                      ? ' · Pendiente de organizar'
-                      : entry.errorCode && ` · ${entry.errorCode}`}
-                  </span>
-                  <span className={styles.entryPath} title={entry.path}>
-                    {entry.path}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          )}
-          <div className={styles.actions}>
-            {entryOffset !== undefined && entryOffset !== null && (
-              <Button
-                type="button"
-                variant="secondary"
-                disabled={busy}
-                onClick={() => void moreEntries()}
-              >
-                Mostrar más entradas
-              </Button>
-            )}
-            {canManageLibrary() && (
-              <>
-                <Button
-                  type="button"
-                  variant="secondary"
-                  disabled={downloading}
-                  onClick={() => void downloadReport()}
-                >
-                  {downloading
-                    ? 'Preparando informe…'
-                    : 'Descargar informe JSON'}
-                </Button>
-                <ButtonLink
-                  variant="secondary"
-                  to={`/library?import=${encodeURIComponent(job.id)}`}
-                >
-                  Organizar esta importación
-                </ButtonLink>
-              </>
-            )}
-          </div>
-        </div>
+        <TakeoutReport
+          job={job}
+          reportError={reportError}
+          entries={entries}
+          entryOffset={entryOffset}
+          busy={busy}
+          moreEntries={moreEntries}
+          downloading={downloading}
+          downloadReport={downloadReport}
+        />
       )}
       {inbox?.available && !filesOnly && !current && !preview && (
         <details>
-          <summary>Importar ZIP o carpetas de la bandeja del servidor</summary>
+          <summary>Importar desde el servidor o un disco conectado</summary>
           <p>
-            La bandeja muestra las carpetas y los ZIP que hayas copiado a{' '}
-            <code>takeout-inbox</code>.
+            Aquí aparecen las carpetas copiadas al servidor y los discos que
+            Private Server haya montado en modo de solo lectura. En un disco
+            grande, elige sus carpetas por separado para importar por partes.
           </p>
-          {inbox.sources.length ? (
+          {inbox.sources.filter((item) => item.kind === 'folder').length ? (
             <fieldset disabled={busy || uploading || running}>
-              <legend>Elige la carpeta o las partes del mismo Takeout</legend>
-              {inbox.sources.map(({ id, name, kind }) => (
-                <div key={id}>
-                  <label className={styles.checkLine}>
-                    <input
-                      type="checkbox"
-                      checked={selected.includes(id)}
-                      onChange={(event) => {
-                        const checked = event.currentTarget.checked;
-                        setPreview(undefined);
-                        setHistoryId('');
-                        setArchiveId('');
-                        setFolderId('');
-                        setSelected((ids) =>
-                          checked
-                            ? [...ids, id]
-                            : ids.filter((value) => value !== id),
-                        );
-                      }}
-                    />
-                    {name} ({kind === 'folder' ? 'carpeta' : 'ZIP'})
-                  </label>
-                </div>
-              ))}
+              <legend>Elige qué carpetas importar</legend>
+              {inbox.sources
+                .filter((item) => item.kind === 'folder')
+                .map(({ id, name, disk }) => (
+                  <div key={id}>
+                    <label className={styles.checkLine}>
+                      <input
+                        type="checkbox"
+                        checked={selected.includes(id)}
+                        onChange={(event) => {
+                          const checked = event.currentTarget.checked;
+                          setPreview(undefined);
+                          setHistoryId('');
+                          setArchiveId('');
+                          setFolderId('');
+                          setSelected((ids) =>
+                            checked
+                              ? [...ids, id]
+                              : ids.filter((value) => value !== id),
+                          );
+                        }}
+                      />
+                      {disk ? `${name} · disco completo` : name}
+                    </label>
+                  </div>
+                ))}
             </fieldset>
           ) : (
             <Feedback>
-              La bandeja está vacía. Copia el Takeout y actualiza la lista.
+              No hay carpetas disponibles. Copia el contenido o monta un disco y
+              actualiza la lista.
             </Feedback>
           )}
           <div className={styles.actions}>
@@ -936,108 +730,20 @@ export function TakeoutImport({
         <p>La administración revisará los archivos antes de publicarlos.</p>
       )}
       {canManageLibrary() && (preview?.media ?? 0) > 0 && (
-        <fieldset
-          className={styles.destination}
-          disabled={busy || uploading || running}
-        >
-          <legend>Destino de la importación</legend>
-          <FieldHelp
-            label="destino de la importación"
-            text="Todos los archivos se incorporan a Fotografías. Si también los añades a un álbum, sus miembros podrán verlos según los permisos de ese álbum."
-          />
-          <label>
-            <input
-              type="radio"
-              name="import-destination"
-              checked={destination === 'photos'}
-              onChange={() => {
-                setDestination('photos');
-                setAlbumIds([]);
-              }}
-            />{' '}
-            Solo en Fotografías
-          </label>
-          <label>
-            <input
-              type="radio"
-              name="import-destination"
-              checked={destination === 'album'}
-              onChange={() => setDestination('album')}
-            />{' '}
-            Añadir a álbumes existentes
-          </label>
-          {destination === 'album' && (
-            <CollectionPicker
-              disabled={busy}
-              choice={{
-                kind: 'album',
-                selected: albumIds,
-                memberships: [],
-                onToggle: (id) =>
-                  setAlbumIds((ids) =>
-                    ids.includes(id)
-                      ? ids.filter((value) => value !== id)
-                      : [...ids, id],
-                  ),
-              }}
-            />
-          )}
-          <label>
-            <input
-              type="radio"
-              name="import-destination"
-              checked={destination === 'new'}
-              onChange={() => {
-                setDestination('new');
-                setNewAlbumName('');
-              }}
-            />{' '}
-            Crear un álbum
-          </label>
-          {destination === 'new' && (
-            <label>
-              Nombre del nuevo álbum
-              <input
-                value={newAlbumName}
-                maxLength={120}
-                onChange={(event) => setNewAlbumName(event.currentTarget.value)}
-              />
-            </label>
-          )}
-          {!!preview?.groups?.length && (
-            <label>
-              <input
-                type="radio"
-                name="import-destination"
-                checked={destination === 'folders'}
-                onChange={() => setDestination('folders')}
-              />
-              Conservar la estructura como carpetas virtuales y álbumes
-            </label>
-          )}
-          {destination === 'folders' && (
-            <details open>
-              <summary>{preview?.groupCount} álbumes propuestos</summary>
-              <ul>
-                {preview?.groups?.map(([path, count]) => (
-                  <li key={path}>
-                    {path} · {count} archivos
-                  </li>
-                ))}
-              </ul>
-              <p>
-                Photos creará la estructura al confirmar. Si un nombre ya
-                existe, elige otro destino.
-              </p>
-            </details>
-          )}
-          {destination === 'album' && (
-            <p>
-              Añadir archivos a un álbum existente puede ampliar quién los ve.
-            </p>
-          )}
-          <TagPicker selected={tags} onChange={setTags} />
-        </fieldset>
+        <TakeoutDestination
+          destination={destination}
+          setDestination={setDestination}
+          albumIds={albumIds}
+          setAlbumIds={setAlbumIds}
+          tags={tags}
+          setTags={setTags}
+          busy={busy}
+          uploading={uploading}
+          running={running}
+          preview={preview}
+          newAlbumName={newAlbumName}
+          setNewAlbumName={setNewAlbumName}
+        />
       )}
       <div className={styles.actions}>
         {preview && (

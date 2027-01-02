@@ -1,5 +1,6 @@
-﻿import type { MapStatus } from '@photos/shared';
-import { useState } from 'react';
+import type { MapStatus } from '@photos/shared';
+import { useFormErrors } from '@photos/ui/useFormErrors';
+import { useRef, useState } from 'react';
 import { api, errorMessage } from '../../../services/api';
 import { Button } from '../../core/Button';
 import { Dialog } from '../../core/Dialog';
@@ -20,6 +21,8 @@ export function MapSettingsDialog({
   const [values, setValues] = useState(settings);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const formRef = useRef<HTMLFormElement>(null);
+  const formErrors = useFormErrors();
   const [connection, setConnection] = useState<
     Partial<Record<Service, string>>
   >({});
@@ -28,6 +31,7 @@ export function MapSettingsDialog({
   async function save(backfill: boolean) {
     setBusy(true);
     setError('');
+    formErrors.clear();
     try {
       const { backfill: _, photonConfigured: _configured, ...data } = values;
       await api.saveMapSettings(data);
@@ -35,7 +39,9 @@ export function MapSettingsDialog({
       onSaved();
       onClose();
     } catch (failure) {
-      setError(errorMessage(failure));
+      setError(
+        formErrors.show(formRef.current, failure) ?? errorMessage(failure),
+      );
     } finally {
       setBusy(false);
     }
@@ -62,6 +68,7 @@ export function MapSettingsDialog({
       }}
     >
       <form
+        ref={formRef}
         className={styles.settings}
         onSubmit={(event) => {
           event.preventDefault();
@@ -74,6 +81,7 @@ export function MapSettingsDialog({
           <label className={styles.check}>
             <input
               type="checkbox"
+              name="allowTiles"
               checked={values.allowTiles}
               aria-describedby="map-tiles-consent"
               onChange={(event) => {
@@ -94,6 +102,7 @@ export function MapSettingsDialog({
           <label>
             Apariencia
             <select
+              name="theme"
               value={values.theme === 'streets' ? 'light' : values.theme}
               onChange={(event) => {
                 const theme = event.currentTarget.value;
@@ -170,6 +179,7 @@ export function MapSettingsDialog({
                 <label className={styles.check}>
                   <input
                     type="checkbox"
+                    name="allowGeocoding"
                     checked={values.allowGeocoding}
                     aria-describedby="geocoding-consent"
                     onChange={(event) => {
@@ -196,6 +206,7 @@ export function MapSettingsDialog({
                 <label className={styles.check}>
                   <input
                     type="checkbox"
+                    name="automatic"
                     checked={values.automatic}
                     onChange={(event) =>
                       setValues({
@@ -228,6 +239,7 @@ export function MapSettingsDialog({
         {settings.backfill && settings.photonConfigured && (
           <Feedback>La resolución de ubicaciones está en curso.</Feedback>
         )}
+        {formErrors.summary}
         {error && <Feedback error>{error}</Feedback>}
         <Button type="submit" disabled={busy}>
           {busy ? 'Guardando…' : 'Guardar configuración'}

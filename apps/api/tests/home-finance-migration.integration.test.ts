@@ -64,6 +64,10 @@ it.skipIf(!url)(
       expect((await db.runMigrations()).map(({ name }) => name)).toEqual([
         migration,
         'HomeRecipeImages1760000036000',
+        'CloseFamilyRegistration1760000046000',
+        'UploadLimits1760000047000',
+        'Presentations1760000048000',
+        'Analysis1760000049000',
       ]);
       for (const [index, table] of financial.entries()) {
         expect(await db.query(read(table))).toEqual(before[index]);

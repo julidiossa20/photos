@@ -1,6 +1,6 @@
 import {
-  mediaTagInputSchema,
   mediaSearchSchema,
+  mediaTagInputSchema,
   metadataBatchSchema,
   metadataReviewSchema,
   tagRemovalSchema,
@@ -8,9 +8,9 @@ import {
 import type { Router } from 'express';
 import type { DataSource } from 'typeorm';
 import { z } from 'zod';
+import { HttpError } from '../../common/errors.js';
 import { createRateLimiter } from '../../middlewares/rate-limit.js';
 import { parseInput } from '../../middlewares/validation.js';
-import { HttpError } from '../../common/errors.js';
 import { currentUser } from '../auth/session-middleware.js';
 import {
   currentFamily,
@@ -18,16 +18,18 @@ import {
   requireFamilyAdministrator,
 } from '../family/scope.js';
 import type { StorageSettings } from '../storage/volume.js';
-import { findMedia } from './catalog.js';
 import { recordMediaActivity } from './activity.js';
-import { mediaSearchConditions } from './search.js';
-import { libraryVisibility } from './timeline.js';
+import { findMedia } from './catalog.js';
 import {
   applyMetadataBatch,
   readMediaOrganization,
   reviewMetadata,
 } from './metadata-batch.js';
+import { mountPresentations } from './presentations.js';
+import { reviewSuggestions } from './review-suggestions.js';
+import { mediaSearchConditions } from './search.js';
 import { deleteTag, listTags, previewTagRemoval, saveTag } from './tags.js';
+import { libraryVisibility } from './timeline.js';
 
 const params = z.strictObject({ id: z.uuid() });
 const empty = z.strictObject({});
@@ -53,6 +55,55 @@ export function mountMediaOrganization(
   const tagRemoval = mediaRequestLimit(10);
   const batchReview = mediaRequestLimit(30);
   const batchWrites = mediaRequestLimit(20);
+  router.get('/suggestions', mediaRequestLimit(30), async (req, res) => {
+    requireFamilyAdministrator();
+    const { category, offset } = parseInput(
+      z.strictObject({
+        category: z
+          .enum([
+            'duplicate',
+            'similar',
+            'burst',
+            'version',
+            'screenshot',
+            'blurry',
+            'meme',
+          ])
+          .default('similar'),
+        offset: z.coerce.number().int().min(0).default(0),
+      }),
+      req.query,
+    );
+    res
+      .set('Cache-Control', 'private, no-store')
+      .json(
+        await reviewSuggestions(db, libraryOwner(res.locals), category, offset),
+      );
+  });
+  router.post('/suggestions/review', batchWrites, async (req, res) => {
+    requireFamilyAdministrator();
+    const { category, signature } = parseInput(
+      z.strictObject({
+        category: z.enum([
+          'duplicate',
+          'similar',
+          'burst',
+          'version',
+          'screenshot',
+          'blurry',
+          'meme',
+        ]),
+        signature: z.string().regex(/^[a-f0-9]{64}$/),
+      }),
+      req.body,
+    );
+    await db.query(
+      'INSERT INTO public.library_decisions(owner_id,category,signature) VALUES($1,$2,$3) ON CONFLICT DO NOTHING',
+      [libraryOwner(res.locals), category, signature],
+    );
+    res.status(204).end();
+  });
+  mountPresentations(router, db, storage);
   router.get('/tags', tagListing, async (req, res) => {
     const { q, offset } = parseInput(tagQuery, req.query);
     res.json(await listTags(db, libraryOwner(res.locals), q, offset));
@@ -325,7 +376,17 @@ export function mountMediaOrganization(
   });
   router.get('/:id/metadata', async (req, res) => {
     const { id } = parseInput(params, req.params);
-    parseInput(empty, req.query);
-    res.json(await readMediaOrganization(db, libraryOwner(res.locals), id));
+    const { edit } = parseInput(
+      z.strictObject({ edit: z.literal('1').optional() }),
+      req.query,
+    );
+    res.json(
+      await readMediaOrganization(
+        db,
+        libraryOwner(res.locals),
+        id,
+        Boolean(edit),
+      ),
+    );
   });
 }

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="colorPrimary">#111313</color>
+    <color name="colorPrimaryDark">#111313</color>
+    <color name="colorAccent">#95D5BB</color>
+    <color name="photos_brand_dark">#111313</color>
+    <color name="photos_accent">#95D5BB</color>
+    <color name="ic_launcher_background">#111313</color>
+    <!-- System bars and window background follow the light or dark theme. -->
+    <color name="photos_window">#F4F5F3</color>
+    <color name="photos_bars">#F4F5F3</color>
+</resources>

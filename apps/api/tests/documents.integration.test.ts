@@ -23,13 +23,17 @@ const documents = `${prefix}/documents`;
 const origin = 'http://localhost:5173';
 const headers = { Origin: origin, 'X-CSRF-Protection': '1' };
 
-it.skipIf(!url)(
+// Part of the flow uploads a photo, so it needs ExifTool and FFprobe like media.
+it.skipIf(!url || process.env.METADATA_TEST_TOOLS !== '1')(
   'protege Documents y Home con el rol restringido y verifica su exportación familiar',
   async () => {
     if (!url) throw new Error('Se requiere una base de pruebas dedicada.');
     const template = await testDatabaseTemplate(url);
     const fixture = await template.clone();
     const { db } = fixture;
+    await db.query(
+      'UPDATE family_registration SET enabled = true WHERE singleton',
+    );
     const root = await mkdtemp(join(tmpdir(), 'photos-documents-'));
     const storage = { root, volumeId: randomUUID(), maxBytes: 1024 * 1024 };
     const restrictedUrl = new URL(fixture.url);
@@ -107,18 +111,70 @@ it.skipIf(!url)(
         [admin.id],
       );
       await admin.login();
-      await admin.agent
-        .patch(`${prefix}/family/mode`)
-        .set(headers)
-        .send({ admin: true })
-        .expect(204);
+      const applications = `${prefix}/auth/applications`;
+      const home = `${prefix}/home`;
+      async function expectApplications(expected: string[], managing: boolean) {
+        expect(
+          (await admin.agent.get(`${prefix}/family`).expect(200)).body,
+        ).toMatchObject({
+          admin: managing,
+          applications: expected,
+        });
+        expect((await admin.agent.get(applications).expect(200)).body).toEqual({
+          applications: expected,
+          canManage: managing,
+        });
+      }
+      const chooseMode = (enabled: boolean) =>
+        admin.agent
+          .patch(`${prefix}/family/mode`)
+          .set(headers)
+          .send({ admin: enabled })
+          .expect(204);
+      const assignHome = (enabled: boolean) =>
+        admin.agent
+          .patch(`${applications}/accounts/${admin.id}`)
+          .set(headers)
+          .send({ application: 'home', enabled });
+
+      // The personal profile gets Photos by default, like any member.
+      await expectApplications(['photos'], false);
+      await admin.agent.get(`${prefix}/media`).expect(200);
+      for (const route of [documents, home]) {
+        const denied = await admin.agent.get(route).expect(403);
+        expect(denied.body.error.code).toBe('APPLICATION_ACCESS_DENIED');
+      }
+      await assignHome(true).expect(403);
+      await chooseMode(true);
+      await expectApplications(['photos', 'documents', 'home'], true);
+      const ownGrants = async () => {
+        const accounts = (
+          await admin.agent.get(`${applications}/accounts`).expect(200)
+        ).body;
+        return accounts.find(({ id }: { id: string }) => id === admin.id)
+          ?.applications;
+      };
+      expect(await ownGrants()).toEqual(['photos']);
+      await assignHome(true).expect(204);
+      expect(await ownGrants()).toEqual(['home', 'photos']);
+      await chooseMode(false);
+      await expectApplications(['photos', 'home'], false);
+      await admin.agent.get(home).expect(200);
+      await admin.agent.get(`${prefix}/media`).expect(200);
+      await admin.agent.get(documents).expect(403);
+      await chooseMode(true);
+      await assignHome(false).expect(204);
+      await chooseMode(false);
+      await expectApplications(['photos'], false);
+      await admin.agent.get(home).expect(403);
+      await chooseMode(true);
+      await expectApplications(['photos', 'documents', 'home'], true);
       await admin.agent
         .post(`${prefix}/family/accounts/${member.id}`)
         .set(headers)
         .send({ action: 'approve' })
         .expect(204);
       await member.login();
-      const home = `${prefix}/home`;
       await member.agent.get(home).expect(403);
       for (const view of [
         'start',
@@ -160,7 +216,7 @@ it.skipIf(!url)(
         .post(`${home}/bills/${bill}/reverse`)
         .set(headers)
         .send({ keepNext: false })
-        .expect(200, { next: 'withdrawn' });
+        .expect(200, { next: 'kept' });
       await pay().expect(204);
       expect(
         await db.query(
@@ -275,6 +331,24 @@ it.skipIf(!url)(
       expect(recipeDashboard.body.data.recipes).toEqual([
         expect.objectContaining({ id: recipeId, has_image: true }),
       ]);
+      const selectedDashboard = await admin.agent
+        .get(home)
+        .query({
+          view: 'start',
+          today: '2026-01-19',
+          country: 'CO',
+          currency: 'EUR',
+        })
+        .expect(200);
+      expect(selectedDashboard.body.data.meals).toEqual(
+        recipeDashboard.body.data.meals,
+      );
+      expect(selectedDashboard.body.data.recipes).toEqual(
+        recipeDashboard.body.data.recipes,
+      );
+      expect(selectedDashboard.body.data.bills).toEqual(
+        recipeDashboard.body.data.bills,
+      );
       const cop = { currency: 'COP', country: 'CO' };
       const eur = { currency: 'EUR', country: 'ES' };
       const colombia = await createHome('accounts', {
@@ -296,6 +370,16 @@ it.skipIf(!url)(
         opening_balance: '10000',
       });
       const category = await createHome('categories', { name: 'Vivienda' });
+      const duplicateName = await admin.agent
+        .patch(
+          `${home}/categories/${await createHome('categories', { name: 'Ocio' })}`,
+        )
+        .set(headers)
+        .send({ name: 'vivienda' })
+        .expect(409);
+      expect(duplicateName.body.error.message).toBe(
+        'Ya existe un registro equivalente.',
+      );
       const month = '2026-01-01';
       for (const [context, account] of [
         [cop, colombia],
@@ -452,6 +536,40 @@ it.skipIf(!url)(
         { currency: 'COP', amount: '57300' },
         { currency: 'EUR', amount: '9895' },
       ]);
+      const splitMovement = await createHome('movements', {
+        currency: 'EUR',
+        country: 'CO',
+        day: '2026-01-30',
+        kind: 'income',
+        amount: '58',
+        description: 'Ingreso en euros y Colombia',
+      });
+      const split = await dashboard(month, { currency: 'EUR' });
+      expect(split.balances).toEqual([{ currency: 'EUR', amount: '9953' }]);
+      expect(split.balancesByCountry).toEqual([
+        { country: 'CO', currency: 'EUR', amount: '58' },
+        { country: 'ES', currency: 'EUR', amount: '9895' },
+      ]);
+      expect(split.summaryByCountry).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            country: 'CO',
+            currency: 'EUR',
+            income: '58',
+            expenses: '0',
+          }),
+          expect.objectContaining({
+            country: 'ES',
+            currency: 'EUR',
+            income: '1000',
+            expenses: '515',
+          }),
+        ]),
+      );
+      await admin.agent
+        .delete(`${home}/movements/${splitMovement}`)
+        .set(headers)
+        .expect(204);
       expect(
         await getHome('bills', {
           country: 'ES',
@@ -522,6 +640,141 @@ it.skipIf(!url)(
         .set(headers)
         .send({ application: 'documents', enabled: true })
         .expect(204);
+      for (const months of [2, 3, 4, 6, 12]) {
+        const original = (
+          await admin.agent
+            .post(`${home}/bills`)
+            .set(headers)
+            .send({
+              name: `Prueba periódica ${months}`,
+              amount: '550',
+              amount_type: 'fixed',
+              expected_amount: '550',
+              due: '2026-12-31',
+              recurrence: months,
+            })
+            .expect(201)
+        ).body.id;
+        let current = original;
+        for (const targetDate of months === 2
+          ? ['2027-02-28', '2027-04-30', '2027-06-30', '2027-08-31']
+          : [
+              (
+                {
+                  3: '2027-03-31',
+                  4: '2027-04-30',
+                  6: '2027-06-30',
+                  12: '2027-12-31',
+                } as Record<number, string>
+              )[months],
+            ]) {
+          if (current !== original) {
+            const [instance] = await db.query(
+              'SELECT name, due::text AS due,recurrence FROM home.bills WHERE id=$1',
+              [current],
+            );
+            await admin.agent
+              .patch(`${home}/bills/${current}`)
+              .set(headers)
+              .send({
+                name: instance.name,
+                due: instance.due,
+                amount: '550',
+                received: instance.due,
+                recurrence: months,
+              })
+              .expect(204);
+          }
+          await admin.agent
+            .post(`${home}/bills/${current}/pay`)
+            .set(headers)
+            .send({ day: '2026-12-31', method: 'Prueba' })
+            .expect(204);
+          const generated = await db.query(
+            'SELECT id,due::text AS due,repeat_day,paid,amount::text AS amount,expected_amount::text AS expected_amount FROM home.bills WHERE generated_from=$1 AND deleted_at IS NULL',
+            [current],
+          );
+          expect(generated).toMatchObject([
+            {
+              due: targetDate,
+              repeat_day: 31,
+              paid: null,
+              amount: null,
+              expected_amount: '550',
+            },
+          ]);
+          current = generated[0].id;
+        }
+      }
+      const planned = await createHome('bills', {
+        name: 'Gas de prueba',
+        due: '2028-01-31',
+        recurrence: 1,
+        expected_amount: '3200',
+        reminder_days: 4,
+      });
+      const billPath = `${home}/bills/${planned}`;
+      const history = async () =>
+        (await admin.agent.get(`${billPath}/history`).expect(200)).body;
+      const series = await history();
+      expect(
+        series.filter((row: { due: string }) => row.due === '2028-02-29'),
+      ).toMatchObject([
+        { amount: null, expected_amount: '3200', paid: null, received: null },
+      ]);
+      expect(series).toHaveLength(13);
+      await admin.agent
+        .get(home)
+        .query({ view: 'bills', month: '2028-02-01', billState: 'scheduled' })
+        .expect(200);
+      expect(await history()).toEqual(series);
+      await admin.agent
+        .post(`${billPath}/pay`)
+        .set(headers)
+        .send({ day: '2028-01-31' })
+        .expect(409);
+      const schedule = {
+        name: 'Gas natural',
+        provider: 'Proveedor de prueba',
+        category_id: null,
+        country: 'ES',
+        currency: 'EUR',
+        anchor: '2028-02-29',
+        type: 'fixed',
+        frequency: 2,
+        estimate: '4100',
+        reminder: 3,
+        notes: 'Revisión',
+      };
+      const scheduleChange = (state: string) =>
+        admin.agent
+          .post(`${billPath}/schedule`)
+          .set(headers)
+          .send({ ...schedule, state });
+      await scheduleChange('paused').expect(204);
+      expect(
+        (await history()).filter(
+          (row: { due: string }) => row.due > '2028-01-31',
+        ),
+      ).toHaveLength(0);
+      await scheduleChange('active').expect(204);
+      const periods = await history();
+      expect(
+        periods.find((row: { due: string }) => row.due === '2028-02-29'),
+      ).toMatchObject({
+        amount: null,
+        expected_amount: '4100',
+        amount_type: 'fixed',
+      });
+      await admin.agent
+        .post(`${billPath}/cancel`)
+        .set(headers)
+        .send({})
+        .expect(204);
+      await scheduleChange('ended').expect(204);
+      expect(
+        (await history()).find((row: { id: string }) => row.id === planned),
+      ).toMatchObject({ cancelled: true });
       const rootId: string = (
         await admin.agent
           .post(`${documents}/folders`)
@@ -602,6 +855,101 @@ it.skipIf(!url)(
         (await upload(admin.agent, 'factura.txt', bytes, uploadId).expect(201))
           .body.id,
       ).toBe(document);
+      const recurrentBill = await createHome('bills', {
+        name: 'Electricidad recurrente',
+        category_id: category,
+        country: 'ES',
+        currency: 'EUR',
+        due: '2028-01-31',
+        recurrence: 1,
+        amount_type: 'variable',
+        expected_amount: '4500',
+      });
+      const recurrentPath = `${home}/bills/${recurrentBill}`;
+      const recurrentHistory = async () =>
+        (await admin.agent.get(`${recurrentPath}/history`).expect(200)).body;
+      const firstPeriod = (await recurrentHistory()).find(
+        (row: { due: string }) => row.due === '2028-02-29',
+      );
+      expect(firstPeriod).toMatchObject({
+        amount: null,
+        expected_amount: '4500',
+        received: null,
+      });
+      expect(
+        (await recurrentHistory()).some(
+          (row: { due: string }) => row.due === '2028-03-31',
+        ),
+      ).toBe(true);
+      const receivedBill = {
+        name: 'Electricidad recurrente',
+        category_id: category,
+        provider: 'Proveedor de prueba',
+        amount: null,
+        expected_amount: '4500',
+        amount_type: 'variable',
+        reminder_days: null,
+        received: '2028-02-10',
+        period: '2028-02',
+        issued: '2028-02-09',
+        due: '2028-02-29',
+        notes: '',
+        document_id: document,
+        country: 'ES',
+        currency: 'EUR',
+        recurrence: 1,
+      };
+      await admin.agent
+        .patch(`${home}/bills/${firstPeriod.id}`)
+        .set(headers)
+        .send(receivedBill)
+        .expect(204);
+      expect(
+        (await recurrentHistory()).find(
+          (row: { id: string }) => row.id === firstPeriod.id,
+        ),
+      ).toMatchObject({
+        amount: null,
+        received: '2028-02-10',
+        document_id: document,
+      });
+      expect(
+        await db.query(
+          'SELECT count(*)::int AS total FROM home.movements WHERE bill_id=$1 AND deleted_at IS NULL',
+          [firstPeriod.id],
+        ),
+      ).toEqual([{ total: 0 }]);
+      await admin.agent
+        .patch(`${home}/bills/${firstPeriod.id}`)
+        .set(headers)
+        .send({ ...receivedBill, amount: '2200' })
+        .expect(204);
+      const payRecurrentBill = () =>
+        admin.agent
+          .post(`${home}/bills/${firstPeriod.id}/pay`)
+          .set(headers)
+          .send({
+            day: '2028-02-25',
+            method: 'Transferencia',
+            account_id: spain,
+          });
+      await payRecurrentBill().expect(204);
+      await payRecurrentBill().expect(409);
+      expect(
+        await db.query(
+          'SELECT count(*)::int AS total FROM home.movements WHERE bill_id=$1 AND deleted_at IS NULL',
+          [firstPeriod.id],
+        ),
+      ).toEqual([{ total: 1 }]);
+      expect(
+        (await recurrentHistory()).find(
+          (row: { id: string }) => row.id === firstPeriod.id,
+        ),
+      ).toMatchObject({
+        paid: '2028-02-25',
+        document_id: document,
+        payment: { amount: '2200', account: 'Banco España' },
+      });
       await upload(
         admin.agent,
         'factura.txt',
@@ -615,6 +963,73 @@ it.skipIf(!url)(
           Buffer.from('Otro contenido'),
         ).expect(201)
       ).body.id;
+      const restrictedFolder = (
+        await admin.agent
+          .post(`${documents}/folders`)
+          .set(headers)
+          .send({ name: 'Solo administración' })
+          .expect(201)
+      ).body.id;
+      const outside = (
+        await upload(
+          admin.agent,
+          'externo.txt',
+          bytes,
+          randomUUID(),
+          restrictedFolder,
+        ).expect(201)
+      ).body.id;
+      await member.agent.get(`${documents}/${outside}`).expect(404);
+      const links = `${documents}/${document}/links`;
+      const reverse = `${documents}/${second}/links`;
+      const add = {
+        action: 'add',
+        target: second,
+        kind: 'annex',
+        note: 'Ejemplo de prueba',
+      };
+      await admin.agent
+        .post(links)
+        .set(headers)
+        .send({ ...add, target: document })
+        .expect(422);
+      await admin.agent.post(links).set(headers).send(add).expect(204);
+      await admin.agent
+        .post(links)
+        .set(headers)
+        .send({ ...add, target: outside })
+        .expect(204);
+
+      await admin.agent
+        .post(reverse)
+        .set(headers)
+        .send({ ...add, target: document })
+        .expect(409);
+      expect((await admin.agent.get(reverse).expect(200)).body).toMatchObject([
+        { id: document, note: add.note },
+      ]);
+      await admin.agent
+        .post(reverse)
+        .set(headers)
+        .send({ ...add, target: document, action: 'edit', note: 'Revisado' })
+        .expect(204);
+      expect((await member.agent.get(links).expect(200)).body).toHaveLength(1);
+      expect((await member.agent.get(links).expect(200)).body).toMatchObject([
+        { id: second, note: 'Revisado', editable: false },
+      ]);
+      await member.agent
+        .post(links)
+        .set(headers)
+        .send({ action: 'remove', target: second })
+        .expect(403);
+      await admin.agent
+        .post(links)
+        .set(headers)
+        .send({ action: 'remove', target: second })
+        .expect(204);
+      expect((await admin.agent.get(reverse).expect(200)).body).toEqual([]);
+      await admin.agent.get(reverse.slice(0, -6)).expect(200);
+
       await admin.agent
         .patch(`${prefix}/auth/applications/accounts/${member.id}`)
         .set(headers)
@@ -650,7 +1065,60 @@ it.skipIf(!url)(
         ).body.data.movements.find((row: { id: string }) => row.id === movement)
           ?.document_id;
       expect(await related(admin.agent)).toBe(document);
+      const paidBill = (
+        await admin.agent
+          .post(`${home}/bills`)
+          .set(headers)
+          .send({ name: 'Luz con recibo', amount: '4850', due: '2026-01-20' })
+          .expect(201)
+      ).body.id;
+      await admin.agent
+        .post(`${home}/bills/${paidBill}/pay`)
+        .set(headers)
+        .send({ day: '2026-01-20', method: 'Prueba' })
+        .expect(204);
+      const billRow = () =>
+        db.query(
+          'SELECT amount::text,paid::text,document_id FROM home.bills WHERE id=$1',
+          [paidBill],
+        );
+      const [beforeReceipt] = await billRow();
+      await member.agent
+        .put(`${home}/bills/${paidBill}/document`)
+        .set(headers)
+        .send({ document_id: document })
+        .expect(404);
+      await admin.agent
+        .put(`${home}/bills/${paidBill}/document`)
+        .set(headers)
+        .send({ document_id: document, amount: '1' })
+        .expect(400);
+      await admin.agent
+        .put(`${home}/bills/${paidBill}/document`)
+        .set(headers)
+        .send({ document_id: document })
+        .expect(204);
+      expect(await billRow()).toEqual([
+        { ...beforeReceipt, document_id: document },
+      ]);
+      await admin.agent
+        .patch(`${home}/bills/${paidBill}`)
+        .set(headers)
+        .send({ name: 'Luz con recibo', amount: '1', due: '2026-01-20' })
+        .expect(409);
+      await admin.agent
+        .put(`${home}/bills/${paidBill}/document`)
+        .set(headers)
+        .send({ document_id: null })
+        .expect(204);
+      expect(await billRow()).toEqual([beforeReceipt]);
       expect(await related(member.agent)).toBeNull();
+      await member.agent.get(links).expect(404);
+      await admin.agent
+        .post(links)
+        .set(headers)
+        .send({ action: 'remove', target: outside })
+        .expect(204);
       await setAccess('view');
       expect(await related(member.agent)).toBe(document);
       expect(second).not.toBe(document);
@@ -819,6 +1287,62 @@ it.skipIf(!url)(
           favorite: true,
         },
       ]);
+      // Regression: unused bound parameters made these views fail with a 500.
+      for (const path of [
+        '?view=favorites&order=date&criterion=document',
+        '?view=favorites&order=date&criterion=added&timeZone=Europe/Madrid',
+        '/periods?view=favorites&criterion=document',
+        '?view=expiring',
+        '?view=recent',
+      ])
+        await member.agent.get(`${documents}${path}`).expect(200);
+      // Regression: deleting a main document violated documents_annex_kind.
+      const unlink = db.createQueryRunner();
+      await unlink.startTransaction();
+      try {
+        const [parent, annex] = [randomUUID(), randomUUID()];
+        const copy = `INSERT INTO public.documents(id,owner_id,sha256,folder_id,submitted_by,upload_id,
+          original_name,mime,name,state,annex_of,annex_kind,annex_label,annex_position)
+          SELECT $1,owner_id,sha256,folder_id,submitted_by,$2,original_name,mime,name,state,
+          $3::uuid,$4::text,$5::text,$6::integer FROM public.documents WHERE id=$7`;
+        await unlink.query(copy, [
+          parent,
+          randomUUID(),
+          null,
+          null,
+          null,
+          null,
+          document,
+        ]);
+        await unlink.query(copy, [
+          annex,
+          randomUUID(),
+          parent,
+          'payment_receipt',
+          'Justificante',
+          0,
+          document,
+        ]);
+        await unlink.query('DELETE FROM public.documents WHERE id=$1', [
+          parent,
+        ]);
+        expect(
+          await unlink.query(
+            'SELECT annex_of,annex_kind,annex_label,annex_position FROM public.documents WHERE id=$1',
+            [annex],
+          ),
+        ).toEqual([
+          {
+            annex_of: null,
+            annex_kind: null,
+            annex_label: null,
+            annex_position: null,
+          },
+        ]);
+      } finally {
+        await unlink.rollbackTransaction();
+        await unlink.release();
+      }
       expect(
         (await member.agent.get(`${documents}/${document}/history`).expect(200))
           .body,
@@ -880,6 +1404,13 @@ it.skipIf(!url)(
       const [{ id: owner }] = await db.query(
         'SELECT id FROM libraries WHERE personal_owner IS NULL',
       );
+      // The batch above left the link target in the trash; links need published documents.
+      await admin.agent
+        .patch(`${documents}/${second}`)
+        .set(headers)
+        .send({ action: 'restore' })
+        .expect(204);
+      await admin.agent.post(links).set(headers).send(add).expect(204);
       const backup = await mkdtemp(join(tmpdir(), 'photos-ecosystem-'));
       try {
         const portable = join(backup, 'family');
@@ -926,6 +1457,12 @@ it.skipIf(!url)(
           await mkdir(restored.root);
           await initializeVolume(restored);
           await restoreLibrary(destination.db, restored, library, portable);
+          expect(
+            await destination.db.query(
+              'SELECT note FROM public.document_links WHERE first_id=$1 OR second_id=$1',
+              [document],
+            ),
+          ).toEqual([{ note: add.note }]);
           expect(
             await destination.db.query(
               'SELECT image FROM home.recipe_images WHERE recipe_id=$1',

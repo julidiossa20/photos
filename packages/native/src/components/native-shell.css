@@ -1,0 +1,7 @@
+:root[data-native-shell] {
+  --native-nav-offset: calc(56px + env(safe-area-inset-bottom));
+  --module-bar-safe-bottom: 0px;
+}
+:root[data-native-shell] body {
+  padding-block-end: var(--native-nav-offset);
+}

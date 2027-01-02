@@ -20,6 +20,28 @@ function userCandidate<T extends { source: string }>(
   return selected ? [selected, ...originals] : originals;
 }
 
+function userCapture(value: string): NonNullable<MediaMetadata['capturedAt']> {
+  const zoned =
+    /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2})(:\d{2}(?:\.\d+)?)?([+-])(\d{2}):?(\d{2})$/.exec(
+      value,
+    );
+  if (!zoned)
+    return {
+      instant: value,
+      localTime: null,
+      offsetMinutes: null,
+      source: 'user',
+    };
+  const [, minutes, seconds = ':00', sign, hours, rest] = zoned;
+  return {
+    instant: new Date(value).toISOString(),
+    localTime: `${minutes}${seconds}`,
+    offsetMinutes:
+      (sign === '-' ? -1 : 1) * (Number(hours) * 60 + Number(rest)),
+    source: 'user',
+  };
+}
+
 export async function editMedia(
   db: DataSource,
   storage: StorageSettings,
@@ -78,12 +100,7 @@ export async function editMediaRecord(
   if (changes.capturedAt !== undefined) {
     delete metadata.partialCapture;
     metadata.capturedAt = changes.capturedAt
-      ? {
-          instant: changes.capturedAt,
-          localTime: null,
-          offsetMinutes: null,
-          source: 'user',
-        }
+      ? userCapture(changes.capturedAt)
       : null;
     metadata.candidates.capturedAt = userCandidate(
       metadata.candidates.capturedAt,
